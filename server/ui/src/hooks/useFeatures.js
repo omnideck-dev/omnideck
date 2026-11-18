@@ -7,6 +7,7 @@ const DEFAULTS = {
     custom_tools: false,
     custom_apps: false,
     goals: false,
+    aperture: false,
 };
 
 /**
