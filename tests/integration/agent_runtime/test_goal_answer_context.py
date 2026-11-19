@@ -50,19 +50,19 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
         assert store.claim(scheduled.id, scheduled.next.id, "scheduled-run", now=scheduled.next.at) is not None
         trigger = GoalRunTrigger(scheduled.id, scheduled.next.id, "scheduled-run", "planned",
                                  "Check the forecast for cleanup day")
-    h.provider.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
+    h.client.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
     message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
         scheduled.id, store.check_answers("scheduled-answer", submission))
     handle = await h.manager.start(AgentRunRequest(
         "scheduled-answer", message, None, "leaf", context=context, trigger=trigger, model_text=model_text,
     ))
     assert (await handle.wait()).status == "success"
-    state = next(json.loads(m["content"]) for m in h.provider.requests[-1]["messages"]
+    state = next(json.loads(m["content"]) for m in h.client.requests[-1]["messages"]
                  if m["role"] == "tool" and '"objective"' in m.get("content", ""))
     assert not {"revision", "claim", "current_run_reason", "resume_at", "wake_reason"} & state.keys()
     if cause == "scheduled":
         assert "next_action" not in state
-        assert h.provider.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
+        assert h.client.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
     else:
         assert state["next_action"] == {"action": "schedule", "at": local_time(scheduled.next.at)}
         assert store.get(scheduled.id).next == scheduled.next
@@ -101,9 +101,9 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
         yield reply("Working")
 
     if during_run:
-        h.provider.plan("leaf", waiting, reply("Received your answer"))
+        h.client.plan("leaf", waiting, reply("Received your answer"))
     else:
-        h.provider.plan("leaf", reply("Received your answer"))
+        h.client.plan("leaf", reply("Received your answer"))
     message, context, model_text = answer_message(goal.id, store.check_answers("answer-context", submission))
     handle = await h.manager.send(AgentRunRequest(
         "answer-context", "Continue" if during_run else message, None, "leaf",
@@ -136,7 +136,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     blocks = [f'Question {question.id}: "{question.question}"\nAnswer: {answer.answer}'
               for question, answer in zip(questions, submission.answers, strict=True)]
     rendered = "[Answers to your goal questions]\n" + "\n\n".join(blocks)
-    assert any(m.get("content") == rendered for m in h.provider.requests[-1]["messages"])
+    assert any(m.get("content") == rendered for m in h.client.requests[-1]["messages"])
     assert any(m.get("content") == rendered for m in build_llm_view(persisted))
     assert any(e["type"] == "user_message" and e["content"] == answer_text for e in persisted)
     saved = store.get(goal.id)
@@ -158,10 +158,10 @@ async def test_goal_write_after_compaction_needs_a_new_read(harness, monkeypatch
         pass
 
     monkeypatch.setattr('agent_runtime._compaction._unload_model', unload)
-    h.provider.plan('leaf', reply(calls=[call('read_goal')]),
+    h.client.plan('leaf', reply(calls=[call('read_goal')]),
                     *[reply(calls=[call('read_goal_history')]) for _ in range(3)],
                     reply(calls=[call('update_goal', summary='From memory')]), reply('Ready'))
-    h.provider.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
+    h.client.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
     handle = await h.manager.start(AgentRunRequest('query-compaction', 'Continue', None, 'leaf'))
     assert (await handle.wait()).status == 'success'
     persisted = load_events_jsonl('query-compaction')

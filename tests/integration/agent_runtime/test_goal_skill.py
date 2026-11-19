@@ -37,7 +37,7 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
         if disposition == "completed" else
         call("choose_next_action", action="schedule", at="2099-01-01T09:00:00+00:00", note="Waiting for a reply.")
     )
-    h.provider.plan("leaf", inspect_owned, reply(calls=[call("read_goal")]), reply(calls=[finish]), reply("Saved"))
+    h.client.plan("leaf", inspect_owned, reply(calls=[call("read_goal")]), reply(calls=[finish]), reply("Saved"))
     await h.run(conversation="goal-skill")
     assert load_loaded_skills("goal-skill") == {"notes"}
 
@@ -61,10 +61,10 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
             assert "This chat's goal has ended." in request["messages"][0]["content"]
         yield reply(calls=[call("load_skill", name="Session goal")])
 
-    h.provider.plan("leaf", inspect_later_turn, reply("Ordinary chat"))
+    h.client.plan("leaf", inspect_later_turn, reply("Ordinary chat"))
     await h.run(conversation="goal-skill", message="Let’s chat")
     assert any("Unknown skill 'Session goal'" in m.get("content", "")
-               for m in h.provider.requests[-1]["messages"] if m["role"] == "tool")
+               for m in h.client.requests[-1]["messages"] if m["role"] == "tool")
     assert load_loaded_skills("goal-skill") == {"notes"}
     assert store.get(goal.id).paused == (disposition == "paused")
 
@@ -72,6 +72,6 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
         store.resume(goal.id)
     else:
         h.goal("goal-skill", "Arrange the next cleanup", 'leaf')
-    h.provider.plan("leaf", inspect_owned, reply("Continuing"))
+    h.client.plan("leaf", inspect_owned, reply("Continuing"))
     await h.run(conversation="goal-skill", message="Continue the goal")
     assert load_loaded_skills("goal-skill") == {"notes"}

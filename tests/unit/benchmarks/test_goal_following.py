@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 
 from tests.benchmarks.goals.harness import Episode
-from tests.integration.agent_runtime._support import ScriptedProvider, call, reply
+from tests.integration.agent_runtime._support import ScriptedClient, call, reply
 
 from tests.benchmarks.goals.scenarios import scenario_by_id
 from tests.benchmarks.goals.world import World, Clock
@@ -138,14 +138,14 @@ def last_tool(request):
 
 
 async def test_scheduled_goal_comes_back_to_the_step_in_progress_and_its_notes(tmp_path, monkeypatch):
-    provider = ScriptedProvider()
+    provider = ScriptedClient()
 
-    class Factory:
+    class Entry:
         @staticmethod
-        def from_config(_config):
+        def client(base_url):
             return provider
 
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     step = 'Inspect the delivery report and confirm delivery'
     notes = f'Sent to the library. Receipt {receipt}. The report is ready tomorrow at 9 AM.'

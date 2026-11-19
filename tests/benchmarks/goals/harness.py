@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from agent_core.control import StopRequestedError
-from agent_core.providers import ChatResponse
-from agent_core.tools._callable_schema import callable_to_json_schema
+from llm import ChatResponse
+from tool_schemas import callable_to_json_schema
 from agent_runtime import AgentRuntime, AgentRunRequest
 from agents import AgentProfile
 from agents._agent_profiles import save_agent_profile
@@ -22,8 +22,7 @@ from goals import (
 )
 from goals._scheduling import GoalWorkSource
 from scheduling import Scheduler
-from providers import _provider_class, get_provider
-from agent_core.providers import LLMConfig
+from provider_catalog import get_client, provider_entry
 from skills._store import SkillRecord, save_skill_record
 from skills._tool_categories import ToolCategory
 
@@ -71,6 +70,12 @@ class RecordedProvider:
         except Exception as error:
             self.transport_errors.append({'call': number, 'type': type(error).__name__, 'message': str(error)})
             raise
+
+    async def list_models(self):
+        return await self.provider.list_models()
+
+    def invalidate_model_cache(self):
+        self.provider.invalidate_model_cache()
 
     async def chat(self, **kwargs):
         number = self.before(kwargs, False)
@@ -122,9 +127,8 @@ class Episode:
 
     def prepare(self):
         provider = (
-            _provider_class(self.settings['provider']).from_config(LLMConfig(
-                provider=self.settings['provider'], base_url=self.settings['base_url']))
-            if self.settings['base_url'] else get_provider(self.settings['provider'])
+            provider_entry(self.settings['provider']).client(base_url=self.settings['base_url'])
+            if self.settings['base_url'] else get_client(self.settings['provider'])
         )
         self.provider = RecordedProvider(provider, self, self.output / 'requests', self.settings['max_calls'])
         config = load_config().model_copy(deep=True)
@@ -140,9 +144,9 @@ class Episode:
         ):
             self.stack.enter_context(patch(target, lambda: config))
         self.stack.enter_context(patch('conversations._store._get_conversations_dir', lambda: self.output / 'conversations'))
-        self.stack.enter_context(patch('agent_runtime._factory.get_provider', lambda _: self.provider))
-        self.stack.enter_context(patch('agent_runtime._compaction.get_provider', lambda _: self.provider))
-        self.stack.enter_context(patch('agent_runtime._compaction.load_settings', lambda: {
+        self.stack.enter_context(patch('agent_runtime._factory.get_client', lambda _: self.provider))
+        self.stack.enter_context(patch('utility_models._calls.get_client', lambda _: self.provider))
+        self.stack.enter_context(patch('utility_models._calls.load_settings', lambda: {
             'compaction_provider': self.settings['provider'], 'compaction_model': self.settings['model'],
             'compaction_options': self.settings['options'],
         }))

@@ -21,7 +21,7 @@ from agent_core.events import (
     ToolResultPayload,
     publish_event,
 )
-from agent_core.providers import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider, TokenUsage
+from llm import ChatDelta, ChatResponse, ModelClient, ModelInfo, ProviderError, TokenUsage, ToolCall
 from agent_core.agent_capabilities import AgentCapabilities
 from agent_core.tools import _execute_tool_call
 
@@ -80,13 +80,14 @@ def _persist_partial(
 
 
 async def _stream_chat_with_retries(
-    provider: Provider,
+    client: ModelClient,
     *,
     model: str,
     messages: list[dict[str, Any]],
     tools: list[Callable[..., Any]],
     options: dict[str, Any] | None = None,
     think: bool = False,
+    model_info: ModelInfo | None = None,
     retries: int = 2,
 ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
     """Yield ChatDelta tokens, then the final ChatResponse. Retries on failure.
@@ -100,36 +101,38 @@ async def _stream_chat_with_retries(
     while attempt < total_attempts:
         try:
             if attempt == 0:
-                async for chunk in provider.chat_stream(
+                async for chunk in client.chat_stream(
                     model=model,
                     messages=messages,
                     options=options,
                     tools=tools,
                     think=think,
+                    model_info=model_info,
                 ):
                     yield chunk
             else:
                 # Retry with non-streaming to avoid content duplication
-                yield await provider.chat(
+                yield await client.chat(
                     model=model,
                     messages=messages,
                     options=options,
                     tools=tools,
                     think=think,
+                    model_info=model_info,
                 )
             return
         except ProviderError as exc:
             attempt += 1
             if not exc.retryable:
                 logger.error(
-                    "provider.chat_stream failed (non-retryable): %s | model=%s",
+                    "client.chat_stream failed (non-retryable): %s | model=%s",
                     exc,
                     model,
                 )
                 raise
             delay = min(2**attempt, 8)
             logger.warning(
-                "provider.chat_stream failed (attempt %s/%s, retryable, backoff %ds): %s | model=%s",
+                "client.chat_stream failed (attempt %s/%s, retryable, backoff %ds): %s | model=%s",
                 attempt,
                 total_attempts,
                 delay,
@@ -141,7 +144,7 @@ async def _stream_chat_with_retries(
             await asyncio.sleep(delay)
         except Exception as exc:
             logger.error(
-                "provider.chat_stream failed (unexpected): %s | model=%s",
+                "client.chat_stream failed (unexpected): %s | model=%s",
                 exc,
                 model,
             )
@@ -220,7 +223,7 @@ class AgentExecutor:
         history: ConversationHistory,
         agent: Agent,
         capabilities: AgentCapabilities,
-        provider: Provider,
+        client: ModelClient,
         context: ExecutionContext,
         hooks: Sequence[Hook] | None = None,
         max_parallel_tools: int = 1,
@@ -233,7 +236,7 @@ class AgentExecutor:
                     history=history,
                     agent=agent,
                     capabilities=capabilities,
-                    provider=provider,
+                    client=client,
                     phases=_HookPhases.from_hooks(hooks or []),
                     max_parallel_tools=max_parallel_tools,
                 ).run()
@@ -248,14 +251,14 @@ class _AgentRun:
         history: ConversationHistory,
         agent: Agent,
         capabilities: AgentCapabilities,
-        provider: Provider,
+        client: ModelClient,
         phases: _HookPhases,
         max_parallel_tools: int,
     ) -> None:
         self._history = history
         self._agent = agent
         self._capabilities = capabilities
-        self._provider = provider
+        self._client = client
         self._phases = phases
         self._max_parallel_tools = max_parallel_tools
         self._usage = TokenUsage()
@@ -316,12 +319,13 @@ class _AgentRun:
         response: ChatResponse | None = None
         streamed_deltas = False
         async for chunk in _stream_chat_with_retries(
-            self._provider,
+            self._client,
             model=self._agent.model,
             messages=self._history.messages,
             tools=self._capabilities.tools,
             options=self._agent.options,
             think=self._agent.think,
+            model_info=self._agent.model_info,
         ):
             if isinstance(chunk, ChatDelta):
                 streamed_deltas = True

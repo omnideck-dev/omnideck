@@ -216,14 +216,8 @@ def goals_enabled() -> bool:
     return load_settings().get("goals_enabled", False) is True
 
 
-def aperture_enabled() -> bool:
-    """Return whether the user has enabled the experimental Tailscale Aperture provider."""
-    return load_settings().get("aperture_enabled", False) is True
-
-
 __all__ = [
     "SettingsUpdate",
-    "aperture_enabled",
     "custom_apps_enabled",
     "custom_tools_enabled",
     "goals_enabled",

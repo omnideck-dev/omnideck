@@ -3,7 +3,7 @@
 from aiohttp import web
 
 from config import load_config
-from settings import aperture_enabled, custom_apps_enabled, custom_tools_enabled, goals_enabled
+from settings import custom_apps_enabled, custom_tools_enabled, goals_enabled
 
 
 async def handle_features(_request: web.Request) -> web.Response:
@@ -14,7 +14,6 @@ async def handle_features(_request: web.Request) -> web.Response:
         "custom_tools": custom_tools_enabled(),
         "custom_apps": custom_apps_enabled(),
         "goals": goals_enabled(),
-        "aperture": aperture_enabled(),
     })
 
 
