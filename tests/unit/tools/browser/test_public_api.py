@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import inspect
+from pathlib import Path
 
 import pytest
 
+from providers import VisionModel
+from settings import SettingsFile
 from tools import (
     browse_page,
     click,
@@ -15,7 +18,7 @@ from tools import (
     fill_field,
     go_back,
     goto,
-    inspect_page,
+    make_inspect_page_tool,
     new_tab,
     press_and_hold,
     press_keys,
@@ -24,6 +27,8 @@ from tools import (
     scroll_page,
     select_option,
 )
+
+inspect_page = make_inspect_page_tool(VisionModel(SettingsFile(Path("unused")), lambda _name: None))
 
 _TOOL_SIGNATURES = {
     browse_page: "(scope: 'str | None' = None, full_page: 'bool' = False, *, tab: 'str') -> 'str'",

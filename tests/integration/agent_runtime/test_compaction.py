@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from conversations import load_events_jsonl
 
 from ._support import assert_lifecycle, call, reply
 
@@ -47,7 +46,7 @@ async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, child):
             assert message["tool_call_id"] in pending
             pending.remove(message["tool_call_id"])
     assert not pending
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     assert {e["id"] for e in persisted if e["type"] == "compaction"} == {e.id for e in compacted}
     if child:
         root_last = next(r for r in reversed(h.provider.requests) if r["model"] == "root")

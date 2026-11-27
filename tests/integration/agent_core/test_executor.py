@@ -1,7 +1,6 @@
 """Exercise the public agent core directly with the real FakeProvider protocol."""
 
 import asyncio
-import os
 from copy import deepcopy
 
 import pytest
@@ -14,24 +13,13 @@ from conversations import ConversationHistory
 from events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
 from agent_core import LoadedSkillHook, NudgeHook
 from tool_schemas import Skill
-from providers import get_provider, reset_provider
+from providers import FakeProvider
 from tests.e2e._protocol import call_tool, say
 
 
 def fake_provider():
-    """Return a fresh instance of the app's scripted fake provider, selected through MOCK_LLM."""
-    name = "integration-test-fake"
-    previous = os.environ.get("MOCK_LLM")
-    os.environ["MOCK_LLM"] = "1"
-    reset_provider(name)
-    try:
-        return get_provider(name)
-    finally:
-        reset_provider(name)
-        if previous is None:
-            os.environ.pop("MOCK_LLM", None)
-        else:
-            os.environ["MOCK_LLM"] = previous
+    """Return a fresh instance of the app's scripted fake provider."""
+    return FakeProvider()
 
 
 class RecordingProvider:

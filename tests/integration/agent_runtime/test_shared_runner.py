@@ -6,7 +6,6 @@ from copy import deepcopy
 import pytest
 
 from agent_runtime import AgentRunRequest
-from conversations import load_events_jsonl, load_loaded_skills, list_conversations
 from agent_core import get_execution_context
 from routine_runner import TaskExecutor
 from tools import remember
@@ -79,11 +78,11 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         task = h.store.create_task(routine.id, "delegate", instruction, agent_profile="child")
         run = h.store.queue_run(routine.id)
         task_result = h.store.get_task_results(run.id)[0]
-        executor = TaskExecutor(h.store, h.manager)
+        executor = TaskExecutor(h.store, h.manager, h.profiles)
         runtime = h.manager
     else:
         runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    provider = ObservedFakeProvider(fake_provider(), runtime)
     h.provider = provider
 
     if entry == "routine":
@@ -99,10 +98,10 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
                 attachments=None,
                 ))
     if entry != "routine":
-        summary = next(c for c in list_conversations() if c.conversation_id == conversation)
+        summary = next(c for c in h.files.list_conversations() if c.conversation_id == conversation)
         assert summary.turn_count == 1
         assert summary.first_message == (instruction[:200] + "..." if len(instruction) > 200 else instruction)
-    events = load_events_jsonl(conversation)
+    events = h.files.load_events(conversation)
     starts = [e for e in events if e["type"] == "agent_started"]
     completions = [e for e in events if e["type"] == "agent_completed"]
     assert len(starts) == {"root": 1, "child": 3, "routine": 2}[entry]
@@ -121,7 +120,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         assert includes_memory == (entry != "routine" and request["context"].parent_execution_id is None)
     assert runtime._runs_by_id == {}
     assert set(h.exited_agents) == {e["agent_id"] for e in starts}
-    assert load_loaded_skills(conversation) == set()
+    assert h.files.load_loaded_skills(conversation) == set()
     for tool in provider.spawn_tools.values():
         with pytest.raises(RuntimeError, match="owning parent"):
             await tool(instructions=say("must not run"), profile="leaf")
@@ -133,7 +132,7 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monk
     h.profile("child", skills=["ownership"], allow_spawn=True)
     h.profile("leaf")
     runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    provider = ObservedFakeProvider(fake_provider(), runtime)
     h.provider = provider
     rejected = []
 
@@ -155,7 +154,7 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monk
             message=spawn(child, profile="child", name="CHILD") + say("parent done"),
         ))
     assert rejected == [True]
-    starts = [e for e in load_events_jsonl("bound-owner") if e["type"] == "agent_started"]
+    starts = [e for e in h.files.load_events("bound-owner") if e["type"] == "agent_started"]
     assert len(starts) == 3
     assert starts[-1]["parent_agent_id"] == starts[1]["agent_id"]
     assert runtime._runs_by_id == {}
@@ -201,7 +200,7 @@ async def test_child_preparation_failure_leaves_no_unpaired_spawn_or_registered_
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
     runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    provider = ObservedFakeProvider(fake_provider(), runtime)
     h.provider = provider
 
     await _run(runtime, AgentRunRequest(
@@ -209,7 +208,7 @@ async def test_child_preparation_failure_leaves_no_unpaired_spawn_or_registered_
         message=spawn(say("never executes"), profile="child", name="CHILD") + say("parent recovered"),
     ))
 
-    events = load_events_jsonl("child-setup-failure")
+    events = h.files.load_events("child-setup-failure")
     assert not any(e["type"] == "spawn_requested" for e in events)
     assert len([e for e in events if e["type"] == "agent_started"]) == 1
     results = [e for e in events if e["type"] == "tool_result"]

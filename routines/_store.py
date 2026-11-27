@@ -1,4 +1,4 @@
-"""TaskStore protocol — abstract store interface for the task engine."""
+"""RoutineStore protocol — abstract store interface for routines."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Protocol
 from routines._models import Routine, Run, Task, TaskResult
 
 
-class TaskStore(Protocol):
+class RoutineStore(Protocol):
     """Abstract store interface for routines, tasks, runs, and task results.
 
     All methods are synchronous. The store is designed to be swapped from
@@ -155,4 +155,4 @@ class TaskStore(Protocol):
         ...
 
 
-__all__ = ["TaskStore"]
+__all__ = ["RoutineStore"]

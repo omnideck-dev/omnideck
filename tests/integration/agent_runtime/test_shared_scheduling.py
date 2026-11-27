@@ -2,7 +2,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from conversations import conversations_dir
 from goals import GoalChoice, GoalStep, GoalStore, GoalWorkSource
 from scheduling import Scheduler
 from routine_runner import TaskExecutor
@@ -15,7 +14,7 @@ def make_scheduler(h, tmp_path, *, capacity=1, enabled=lambda: True):
     store = h.goals
     scheduler = Scheduler(limits={"goals": capacity, "routines": capacity}, poll_interval=0.01, shutdown_timeout=0)
     scheduler.register(GoalWorkSource(store, h.manager, enabled=enabled))
-    routines = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager), h.config.routines, max_concurrent=capacity)
+    routines = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=capacity)
     scheduler.register(routines)
     return store, scheduler, routines
 
@@ -62,7 +61,7 @@ async def test_broken_goal_file_with_goals_off_still_runs_a_routine(harness, tmp
     h = harness
     h.profile()
     goal = h.goal('broken', 'A goal whose file breaks', 'leaf')
-    (conversations_dir() / 'broken' / 'goals' / goal.id / 'goal.json').write_text('{')
+    (h.files.root / 'broken' / 'goals' / goal.id / 'goal.json').write_text('{')
     store, scheduler, _routines = make_scheduler(h, tmp_path, enabled=lambda: False)
     routine = h.store.create_routine('Routine', auto_run=False)
     h.store.create_task(routine.id, 'Task', 'Run routine', agent_profile='leaf')
@@ -81,13 +80,11 @@ async def test_broken_goal_file_with_goals_off_still_runs_a_routine(harness, tmp
 
 
 async def test_archived_goal_never_wakes(harness, tmp_path):
-    from conversations import archive_conversation
-
     h = harness
     h.profile()
     store, scheduler, _ = make_scheduler(h, tmp_path)
     goal = h.goal('archived-goal', 'Review the report', 'leaf')
-    store.archive_conversation('archived-goal', lambda: archive_conversation('archived-goal'))
+    store.archive_conversation('archived-goal', lambda: h.files.archive_conversation('archived-goal'))
     try:
         await scheduler.tick(datetime.now(timezone.utc) + timedelta(days=1))
         assert not scheduler.active('goals')
@@ -198,7 +195,7 @@ async def test_scheduler_shutdown_preserves_goal_claim_for_runtime_restart(harne
     await scheduler.stop()
     assert store.get(goal.id).claim is not None
     await h.manager.close()
-    restored = GoalStore(conversations_dir())
+    restored = GoalStore(h.files.root)
     assert restored.get(goal.id).claim is not None
     assert len(restored.recover_claims()) == 1
     recovered = restored.get(goal.id)

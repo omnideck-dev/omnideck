@@ -10,6 +10,7 @@ from typing import Protocol
 from uuid import uuid4
 from integrations import IntegrationConnectionCache
 
+from artifacts import ArtifactStore
 from conversations import ConversationStore
 from browser import BrowserRuntime
 from agent_core import AgentCapabilities
@@ -17,7 +18,6 @@ from events import AgentEvent, ErrorPayload, StopRequestedError, publish_event
 from agent_core import ExecutionResult
 
 from ._extensions import RunExtension
-from ._factory import AgentFactory
 from ._models import AgentRunRequest, QueuedMessage, RunResult, RunSnapshot, SequencedEvent
 from ._session import RunSession
 
@@ -92,14 +92,14 @@ class AgentRuntime:
 
     def __init__(
         self,
-        runner: _RunExecutor | None = None,
+        runner: _RunExecutor,
         *,
-        conversations: ConversationStore | None = None,
+        conversations: ConversationStore,
+        artifacts: ArtifactStore,
         browser_runtime: BrowserRuntime | None = None,
         integration_cache: IntegrationConnectionCache | None = None,
         shutdown_timeout: float = 5.0,
         extensions: Sequence[RunExtension] = (),
-        factory: AgentFactory | None = None,
     ) -> None:
         from ._runner import AgentRunner
 
@@ -107,9 +107,10 @@ class AgentRuntime:
             if browser_runtime is not None and browser_runtime is not runner.browser_runtime:
                 raise ValueError("AgentRunner and AgentRuntime must share one browser runtime")
             browser_runtime = runner.browser_runtime
-        self.conversations = conversations if conversations is not None else ConversationStore()
+        self.conversations = conversations
+        self._artifacts = artifacts
         self._browser = browser_runtime if browser_runtime is not None else BrowserRuntime()
-        self._runner = runner if runner is not None else AgentRunner(factory=factory, browser_runtime=self._browser)
+        self._runner = runner
         self._extensions = tuple(extensions)
         self._shutdown_timeout = shutdown_timeout
         self._integration_cache = integration_cache
@@ -128,7 +129,7 @@ class AgentRuntime:
             raise RunConflictError(f"Conversation '{request.conversation_id}' already has an active run")
         # Reserve before the first await so concurrent starts cannot both enter.
         session = RunSession(
-            request, f"run_{uuid4().hex}", self.conversations,
+            request, f"run_{uuid4().hex}", self.conversations, self._artifacts,
             integration_connections=self._integration_cache.snapshot() if self._integration_cache else (),
             event_observers=self._event_observers,
         )

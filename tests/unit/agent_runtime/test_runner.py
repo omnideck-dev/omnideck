@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
-from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, AgentRunRequest, RunAdditions, RunAttachment
-from agents import AgentProfile, save_agent_profile
+from agent_runtime import AgentRuntime, AgentRunRequest, RunAdditions, RunAttachment
+from agents import AgentProfile
 from settings import load_config
-from conversations import load_events_jsonl
 from events import (
     AgentCompletedPayload,
     AgentEvent,
@@ -22,7 +21,9 @@ from events import (
     publish_event,
 )
 from agent_core import ExecutionResult, ToolLoopError, agent_span
+from skills import SkillRecord
 from tool_schemas import Skill
+from tests.unit.agent_runtime.support import Stores, make_runner, make_runtime
 
 
 class _Browser:
@@ -44,17 +45,17 @@ async def _succeed(**_kwargs: Any) -> ExecutionResult:
     return ExecutionResult("success")
 
 
-def _runtime(execute=_succeed, *, browser: _Browser | None = None, extensions=()) -> AgentRuntime:
+def _runtime(stores: Stores, execute=_succeed, *, browser: _Browser | None = None, extensions=()) -> AgentRuntime:
     class _Executor:
         async def execute(self, **kwargs: Any) -> ExecutionResult:
             return await execute(**kwargs)
 
-    runner = AgentRunner(
-        factory=AgentFactory(get_provider=lambda _: MagicMock()),
+    runner = make_runner(
+        stores,
         browser_runtime=browser if browser is not None else _Browser(),
         executor=_Executor,
     )
-    return AgentRuntime(runner, extensions=extensions)
+    return make_runtime(runner, stores, extensions=extensions)
 
 
 def _content(content: str, thinking: str | None = None) -> AgentEvent:
@@ -70,8 +71,8 @@ def _request(conversation_id: str, attachments=None) -> AgentRunRequest:
     )
 
 
-async def _run(conversation_id: str, execute=_succeed, **options: Any) -> list[AgentEvent]:
-    runtime = _runtime(execute, **options)
+async def _run(stores: Stores, conversation_id: str, execute=_succeed, **options: Any) -> list[AgentEvent]:
+    runtime = _runtime(stores, execute, **options)
     try:
         handle = await runtime.start(_request(conversation_id))
         return [record.event async for record in handle.events()]
@@ -91,18 +92,18 @@ def _profile() -> AgentProfile:
 
 
 @pytest.fixture(autouse=True)
-def _saved_profile() -> None:
-    save_agent_profile(_profile())
+def _saved_profile(stores: Stores) -> None:
+    stores.profiles.save(_profile())
 
 
-async def test_attachments_produce_model_text_and_structured_metadata(tmp_path) -> None:
+async def test_attachments_produce_model_text_and_structured_metadata(tmp_path, stores) -> None:
     """Attachment setup retains both model paths and user-facing metadata."""
     load_config().virtual_computer.home_dir = str(tmp_path / "home")
     attachments = [
         RunAttachment(base64_encoded="aaaa", content_type="image/png", filename="a.png"),
         RunAttachment(base64_encoded="bbbb", content_type="text/csv", filename=None),
     ]
-    runtime = _runtime()
+    runtime = _runtime(stores)
     try:
         handle = await runtime.start(_request("runner-attachments", attachments))
         seen = [record.event async for record in handle.events()]
@@ -119,9 +120,9 @@ async def test_attachments_produce_model_text_and_structured_metadata(tmp_path) 
     assert (uploads / "a.png").exists()
 
 
-async def test_manager_stop_before_concrete_runner_starts_skips_setup() -> None:
+async def test_manager_stop_before_concrete_runner_starts_skips_setup(stores) -> None:
     """The manager-owned stop event reaches the runner's earliest checkpoint."""
-    runtime = _runtime()
+    runtime = _runtime(stores)
     try:
         info = await runtime.start(_request("early-stop"))
         stream = info.events(after_seq=0)
@@ -133,10 +134,10 @@ async def test_manager_stop_before_concrete_runner_starts_skips_setup() -> None:
     assert [record.event.payload.type for record in records] == ["turn_end"]
 
 
-async def test_setup_failure_is_persisted_and_ends_once() -> None:
+async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
     """Fallible setup runs after persistence is subscribed."""
     conversation_id = "runner-setup-failure"
-    runtime = _runtime()
+    runtime = _runtime(stores)
     try:
         info = await runtime.start(AgentRunRequest(
             conversation_id=conversation_id, message="hello", attachments=None, profile_id="missing",
@@ -144,7 +145,7 @@ async def test_setup_failure_is_persisted_and_ends_once() -> None:
         records = [record async for record in info.events(after_seq=0)]
     finally:
         await runtime.close()
-    persisted = load_events_jsonl(conversation_id)
+    persisted = stores.files.load_events(conversation_id)
 
     assert [record.event.payload.type for record in records] == [
         "error",
@@ -154,14 +155,14 @@ async def test_setup_failure_is_persisted_and_ends_once() -> None:
     assert records[0].event.id == persisted[0]["id"]
 
 
-async def test_tool_loop_failure_is_not_duplicated() -> None:
+async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
     """A ToolLoopError keeps its specific error and one scope-owned turn_end."""
 
     async def _failing_execute(**_kwargs: Any) -> None:
         publish_event(AgentEvent(payload=ErrorPayload(type="error", message="usage limit reached")))
         raise ToolLoopError("usage limit reached")
 
-    seen = await _run("runner-tool-failure", _failing_execute)
+    seen = await _run(stores, "runner-tool-failure", _failing_execute)
     errors = [event for event in seen if event.payload.type == "error"]
 
     assert len(errors) == 1
@@ -169,7 +170,7 @@ async def test_tool_loop_failure_is_not_duplicated() -> None:
     assert [event.payload.type for event in seen].count("turn_end") == 1
 
 
-async def test_published_events_are_forwarded_once_and_in_order() -> None:
+async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
     """Runner delivery includes nested lifecycle without duplicate events."""
 
     async def _fake_tool_loop(**_kwargs: Any) -> ExecutionResult:
@@ -179,7 +180,7 @@ async def test_published_events_are_forwarded_once_and_in_order() -> None:
             publish_event(_content("secret", thinking="hidden"))
         return ExecutionResult("success")
 
-    seen = await _run("runner-event-order", _fake_tool_loop)
+    seen = await _run(stores, "runner-event-order", _fake_tool_loop)
 
     content = [(event.payload.content, event.payload.thinking) for event in seen if event.payload.type == "content"]
     assert content == [("one", None), ("secret", "hidden")]
@@ -191,24 +192,24 @@ async def test_published_events_are_forwarded_once_and_in_order() -> None:
     assert seen[-1].payload.type == "turn_end"
 
 
-async def test_runner_prepares_browser_from_agent_profile() -> None:
+async def test_runner_prepares_browser_from_agent_profile(stores) -> None:
     """The application runner passes the selected profile to Browser runtime."""
-    save_agent_profile(_profile().model_copy(update={"browser_profile_id": "empty"}))
+    stores.profiles.save(_profile().model_copy(update={"browser_profile_id": "empty"}))
     browser = _Browser()
 
-    await _run("runner-browser-profile", browser=browser)
+    await _run(stores, "runner-browser-profile", browser=browser)
 
     assert browser.prepared == [{"agent_profile_id": "profile-1", "browser_profile_id": "empty"}]
 
 
-async def test_stopped_root_lifecycle_precedes_turn_end() -> None:
+async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     """A stopped root records stopped completion before terminal delivery."""
 
     async def _stopped_tool_loop(**_kwargs: Any) -> None:
         publish_event(_content("partial"))
         raise StopRequestedError
 
-    seen = await _run("runner-stop-order", _stopped_tool_loop)
+    seen = await _run(stores, "runner-stop-order", _stopped_tool_loop)
     root_completed = [
         event
         for event in seen
@@ -246,11 +247,11 @@ def _skill():
                  tools=[check_the_calendar])
 
 
-async def _run_with(conversation_id: str, extension: _Extension, execute=None):
+async def _run_with(stores: Stores, conversation_id: str, extension: _Extension, execute=None):
     async def default_execute(**kwargs):
         return ExecutionResult("success", output="done")
 
-    runtime = _runtime(execute or default_execute, extensions=[extension])
+    runtime = _runtime(stores, execute or default_execute, extensions=[extension])
     try:
         handle = await runtime.start(_request(conversation_id))
         result = await handle.wait()
@@ -259,13 +260,13 @@ async def _run_with(conversation_id: str, extension: _Extension, execute=None):
         await runtime.close()
 
 
-async def test_run_with_no_extensions_works_as_before() -> None:
-    seen = await _run("runner-no-extensions")
+async def test_run_with_no_extensions_works_as_before(stores) -> None:
+    seen = await _run(stores, "runner-no-extensions")
     assert [event.payload.content for event in seen if event.payload.type == "user_message"] == ["hello"]
     assert seen[-1].payload.type == "turn_end"
 
 
-async def test_before_run_adds_tools_and_opening_events() -> None:
+async def test_before_run_adds_tools_and_opening_events(stores) -> None:
     opening = AgentEvent(payload=ErrorPayload(type="error", message="Opened"), model_text="The calendar changed.")
     tools: list[set[str]] = []
 
@@ -274,30 +275,30 @@ async def test_before_run_adds_tools_and_opening_events() -> None:
         return ExecutionResult("success")
 
     extension = _Extension(RunAdditions(skills=(_skill(),), opening_events=(opening,)))
-    result, seen = await _run_with("runner-opening", extension, execute)
+    result, seen = await _run_with(stores, "runner-opening", extension, execute)
     assert result.status == "success"
     assert "check_the_calendar" in tools[0]
     kinds = [event.payload.type for event in seen]
     assert kinds.index("error") < kinds.index("user_message")
-    persisted = load_events_jsonl("runner-opening")
+    persisted = stores.files.load_events("runner-opening")
     assert next(event for event in persisted if event["type"] == "error")["model_text"] == "The calendar changed."
 
 
-async def test_before_run_stops_the_run_with_stop_requested() -> None:
+async def test_before_run_stops_the_run_with_stop_requested(stores) -> None:
     execute = AsyncMock(return_value=ExecutionResult("success"))
-    result, seen = await _run_with("runner-stopped", _Extension(stop=True), execute)
+    result, seen = await _run_with(stores, "runner-stopped", _Extension(stop=True), execute)
     assert result.status == "stopped"
     execute.assert_not_awaited()
     assert not any(event.payload.type == "user_message" for event in seen)
 
 
-async def test_after_run_gets_the_result_and_shutting_down() -> None:
+async def test_after_run_gets_the_result_and_shutting_down(stores) -> None:
     extension = _Extension()
-    await _run_with("runner-after", extension)
+    await _run_with(stores, "runner-after", extension)
     assert extension.ended == [("success", False)]
 
 
-async def test_extensions_apply_only_to_the_root_execution() -> None:
+async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
     seen: list[tuple[str, set[str]]] = []
 
     async def execute(**kwargs):
@@ -313,19 +314,46 @@ async def test_extensions_apply_only_to_the_root_execution() -> None:
         return ExecutionResult("success")
 
     extension = _Extension(RunAdditions(skills=(_skill(),)))
-    await _run_with("runner-root-only", extension, execute)
+    await _run_with(stores, "runner-root-only", extension, execute)
     found = dict(seen)
     assert "check_the_calendar" in found["root"]
     assert "check_the_calendar" not in found["child"]
     assert len(extension.ended) == 1
 
 
-async def test_closing_events_publish_before_turn_end() -> None:
+async def test_closing_events_publish_before_turn_end(stores) -> None:
     closing = AgentEvent(payload=ErrorPayload(type="error", message="Closed"))
-    _, seen = await _run_with("runner-closing", _Extension(closing=(closing,)))
+    _, seen = await _run_with(stores, "runner-closing", _Extension(closing=(closing,)))
     kinds = [event.payload.type for event in seen]
     assert kinds[-2:] == ["error", "turn_end"]
     closed = seen[-2]
     assert closed.depth == 0 and closed.agent_name == "TEST"
     assert any(event["type"] == "error" and event["message"] == "Closed"
-               for event in load_events_jsonl("runner-closing"))
+               for event in stores.files.load_events("runner-closing"))
+
+
+async def test_root_run_restores_the_conversations_loaded_skills(stores) -> None:
+    stores.skills.save(SkillRecord(id="calendar", name="Calendar"))
+    stores.files.save_loaded_skills("runner-restore", frozenset({"calendar"}))
+    loaded: list[frozenset[str]] = []
+
+    async def execute(**kwargs):
+        loaded.append(kwargs["capabilities"].loaded_skill_ids)
+        return ExecutionResult("success")
+
+    await _run(stores, "runner-restore", execute)
+    assert loaded == [frozenset({"calendar"})]
+
+
+async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) -> None:
+    stores.skills.save(SkillRecord(id="calendar", name="Calendar"))
+
+    async def execute(**kwargs):
+        capabilities = kwargs["capabilities"]
+        with kwargs["context"].bind("TEST", capabilities):
+            tools = {tool.__name__: tool for tool in capabilities.tools}
+            await tools["load_skill"]("Calendar")
+        return ExecutionResult("success")
+
+    await _run(stores, "runner-persist", execute)
+    assert stores.files.load_loaded_skills("runner-persist") == {"calendar"}

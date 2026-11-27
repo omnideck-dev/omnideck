@@ -8,8 +8,8 @@ import pytest
 
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStore
-from settings import goals_enabled, save_settings
 
 from tests.unit.goals.support import create, scheduled, waiting
 
@@ -27,11 +27,14 @@ class StoppableRunner:
 
 
 @pytest.fixture
-async def app_client(tmp_path, start_server):
-    save_settings({"goals_enabled": True})
+async def app_client(tmp_path, start_server, settings, conversation_files, artifacts):
+    settings.save({"goals_enabled": True})
     store = GoalStore(tmp_path / "goals")
     runner = StoppableRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=goals_enabled)])
+    runtime = AgentRuntime(
+        runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+        extensions=[GoalRunExtension(store, enabled=settings.goals_enabled)],
+    )
     client = await start_server(agent_runtime=runtime, goal_store=store)
     yield client, store, runtime, runner
     await runtime.close()

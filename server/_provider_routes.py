@@ -18,18 +18,16 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from brokering import SupervisorError
-from llm import Provider
-from providers import get_provider, reset_provider
 from llm import ProviderError
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
-from server._provider_lookup import GET_PROVIDER_KEY
-from settings import validate_base_url, load_settings, save_settings
+from server._provider_lookup import PROVIDERS_KEY
+from settings import validate_base_url
+from server._stores import SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +96,7 @@ async def handle_list_providers(request: web.Request) -> web.Response:
     ``settings.direct_providers``; brokered providers come from singleton
     ``llm_<name>`` model-provider connections in the supervisor.
     """
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
 
     providers: list[dict[str, object]] = []
 
@@ -214,15 +212,14 @@ async def handle_add_provider(request: web.Request) -> web.Response:
             validate_base_url(spec.base_url)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        settings = load_settings()
+        settings = request.app[SETTINGS_KEY].load()
         direct = dict(settings.get("direct_providers") or {})
         direct[name] = {"base_url": spec.base_url}
-        save_settings({"direct_providers": direct})
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
 
-    # Force the next get_provider(name) to re-build, then probe.
-    reset_provider(name)
+    request.app[PROVIDERS_KEY].reset(name)
     try:
-        models = await request.app[GET_PROVIDER_KEY](name).list_models()
+        models = await request.app[PROVIDERS_KEY].get(name).list_models()
     except ProviderError as exc:
         return web.json_response(
             {
@@ -272,12 +269,12 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
     if name not in _KNOWN_PROVIDERS:
         return web.json_response({"error": f"Unknown provider: {name!r}"}, status=400)
 
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
     direct = dict(settings.get("direct_providers") or {})
     if name in direct:
         del direct[name]
-        save_settings({"direct_providers": direct})
-        reset_provider(name)
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
+        request.app[PROVIDERS_KEY].reset(name)
         return web.json_response({"ok": True})
 
     try:
@@ -301,7 +298,7 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
                 )
             except SupervisorError as exc:
                 return web.json_response({"error": _sanitize(exc.message)}, status=400)
-            reset_provider(name)
+            request.app[PROVIDERS_KEY].reset(name)
             return web.json_response({"ok": True})
 
     return web.json_response({"error": f"Provider {name!r} is not configured"}, status=404)
@@ -343,7 +340,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         logger.warning("invalid PATCH /api/providers body: %s", exc)
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
     direct = dict(settings.get("direct_providers") or {})
 
     if name in direct:
@@ -358,7 +355,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         direct[name] = {"base_url": spec.base_url}
-        save_settings({"direct_providers": direct})
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
         kind = "direct"
         stored_base_url: str | None = spec.base_url
     else:
@@ -409,9 +406,9 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         kind = "brokered"
         stored_base_url = None
 
-    reset_provider(name)
+    request.app[PROVIDERS_KEY].reset(name)
     try:
-        models = await request.app[GET_PROVIDER_KEY](name).list_models()
+        models = await request.app[PROVIDERS_KEY].get(name).list_models()
     except Exception as exc:  # noqa: BLE001 - any failure here is "couldn't reach"
         return web.json_response(
             {
@@ -438,11 +435,9 @@ def register_provider_routes(
     app: web.Application,
     *,
     supervisor: SupervisorCall = supervisor_call,
-    provider_for: Callable[[str], Provider] = get_provider,
 ) -> None:
     """Register provider API routes."""
     app[SUPERVISOR_CALL_KEY] = supervisor
-    app[GET_PROVIDER_KEY] = provider_for
     app.router.add_route("GET", "/api/providers", handle_list_providers)
     app.router.add_route("POST", "/api/providers", handle_add_provider)
     app.router.add_route("PATCH", "/api/providers/{name}", handle_update_provider)

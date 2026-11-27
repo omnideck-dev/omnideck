@@ -5,7 +5,6 @@ import json
 
 import pytest
 
-from conversations import load_events_jsonl
 from llm import ChatDelta, ProviderError
 from events import get_conversation_id, get_current_agent_id
 
@@ -77,7 +76,7 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     assert types[-1] == "turn_end"
     completed = next(r["payload"] for r in records if r["payload"]["type"] == "agent_completed")
     assert completed["status"] == outcome
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     expected_partial = "partial " if outcome == "error" else "partial tail"
     assert [r["content"] for r in persisted if r["type"] == "iteration"][0] == expected_partial
     assert types.count("error") == (1 if outcome == "error" else 0)
@@ -94,7 +93,7 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     h.provider.plan("leaf", reply("fresh turn"))
     later = await h.run(message="continue")
     assert_lifecycle(later, {"LEAF": "success"})
-    all_persisted = load_events_jsonl("contract")
+    all_persisted = h.files.load_events("contract")
     assert len({e["id"] for e in all_persisted}) == len(all_persisted)
     assert len([e for e in all_persisted if e["type"] == "agent_completed"]) == 2
 

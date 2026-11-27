@@ -9,8 +9,8 @@ import pytest
 from events import AgentEvent, UserMessagePayload
 from agent_core import ExecutionResult
 from agent_runtime import AgentRuntime
+from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStore
-from settings import goals_enabled, save_settings
 
 from tests.unit.goals.support import waiting
 
@@ -35,11 +35,14 @@ class WorkingRunner:
 
 
 @pytest.fixture
-async def queue_client(tmp_path, start_server):
-    save_settings({"goals_enabled": True})
+async def queue_client(tmp_path, start_server, settings, conversation_files, artifacts):
+    settings.save({"goals_enabled": True})
     store = GoalStore(tmp_path / "goals")
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=goals_enabled)])
+    runtime = AgentRuntime(
+        runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+        extensions=[GoalRunExtension(store, enabled=settings.goals_enabled)],
+    )
     client = await start_server(agent_runtime=runtime, goal_store=store)
     try:
         yield client, runner, runtime, store
@@ -125,11 +128,11 @@ async def test_goal_answers_route_queues_while_the_agent_works(queue_client):
     stream.close()
 
 
-async def test_goal_answers_route_refuses_stale_versions_and_disabled_goals(queue_client):
+async def test_goal_answers_route_refuses_stale_versions_and_disabled_goals(queue_client, settings):
     client, _, _, store = queue_client
     goal = waiting(store, store.create("chat-1", "Find a dentist"), "insurance", "Which insurance plan?")
     body = {"goal_id": goal.id, "answers": [{"question_id": "insurance", "question_revision": 2, "answer": "Aetna"}]}
     stale = await client.post(ANSWERS, json=body)
     assert stale.status == 409
-    save_settings({"goals_enabled": False})
+    settings.save({"goals_enabled": False})
     assert (await client.post(ANSWERS, json=body)).status == 403

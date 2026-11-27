@@ -6,10 +6,9 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from agent_core import get_execution_context
-from conversations import archive_conversation, conversations_dir, delete_conversation, load_events_jsonl
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import FileTaskStore, RoutineService, RoutineWorkSource
+from routines import FileRoutineStore, RoutineService, RoutineWorkSource
 from tests.e2e._protocol import call_tool, say, spawn
 
 from ._support import SAME_ORIGIN, app_for, fake_provider
@@ -18,7 +17,7 @@ from ._support import SAME_ORIGIN, app_for, fake_provider
 @pytest.mark.parametrize("target", ["routine", "run"])
 async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness, monkeypatch, target):
     h = harness
-    h.provider = fake_provider(monkeypatch)
+    h.provider = fake_provider()
     entered, cleaning = asyncio.Queue(), asyncio.Queue()
     release_work, release_cleanup = asyncio.Event(), asyncio.Event()
     effects = set()
@@ -87,7 +86,7 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
                     assert conversation in h.exited_conversations
                     assert handle._session.history._observers == []
                     assert not handle._session.history._async_obs_tasks
-                    events = load_events_jsonl(conversation)
+                    events = h.files.load_events(conversation)
                     ends = [event for event in events if event["type"] == "agent_completed"]
                     assert len(ends) == 3
                     assert all(event["status"] == "stopped" for event in ends)
@@ -132,7 +131,7 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
             assert not effects
             assert all(h.manager.get(handles[c].run_id) is not None for c in survivors)
             assert all(h.manager.get(handles[c].run_id) is None for c in affected)
-            assert all(not load_events_jsonl(c) for c in affected)
+            assert all(not h.files.load_events(c) for c in affected)
             if target == "routine":
                 assert h.store.get_routine(routine.id) is None
                 assert h.store.get_routine_runs(routine.id) == []
@@ -162,7 +161,7 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
 
 async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, monkeypatch):
     h = harness
-    h.provider = fake_provider(monkeypatch)
+    h.provider = fake_provider()
     entered, cleaning, release = (asyncio.Event() for _ in range(3))
 
     async def delayed_cleanup() -> str:
@@ -181,7 +180,7 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
     h.store.create_task(routine.id, "hold", call_tool("delayed_cleanup"), agent_profile="leaf")
     run = h.store.queue_run(routine.id)
     scheduler = Scheduler(limits={"routines": 4}, poll_interval=5, shutdown_timeout=0)
-    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager), h.config.routines, max_concurrent=4)
+    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=4)
     scheduler.register(runner)
     service = RoutineService(h.store, runner)
     await scheduler.tick()
@@ -202,7 +201,7 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
         if shutdown is not None:
             await asyncio.wait_for(shutdown, 5)
     assert conversation in h.exited_conversations
-    assert not load_events_jsonl(conversation)
+    assert not h.files.load_events(conversation)
     assert h.store.get_routine(routine.id) is None
 
 
@@ -210,19 +209,19 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
 async def test_store_deletes_history_and_preserves_references_for_retry(harness, monkeypatch, tmp_path, target):
     """The storage API cascades active/archived history without returning cleanup work."""
     h = harness
-    h.provider = fake_provider(monkeypatch)
+    h.provider = fake_provider()
     h.profile()
     routine = h.store.create_routine("persistent owner", auto_run=False)
     h.store.create_task(routine.id, "one", say("first history"), agent_profile="leaf")
     h.store.create_task(routine.id, "two", say("second history"), agent_profile="leaf")
     runs = [h.store.queue_run(routine.id) for _ in range(2)]
-    executor = TaskExecutor(h.store, h.manager)
+    executor = TaskExecutor(h.store, h.manager, h.profiles)
     for run in runs:
         for result in h.store.get_task_results(run.id):
             await executor.run(result, h.store.get_task(result.task_id))
     conversations = [r.conversation_id for run in runs for r in h.store.get_task_results(run.id)]
-    assert all(load_events_jsonl(c) for c in conversations)
-    assert archive_conversation(conversations[0])
+    assert all(h.files.load_events(c) for c in conversations)
+    assert h.files.archive_conversation(conversations[0])
     affected = conversations if target == "routine" else conversations[:2]
     identifier = routine.id if target == "routine" else runs[0].id
 
@@ -230,26 +229,24 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
         assert all(h.store.get_run(run.id) is not None for run in runs)
         if conversation_id == affected[1]:
             raise OSError("history storage unavailable")
-        return delete_conversation(conversation_id)
+        return h.files.delete_conversation(conversation_id)
 
-    failing = FileTaskStore(tmp_path / "routines", delete_history=fail_second_history)
+    failing = FileRoutineStore(tmp_path / "routines", delete_history=fail_second_history)
     with pytest.raises(OSError, match="history storage unavailable"):
         getattr(failing, f"delete_{target}")(identifier)
     assert h.store.get_routine(routine.id) is not None
     assert all(h.store.get_run(run.id) is not None for run in runs)
-    assert load_events_jsonl(affected[1])
+    assert h.files.load_events(affected[1])
 
-    # Reopening persistence proves the remaining cleanup references survived on
-    # disk. Previously deleted history is harmless when the operation retries.
-    reopened = FileTaskStore(tmp_path / "routines")
+    reopened = FileRoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
     assert getattr(reopened, f"delete_{target}")(identifier) is None
     for conversation in affected:
-        assert not (conversations_dir() / conversation).exists()
-        assert not (conversations_dir() / "_archived" / conversation).exists()
+        assert not (h.files.root / conversation).exists()
+        assert not (h.files.root / "_archived" / conversation).exists()
     if target == "run":
         assert reopened.get_routine(routine.id) is not None
         assert reopened.get_run(runs[1].id) is not None
-        assert all(load_events_jsonl(c) for c in conversations[2:])
+        assert all(h.files.load_events(c) for c in conversations[2:])
     else:
         assert reopened.get_routine(routine.id) is None
 
@@ -259,15 +256,15 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
 async def test_http_deletion_service_is_available_without_a_started_scheduler(harness, monkeypatch, enabled, target):
     """Startup composes the service even when the background loop cannot start yet."""
     h = harness
-    h.provider = fake_provider(monkeypatch)
+    h.provider = fake_provider()
     h.config.routines.enabled = enabled
     h.profile()
     routine = h.store.create_routine("completed history", auto_run=False)
     task = h.store.create_task(routine.id, "one", say("stored output"), agent_profile="leaf")
     run = h.store.queue_run(routine.id)
-    await TaskExecutor(h.store, h.manager).run(h.store.get_task_results(run.id)[0], task)
+    await TaskExecutor(h.store, h.manager, h.profiles).run(h.store.get_task_results(run.id)[0], task)
     conversation = h.store.get_task_results(run.id)[0].conversation_id
-    assert load_events_jsonl(conversation)
+    assert h.files.load_events(conversation)
     scheduler = Scheduler(limits=h.config.scheduling.max_concurrent, poll_interval=5, shutdown_timeout=0)
     app = app_for(h, scheduler=scheduler)
     async with TestClient(TestServer(app), headers=SAME_ORIGIN) as client:
@@ -281,4 +278,4 @@ async def test_http_deletion_service_is_available_without_a_started_scheduler(ha
             path += f"/runs/{run.id}"
         assert (await client.delete(path)).status == 200
     assert h.store.get_run(run.id) is None
-    assert not load_events_jsonl(conversation)
+    assert not h.files.load_events(conversation)

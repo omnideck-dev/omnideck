@@ -20,9 +20,6 @@ import json
 import logging
 from pathlib import Path
 
-from agents import PROFILES_SUBDIR
-from skills import SKILLS_SUBDIR
-
 logger = logging.getLogger(__name__)
 
 _DEFAULT_SKILLS_DIR = Path(__file__).resolve().parent.parent / "skills" / "default_skills"
@@ -39,7 +36,7 @@ def _install_default_skills(state_dir: Path) -> None:
     if not _DEFAULT_SKILLS_DIR.is_dir():
         logger.warning("Default skills directory not found: %s", _DEFAULT_SKILLS_DIR)
         return
-    dest = state_dir / SKILLS_SUBDIR
+    dest = state_dir / "skills"
     dest.mkdir(parents=True, exist_ok=True)
     installed = 0
     for src in _DEFAULT_SKILLS_DIR.glob("*.json"):
@@ -53,7 +50,7 @@ def _install_default_skills(state_dir: Path) -> None:
 
 
 def _grant_assistant_to_profiles(state_dir: Path) -> None:
-    profiles_dir = state_dir / PROFILES_SUBDIR
+    profiles_dir = state_dir / "agent_profiles"
     if not profiles_dir.is_dir():
         return
     for path in sorted(profiles_dir.glob("*.json")):

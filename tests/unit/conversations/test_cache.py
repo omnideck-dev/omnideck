@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import pytest
 
-from conversations import ConversationHistory
-from conversations import ConversationScope, ConversationStore, conversations_dir, save_conversation_profile
-
-cc: ConversationStore
+from conversations import ConversationFiles, ConversationStore
 
 
 def _seed_events_jsonl(conv_dir: Path, conv_id: str, user_content: str = "hi") -> None:
@@ -35,30 +32,40 @@ def _seed_events_jsonl(conv_dir: Path, conv_id: str, user_content: str = "hi") -
     (d / "events.jsonl").write_text("\n".join(lines) + "\n")
 
 
-@pytest.fixture(autouse=True)
-async def _conversation_store() -> AsyncIterator[None]:
-    """Each test owns an independent store and its resources."""
-    global cc
-    cc = ConversationStore()
-    yield
-    await cc.close()
+@pytest.fixture()
+def files(tmp_path: Path) -> ConversationFiles:
+    return ConversationFiles(tmp_path)
 
 
-async def _use_store(max_cached: int) -> None:
-    global cc
-    await cc.close()
-    cc = ConversationStore(max_cached=max_cached)
+@pytest.fixture()
+async def cc(files: ConversationFiles) -> AsyncIterator[ConversationStore]:
+    store = ConversationStore(files)
+    yield store
+    await store.close()
 
 
-async def test_get_conversation_cold_cache_no_disk_creates_empty() -> None:
+@pytest.fixture()
+async def make_store(files: ConversationFiles) -> AsyncIterator[Callable[[int], ConversationStore]]:
+    stores: list[ConversationStore] = []
+
+    def make(max_cached: int) -> ConversationStore:
+        stores.append(ConversationStore(files, max_cached=max_cached))
+        return stores[-1]
+
+    yield make
+    for store in stores:
+        await store.close()
+
+
+async def test_get_conversation_cold_cache_no_disk_creates_empty(cc) -> None:
     """No in-memory entry or on-disk history creates an empty history."""
     conv = await cc.get_or_create_conversation("brand-new-id")
     assert len(conv) == 0
 
 
-async def test_get_conversation_cold_cache_hydrates_events() -> None:
+async def test_get_conversation_cold_cache_hydrates_events(cc, files) -> None:
     """An existing events.jsonl is loaded on a cold cache."""
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "existing")
 
     conv = await cc.get_or_create_conversation("existing")
@@ -68,35 +75,34 @@ async def test_get_conversation_cold_cache_hydrates_events() -> None:
     ]
 
 
-async def test_get_conversation_warm_cache_returns_in_memory_instance() -> None:
+async def test_get_conversation_warm_cache_returns_in_memory_instance(cc, files) -> None:
     """An in-memory entry is returned as-is — no re-read from disk."""
-    conv_root = conversations_dir()
-    cached = ConversationHistory(conversation_id="cid")
-    cc._conversations["cid"] = ConversationScope(cached)
-    _seed_events_jsonl(conv_root, "cid", user_content="from-disk")
+    cached = await cc.get_or_create_conversation("cid")
+    _seed_events_jsonl(files.root, "cid", user_content="from-disk")
 
     conv = await cc.get_or_create_conversation("cid")
 
     assert conv is cached
+    assert len(conv) == 0
 
 
-async def test_get_conversation_subsequent_call_returns_same_instance() -> None:
+async def test_get_conversation_subsequent_call_returns_same_instance(cc) -> None:
     """Two calls for the same id return the same ConversationHistory object."""
     first = await cc.get_or_create_conversation("same-id")
     second = await cc.get_or_create_conversation("same-id")
     assert first is second
 
 
-async def test_get_conversation_empty_id_raises() -> None:
+async def test_get_conversation_empty_id_raises(cc) -> None:
     """Empty string is rejected."""
     with pytest.raises(ValueError, match="conversation_id is required"):
         await cc.get_or_create_conversation("")
 
 
-async def test_get_conversation_corrupted_history_falls_back_to_empty() -> None:
+async def test_get_conversation_corrupted_history_falls_back_to_empty(cc, files) -> None:
     """A malformed history.json is treated as no on-disk history."""
     cid = "corrupted"
-    conv_dir = conversations_dir() / cid
+    conv_dir = files.root / cid
     conv_dir.mkdir(parents=True)
     (conv_dir / "history.json").write_text("{not valid json", encoding="utf-8")
 
@@ -105,9 +111,9 @@ async def test_get_conversation_corrupted_history_falls_back_to_empty() -> None:
     assert len(conv) == 0
 
 
-async def test_lru_evicts_oldest_when_cap_exceeded() -> None:
+async def test_lru_evicts_oldest_when_cap_exceeded(make_store) -> None:
     """Inserting beyond the cap evicts the least-recently-used entry."""
-    await _use_store(max_cached=3)
+    cc = make_store(3)
 
     await cc.get_or_create_conversation("a")
     await cc.get_or_create_conversation("b")
@@ -120,9 +126,9 @@ async def test_lru_evicts_oldest_when_cap_exceeded() -> None:
     assert list(cc._conversations) == ["b", "c", "d"]
 
 
-async def test_lru_access_promotes_to_most_recently_used() -> None:
+async def test_lru_access_promotes_to_most_recently_used(make_store) -> None:
     """A cache hit moves the entry to the end so it survives the next eviction."""
-    await _use_store(max_cached=3)
+    cc = make_store(3)
 
     await cc.get_or_create_conversation("a")
     await cc.get_or_create_conversation("b")
@@ -138,9 +144,9 @@ async def test_lru_access_promotes_to_most_recently_used() -> None:
     assert "a" in cc._conversations
 
 
-async def test_lru_skips_active_turn() -> None:
+async def test_lru_skips_active_turn(make_store) -> None:
     """Conversations whose turn is in flight are not evicted."""
-    await _use_store(max_cached=2)
+    cc = make_store(2)
     async with cc.acquire("a"):
         await cc.get_or_create_conversation("a")
         await cc.get_or_create_conversation("b")
@@ -154,9 +160,9 @@ async def test_lru_skips_active_turn() -> None:
         assert "c" in cc._conversations
 
 
-async def test_lru_overflow_when_all_active() -> None:
+async def test_lru_overflow_when_all_active(make_store) -> None:
     """When every cached conv is mid-turn, the cache temporarily overflows."""
-    await _use_store(max_cached=2)
+    cc = make_store(2)
     async with cc.acquire("a"), cc.acquire("b"), cc.acquire("c"):
         await cc.get_or_create_conversation("a")
         await cc.get_or_create_conversation("b")
@@ -166,9 +172,9 @@ async def test_lru_overflow_when_all_active() -> None:
         assert set(cc._conversations) == {"a", "b", "c"}
 
 
-async def test_lru_does_not_evict_just_inserted_when_others_active() -> None:
+async def test_lru_does_not_evict_just_inserted_when_others_active(make_store) -> None:
     """Just-inserted conv survives even when every existing entry is mid-turn."""
-    await _use_store(max_cached=2)
+    cc = make_store(2)
     async with cc.acquire("a"), cc.acquire("b"):
         await cc.get_or_create_conversation("a")
         await cc.get_or_create_conversation("b")
@@ -178,9 +184,9 @@ async def test_lru_does_not_evict_just_inserted_when_others_active() -> None:
         assert set(cc._conversations) == {"a", "b", "c"}
 
 
-async def test_load_resume_state_marks_conversation_most_recently_used() -> None:
+async def test_load_resume_state_marks_conversation_most_recently_used(cc, files) -> None:
     """Loading resume state places the conversation at the LRU tail."""
-    conv_root = conversations_dir()
+    conv_root = files.root
 
     await cc.get_or_create_conversation("a")
 
@@ -200,7 +206,7 @@ async def test_load_resume_state_marks_conversation_most_recently_used() -> None
     assert list(cc._conversations)[-1] == "from-disk"
 
 
-async def test_resume_returns_empty_snapshot_without_persisted_events() -> None:
+async def test_resume_returns_empty_snapshot_without_persisted_events(cc) -> None:
     """Loading before the first event returns the normal snapshot shape."""
     result = await cc.load_conversation_resume_state("just-reserved")
 
@@ -209,9 +215,9 @@ async def test_resume_returns_empty_snapshot_without_persisted_events() -> None:
     assert "just-reserved" in cc._conversations
 
 
-async def test_resume_returns_complete_persisted_event_log() -> None:
+async def test_resume_returns_complete_persisted_event_log(cc, files) -> None:
     """Resume returns persisted records without a second UI allowlist."""
-    conv_root = conversations_dir()
+    conv_root = files.root
     conv_dir = conv_root / "spawn-conv"
     conv_dir.mkdir(parents=True, exist_ok=True)
     (conv_dir / "events.jsonl").write_text(
@@ -233,11 +239,11 @@ async def test_resume_returns_complete_persisted_event_log() -> None:
     assert "context_usage" in types
 
 
-async def test_load_resume_state_returns_saved_profile() -> None:
+async def test_load_resume_state_returns_saved_profile(cc, files) -> None:
     """Resume state surfaces the conversation's locked-in agent profile."""
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "c-prof")
-    save_conversation_profile("c-prof", "research")
+    files.save_conversation_profile("c-prof", "research")
 
     result = await cc.load_conversation_resume_state("c-prof")
 
@@ -245,9 +251,9 @@ async def test_load_resume_state_returns_saved_profile() -> None:
     assert result.profile_id == "research"
 
 
-async def test_load_resume_state_profile_none_when_unset() -> None:
+async def test_load_resume_state_profile_none_when_unset(cc, files) -> None:
     """A conversation with no saved profile resumes with None."""
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "c-old")
 
     result = await cc.load_conversation_resume_state("c-old")
@@ -256,13 +262,13 @@ async def test_load_resume_state_profile_none_when_unset() -> None:
     assert result.profile_id is None
 
 
-async def test_resume_returns_browser_tabs_sidecar() -> None:
+async def test_resume_returns_browser_tabs_sidecar(cc, files) -> None:
     """Resume carries the latest-per-tab snapshots from browser_tabs.json.
 
     Screenshots are not in the event log.
     """
     import json
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "c-tabs")
     (conv_root / "c-tabs" / "browser_tabs.json").write_text(json.dumps({
         "1": {"tab_id": "1", "url": "https://a.example", "title": "A",
@@ -278,10 +284,10 @@ async def test_resume_returns_browser_tabs_sidecar() -> None:
     assert tab["agent_id"] == "root.test.1"
 
 
-async def test_resume_returns_terminal_sidecar() -> None:
+async def test_resume_returns_terminal_sidecar(cc, files) -> None:
     """Resume carries the per-agent terminal transcripts from terminal.json."""
     import json
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "c-term")
     (conv_root / "c-term" / "terminal.json").write_text(json.dumps({
         "root.test.1": [{"cmd_id": "c-1", "cmd": "ls", "status": "completed",
@@ -298,9 +304,9 @@ async def test_resume_returns_terminal_sidecar() -> None:
     assert entry["stdout"] == "a.txt\n"
 
 
-async def test_warm_resume_reads_complete_log_from_disk() -> None:
+async def test_warm_resume_reads_complete_log_from_disk(cc, files) -> None:
     """A warm cache cannot narrow the durable resume payload."""
-    conv_root = conversations_dir()
+    conv_root = files.root
     _seed_events_jsonl(conv_root, "c-warm")
     path = conv_root / "c-warm" / "events.jsonl"
     with path.open("a", encoding="utf-8") as stream:
@@ -312,8 +318,8 @@ async def test_warm_resume_reads_complete_log_from_disk() -> None:
             '"compaction_threshold":0.75,"iteration":1,"max_iterations":10}\n',
         )
 
-    await cc.get_or_create_conversation("c-warm")
-    cc._conversations["c-warm"].history.seed_events([])
+    warm = await cc.get_or_create_conversation("c-warm")
+    warm.seed_events([])
 
     result = await cc.load_conversation_resume_state("c-warm")
 
@@ -323,8 +329,8 @@ async def test_warm_resume_reads_complete_log_from_disk() -> None:
     ]
 
 
-async def test_nested_conversation_leases_survive_inner_exit_and_release_on_failure() -> None:
-    await _use_store(max_cached=1)
+async def test_nested_conversation_leases_survive_inner_exit_and_release_on_failure(make_store) -> None:
+    cc = make_store(1)
     with pytest.raises(RuntimeError, match="owner failed"):
         async with cc.acquire("leased"):
             await cc.get_or_create_conversation("leased")

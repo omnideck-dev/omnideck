@@ -13,13 +13,13 @@ from integrations import IntegrationConnectionCache
 
 from agent_runtime import (
     RunConflictError,
-    AgentRuntime,
     AgentRuntimeClosedError,
     AgentRunRequest,
     InvalidRunCursorError,
     SequencedEvent,
 )
 from events import AgentEvent, ErrorPayload, TurnEndPayload
+from tests.unit.agent_runtime.support import make_runtime
 
 
 def _request(conversation_id: str = "conversation-1") -> AgentRunRequest:
@@ -115,7 +115,7 @@ async def _collect_stream(stream) -> list[SequencedEvent]:
     return [record async for record in stream]
 
 
-async def test_run_admission_captures_snapshot_before_execution_and_next_run_sees_changes():
+async def test_run_admission_captures_snapshot_before_execution_and_next_run_sees_changes(stores):
     service = AsyncMock()
     service.list_connections.return_value = [{
         "id": "work", "slug": "gmail", "state": "running",
@@ -134,7 +134,7 @@ async def test_run_admission_captures_snapshot_before_execution_and_next_run_see
             assert session.integration_connections is observed[-1]
             return ExecutionResult("success")
 
-    manager = AgentRuntime(SnapshotRunner(), integration_cache=cache)
+    manager = make_runtime(SnapshotRunner(), stores, integration_cache=cache)
     try:
         await asyncio.wait_for(cache.wait_loaded(), 1)
         before = cache.snapshot()
@@ -148,17 +148,17 @@ async def test_run_admission_captures_snapshot_before_execution_and_next_run_see
         second = await manager.start(_request())
         await second.wait()
         assert observed == [before, ()]
-        assert service.list_connections.await_count == 2  # neither run did discovery I/O
+        assert service.list_connections.await_count == 2
     finally:
         release.set()
         await manager.close()
         await cache.close()
 
 
-async def test_disconnect_only_closes_subscriber_and_runner_keeps_running() -> None:
+async def test_disconnect_only_closes_subscriber_and_runner_keeps_running(stores) -> None:
     """Closing a subscription must not cancel its background runner."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
     info = await manager.start(_request())
     first_stream = info.events(after_seq=0)
 
@@ -185,10 +185,10 @@ async def test_disconnect_only_closes_subscriber_and_runner_keeps_running() -> N
     assert manager.get(info.run_id) is None
 
 
-async def test_second_subscriber_gets_replay_then_live_events_in_order() -> None:
+async def test_second_subscriber_gets_replay_then_live_events_in_order(stores) -> None:
     """A later subscriber receives retained records before newly emitted ones."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
     info = await manager.start(_request())
     initial_stream = info.events(after_seq=0)
 
@@ -211,10 +211,10 @@ async def test_second_subscriber_gets_replay_then_live_events_in_order() -> None
     assert [record.event.payload.type for record in tail] == ["turn_end"]
 
 
-async def test_event_ids_resolve_to_resume_sequences() -> None:
+async def test_event_ids_resolve_to_resume_sequences(stores) -> None:
     """Persisted event IDs can locate the correct active-run replay cursor."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
     info = await manager.start(_request())
     stream = info.events(after_seq=0)
 
@@ -234,10 +234,10 @@ async def test_event_ids_resolve_to_resume_sequences() -> None:
     await collect_task
 
 
-async def test_concurrent_starts_reserve_conversation_once() -> None:
+async def test_concurrent_starts_reserve_conversation_once(stores) -> None:
     """Concurrent starts cannot create two runs for one conversation."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
 
     results = await asyncio.gather(
         manager.start(_request()),
@@ -258,10 +258,10 @@ async def test_concurrent_starts_reserve_conversation_once() -> None:
     await collect_task
 
 
-async def test_stop_before_runner_starts_is_not_lost() -> None:
+async def test_stop_before_runner_starts_is_not_lost(stores) -> None:
     """The manager-owned stop event records a stop before task scheduling."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
     info = await manager.start(_request())
     stream = info.events(after_seq=0)
 
@@ -272,7 +272,7 @@ async def test_stop_before_runner_starts_is_not_lost() -> None:
     assert (await info.wait()).status == "stopped"
 
 
-async def test_runtime_normalizes_unexpected_runner_failure() -> None:
+async def test_runtime_normalizes_unexpected_runner_failure(stores) -> None:
     """The runtime supplies an error and terminal event even for an unexpected runner failure."""
 
     async def failing_runner(
@@ -282,7 +282,7 @@ async def test_runtime_normalizes_unexpected_runner_failure() -> None:
     ) -> None:
         raise RuntimeError("setup exploded")
 
-    manager = AgentRuntime(CallbackRunner(failing_runner))
+    manager = make_runtime(CallbackRunner(failing_runner), stores)
     info = await manager.start(_request())
     records = await _collect_stream(
         info.events(after_seq=0),
@@ -292,7 +292,7 @@ async def test_runtime_normalizes_unexpected_runner_failure() -> None:
     assert manager.active_for_conversation("conversation-1") is None
 
 
-async def test_runner_owned_failure_events_are_not_duplicated() -> None:
+async def test_runner_owned_failure_events_are_not_duplicated(stores) -> None:
     """The manager retains exactly the domain events published by its runner."""
 
     async def failing_runner(
@@ -304,7 +304,7 @@ async def test_runner_owned_failure_events_are_not_duplicated() -> None:
         emit(_turn_end())
         raise RuntimeError("provider unavailable")
 
-    manager = AgentRuntime(CallbackRunner(failing_runner))
+    manager = make_runtime(CallbackRunner(failing_runner), stores)
     info = await manager.start(_request())
     records = await _collect_stream(
         info.events(after_seq=0),
@@ -316,7 +316,7 @@ async def test_runner_owned_failure_events_are_not_duplicated() -> None:
     ]
 
 
-async def test_normal_runner_turn_end_is_not_duplicated() -> None:
+async def test_normal_runner_turn_end_is_not_duplicated(stores) -> None:
     """A successful run contains only the terminal event its runner emitted."""
 
     async def runner(
@@ -326,7 +326,7 @@ async def test_normal_runner_turn_end_is_not_duplicated() -> None:
     ) -> None:
         emit(_turn_end())
 
-    manager = AgentRuntime(CallbackRunner(runner))
+    manager = make_runtime(CallbackRunner(runner), stores)
     info = await manager.start(_request())
     records = await _collect_stream(
         info.events(after_seq=0),
@@ -335,7 +335,7 @@ async def test_normal_runner_turn_end_is_not_duplicated() -> None:
     assert [record.event.payload.type for record in records] == ["turn_end"]
 
 
-async def test_fast_completion_is_pruned_but_initial_subscription_finishes() -> None:
+async def test_fast_completion_is_pruned_but_initial_subscription_finishes(stores) -> None:
     """An initial subscriber keeps its captured run after manager pruning."""
 
     async def immediate_runner(
@@ -345,7 +345,7 @@ async def test_fast_completion_is_pruned_but_initial_subscription_finishes() -> 
     ) -> None:
         return
 
-    manager = AgentRuntime(CallbackRunner(immediate_runner))
+    manager = make_runtime(CallbackRunner(immediate_runner), stores)
     info = await manager.start(_request())
     stream = info.events(after_seq=0)
 
@@ -356,10 +356,10 @@ async def test_fast_completion_is_pruned_but_initial_subscription_finishes() -> 
     assert manager.get(info.run_id) is None
 
 
-async def test_invalid_and_unknown_cursors_are_rejected() -> None:
+async def test_invalid_and_unknown_cursors_are_rejected(stores) -> None:
     """Subscribers cannot request negative, future, or unknown cursors."""
     runner = ControlledRunner()
-    manager = AgentRuntime(runner)
+    manager = make_runtime(runner, stores)
     info = await manager.start(_request())
     stream = info.events(after_seq=0)
 
@@ -374,7 +374,7 @@ async def test_invalid_and_unknown_cursors_are_rejected() -> None:
     await collect_task
 
 
-async def test_close_requests_stop_and_rejects_new_work() -> None:
+async def test_close_requests_stop_and_rejects_new_work(stores) -> None:
     """Manager shutdown requests graceful stop and closes admission."""
     stopped = asyncio.Event()
     started = asyncio.Event()
@@ -388,7 +388,7 @@ async def test_close_requests_stop_and_rejects_new_work() -> None:
         await stop_event.wait()
         stopped.set()
 
-    manager = AgentRuntime(CallbackRunner(stop_aware_runner))
+    manager = make_runtime(CallbackRunner(stop_aware_runner), stores)
     await manager.start(_request())
     await started.wait()
 
@@ -400,7 +400,7 @@ async def test_close_requests_stop_and_rejects_new_work() -> None:
         await manager.start(_request("conversation-2"))
 
 
-async def test_close_cancels_runner_after_shutdown_timeout() -> None:
+async def test_close_cancels_runner_after_shutdown_timeout(stores) -> None:
     """A runner that ignores Stop is cancelled after the shutdown deadline."""
     started = asyncio.Event()
     cancelled = asyncio.Event()
@@ -417,7 +417,7 @@ async def test_close_cancels_runner_after_shutdown_timeout() -> None:
             cancelled.set()
             raise
 
-    manager = AgentRuntime(CallbackRunner(stuck_runner), shutdown_timeout=0.001)
+    manager = make_runtime(CallbackRunner(stuck_runner), stores, shutdown_timeout=0.001)
     await manager.start(_request())
     await started.wait()
 

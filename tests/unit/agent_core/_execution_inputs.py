@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -19,7 +18,7 @@ from agent_core import (
 from events import AgentEvent, ExecutionControl, get_current_agent_id
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
-from providers import get_provider, reset_provider
+from providers import FakeProvider
 
 TEST_AGENT_ID = "test-agent"
 TEST_AGENT_NAME = "test-agent"
@@ -180,16 +179,5 @@ def call_tool_sync(tool: Callable[..., Any], arguments: dict[str, Any], *, name:
 
 
 def fake_provider() -> Any:
-    """Return a fresh instance of the app's scripted fake provider, selected through MOCK_LLM."""
-    name = "unit-test-fake"
-    previous = os.environ.get("MOCK_LLM")
-    os.environ["MOCK_LLM"] = "1"
-    reset_provider(name)
-    try:
-        return get_provider(name)
-    finally:
-        reset_provider(name)
-        if previous is None:
-            os.environ.pop("MOCK_LLM", None)
-        else:
-            os.environ["MOCK_LLM"] = previous
+    """Return a fresh instance of the app's scripted fake provider."""
+    return FakeProvider()

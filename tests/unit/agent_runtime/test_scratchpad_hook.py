@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
 from agent_core import ExecutionResult
-from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRuntime
-from agents import AgentProfile, save_agent_profile
+from agent_runtime import AgentRunRequest
+from agents import AgentProfile
+from tests.unit.agent_runtime.support import Stores, make_runner, make_runtime
 
 
 class _Browser:
@@ -24,13 +24,13 @@ class _Browser:
 
 
 @pytest.fixture(autouse=True)
-def _saved_profile() -> None:
-    save_agent_profile(AgentProfile(
+def _saved_profile(stores: Stores) -> None:
+    stores.profiles.save(AgentProfile(
         id="profile-1", name="Test", provider="ollama", model="test-model", system_prompt="test", skills=[],
     ))
 
 
-async def _after_tool(tool_name: str, arguments: dict[str, Any], result: str) -> list[str]:
+async def _after_tool(stores: Stores, tool_name: str, arguments: dict[str, Any], result: str) -> list[str]:
     seen: list[str] = []
 
     class _Executor:
@@ -39,13 +39,13 @@ async def _after_tool(tool_name: str, arguments: dict[str, Any], result: str) ->
                 seen.append(hook.after_tool(tool_name, arguments, result))
             return ExecutionResult("success")
 
-    runner = AgentRunner(
-        factory=AgentFactory(get_provider=lambda _: MagicMock()),
+    runner = make_runner(
+        stores,
         browser_runtime=_Browser(),
         hooks=lambda *_args, **_kwargs: [],
         executor=_Executor,
     )
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.start(AgentRunRequest(conversation_id="scratch", message="hi", attachments=None, profile_id="profile-1"))
         [record async for record in handle.events()]
@@ -55,15 +55,15 @@ async def _after_tool(tool_name: str, arguments: dict[str, Any], result: str) ->
 
 
 @pytest.mark.unit
-async def test_other_tools_pass_through_silently(capsys):
-    assert await _after_tool("open_url", {"url": "http://example.com"}, "ok") == ["ok"]
+async def test_other_tools_pass_through_silently(stores, capsys):
+    assert await _after_tool(stores, "open_url", {"url": "http://example.com"}, "ok") == ["ok"]
     assert "Scratchpad" not in capsys.readouterr().err
 
 
 @pytest.mark.unit
-async def test_write_shows_key_and_truncated_value(capsys):
+async def test_write_shows_key_and_truncated_value(stores, capsys):
     result = str({"status": "ok", "key": "card_3", "value": "queen"})
-    assert await _after_tool("save_to_scratchpad", {"key": "card_3", "value": "queen" + "x" * 300}, result) == [result]
+    assert await _after_tool(stores, "save_to_scratchpad", {"key": "card_3", "value": "queen" + "x" * 300}, result) == [result]
 
     err = capsys.readouterr().err
     assert "Scratchpad Write" in err
@@ -73,9 +73,9 @@ async def test_write_shows_key_and_truncated_value(capsys):
 
 
 @pytest.mark.unit
-async def test_recall_of_one_key_shows_its_value(capsys):
+async def test_recall_of_one_key_shows_its_value(stores, capsys):
     result = json.dumps({"status": "ok", "key": "card_3", "value": "queen"})
-    assert await _after_tool("recall_from_scratchpad", {"key": "card_3"}, result) == [result]
+    assert await _after_tool(stores, "recall_from_scratchpad", {"key": "card_3"}, result) == [result]
 
     err = capsys.readouterr().err
     assert "Scratchpad Read" in err
@@ -84,8 +84,8 @@ async def test_recall_of_one_key_shows_its_value(capsys):
 
 
 @pytest.mark.unit
-async def test_recall_of_all_items_lists_them(capsys):
-    await _after_tool("recall_from_scratchpad", {}, json.dumps({"status": "ok", "items": {"a": "1", "b": "2"}}))
+async def test_recall_of_all_items_lists_them(stores, capsys):
+    await _after_tool(stores, "recall_from_scratchpad", {}, json.dumps({"status": "ok", "items": {"a": "1", "b": "2"}}))
 
     err = capsys.readouterr().err
     assert "2 items" in err
@@ -94,15 +94,15 @@ async def test_recall_of_all_items_lists_them(capsys):
 
 
 @pytest.mark.unit
-async def test_recall_of_empty_scratchpad_says_so(capsys):
-    await _after_tool("recall_from_scratchpad", {}, json.dumps({"status": "ok", "items": {}}))
+async def test_recall_of_empty_scratchpad_says_so(stores, capsys):
+    await _after_tool(stores, "recall_from_scratchpad", {}, json.dumps({"status": "ok", "items": {}}))
 
     assert "empty" in capsys.readouterr().err
 
 
 @pytest.mark.unit
-async def test_recall_of_missing_key_says_not_found(capsys):
-    await _after_tool("recall_from_scratchpad", {"key": "missing"}, json.dumps({"status": "not_found", "key": "missing"}))
+async def test_recall_of_missing_key_says_not_found(stores, capsys):
+    await _after_tool(stores, "recall_from_scratchpad", {"key": "missing"}, json.dumps({"status": "not_found", "key": "missing"}))
 
     err = capsys.readouterr().err
     assert "not found" in err

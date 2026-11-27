@@ -19,8 +19,8 @@ from collections.abc import Callable
 from aiohttp import web
 from aiohttp.web import Request, Response
 
-from artifacts import delete_artifact, get_artifact, list_artifacts, prune_missing, reconcile
-from conversations import conversation_exists, load_conversation_metadata
+from conversations import ConversationFiles
+from server._stores import ARTIFACTS_KEY, CONVERSATION_FILES_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ def _is_truthy(value: str | None) -> bool:
     return value is not None and value.lower() in ("1", "true", "yes")
 
 
-def _title_resolver() -> Callable[[str], str | None]:
+def _title_resolver(files: ConversationFiles) -> Callable[[str], str | None]:
     """Return a function mapping a conversation id to its display title.
 
     Caches per id so a list spanning many artifacts in one conversation reads
@@ -41,8 +41,8 @@ def _title_resolver() -> Callable[[str], str | None]:
 
     def title_for(conversation_id: str) -> str | None:
         if conversation_id not in cache:
-            if conversation_exists(conversation_id):
-                title = (load_conversation_metadata(conversation_id).get("title") or "").strip()
+            if files.conversation_exists(conversation_id):
+                title = (files.load_conversation_metadata(conversation_id).get("title") or "").strip()
                 cache[conversation_id] = title or "Untitled"
             else:
                 cache[conversation_id] = None
@@ -60,8 +60,9 @@ async def list_artifacts_handler(request: Request) -> Response:
     gone), joined in here from the conversation store.
     """
     conversation_id = request.query.get("conversation_id")
-    views = reconcile(list_artifacts(conversation_id))
-    title_for = _title_resolver()
+    store = request.app[ARTIFACTS_KEY]
+    views = store.reconcile(store.list(conversation_id))
+    title_for = _title_resolver(request.app[CONVERSATION_FILES_KEY])
     for view in views:
         view.conversation_title = title_for(view.conversation_id)
     return web.json_response({"artifacts": [v.model_dump() for v in views]})
@@ -71,7 +72,7 @@ async def delete_artifact_handler(request: Request) -> Response:
     """Remove one artifact from the index; ?delete_file=true also unlinks it."""
     artifact_id = request.match_info["artifact_id"]
     delete_file = _is_truthy(request.query.get("delete_file"))
-    removed = delete_artifact(artifact_id, delete_file=delete_file)
+    removed = request.app[ARTIFACTS_KEY].delete(artifact_id, delete_file=delete_file)
     if not removed:
         return web.json_response({"error": "Artifact not found"}, status=404)
     return web.Response(status=204)
@@ -79,18 +80,19 @@ async def delete_artifact_handler(request: Request) -> Response:
 
 async def get_artifact_handler(request: Request) -> Response:
     """Return one artifact with the same live overlays as the collection."""
-    artifact = get_artifact(request.match_info["artifact_id"])
+    store = request.app[ARTIFACTS_KEY]
+    artifact = store.get(request.match_info["artifact_id"])
     if artifact is None:
         return web.json_response({"error": "Artifact not found"}, status=404)
-    view = reconcile([artifact])[0]
-    view.conversation_title = _title_resolver()(view.conversation_id)
+    view = store.reconcile([artifact])[0]
+    view.conversation_title = _title_resolver(request.app[CONVERSATION_FILES_KEY])(view.conversation_id)
     return web.json_response(view.model_dump())
 
 
 async def prune_missing_handler(request: Request) -> Response:
     """Drop entries whose file no longer exists (optionally one conversation)."""
     conversation_id = request.query.get("conversation_id")
-    removed = prune_missing(conversation_id)
+    removed = request.app[ARTIFACTS_KEY].prune_missing(conversation_id)
     return web.json_response({"removed": removed})
 
 

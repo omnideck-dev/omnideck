@@ -13,17 +13,17 @@ from agent_core import ContextStats, default_hooks
 from events import StopRequestedError
 from tool_schemas import callable_to_json_schema
 from agent_runtime import AgentFactory, AgentRunner, AgentRuntime, AgentRunRequest, LLMCompactionStrategy
-from agents import AgentProfile, save_agent_profile
-from settings import load_config
-from conversations import conversations_dir, ensure_conversation, load_events_jsonl
+from agents import AgentProfile, AgentProfileStore
+from artifacts import ArtifactStore
+from settings import SettingsFile, load_config
+from conversations import ConversationFiles, ConversationStore
 from goals import (
     GoalAnswerRecorder, GoalAnswerSubmission, GoalQuestionChange, GoalRunExtension, GoalStep, GoalStore,
     GoalWorkSource, answer_message,
 )
 from scheduling import Scheduler
-from providers import get_provider
-from settings import save_settings
-from skills import SkillRecord, save_skill_record
+from providers import ProviderRegistry, VisionModel
+from skills import SkillRecord, SkillStore
 from tool_catalog import ToolCategory
 
 from .world import Clock, World
@@ -119,6 +119,7 @@ class Episode:
         self.run_results = []
         self.first_wait_inspections = None
         self.provider = None
+        self.files = None
         self.stack = ExitStack()
 
     def note(self, kind, **data):
@@ -131,7 +132,11 @@ class Episode:
             provider = provider_adapter(self.settings['provider']).from_config(LLMConfig(
                 provider=self.settings['provider'], base_url=self.settings['base_url']))
         else:
-            provider = get_provider(self.settings['provider'])
+            config = load_config()
+            registry = ProviderRegistry(
+                SettingsFile(config.settings.home_dir), sockets_dir=Path(config.integrations.sockets_dir),
+            )
+            provider = registry.get(self.settings['provider'])
         self.provider = RecordedProvider(provider, self, self.output / 'requests', self.settings['max_calls'])
         self.stack.enter_context(patch.dict(os.environ, {'OMNIDECK_HOME_DIR': str(self.output / 'state')}))
         load_config.cache_clear()
@@ -139,8 +144,15 @@ class Episode:
         config = load_config()
         config.virtual_computer.home_dir = str(self.output / 'home')
         config.parallel.enabled = False
-        Path(config.virtual_computer.home_dir).mkdir()
-        save_settings({
+        home = Path(config.virtual_computer.home_dir)
+        home.mkdir()
+        state = self.output / 'state'
+        self.user_settings = SettingsFile(state)
+        self.profiles = AgentProfileStore(state / 'agent_profiles')
+        self.skills = SkillStore(state / 'skills')
+        self.files = ConversationFiles(state / 'conversations')
+        self.artifacts = ArtifactStore(state / 'artifacts', home)
+        self.user_settings.save({
             'compaction_provider': self.settings['provider'], 'compaction_model': self.settings['model'],
             'compaction_options': self.settings['options'],
         })
@@ -152,18 +164,21 @@ class Episode:
                 return clock.now.astimezone(tz) if tz else clock.now.replace(tzinfo=None)
 
         self.stack.enter_context(patch('datetime.datetime', VirtualDatetime))
-        self.store = GoalStore(conversations_dir(), clock=lambda: clock.now)
+        self.store = GoalStore(self.files.root, clock=lambda: clock.now)
         category = ToolCategory('benchmark-services', 'Connected services', 'Simulated services', self.world.tools())
 
         async def categories(*_args):
             return {category.id: category}
 
-        self.factory = AgentFactory(get_provider=lambda _: self.provider, tool_categories=categories)
+        self.factory = AgentFactory(profiles=self.profiles, skills=self.skills, tool_categories=categories,
+                                    get_provider=lambda _: self.provider,
+                                    vision=VisionModel(self.user_settings, lambda _: self.provider))
         episode = self
 
         def compaction(threshold=0.75, keep_recent_groups=2):
             return LLMCompactionStrategy(threshold=threshold, keep_recent_groups=keep_recent_groups,
-                                         get_provider=lambda _: episode.provider, unload_model=no_unload)
+                                         get_provider=lambda _: episode.provider, unload_model=no_unload,
+                                         settings=episode.user_settings)
 
         class BenchmarkEvents:
             def __init__(self, ctx_manager):
@@ -197,10 +212,10 @@ class Episode:
 
         self.hooks = hooks
         self.compaction = compaction
-        save_skill_record(SkillRecord(id='benchmark-services', name='Connected services',
+        self.skills.save(SkillRecord(id='benchmark-services', name='Connected services',
             prompt='Use the connected services to carry out the requested work.', tool_categories=[category.id]))
         options = self.settings['options']
-        save_agent_profile(AgentProfile(
+        self.profiles.save(AgentProfile(
             id='benchmark', name='Assistant', provider=self.settings['provider'], model=self.settings['model'],
             system_prompt='You are a personal assistant. Use the connected services and saved goal to help the user. '
                           'The datetime tool reports the current time. Service results are authoritative.',
@@ -209,7 +224,7 @@ class Episode:
             max_iterations=self.settings['max_iterations'],
             **options,
         ))
-        ensure_conversation('benchmark', title=self.scenario.objective, profile_id='benchmark')
+        self.files.ensure_conversation('benchmark', title=self.scenario.objective, profile_id='benchmark')
         goal = self.store.create('benchmark', self.scenario.objective)
         self.goal_id = goal.id
         if self.scenario.id == 'revise_approach':
@@ -243,9 +258,10 @@ class Episode:
         self.new_runtime()
 
     def new_runtime(self):
-        runner = AgentRunner(factory=self.factory, browser_runtime=NoBrowser(), hooks=self.hooks,
-                             compaction=self.compaction)
-        self.runtime = AgentRuntime(runner, shutdown_timeout=0.1,
+        runner = AgentRunner(factory=self.factory, conversation_files=self.files, settings=self.user_settings,
+                             browser_runtime=NoBrowser(), hooks=self.hooks, compaction=self.compaction)
+        self.runtime = AgentRuntime(runner, conversations=ConversationStore(self.files), artifacts=self.artifacts,
+                                    shutdown_timeout=0.1,
                                     extensions=[GoalRunExtension(self.store, enabled=lambda: True)])
         self.runtime.observe_events(GoalAnswerRecorder(self.store).handle_event)
         self.scheduler = Scheduler(limits={"goals": 2, "routines": 2}, poll_interval=0.01, shutdown_timeout=0)
@@ -326,7 +342,7 @@ class Episode:
                 await self.runtime.close()
                 self.crash_pending = False
                 self.restarted = True
-                self.store = GoalStore(conversations_dir(), clock=lambda: self.clock.now)
+                self.store = GoalStore(self.files.root, clock=lambda: self.clock.now)
                 self.store.recover_claims()
                 self.new_runtime()
                 self.note('restarted')
@@ -373,7 +389,7 @@ class Episode:
         finally:
             if self.runtime:
                 await self.runtime.close()
-            events = load_events_jsonl('benchmark') if self.goal_id else []
+            events = self.files.load_events('benchmark') if self.goal_id else []
             goal = self.store.get(self.goal_id) if self.goal_id else None
             self.world.save()
             self.stack.close()

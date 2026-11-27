@@ -111,8 +111,10 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         # or intercepted response fixtures: the runtime generated this hierarchy.
         events = json.loads(
             container_exec(
-                "import json\nfrom conversations import load_events_jsonl\n"
-                f"print(json.dumps(load_events_jsonl({result['conversation_id']!r})))\n"
+                "import json\nfrom pathlib import Path\n"
+                "from conversations import ConversationFiles\nfrom settings import load_config\n"
+                "files = ConversationFiles(Path(load_config().settings.home_dir) / 'conversations')\n"
+                f"print(json.dumps(files.load_events({result['conversation_id']!r})))\n"
             )
         )
         started = {e["agent_name"]: e for e in events if e["type"] == "agent_started"}

@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 
 import pytest
 
+from conversations import ConversationFiles
 from settings import NotificationsConfig, RoutinesConfig
 from routines import RoutineWorkSource
-from routines import FileTaskStore
+from routines import FileRoutineStore
 
 NOW = datetime(2026, 11, 18, tzinfo=timezone.utc)
 
@@ -41,7 +42,8 @@ class Notifier:
 
 
 def source_for(tmp_path, executor, *, notifier=None, notifications=None):
-    store = FileTaskStore(tmp_path / "routines")
+    history = ConversationFiles(tmp_path / "conversations")
+    store = FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
     config = RoutinesConfig(notifications=notifications or NotificationsConfig(enabled=True))
     return store, RoutineWorkSource(store, executor, config, max_concurrent=3, notifier=notifier)
 

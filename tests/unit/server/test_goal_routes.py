@@ -8,33 +8,30 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp import web
 
-from agents import AgentProfile, delete_agent_profile, save_agent_profile
-from conversations import (
-    ConversationStore, conversation_exists, conversations_dir, list_conversations, load_conversation_profile,
-    save_conversation_profile,
-)
+from agents import AgentProfile, AgentProfileStore
+from conversations import ConversationStore
 from goals import GoalStep, GoalStore
-from settings import save_settings
+from settings import SettingsFile
 
 from tests.unit.goals.support import claim_wake, completed, failed, scheduled, with_plan
 
 BASE = "/api/conversations/sessions/chat-1/goal"
 
 
-def set_goals(on: bool) -> None:
-    save_settings({"goals_enabled": on})
+def set_goals(settings: SettingsFile, on: bool) -> None:
+    settings.save({"goals_enabled": on})
 
 
 @pytest.fixture
-async def goal_client(start_server):
-    save_agent_profile(AgentProfile(id="test", name="Test", provider="fake", model="fake"))
-    save_settings({"default_agent": "test", "goals_enabled": True})
-    store = GoalStore(conversations_dir())
+async def goal_client(start_server, settings, profiles, conversation_files):
+    profiles.save(AgentProfile(id="test", name="Test", provider="fake", model="fake"))
+    settings.save({"default_agent": "test", "goals_enabled": True})
+    store = GoalStore(conversation_files.root)
     runtime = MagicMock()
     runtime.active_for_conversation.return_value = None
     runtime.start = AsyncMock()
     runtime.close = AsyncMock()
-    runtime.conversations = ConversationStore()
+    runtime.conversations = ConversationStore(conversation_files)
     client = await start_server(agent_runtime=runtime, goal_store=store)
     yield client, store, runtime
     await runtime.conversations.close()
@@ -51,7 +48,7 @@ def running(runtime, run_id="run-1"):
     return handle
 
 
-async def test_assign_to_empty_chat_persists_chat_and_initial_wake(goal_client):
+async def test_assign_to_empty_chat_persists_chat_and_initial_wake(goal_client, conversation_files):
     client, store, _ = goal_client
     response = await assign(client)
     assert response.status == 201
@@ -62,8 +59,8 @@ async def test_assign_to_empty_chat_persists_chat_and_initial_wake(goal_client):
     assert goal["paused"] is False and goal["claim"] is None
     assert "running" not in goal and "profile_id" not in goal
     assert store.due()[0].id == goal["id"]
-    assert conversation_exists("chat-1")
-    assert list_conversations()[0].title == "Find a dentist and book an appointment"
+    assert conversation_files.conversation_exists("chat-1")
+    assert conversation_files.list_conversations()[0].title == "Find a dentist and book an appointment"
 
 
 async def test_only_one_unfinished_goal_and_ended_history_survives(goal_client):
@@ -201,9 +198,9 @@ async def test_delete_removes_goal_and_wake(goal_client):
     assert store.due() == []
 
 
-async def test_goals_api_is_unavailable_when_experiment_disabled(goal_client):
+async def test_goals_api_is_unavailable_when_experiment_disabled(goal_client, settings):
     client, store, _ = goal_client
-    set_goals(False)
+    set_goals(settings, False)
     for method, path in [("get", BASE), ("post", BASE), ("patch", BASE), ("post", BASE + "/run"),
                          ("post", BASE + "/pause"), ("post", BASE + "/reopen"), ("post", BASE + "/answers"),
                          ("get", BASE + "/history")]:
@@ -213,11 +210,11 @@ async def test_goals_api_is_unavailable_when_experiment_disabled(goal_client):
     assert store.list() == []
 
 
-async def test_invalid_assignment_does_not_create_conversation_or_wake(goal_client):
+async def test_invalid_assignment_does_not_create_conversation_or_wake(goal_client, conversation_files):
     client, store, _ = goal_client
     response = await assign(client, objective="   ")
     assert response.status == 400
-    assert not conversation_exists("chat-1")
+    assert not conversation_files.conversation_exists("chat-1")
     assert store.list() == []
 
 
@@ -251,22 +248,22 @@ async def test_edit_while_a_run_holds_the_goal_returns_409_with_the_sentence(goa
     )
 
 
-async def test_archive_pauses_the_goal_before_the_folder_moves(goal_client):
+async def test_archive_pauses_the_goal_before_the_folder_moves(goal_client, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     assert (await client.post("/api/conversations/sessions/chat-1/archive")).status == 204
-    assert not (conversations_dir() / "chat-1").exists()
+    assert not (conversation_files.root / "chat-1").exists()
     assert store.due() == []
     assert (await client.post("/api/conversations/sessions/chat-1/unarchive")).status == 204
     assert store.current("chat-1").paused
     assert store.due() == []
 
 
-async def test_delete_writes_no_goal_file_after_the_folder_is_removed(goal_client):
+async def test_delete_writes_no_goal_file_after_the_folder_is_removed(goal_client, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     assert (await client.delete("/api/conversations/sessions/chat-1")).status == 204
-    assert not (conversations_dir() / "chat-1").exists()
+    assert not (conversation_files.root / "chat-1").exists()
     assert store.current("chat-1") is None and store.latest_goals() == []
 
 
@@ -299,18 +296,18 @@ async def test_control_with_an_expected_revision_is_refused_as_unknown(goal_clie
     assert store.current("chat-1").paused is False
 
 
-def only_these_agents(*ids):
-    delete_agent_profile("test")
+def only_these_agents(profiles: AgentProfileStore, *ids):
+    profiles.delete("test")
     for agent_id in ids:
-        save_agent_profile(AgentProfile(id=agent_id, name=agent_id, provider="fake", model="fake"))
+        profiles.save(AgentProfile(id=agent_id, name=agent_id, provider="fake", model="fake"))
 
 
-async def test_resume_after_the_chat_agent_was_deleted_waits_for_another_agent(goal_client):
+async def test_resume_after_the_chat_agent_was_deleted_waits_for_another_agent(goal_client, profiles, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     goal = store.current("chat-1")
     store.pause(goal.id)
-    only_these_agents("other")
+    only_these_agents(profiles, "other")
     refused = await client.post(BASE + "/resume", json={"goal_id": goal.id, "profile_id": "test"})
     assert refused.status == 400
     assert (await refused.json())["error"] == "This chat's agent was deleted or turned off. Choose another agent in the chat."
@@ -318,39 +315,39 @@ async def test_resume_after_the_chat_agent_was_deleted_waits_for_another_agent(g
     response = await client.post(BASE + "/resume", json={"goal_id": goal.id, "profile_id": "other"})
     assert response.status == 200
     assert (await response.json())["goal"]["paused"] is False
-    assert load_conversation_profile("chat-1") == "other"
+    assert conversation_files.load_conversation_profile("chat-1") == "other"
 
 
-async def test_resume_without_a_picked_agent_checks_the_chat_saved_agent(goal_client):
+async def test_resume_without_a_picked_agent_checks_the_chat_saved_agent(goal_client, profiles, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     goal = store.current("chat-1")
     store.pause(goal.id)
-    save_conversation_profile("chat-1", "deleted")
-    only_these_agents("test")
+    conversation_files.save_conversation_profile("chat-1", "deleted")
+    only_these_agents(profiles, "test")
     assert (await client.post(BASE + "/resume", json={})).status == 400
     assert store.get(goal.id).paused is True
 
 
-async def test_retry_with_a_new_agent_saves_it_for_the_next_wake(goal_client):
+async def test_retry_with_a_new_agent_saves_it_for_the_next_wake(goal_client, profiles, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     goal = failed(store, store.current("chat-1"))
-    only_these_agents("other")
+    only_these_agents(profiles, "other")
     response = await client.post(BASE + "/run", json={"goal_id": goal.id, "profile_id": "other"})
     assert response.status == 200
     assert (await response.json())["goal"]["next"]["reason"] == "retry"
-    assert load_conversation_profile("chat-1") == "other"
+    assert conversation_files.load_conversation_profile("chat-1") == "other"
 
 
-async def test_refused_run_does_not_change_the_chat_agent(goal_client):
+async def test_refused_run_does_not_change_the_chat_agent(goal_client, profiles, conversation_files):
     client, store, _ = goal_client
     await assign(client)
     goal = scheduled(store, store.current("chat-1"))
     store.pause(goal.id)
-    only_these_agents("test", "other")
+    only_these_agents(profiles, "test", "other")
     assert (await client.post(BASE + "/run", json={"profile_id": "other"})).status == 409
-    assert load_conversation_profile("chat-1") == "test"
+    assert conversation_files.load_conversation_profile("chat-1") == "test"
 
 
 async def test_run_moves_future_wake_to_now(goal_client):
@@ -467,7 +464,7 @@ async def test_reopen_needs_text(goal_client):
 
 
 @pytest.mark.parametrize("operation", ["assign", "resume"])
-async def test_disable_wins_over_goal_mutation_waiting_for_body(goal_client, monkeypatch, operation):
+async def test_disable_wins_over_goal_mutation_waiting_for_body(goal_client, monkeypatch, operation, conversation_files):
     client, store, _runtime = goal_client
     if operation == "resume":
         await assign(client)
@@ -500,7 +497,7 @@ async def test_disable_wins_over_goal_mutation_waiting_for_body(goal_client, mon
         assert store.due() == []
         if operation == "assign":
             assert store.list() == []
-            assert not conversation_exists("chat-1")
+            assert not conversation_files.conversation_exists("chat-1")
         else:
             assert store.current("chat-1").paused
         assert (await client.put("/api/settings", json={"goals_enabled": True})).status == 200
@@ -510,7 +507,7 @@ async def test_disable_wins_over_goal_mutation_waiting_for_body(goal_client, mon
         await pending
 
 
-async def test_history_is_lazy_searchable_paged_and_scoped_to_its_conversation(goal_client):
+async def test_history_is_lazy_searchable_paged_and_scoped_to_its_conversation(goal_client, settings):
     client, store, _ = goal_client
     await assign(client)
     goal = store.current('chat-1')
@@ -530,7 +527,7 @@ async def test_history_is_lazy_searchable_paged_and_scoped_to_its_conversation(g
     other = store.create('other-chat', 'Private goal')
     assert (await client.get(url, params={'goal_id': other.id})).status == 404
     assert (await client.get(url, params={'goal_id': goal.id, 'before': '-1'})).status == 400
-    set_goals(False)
+    set_goals(settings, False)
     assert (await client.get(url, params={'goal_id': goal.id})).status == 403
 
 
@@ -572,7 +569,7 @@ async def test_answers_with_no_profile_use_the_chat_saved_profile(goal_client):
     assert request.model_text.startswith("[Answers to your goal questions]")
 
 
-async def test_answers_refused_when_goals_turn_off_during_the_body_read(goal_client, monkeypatch):
+async def test_answers_refused_when_goals_turn_off_during_the_body_read(goal_client, monkeypatch, settings):
     from unittest.mock import AsyncMock
 
     client, store, runtime = goal_client
@@ -582,7 +579,7 @@ async def test_answers_refused_when_goals_turn_off_during_the_body_read(goal_cli
 
     async def turn_off_while_reading(request):
         text = await original_text(request)
-        set_goals(False)
+        set_goals(settings, False)
         return text
 
     monkeypatch.setattr(web.Request, "text", turn_off_while_reading)

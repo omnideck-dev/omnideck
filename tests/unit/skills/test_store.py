@@ -9,20 +9,18 @@ import json
 
 import pytest
 
-from skills import (
-    SKILLS_SUBDIR,
-    SkillRecord,
-    delete_skill_record,
-    get_skill_record,
-    list_skill_records,
-    save_skill_record,
-)
+from skills import SESSION_GOAL_SKILL_ID, SkillRecord, SkillStore, make_list_skills_tool
 
 
 def _record(**overrides) -> SkillRecord:
     defaults = {"id": "coder", "name": "Coder", "prompt": "Write code.", "tool_categories": ["coding"]}
     defaults.update(overrides)
     return SkillRecord(**defaults)
+
+
+@pytest.fixture
+def store(tmp_path):
+    return SkillStore(tmp_path / "skills")
 
 
 @pytest.mark.unit
@@ -40,74 +38,100 @@ def test_record_roundtrip_serialization():
 
 
 @pytest.mark.unit
-def test_save_and_get():
-    save_skill_record(_record())
-    loaded = get_skill_record("coder")
+def test_save_and_get(store):
+    store.save(_record())
+    loaded = store.get("coder")
     assert loaded is not None
     assert loaded.name == "Coder"
     assert loaded.tool_categories == ["coding"]
 
 
 @pytest.mark.unit
-def test_get_nonexistent_returns_none():
-    assert get_skill_record("nope") is None
+def test_get_nonexistent_returns_none(store):
+    assert store.get("nope") is None
 
 
 @pytest.mark.unit
-def test_list_empty():
-    assert list_skill_records() == []
+def test_list_empty(store):
+    assert store.list() == []
 
 
 @pytest.mark.unit
-def test_list_sorted_by_name():
-    save_skill_record(_record(id="z", name="Zebra"))
-    save_skill_record(_record(id="a", name="Alpha"))
-    assert [r.name for r in list_skill_records()] == ["Alpha", "Zebra"]
+def test_list_sorted_by_name(store):
+    store.save(_record(id="z", name="Zebra"))
+    store.save(_record(id="a", name="Alpha"))
+    assert [r.name for r in store.list()] == ["Alpha", "Zebra"]
 
 
 @pytest.mark.unit
-def test_delete():
-    save_skill_record(_record())
-    assert delete_skill_record("coder") is True
-    assert get_skill_record("coder") is None
+def test_delete(store):
+    store.save(_record())
+    assert store.delete("coder") is True
+    assert store.get("coder") is None
 
 
 @pytest.mark.unit
-def test_delete_nonexistent_returns_false():
-    assert delete_skill_record("nope") is False
+def test_delete_nonexistent_returns_false(store):
+    assert store.delete("nope") is False
 
 
 @pytest.mark.unit
-def test_save_overwrites_same_id():
-    save_skill_record(_record(prompt="v1"))
-    save_skill_record(_record(prompt="v2"))
-    assert get_skill_record("coder").prompt == "v2"
+def test_save_overwrites_same_id(store):
+    store.save(_record(prompt="v1"))
+    store.save(_record(prompt="v2"))
+    assert store.get("coder").prompt == "v2"
 
 
 @pytest.mark.unit
-def test_stored_one_file_per_id(tmp_path):
-    save_skill_record(_record())
-    assert (tmp_path / SKILLS_SUBDIR / "coder.json").is_file()
+def test_stored_one_file_per_id(store):
+    store.save(_record())
+    assert (store.directory / "coder.json").is_file()
 
 
 @pytest.mark.unit
-def test_duplicate_name_under_different_id_rejected():
-    save_skill_record(_record(id="coder", name="Coder"))
+def test_duplicate_name_under_different_id_rejected(store):
+    store.save(_record(id="coder", name="Coder"))
     with pytest.raises(ValueError, match="name"):
-        save_skill_record(_record(id="other", name="Coder"))
+        store.save(_record(id="other", name="Coder"))
 
 
 @pytest.mark.unit
-def test_rename_same_id_is_allowed():
-    save_skill_record(_record(id="coder", name="Coder"))
-    save_skill_record(_record(id="coder", name="Coder 2"))
-    assert get_skill_record("coder").name == "Coder 2"
+def test_rename_same_id_is_allowed(store):
+    store.save(_record(id="coder", name="Coder"))
+    store.save(_record(id="coder", name="Coder 2"))
+    assert store.get("coder").name == "Coder 2"
 
 
 @pytest.mark.unit
-def test_broken_file_is_skipped(tmp_path):
-    d = tmp_path / SKILLS_SUBDIR
-    d.mkdir(parents=True)
-    (d / "broken.json").write_text("{ not valid json")
-    save_skill_record(_record())
-    assert {r.id for r in list_skill_records()} == {"coder"}
+def test_broken_file_is_skipped(store):
+    store.directory.mkdir(parents=True)
+    (store.directory / "broken.json").write_text("{ not valid json")
+    store.save(_record())
+    assert {r.id for r in store.list()} == {"coder"}
+
+
+@pytest.mark.unit
+def test_get_by_name(store):
+    store.save(_record(id="coder", name="Coder"))
+    store.save(_record(id="web", name="Web"))
+    assert store.get_by_name("Web").id == "web"
+    assert store.get_by_name("Missing") is None
+
+
+@pytest.mark.unit
+def test_list_skills_tool_lists_names_and_descriptions(store):
+    store.save(_record(id="coder", name="Coder", description="Writes code"))
+    store.save(_record(id="web", name="Web", description="Browses"))
+    output = make_list_skills_tool(store)()
+    assert output == "Available skills:\n  - Coder: Writes code\n  - Web: Browses"
+
+
+@pytest.mark.unit
+def test_list_skills_tool_hides_reserved_skills(store):
+    store.save(_record(id=SESSION_GOAL_SKILL_ID, name="Goal"))
+    assert make_list_skills_tool(store)() == "No skills available."
+
+
+@pytest.mark.unit
+def test_list_skills_tool_name(store):
+    assert make_list_skills_tool(store).__name__ == "list_available_skills"

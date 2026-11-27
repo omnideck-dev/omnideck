@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,7 +16,6 @@ from events import AgentEvent, CompactionPayload, ExecutionControl
 from llm import ChatMessage, ChatResponse, ProviderError
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
-from settings import save_settings
 
 ROOT = "root.helper.1"
 OPTIONS = {"num_ctx": 32768, "temperature": 0.3}
@@ -105,12 +105,13 @@ def _history(*events: dict[str, Any]) -> ConversationHistory:
     return history
 
 
-def _configure(options: dict[str, Any] | None = None) -> None:
-    save_settings({
+def _configured() -> SimpleNamespace:
+    data = {
         "compaction_provider": "summary-provider",
         "compaction_model": "settings-model",
-        "compaction_options": OPTIONS if options is None else options,
-    })
+        "compaction_options": OPTIONS,
+    }
+    return SimpleNamespace(load=lambda: dict(data))
 
 
 async def _apply(
@@ -120,6 +121,7 @@ async def _apply(
     keep_recent_groups: int = 1,
     summary_model: str | None = None,
     unload: AsyncMock | None = None,
+    settings: SimpleNamespace | None = None,
 ) -> tuple[_Sink, list[str]]:
     sink = _Sink()
     providers: list[str] = []
@@ -134,6 +136,7 @@ async def _apply(
         summary_model=summary_model,
         get_provider=get_provider,
         unload_model=unload if unload is not None else AsyncMock(),
+        settings=settings if settings is not None else _configured(),
     )
     with _bound(sink):
         await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
@@ -153,7 +156,6 @@ def _one_task_history() -> ConversationHistory:
 
 @pytest.mark.unit
 async def test_compaction_summarizes_old_steps_with_the_configured_model():
-    _configure()
     summarizer = _Summarizer("The user is planning a reunion.")
     unload = AsyncMock()
 
@@ -181,7 +183,6 @@ async def test_compaction_summarizes_old_steps_with_the_configured_model():
 
 @pytest.mark.unit
 async def test_compaction_payload_reports_what_was_compacted():
-    _configure()
     summary = "line one\nline two\nline three"
 
     sink, _ = await _apply(_one_task_history(), _Summarizer(summary))
@@ -203,7 +204,6 @@ async def test_compaction_payload_reports_what_was_compacted():
 
 @pytest.mark.unit
 async def test_constructor_model_overrides_the_setting():
-    _configure()
     summarizer = _Summarizer("Summary.")
 
     sink, _ = await _apply(_one_task_history(), summarizer, summary_model="override-model")
@@ -214,7 +214,6 @@ async def test_constructor_model_overrides_the_setting():
 
 @pytest.mark.unit
 async def test_compaction_never_writes_to_history_directly():
-    _configure()
     history = _one_task_history()
     before = history.recorded_events
 
@@ -228,7 +227,9 @@ async def test_compaction_without_a_configured_model_does_nothing():
     summarizer = _Summarizer("Summary.")
     unload = AsyncMock()
 
-    sink, providers = await _apply(_one_task_history(), summarizer, unload=unload)
+    sink, providers = await _apply(
+        _one_task_history(), summarizer, unload=unload, settings=SimpleNamespace(load=dict),
+    )
 
     assert summarizer.requests == []
     assert providers == []
@@ -238,7 +239,6 @@ async def test_compaction_without_a_configured_model_does_nothing():
 
 @pytest.mark.unit
 async def test_compaction_failure_raises_with_user_facing_message():
-    _configure()
     summarizer = _Summarizer(error=ProviderError("rate limited (status code: 429)", retryable=True))
     unload = AsyncMock()
 
@@ -255,7 +255,6 @@ async def test_compaction_failure_raises_with_user_facing_message():
 
 @pytest.mark.unit
 async def test_prior_summary_is_passed_once_and_not_counted_again():
-    _configure()
     history = _history(
         started("as1"),
         user("u1", "Plan the reunion", 1),
@@ -285,7 +284,6 @@ async def test_prior_summary_is_passed_once_and_not_counted_again():
 
 @pytest.mark.unit
 async def test_kept_bounds_and_scope_span_turns_and_profile_switches():
-    _configure()
     history = _history(
         started("as1", 0, "root.code_expert.1"),
         user("u1", "Fix the bug", 1, "root.code_expert.1"),
@@ -309,7 +307,6 @@ async def test_kept_bounds_and_scope_span_turns_and_profile_switches():
 
 @pytest.mark.unit
 async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
-    _configure()
     history = _history(
         started("as1"),
         user("u1", "Plan the reunion", 1),
@@ -334,11 +331,12 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
 
 
 def _default_unload_strategy() -> LLMCompactionStrategy:
-    return LLMCompactionStrategy(threshold=0.5, keep_recent_groups=1, get_provider=lambda _: _Summarizer("Summary."))
+    return LLMCompactionStrategy(
+        threshold=0.5, keep_recent_groups=1, get_provider=lambda _: _Summarizer("Summary."), settings=_configured(),
+    )
 
 
 async def _apply_default_unload() -> None:
-    _configure()
     with _bound(_Sink()):
         await _default_unload_strategy().apply(
             _one_task_history(), ContextStats(context_used=20000, context_limit=30000),

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents import AgentProfile, save_agent_profile
+from agents import AgentProfile, AgentProfileStore
 from agent_runtime import RunResult
 from agent_core import ExecutionResult, ToolLoopError
 from events import FileOutputPayload
@@ -14,7 +14,7 @@ from routine_runner import TaskExecutor
 from routines import Routine, Run, Task, TaskResult
 
 
-def prepared():
+def prepared(tmp_path):
     store, runtime, handle = MagicMock(), MagicMock(), MagicMock()
     store.get_run.return_value = Run(id="workflow-run", routine_id="routine")
     store.get_routine.return_value = Routine(id="routine", description="Routine purpose")
@@ -26,12 +26,13 @@ def prepared():
         "agent-run", "routines/routine/workflow-run/result", ExecutionResult("success", "completed"), TokenUsage(),
         (FileOutputPayload(type="file_output", filename="proof.txt", content_type="text/plain", path="/proof.txt"),), (),
     ))
-    save_agent_profile(AgentProfile(id="profile", name="Profile", model="model"))
-    return TaskExecutor(store, runtime), task_result, task, store, runtime, handle
+    profiles = AgentProfileStore(tmp_path / "agent_profiles")
+    profiles.save(AgentProfile(id="profile", name="Profile", model="model"))
+    return TaskExecutor(store, runtime, profiles), task_result, task, store, runtime, handle
 
 
-async def test_run_uses_shared_runtime_and_maps_result_and_files():
-    executor, result, task, store, runtime, handle = prepared()
+async def test_run_uses_shared_runtime_and_maps_result_and_files(tmp_path):
+    executor, result, task, store, runtime, handle = prepared(tmp_path)
     assert await executor.run(result, task) == ("completed", ["/proof.txt"])
     request = runtime.start.await_args.args[0]
     assert "Routine purpose" in request.message and "Do the task" in request.message
@@ -42,15 +43,15 @@ async def test_run_uses_shared_runtime_and_maps_result_and_files():
     handle.cancel.assert_not_called()
 
 
-async def test_run_raises_typed_execution_failure():
-    executor, result, task, store, runtime, handle = prepared()
+async def test_run_raises_typed_execution_failure(tmp_path):
+    executor, result, task, store, runtime, handle = prepared(tmp_path)
     handle.wait.return_value = RunResult("agent-run", "conversation", ExecutionResult("error", error="provider failed"), TokenUsage(), (), ())
     with pytest.raises(ToolLoopError, match="provider failed"):
         await executor.run(result, task)
 
 
-async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_cleanup():
-    executor, result, task, store, runtime, handle = prepared()
+async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_cleanup(tmp_path):
+    executor, result, task, store, runtime, handle = prepared(tmp_path)
     started = asyncio.Event()
     completion = handle.wait.return_value
     calls = 0
@@ -73,8 +74,8 @@ async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_clea
     assert calls == 2
 
 
-async def test_failed_run_metadata_write_cancels_owned_execution():
-    executor, result, task, store, runtime, handle = prepared()
+async def test_failed_run_metadata_write_cancels_owned_execution(tmp_path):
+    executor, result, task, store, runtime, handle = prepared(tmp_path)
     store.set_agent_run.side_effect = RuntimeError("store failed")
     with pytest.raises(RuntimeError, match="store failed"):
         await executor.run(result, task)
@@ -83,8 +84,8 @@ async def test_failed_run_metadata_write_cancels_owned_execution():
 
 
 @pytest.mark.parametrize("profile", [None, "missing"])
-async def test_run_rejects_missing_profile_configuration(profile):
-    executor, result, _task, _store, runtime, _handle = prepared()
+async def test_run_rejects_missing_profile_configuration(profile, tmp_path):
+    executor, result, _task, _store, runtime, _handle = prepared(tmp_path)
     task = Task(routine_id="routine", description="Task", instruction="Work", agent_profile=profile)
     with pytest.raises(RuntimeError, match="no agent_profile" if profile is None else "not found"):
         await executor.run(result, task)

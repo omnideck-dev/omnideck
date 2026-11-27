@@ -12,38 +12,30 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from tool_schemas import Skill
-from skills import SkillRecord, get_skill_record, is_restricted_tool_category, list_skill_records
-from tool_catalog._categories import ToolCategory, tool_categories
+from skills import SkillLookup, SkillRecord, is_restricted_tool_category
+from tool_catalog._categories import ToolCategory
 
 logger = logging.getLogger(__name__)
 
 
 async def resolve_skill(
-    skill_id: str, *, categories: Mapping[str, ToolCategory] | None = None,
+    skill_id: str, *, skills: SkillLookup, categories: Mapping[str, ToolCategory],
 ) -> Skill | None:
     """Resolve a skill record by id into a runtime Skill, or None if unknown."""
-    return await _resolve(get_skill_record(skill_id), categories)
+    return _resolve(skills.get(skill_id), categories)
 
 
 async def resolve_skill_by_name(
-    name: str, *, categories: Mapping[str, ToolCategory] | None = None,
+    name: str, *, skills: SkillLookup, categories: Mapping[str, ToolCategory],
 ) -> Skill | None:
-    """Resolve a skill record by its unique name, or None if unknown.
-
-    For the LLM-facing ``load_skill(name)`` path; names are unique, so at most
-    one record matches.
-    """
-    return await _resolve(next((r for r in list_skill_records() if r.name == name), None), categories)
+    """Resolve a skill record by its unique name, or None if unknown."""
+    return _resolve(skills.get_by_name(name), categories)
 
 
-async def _resolve(
-    record: SkillRecord | None, categories: Mapping[str, ToolCategory] | None,
-) -> Skill | None:
+def _resolve(record: SkillRecord | None, categories: Mapping[str, ToolCategory]) -> Skill | None:
     """Build a runtime Skill from a record, mapping its tool categories to tools."""
     if record is None:
         return None
-    if categories is None:
-        categories = await tool_categories()
     tools: list[Callable[..., Any]] = []
     for cid in record.tool_categories:
         if is_restricted_tool_category(cid):

@@ -11,7 +11,7 @@ Tests may still import internal modules directly if they need to patch
 internals, but production code should rely on these exports.
 """
 
-from ._describe_image import describe_image
+from ._describe_image import make_describe_image_tool
 from ._edit_ops import insert_text, replace_in_file
 from ._file_ops import (
     append_to_file,
@@ -78,7 +78,7 @@ __all__ = [
     "apply_text_patch",
     "apply_unified_diff",
     "copy_path",
-    "describe_image",
+    "make_describe_image_tool",
     "exists",
     "grep",
     "head",

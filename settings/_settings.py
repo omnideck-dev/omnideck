@@ -13,19 +13,17 @@ import re
 import tempfile
 import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, field_validator
-
-from settings._config import load_config
 
 logger = logging.getLogger(__name__)
 
 _SETTINGS_FILE = "settings.json"
 
 # The starting shape of settings.json. This is *not* a runtime fallback layer:
-# load_settings() returns whatever is on disk verbatim. Instead, _DEFAULTS gets
-# baked into the file the first time save_settings() runs (see save_settings),
+# load() returns whatever is on disk verbatim. Instead, _DEFAULTS gets
+# baked into the file the first time save() runs,
 # so a fresh install's settings.json is born with every key here. Adding a key
 # here only affects new installs — existing installs need a migration to write
 # the new key onto their already-persisted file.
@@ -140,93 +138,85 @@ class SettingsUpdate(BaseModel):
         return v
 
 
-_cache: dict[str, tuple[tuple[str, int, int], dict[str, Any]]] = {}
+class SettingsReader(Protocol):
+    """Read-only access to the user's settings."""
+
+    def load(self) -> dict[str, Any]: ...
 
 
-def _settings_path() -> Path:
-    cfg = load_config()
-    return Path(cfg.settings.home_dir) / _SETTINGS_FILE
+class SettingsFile:
+    """The user's settings.json inside one home folder."""
 
+    def __init__(self, home_dir: Path | str) -> None:
+        self.path = Path(home_dir) / _SETTINGS_FILE
+        self._cache: tuple[tuple[int, int], dict[str, Any]] | None = None
 
-def load_settings() -> dict[str, Any]:
-    """Return the settings dict.
+    def load(self) -> dict[str, Any]:
+        """Return the settings dict.
 
-    If settings.json exists, it's returned verbatim — keys absent from the
-    file stay absent (no re-merge with _DEFAULTS). That's deliberate: the
-    file is the source of truth, and missing-key gaps on old installs are
-    closed by migrations, not by silently overlaying current defaults.
+        If settings.json exists, it's returned verbatim — keys absent from the
+        file stay absent (no re-merge with defaults). That's deliberate: the
+        file is the source of truth, and missing-key gaps on old installs are
+        closed by migrations, not by silently overlaying current defaults.
 
-    Before the file has ever been written (a brand-new install, pre-wizard)
-    this returns a copy of _DEFAULTS.
-    """
-    path = _settings_path()
-    try:
-        stat = path.stat()
-    except FileNotFoundError:
-        return dict(_DEFAULTS)
-    key = (str(path), stat.st_mtime_ns, stat.st_size)
-    cached = _cache.get("settings")
-    if cached is not None and cached[0] == key:
-        return copy.deepcopy(cached[1])
-    try:
-        data = json.loads(path.read_text())
-    except Exception:
-        logger.warning("Failed to read settings file, using defaults")
-        return dict(_DEFAULTS)
-    _cache["settings"] = (key, data)
-    return copy.deepcopy(data)
-
-
-def save_settings(data: dict[str, Any]) -> dict[str, Any]:
-    """Merge ``data`` into the current settings and write atomically to disk.
-
-    On the very first call (no settings.json yet), ``load_settings()``
-    returns a copy of ``_DEFAULTS``, so this write produces
-    ``{**_DEFAULTS, **data}`` — i.e. the file is created already containing
-    every default key. Later calls read the now-complete file and merge in
-    ``data``, so it stays complete.
-    """
-    current = load_settings()
-    current.update(data)
-    path = _settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Atomic write: write to a temp file in the same directory, then rename.
-    # This prevents a corrupt settings.json if the process is killed mid-write.
-    fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=".settings_tmp_")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write(json.dumps(current, indent=2))
-        os.replace(tmp_path, path)
-        _cache.pop("settings", None)
-    except Exception:
+        Before the file has ever been written (a brand-new install, pre-wizard)
+        this returns a copy of the defaults.
+        """
         try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
-    return current
+            stat = self.path.stat()
+        except FileNotFoundError:
+            return copy.deepcopy(_DEFAULTS)
+        key = (stat.st_mtime_ns, stat.st_size)
+        if self._cache is not None and self._cache[0] == key:
+            return copy.deepcopy(self._cache[1])
+        try:
+            data = json.loads(self.path.read_text())
+        except Exception:
+            logger.warning("Failed to read settings file, using defaults")
+            return copy.deepcopy(_DEFAULTS)
+        self._cache = (key, data)
+        return copy.deepcopy(data)
 
+    def save(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Merge ``data`` into the current settings and write atomically to disk.
 
-def custom_apps_enabled() -> bool:
-    """Return whether the user has enabled the experimental Custom Apps feature."""
-    return load_settings().get("custom_apps_enabled", False) is True
+        The first write produces the defaults merged with ``data``, so the file
+        is created already containing every default key. Later writes read the
+        now-complete file and merge in ``data``, so it stays complete.
+        """
+        current = self.load()
+        current.update(data)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(dir=self.path.parent, prefix=".settings_tmp_")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(json.dumps(current, indent=2))
+            os.replace(tmp_path, self.path)
+            self._cache = None
+        except Exception:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+        return current
 
+    def custom_apps_enabled(self) -> bool:
+        """Return whether the user has enabled the experimental Custom Apps feature."""
+        return self.load().get("custom_apps_enabled", False) is True
 
-def custom_tools_enabled() -> bool:
-    """Return whether the user has enabled the experimental Custom Tools feature."""
-    return load_settings().get("custom_tools_enabled", False) is True
+    def custom_tools_enabled(self) -> bool:
+        """Return whether the user has enabled the experimental Custom Tools feature."""
+        return self.load().get("custom_tools_enabled", False) is True
 
-
-def goals_enabled() -> bool:
-    """Return whether the user has enabled experimental chat goals."""
-    return load_settings().get("goals_enabled", False) is True
+    def goals_enabled(self) -> bool:
+        """Return whether the user has enabled experimental chat goals."""
+        return self.load().get("goals_enabled", False) is True
 
 
 __all__ = [
+    "SettingsFile",
+    "SettingsReader",
     "SettingsUpdate",
-    "custom_apps_enabled",
-    "custom_tools_enabled",
-    "goals_enabled",
-    "load_settings",
-    "save_settings",
+    "validate_base_url",
 ]

@@ -7,7 +7,6 @@ import re
 
 import pytest
 
-from conversations import load_events_jsonl
 from tests.e2e._protocol import call_tool, say, spawn
 from tools import grep, read_file
 
@@ -31,7 +30,7 @@ async def test_large_results_spill_before_persistence_and_followup_can_read_them
     harness, monkeypatch, tmp_path, tool, delegated,
 ):
     h = harness
-    provider = RecordingFakeProvider(fake_provider(monkeypatch))
+    provider = RecordingFakeProvider(fake_provider())
     h.provider = provider
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     h.skill("files", grep, read_file)
@@ -60,7 +59,7 @@ async def test_large_results_spill_before_persistence_and_followup_can_read_them
     saved = Path(re.search(r"temporary file: (.+)\n", notice)[1])
     assert saved.exists() and saved.stat().st_size > 64 * 1024
     assert len(notice.encode()) < 1500
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     assert next(event["content"] for event in persisted
                 if event["type"] == "tool_result" and event["tool_name"] == tool) == notice
     assert all(len(request.encode()) < 100_000 for request in provider.requests)

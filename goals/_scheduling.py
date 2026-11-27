@@ -9,7 +9,6 @@ from functools import partial
 from uuid import uuid4
 
 from agent_runtime import AgentRunRequest, AgentRuntime, AgentRuntimeClosedError, RunConflictError
-from conversations import load_conversation_profile
 from scheduling import ScheduledWork
 from ._models import next_step
 from ._run import GoalRunTrigger
@@ -63,7 +62,7 @@ class GoalWorkSource:
         try:
             handle = await self._runtime.start(AgentRunRequest(
                 conversation_id=claimed.conversation_id, message=trigger.step or "Continue the goal.",
-                attachments=None, profile_id=load_conversation_profile(claimed.conversation_id), trigger=trigger,
+                attachments=None, profile_id=self._runtime.conversations.files.load_conversation_profile(claimed.conversation_id), trigger=trigger,
             ))
         except (RunConflictError, AgentRuntimeClosedError):
             self._store.release(goal.id, claim_id)

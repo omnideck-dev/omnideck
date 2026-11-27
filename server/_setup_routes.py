@@ -13,20 +13,16 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Callable
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from agents import apply_llm_config_to_profiles
-from artifacts import list_artifacts, reconcile
-from conversations import conversation_exists
+from artifacts import ArtifactStore
+from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
-from llm import Provider
-from providers import get_provider
-from settings import load_settings, save_settings
 from server._setup import mark_ready
-from server._provider_lookup import GET_PROVIDER_KEY
+from server._provider_lookup import PROVIDERS_KEY
+from server._stores import ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +39,7 @@ class _CompleteBody(BaseModel):
     default_agent: str = "omnideck"
 
 
-def _welcome_startup_payload() -> dict[str, object] | None:
+def _welcome_startup_payload(files: ConversationFiles, store: ArtifactStore) -> dict[str, object] | None:
     """Resolve the seeded welcome content used by the first Desktop mount.
 
     The server returns domain identities and data only. The browser remains
@@ -54,9 +50,9 @@ def _welcome_startup_payload() -> dict[str, object] | None:
         # conversation is archived or deleted. Do not let that stale index
         # entry resurrect welcome content the user removed from the active
         # list.
-        if not conversation_exists(WELCOME_CONVERSATION_ID):
+        if not files.conversation_exists(WELCOME_CONVERSATION_ID):
             return None
-        artifacts = reconcile(list_artifacts(WELCOME_CONVERSATION_ID))
+        artifacts = store.reconcile(store.list(WELCOME_CONVERSATION_ID))
     except Exception:
         # Welcome placement is optional. Setup has already succeeded and must
         # not report a false failure because optional onboarding data could
@@ -96,15 +92,15 @@ async def handle_complete(request: web.Request) -> web.Response:
     2. Seed ``vision_provider`` / ``vision_model`` / ``compaction_provider``
        / ``compaction_model`` / ``title_provider`` / ``title_model`` and
        ``default_agent`` in settings.
-    3. Stamp the shipped profiles with the chosen provider+model via
-       ``apply_llm_config_to_profiles``.
+    3. Stamp the shipped profiles with the chosen provider+model.
     4. Flip ``setup_complete`` to true (last) and call ``mark_ready`` so
        any ready-gated waiters fire.
     """
     # A repeated API call must not re-offer onboarding content to an existing
     # installation. The browser normally cannot remount the wizard once this
     # is true, but the server enforces the transition as well.
-    was_setup_complete = load_settings().get("setup_complete") is True
+    settings = request.app[SETTINGS_KEY]
+    was_setup_complete = settings.load().get("setup_complete") is True
 
     try:
         body = await request.json()
@@ -119,15 +115,12 @@ async def handle_complete(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     try:
-        request.app[GET_PROVIDER_KEY](spec.provider)
+        request.app[PROVIDERS_KEY].get(spec.provider)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 
-    save_settings({
+    settings.save({
         "default_agent": spec.default_agent,
-        # Vision is optional — if the wizard skipped, leave the per-use
-        # fields empty so vision_generate returns its "no model configured"
-        # error rather than half-resolving.
         "vision_provider": spec.provider if spec.vision_model else "",
         "vision_model": spec.vision_model or "",
         "compaction_provider": spec.provider,
@@ -136,26 +129,25 @@ async def handle_complete(request: web.Request) -> web.Response:
         "title_model": spec.main_model,
     })
 
-    apply_llm_config_to_profiles(
+    request.app[PROFILES_KEY].apply_llm_config(
         spec.main_model,
         provider=spec.provider,
         context_window=spec.context_window,
     )
 
-    saved = save_settings({"setup_complete": True})
-    mark_ready(request.app)
+    saved = settings.save({"setup_complete": True})
+    mark_ready(request.app, settings)
     return web.json_response({
         **saved,
         "welcome": (
             None
             if was_setup_complete
-            else _welcome_startup_payload()
+            else _welcome_startup_payload(request.app[CONVERSATION_FILES_KEY], request.app[ARTIFACTS_KEY])
         ),
     })
 
 
-def register_setup_routes(app: web.Application, *, provider_for: Callable[[str], Provider] = get_provider) -> None:
+def register_setup_routes(app: web.Application) -> None:
     """Register setup API routes."""
-    app[GET_PROVIDER_KEY] = provider_for
     app.router.add_route("GET", "/api/setup/defaults", handle_defaults)
     app.router.add_route("POST", "/api/setup/complete", handle_complete)

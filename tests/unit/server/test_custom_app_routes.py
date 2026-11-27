@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from settings import load_settings, save_settings
 
 pytestmark = pytest.mark.unit
 
@@ -43,8 +42,8 @@ def apps_root(vc_home: Path) -> Path:
 
 
 @pytest.fixture
-async def custom_apps_client(start_server, apps_root: Path):
-    save_settings({"custom_apps_enabled": True})
+async def custom_apps_client(start_server, apps_root: Path, settings):
+    settings.save({"custom_apps_enabled": True})
     return await start_server()
 
 
@@ -93,7 +92,7 @@ async def test_ignores_broken_and_looping_app_symlinks(custom_apps_client, apps_
     assert [app["slug"] for app in (await response.json())["apps"]] == ["example"]
 
 
-async def test_sets_and_clears_home_app(custom_apps_client) -> None:
+async def test_sets_and_clears_home_app(custom_apps_client, settings) -> None:
     set_response = await custom_apps_client.put("/api/custom-apps/home", json={"slug": "example"})
     assert set_response.status == 200
     assert await set_response.json() == {"ok": True, "home_app_slug": "example"}
@@ -104,7 +103,7 @@ async def test_sets_and_clears_home_app(custom_apps_client) -> None:
     clear_response = await custom_apps_client.delete("/api/custom-apps/home")
     assert clear_response.status == 200
     assert await clear_response.json() == {"ok": True, "home_app_slug": None}
-    assert load_settings()["home_app_slug"] is None
+    assert settings.load()["home_app_slug"] is None
 
 
 async def test_rejects_missing_home_app(custom_apps_client) -> None:
@@ -163,8 +162,8 @@ async def test_does_not_serve_files_outside_web_root(custom_apps_client) -> None
     assert response.status == 404
 
 
-async def test_feature_flag_blocks_every_surface(start_server, apps_root: Path) -> None:
-    save_settings({"custom_apps_enabled": False})
+async def test_feature_flag_blocks_every_surface(start_server, apps_root: Path, settings) -> None:
+    settings.save({"custom_apps_enabled": False})
     client = await start_server()
     list_response = await client.get("/api/custom-apps")
     web_response = await client.get("/api/custom-apps/example/web/")

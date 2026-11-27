@@ -1,9 +1,9 @@
-"""Server composition key for resolving a configured LLM provider by name."""
-
-from collections.abc import Callable
+"""Server composition key for the configured LLM providers."""
 
 from aiohttp import web
 
-from llm import Provider
+from providers import ProviderSource
 
-GET_PROVIDER_KEY: web.AppKey[Callable[[str], Provider]] = web.AppKey("get_provider")
+PROVIDERS_KEY: web.AppKey[ProviderSource] = web.AppKey("providers")
+
+__all__ = ["PROVIDERS_KEY"]

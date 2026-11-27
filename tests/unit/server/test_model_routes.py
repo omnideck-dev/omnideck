@@ -10,6 +10,8 @@ import pytest
 
 from llm import ModelInfo, ProviderError
 
+from tests.unit.server.support import StubProviders
+
 pytestmark = pytest.mark.unit
 
 
@@ -26,7 +28,7 @@ async def _client(start_server, provider=None, error: Exception | None = None):
             raise error
         return provider
 
-    return await start_server(provider_for=provider_for)
+    return await start_server(providers=StubProviders(provider_for))
 
 
 @pytest.mark.parametrize("method,path", [("get", "/api/models"), ("post", "/api/models/refresh")])

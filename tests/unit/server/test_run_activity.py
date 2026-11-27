@@ -7,8 +7,8 @@ import pytest
 
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from conversations import ConversationStore
 from goals import GoalStore
-from settings import save_settings
 
 from tests.unit.server.support import ActivityStream
 
@@ -39,8 +39,8 @@ def runner():
 
 
 @pytest.fixture
-async def runtime(runner):
-    runtime = AgentRuntime(runner)
+async def runtime(runner, conversation_files, artifacts):
+    runtime = AgentRuntime(runner, conversations=ConversationStore(conversation_files), artifacts=artifacts)
     yield runtime
     await runtime.close()
 
@@ -119,8 +119,8 @@ async def test_run_observation_failure_cannot_fail_start_and_unsubscribes(runtim
 
 
 @pytest.fixture
-def goals(tmp_path):
-    save_settings({'goals_enabled': True})
+def goals(tmp_path, settings):
+    settings.save({'goals_enabled': True})
     return GoalStore(tmp_path / 'conversations')
 
 
@@ -150,9 +150,9 @@ async def test_goal_saves_send_goal_changed_with_the_whole_goal(start_server, ru
     assert bound['goal']['last_run_id'] == 'run-7'
 
 
-async def test_nothing_goal_related_is_sent_while_goals_are_off(start_server, runtime, goals) -> None:
+async def test_nothing_goal_related_is_sent_while_goals_are_off(start_server, runtime, goals, settings) -> None:
     goal = goals.create('chat', 'Plan the reunion')
-    save_settings({'goals_enabled': False})
+    settings.save({'goals_enabled': False})
     stream = await _stream(await start_server(agent_runtime=runtime, goal_store=goals))
     assert (await stream.next(skip=CHATS))['type'] == 'run_snapshot'
     goals.update(goal.id, goal.revision, summary='Hidden.')
@@ -161,9 +161,9 @@ async def test_nothing_goal_related_is_sent_while_goals_are_off(start_server, ru
     started.stop()
 
 
-async def test_turning_goals_on_sends_open_streams_the_goals(start_server, runtime, goals) -> None:
+async def test_turning_goals_on_sends_open_streams_the_goals(start_server, runtime, goals, settings) -> None:
     goal = goals.create('chat', 'Plan the reunion')
-    save_settings({'goals_enabled': False})
+    settings.save({'goals_enabled': False})
     client = await start_server(agent_runtime=runtime, goal_store=goals)
     stream = await _stream(client)
     assert (await stream.next(skip=CHATS))['type'] == 'run_snapshot'

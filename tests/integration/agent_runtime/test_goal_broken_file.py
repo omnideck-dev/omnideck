@@ -3,15 +3,13 @@
 import logging
 from pathlib import Path
 
-from conversations import conversations_dir
-
 from ._support import reply
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
 
-def break_goal(conversation_id: str, goal_id: str) -> Path:
-    path = conversations_dir() / conversation_id / "goals" / goal_id / "goal.json"
+def break_goal(h, conversation_id: str, goal_id: str) -> Path:
+    path = h.files.root / conversation_id / "goals" / goal_id / "goal.json"
     path.write_text("{")
     return path
 
@@ -20,7 +18,7 @@ async def test_chat_without_a_goal_replies_with_a_broken_goal_file_in_another_ch
     h = harness
     h.profile()
     other = h.goal("other", "A goal whose file breaks")
-    break_goal("other", other.id)
+    break_goal(h, "other", other.id)
     reads: list[Path] = []
     original = Path.read_text
 
@@ -39,7 +37,7 @@ async def test_chat_with_a_broken_newest_goal_file_replies_without_goal_tools(ha
     h = harness
     h.profile()
     goal = h.goal("broken", "A goal whose file breaks")
-    path = break_goal("broken", goal.id)
+    path = break_goal(h, "broken", goal.id)
     h.provider.plan("leaf", reply("Hello there"))
     with caplog.at_level(logging.ERROR):
         await h.run(conversation="broken")

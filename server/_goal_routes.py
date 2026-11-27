@@ -10,8 +10,7 @@ from functools import wraps
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from agents import AgentProfile, get_agent_profile, get_default_profile
-from conversations import ensure_conversation, load_conversation_profile, save_conversation_profile
+from agents import AgentProfile
 from agent_runtime import AgentRunRequest, RunConflictError
 from goals import (
     Goal, GoalAnswerSubmission, GoalConflictError, GoalNotFoundError, GoalStateError, GoalStep, answer_message,
@@ -19,7 +18,7 @@ from goals import (
 from server._agent_run_routes import send_and_reply
 from server._agent_runtime import AGENT_RUNTIME_KEY
 from server._goals import GOAL_STORE_KEY
-from settings import goals_enabled
+from server._stores import CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
 
 
 class GoalAssignment(BaseModel):
@@ -78,15 +77,23 @@ def _user_plan(saved: list[GoalStep], edited: list[GoalStep]) -> list[GoalStep]:
     return [step.model_copy(update={"status": progress.get(step.id, "pending")}) for step in edited]
 
 
-def _usable_profile(profile_id: str | None) -> AgentProfile | None:
-    profile = get_agent_profile(profile_id) if profile_id else get_default_profile()
+def _usable_profile(request: web.Request, profile_id: str | None) -> AgentProfile | None:
+    profiles = request.app[PROFILES_KEY]
+    if profile_id:
+        profile = profiles.get(profile_id)
+    else:
+        profile = profiles.default(request.app[SETTINGS_KEY].load()["default_agent"])
     if profile is None or not profile.enabled or not profile.model or not profile.provider:
         return None
     return profile
 
 
-def _require_enabled() -> None:
-    if not goals_enabled():
+def _saved_profile(request: web.Request, conversation_id: str) -> str | None:
+    return request.app[CONVERSATION_FILES_KEY].load_conversation_profile(conversation_id)
+
+
+def _require_enabled(request: web.Request) -> None:
+    if not request.app[SETTINGS_KEY].goals_enabled():
         raise web.HTTPForbidden(text=json.dumps({"error": "Goals are turned off."}), content_type="application/json")
 
 
@@ -107,7 +114,7 @@ def _goal_route(handler: Handler) -> Handler:
     """Check that Goals is on and map goal errors to HTTP responses."""
     @wraps(handler)
     async def wrapped(request: web.Request) -> web.StreamResponse:
-        _require_enabled()
+        _require_enabled(request)
         try:
             return await handler(request)
         except Exception as exc:
@@ -120,7 +127,7 @@ def _goal_route(handler: Handler) -> Handler:
 
 async def _body(request: web.Request) -> str:
     text = await request.text()
-    _require_enabled()
+    _require_enabled(request)
     return text
 
 
@@ -167,11 +174,11 @@ async def assign_goal_handler(request: web.Request) -> web.Response:
     store = request.app[GOAL_STORE_KEY]
     if store.current(conversation_id) is not None:
         raise GoalConflictError("This conversation already has an unfinished goal")
-    profile = _usable_profile(payload.profile_id or load_conversation_profile(conversation_id))
+    profile = _usable_profile(request, payload.profile_id or _saved_profile(request, conversation_id))
     if profile is None:
         return web.json_response({"error": "Choose an enabled agent with a configured model."}, status=400)
     Goal(conversation_id=conversation_id, objective=payload.objective)
-    ensure_conversation(conversation_id, title=payload.objective.strip(), profile_id=profile.id)
+    request.app[CONVERSATION_FILES_KEY].ensure_conversation(conversation_id, title=payload.objective.strip(), profile_id=profile.id)
     store.create(conversation_id, payload.objective)
     return _snapshot(request, conversation_id, status=201)
 
@@ -211,7 +218,7 @@ async def control_goal_handler(request: web.Request) -> web.Response:
     handle = request.app[AGENT_RUNTIME_KEY].active_for_conversation(conversation_id)
     profile = None
     if action in ("resume", "run"):
-        profile = _usable_profile(payload.profile_id or load_conversation_profile(conversation_id))
+        profile = _usable_profile(request, payload.profile_id or _saved_profile(request, conversation_id))
         if profile is None:
             return web.json_response(
                 {"error": "This chat's agent was deleted or turned off. Choose another agent in the chat."}, status=400,
@@ -231,7 +238,7 @@ async def control_goal_handler(request: web.Request) -> web.Response:
         if handle is not None:
             handle.stop()
     if profile is not None:
-        save_conversation_profile(conversation_id, profile.id)
+        request.app[CONVERSATION_FILES_KEY].save_conversation_profile(conversation_id, profile.id)
     return _snapshot(request, conversation_id)
 
 
@@ -253,7 +260,7 @@ async def reopen_goal_handler(request: web.Request) -> web.Response:
     try:
         await runtime.start(AgentRunRequest(
             conversation_id=conversation_id, message=payload.text, attachments=None,
-            profile_id=payload.profile_id or load_conversation_profile(conversation_id),
+            profile_id=payload.profile_id or _saved_profile(request, conversation_id),
         ))
     except RunConflictError:
         raise GoalStateError("Another message is already being processed for this conversation.") from None
@@ -274,7 +281,7 @@ async def answer_goal_handler(request: web.Request) -> web.StreamResponse:
     message, context, model_text = answer_message(payload.goal_id, accepted)
     return await send_and_reply(request, AgentRunRequest(
         conversation_id=conversation_id, message=message, attachments=None,
-        profile_id=payload.profile_id or load_conversation_profile(conversation_id), context=context,
+        profile_id=payload.profile_id or _saved_profile(request, conversation_id), context=context,
         model_text=model_text,
     ))
 

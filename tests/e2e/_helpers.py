@@ -17,7 +17,7 @@ def container_exec(script: str) -> str:
 
     Used for seeding state that has no HTTP API. The
     snippet executes in the same Python environment as the running app —
-    `from routines import get_store` works, file writes land in the volume
+    `from routines import FileRoutineStore` works, file writes land in the volume
     the app reads from.
 
     Runs as `omnideck` (the user the app runs as) so any files written

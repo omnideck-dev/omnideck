@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+from collections.abc import Awaitable, Callable
 import mimetypes
 from pathlib import Path
-
-from settings import load_settings
+from providers import VisionModel
 
 logger = logging.getLogger(__name__)
 
@@ -24,72 +24,76 @@ _SUPPORTED_IMAGE_TYPES = frozenset(
 )
 
 
-async def describe_image(
-    path: str,
-    prompt: str = "Describe this image concisely. List key visual elements and any readable text.",
-) -> str:
-    """Analyze an image file using the vision model.
+def make_describe_image_tool(vision_model: VisionModel) -> Callable[..., Awaitable[str]]:
+    """Build the model-facing tool that describes an image file with the vision model."""
 
-    Args:
-        path: Absolute path to the image file
-        prompt: Question or instruction about the image.
+    async def describe_image(
+        path: str,
+        prompt: str = "Describe this image concisely. List key visual elements and any readable text.",
+    ) -> str:
+        """Analyze an image file using the vision model.
 
-    Returns:
-        The vision model's textual response.
-    """
-    t0 = asyncio.get_event_loop().time()
+        Args:
+            path: Absolute path to the image file
+            prompt: Question or instruction about the image.
 
-    file_path = Path(path)
+        Returns:
+            The vision model's textual response.
+        """
+        t0 = asyncio.get_event_loop().time()
 
-    if not file_path.exists():
-        return "Error: File not found: %s" % path
+        file_path = Path(path)
 
-    if not file_path.is_file():
-        return "Error: Path is not a file: %s" % path
+        if not file_path.exists():
+            return "Error: File not found: %s" % path
 
-    content_type, _ = mimetypes.guess_type(file_path.name)
-    if content_type not in _SUPPORTED_IMAGE_TYPES:
-        return "Error: Unsupported image type '%s' for %s. Supported: %s" % (
-            content_type,
-            file_path.name,
-            ", ".join(sorted(_SUPPORTED_IMAGE_TYPES)),
+        if not file_path.is_file():
+            return "Error: Path is not a file: %s" % path
+
+        content_type, _ = mimetypes.guess_type(file_path.name)
+        if content_type not in _SUPPORTED_IMAGE_TYPES:
+            return "Error: Unsupported image type '%s' for %s. Supported: %s" % (
+                content_type,
+                file_path.name,
+                ", ".join(sorted(_SUPPORTED_IMAGE_TYPES)),
+            )
+
+        try:
+            raw = file_path.read_bytes()
+        except PermissionError:
+            return "Error: Permission denied: %s" % path
+        except OSError as exc:
+            logger.exception("Failed to read image file %s", path)
+            return "Error: Failed to read file: %s" % exc
+
+        encoded = base64.b64encode(raw).decode("ascii")
+
+        from llm import ProviderError
+
+        try:
+            vision = await vision_model.generate(prompt, encoded, media_type=content_type or "image/png")
+        except ValueError as exc:
+            return "Error: %s" % exc
+        except ProviderError as exc:
+            logger.exception("Vision model failed for image %s", path)
+            return "Error: Vision model failed: %s" % exc
+
+        answer = vision.text
+        if not answer:
+            return "Error: Vision model did not return a response."
+
+        from tools._vision_logging import log_vision_panel
+
+        elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
+        log_vision_panel(
+            "describe_image",
+            vision.model,
+            prompt,
+            answer,
+            elapsed_ms,
+            image_source=path,
         )
 
-    try:
-        raw = file_path.read_bytes()
-    except PermissionError:
-        return "Error: Permission denied: %s" % path
-    except OSError as exc:
-        logger.exception("Failed to read image file %s", path)
-        return "Error: Failed to read file: %s" % exc
+        return answer
 
-    encoded = base64.b64encode(raw).decode("ascii")
-
-    from llm import ProviderError
-    from providers import vision_generate
-
-    try:
-        answer = await vision_generate(prompt, encoded, media_type=content_type or "image/png")
-    except ValueError as exc:
-        return "Error: %s" % exc
-    except ProviderError as exc:
-        logger.exception("Vision model failed for image %s", path)
-        return "Error: Vision model failed: %s" % exc
-
-    if not answer:
-        return "Error: Vision model did not return a response."
-
-    from tools._vision_logging import log_vision_panel
-
-    settings = load_settings()
-    elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
-    log_vision_panel(
-        "describe_image",
-        settings.get("vision_model", ""),
-        prompt,
-        answer,
-        elapsed_ms,
-        image_source=path,
-    )
-
-    return answer
+    return describe_image

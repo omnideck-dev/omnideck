@@ -1,4 +1,4 @@
-"""File-based TaskStore implementation using JSON files on disk."""
+"""File-based RoutineStore implementation using JSON files on disk."""
 
 from __future__ import annotations
 
@@ -9,21 +9,19 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from conversations import delete_conversation
 from routines._models import Routine, Run, Task, TaskResult, _new_id
 from scheduling import cron_has_fired_since
 
 logger = logging.getLogger(__name__)
 
-ROUTINES_SUBDIR = "routines"
 
 
 def _utc_clock() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class FileTaskStore:
-    """File-based TaskStore implementation.
+class FileRoutineStore:
+    """File-based RoutineStore implementation.
 
     One JSON file per routine (containing task definitions), one JSON file per
     run (containing task results). Layout::
@@ -40,8 +38,8 @@ class FileTaskStore:
         base_dir: Path,
         default_timezone: str = "UTC",
         *,
+        delete_history: Callable[[str], object],
         clock: Callable[[], datetime] = _utc_clock,
-        delete_history: Callable[[str], object] = delete_conversation,
     ) -> None:
         self._clock = clock
         self._delete_history = delete_history
@@ -526,4 +524,4 @@ class FileTaskStore:
                         return
 
 
-__all__ = ["FileTaskStore"]
+__all__ = ["FileRoutineStore"]

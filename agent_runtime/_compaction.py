@@ -8,12 +8,11 @@ from datetime import datetime
 from rich.console import Console
 
 from llm import Provider, ProviderError
-from providers import get_provider
 from rich.panel import Panel
 from rich.text import Text
 
 from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats, publish_event
-from settings import load_settings
+from settings import SettingsReader
 
 from agent_core import ContextStats, TriggerPoint
 from conversations import ConversationHistory, pinned_message
@@ -216,7 +215,8 @@ class LLMCompactionStrategy:
             results. Any user or other messages interleaved between kept
             groups are also preserved.
         summary_model: Model identifier string override.
-            Falls back to the ``summary`` section in config.
+            Falls back to the ``compaction_model`` setting.
+        settings: The user's settings, which name the compaction model.
     """
 
     def __init__(
@@ -224,9 +224,12 @@ class LLMCompactionStrategy:
         threshold: float = 0.75,
         keep_recent_groups: int = 2,
         summary_model: str | None = None,
-        get_provider: Callable[[str], Provider] = get_provider,
         unload_model: Callable[[str], Awaitable[None]] | None = None,
+        *,
+        get_provider: Callable[[str], Provider],
+        settings: SettingsReader,
     ) -> None:
+        self._settings = settings
         self._get_provider = get_provider
         self._unload_model = unload_model if unload_model is not None else _unload_model
         self._threshold = threshold
@@ -597,7 +600,7 @@ class LLMCompactionStrategy:
         inference options from ``compaction_options``. Returns None if no
         model/provider is configured.
         """
-        settings = load_settings()
+        settings = self._settings.load()
         options = dict(settings.get("compaction_options") or {})
         provider = settings.get("compaction_provider") or ""
         model = self._summary_model or settings.get("compaction_model") or ""

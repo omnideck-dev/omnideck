@@ -3,25 +3,22 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-
 from aiohttp import web
 
-from routines import RoutineService, TaskStore, get_store
+from routines import RoutineService, RoutineStore
 from routines import Run
 from server._scheduling import SCHEDULER_KEY
+from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY
 
 logger = logging.getLogger(__name__)
 
 ROUTINE_SERVICE_KEY = web.AppKey("routine_service", RoutineService)
-ROUTINE_STORE_KEY: web.AppKey[Callable[[], TaskStore]] = web.AppKey("routine_store")
 
 
-def _profile_names() -> dict[str, str]:
+def _profile_names(request: web.Request) -> dict[str, str]:
     """Build a mapping of profile ID → display name."""
     try:
-        from agents import list_agent_profiles
-        return {p.id: p.name for p in list_agent_profiles()}
+        return {p.id: p.name for p in request.app[PROFILES_KEY].list()}
     except Exception:
         return {}
 
@@ -35,7 +32,7 @@ def _enrich_task(task_data: dict, names: dict[str, str]) -> dict:
 
 
 def _serialize_run(
-    store: TaskStore,
+    store: RoutineStore,
     run: Run,
     profile_name_map: dict[str, str] | None = None,
 ) -> dict[str, object]:
@@ -47,7 +44,7 @@ def _serialize_run(
 async def handle_list_routines(request: web.Request) -> web.Response:
     """List routines, optionally filtered by status."""
     status = request.query.get("status")
-    store = request.app[ROUTINE_STORE_KEY]()
+    store = request.app[ROUTINE_STORE_KEY]
     routines = store.list_routines(status=status)
     result = []
     for g in routines:
@@ -63,13 +60,13 @@ async def handle_list_routines(request: web.Request) -> web.Response:
 async def handle_get_routine(request: web.Request) -> web.Response:
     """Get full routine detail including tasks and runs with task_results."""
     routine_id = request.match_info["routine_id"]
-    store = request.app[ROUTINE_STORE_KEY]()
+    store = request.app[ROUTINE_STORE_KEY]
     routine = store.get_routine(routine_id)
     if not routine:
         return web.json_response({"error": "Not found"}, status=404)
     tasks = store.list_tasks(routine_id)
     runs = store.get_routine_runs(routine_id)
-    names = _profile_names()
+    names = _profile_names(request)
     return web.json_response({
         "routine": routine.model_dump(),
         "tasks": [_enrich_task(t.model_dump(), names) for t in tasks],
@@ -87,21 +84,21 @@ async def handle_delete_routine(request: web.Request) -> web.Response:
 async def handle_pause_routine(request: web.Request) -> web.Response:
     """Pause a routine — its tasks won't be picked up by the runner."""
     routine_id = request.match_info["routine_id"]
-    request.app[ROUTINE_STORE_KEY]().set_routine_status(routine_id, "paused")
+    request.app[ROUTINE_STORE_KEY].set_routine_status(routine_id, "paused")
     return web.json_response({"status": "paused"})
 
 
 async def handle_resume_routine(request: web.Request) -> web.Response:
     """Resume a paused routine."""
     routine_id = request.match_info["routine_id"]
-    request.app[ROUTINE_STORE_KEY]().set_routine_status(routine_id, "active")
+    request.app[ROUTINE_STORE_KEY].set_routine_status(routine_id, "active")
     return web.json_response({"status": "active"})
 
 
 async def handle_trigger_routine(request: web.Request) -> web.Response:
     """Manually trigger a run for any routine (one-shot or recurring)."""
     routine_id = request.match_info["routine_id"]
-    store = request.app[ROUTINE_STORE_KEY]()
+    store = request.app[ROUTINE_STORE_KEY]
     routine = store.get_routine(routine_id)
     if not routine:
         return web.json_response({"error": "Not found"}, status=404)
@@ -113,7 +110,7 @@ async def handle_trigger_routine(request: web.Request) -> web.Response:
 async def handle_list_runs(request: web.Request) -> web.Response:
     """List runs for a routine with their task_results."""
     routine_id = request.match_info["routine_id"]
-    store = request.app[ROUTINE_STORE_KEY]()
+    store = request.app[ROUTINE_STORE_KEY]
     runs = store.get_routine_runs(routine_id)
     return web.json_response({"runs": [_serialize_run(store, r) for r in runs]})
 
@@ -154,9 +151,8 @@ async def handle_runner_resume(request: web.Request) -> web.Response:
     return web.json_response({"paused": False})
 
 
-def register_task_routes(app: web.Application, *, store: Callable[[], TaskStore] = get_store) -> None:
+def register_task_routes(app: web.Application) -> None:
     """Register all task engine HTTP routes on the application."""
-    app[ROUTINE_STORE_KEY] = store
     app.router.add_route("GET", "/api/routines", handle_list_routines)
     app.router.add_route("GET", "/api/routines/{routine_id}", handle_get_routine)
     app.router.add_route("DELETE", "/api/routines/{routine_id}", handle_delete_routine)
@@ -170,4 +166,4 @@ def register_task_routes(app: web.Application, *, store: Callable[[], TaskStore]
     app.router.add_route("POST", "/api/runner/resume", handle_runner_resume)
 
 
-__all__ = ["ROUTINE_SERVICE_KEY", "ROUTINE_STORE_KEY", "register_task_routes"]
+__all__ = ["ROUTINE_SERVICE_KEY", "register_task_routes"]

@@ -17,7 +17,7 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from settings import load_config
-from settings import custom_apps_enabled, load_settings, save_settings
+from server._stores import SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -144,8 +144,8 @@ def resolve_custom_app(slug: str) -> CustomApp | None:
     return next((app for app in discover_custom_apps() if app.slug == slug), None)
 
 
-def _feature_disabled() -> web.Response | None:
-    if custom_apps_enabled():
+def _feature_disabled(request: web.Request) -> web.Response | None:
+    if request.app[SETTINGS_KEY].custom_apps_enabled():
         return None
     return web.json_response(
         {"ok": False, "error": {"code": "FEATURE_DISABLED", "message": "Custom Apps are disabled."}},
@@ -157,19 +157,19 @@ def _error_response(code: str, message: str, status: int) -> web.Response:
     return web.json_response({"ok": False, "error": {"code": code, "message": message}}, status=status)
 
 
-async def list_custom_apps_handler(_request: web.Request) -> web.Response:
+async def list_custom_apps_handler(request: web.Request) -> web.Response:
     """List every currently valid Custom App."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
     return web.json_response({
         "apps": [app.to_dict() for app in discover_custom_apps()],
-        "home_app_slug": load_settings().get("home_app_slug"),
+        "home_app_slug": request.app[SETTINGS_KEY].load().get("home_app_slug"),
     })
 
 
 async def set_home_custom_app_handler(request: web.Request) -> web.Response:
     """Assign one currently valid Custom App to the trusted Home slot."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
     try:
         payload = HomeAppRequest.model_validate_json(await request.text())
@@ -177,21 +177,21 @@ async def set_home_custom_app_handler(request: web.Request) -> web.Response:
         return _error_response("VALIDATION_ERROR", "Expected a valid custom-app slug.", 400)
     if resolve_custom_app(payload.slug) is None:
         return _error_response("APP_NOT_FOUND", "Custom App not found.", 404)
-    save_settings({"home_app_slug": payload.slug})
+    request.app[SETTINGS_KEY].save({"home_app_slug": payload.slug})
     return web.json_response({"ok": True, "home_app_slug": payload.slug})
 
 
-async def clear_home_custom_app_handler(_request: web.Request) -> web.Response:
+async def clear_home_custom_app_handler(request: web.Request) -> web.Response:
     """Restore Chat as the default landing view."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
-    save_settings({"home_app_slug": None})
+    request.app[SETTINGS_KEY].save({"home_app_slug": None})
     return web.json_response({"ok": True, "home_app_slug": None})
 
 
-async def custom_app_sdk_handler(_request: web.Request) -> web.Response:
+async def custom_app_sdk_handler(request: web.Request) -> web.Response:
     """Serve the tiny frame-to-shell invocation bridge."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
     source = """(() => {
   let sequence = 0;
@@ -237,7 +237,7 @@ async def custom_app_sdk_handler(_request: web.Request) -> web.Response:
 
 async def custom_app_web_handler(request: web.Request) -> web.StreamResponse:
     """Serve one file from an app's frontend directory."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
     app = resolve_custom_app(request.match_info["slug"])
     if app is None:
@@ -320,7 +320,7 @@ async def _invoke_custom_app_action(app: CustomApp, action: str, args: dict[str,
 
 async def invoke_custom_app_action_handler(request: web.Request) -> web.Response:
     """Validate and execute one public action from a Custom App."""
-    if disabled := _feature_disabled():
+    if disabled := _feature_disabled(request):
         return disabled
     app = resolve_custom_app(request.match_info["slug"])
     if app is None:

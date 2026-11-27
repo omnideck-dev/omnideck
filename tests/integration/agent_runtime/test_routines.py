@@ -5,12 +5,11 @@ import json
 
 import pytest
 
-from conversations import load_events_jsonl
 from events import AgentEvent, FileOutputPayload, publish_event
 from llm import ProviderError
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import FileTaskStore, RoutineWorkSource
+from routines import FileRoutineStore, RoutineWorkSource
 
 from ._support import call, reply
 
@@ -56,7 +55,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     }])[0]
     run = h.store.queue_run(routine.id)
     scheduler = Scheduler(limits={"routines": 2}, poll_interval=0.01, shutdown_timeout=60)
-    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager), h.config.routines, max_concurrent=2)
+    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=2)
     scheduler.register(runner)
     try:
         await scheduler.start()
@@ -64,13 +63,12 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     finally:
         await scheduler.stop()
 
-    # Reopen the store so assertions cover committed disk state.
-    store = FileTaskStore(tmp_path / "routines")
+    store = FileRoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
     results = {r.task_id: r for r in store.get_task_results(run.id)}
     assert store.get_run(run.id).status == ("failed" if fail_first else "completed")
     first_result = results[first.id]
     assert first_result.conversation_id in h.exited_conversations
-    first_events = load_events_jsonl(first_result.conversation_id)
+    first_events = h.files.load_events(first_result.conversation_id)
     assert first_events[-1]["type"] == "agent_completed"
     assert len([e for e in first_events if e["type"] == "user_message" and e["agent_name"] == "TASK_AGENT"]) == 1
     if fail_first:

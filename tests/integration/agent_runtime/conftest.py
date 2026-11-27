@@ -11,28 +11,36 @@ import pytest_asyncio
 
 from events import get_conversation_id, get_current_agent_id
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
-from settings import load_config
-from conversations import conversations_dir
+from agents import AgentProfileStore
+from artifacts import ArtifactStore
+from settings import SettingsFile, load_config
+from conversations import ConversationFiles, ConversationStore
 from goals import GoalRunExtension, GoalStore
-from providers import reset_provider
-from settings import save_settings
-from routines import FileTaskStore
+from providers import VisionModel
+from routines import FileRoutineStore
+from skills import SkillStore
 
 from ._support import Harness, ScriptedProvider
 
 
 @pytest_asyncio.fixture
 async def harness(tmp_path, monkeypatch):
-    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(tmp_path / "state"))
+    state = tmp_path / "state"
+    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(state))
     load_config.cache_clear()
     config = load_config()
     config.virtual_computer.home_dir = str(tmp_path / "home")
     config.parallel.enabled = False
     home = tmp_path / "home"
     home.mkdir()
-    save_settings({
+    settings = SettingsFile(state)
+    settings.save({
         "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
     })
+    profiles = AgentProfileStore(state / "agent_profiles")
+    skills = SkillStore(state / "skills")
+    files = ConversationFiles(state / "conversations")
+    artifacts = ArtifactStore(state / "artifacts", home)
 
     provider = ScriptedProvider()
     categories_by_id = {}
@@ -40,14 +48,19 @@ async def harness(tmp_path, monkeypatch):
     async def categories(*_args):
         return categories_by_id
 
-    factory = AgentFactory(get_provider=lambda _name: h.provider, tool_categories=categories)
-    goals = GoalStore(conversations_dir())
+    factory = AgentFactory(
+        profiles=profiles, skills=skills, tool_categories=categories, get_provider=lambda _name: h.provider,
+        vision=VisionModel(settings, lambda _name: h.provider),
+    )
+    goals = GoalStore(files.root)
 
     async def keep_model_loaded(_model):
         pass
 
     def compaction(threshold):
-        return LLMCompactionStrategy(threshold=threshold, get_provider=factory.provider, unload_model=keep_model_loaded)
+        return LLMCompactionStrategy(
+            threshold=threshold, get_provider=factory.provider, unload_model=keep_model_loaded, settings=settings,
+        )
 
     class BrowserService:
         def __init__(self):
@@ -73,13 +86,20 @@ async def harness(tmp_path, monkeypatch):
             pass
 
     manager = AgentRuntime(
-        AgentRunner(factory=factory, browser_runtime=BrowserService(), compaction=compaction),
+        AgentRunner(
+            factory=factory, conversation_files=files, settings=settings,
+            browser_runtime=BrowserService(), compaction=compaction,
+        ),
+        conversations=ConversationStore(files), artifacts=artifacts,
         shutdown_timeout=0.1, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
-    h = Harness(manager, provider, home, FileTaskStore(tmp_path / "routines"), config, goals, factory, categories_by_id)
+    h = Harness(
+        manager, provider, home,
+        FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation),
+        config, goals, factory, settings, profiles, skills, files, artifacts, categories_by_id,
+    )
     try:
         yield h
     finally:
         await manager.close()
-        reset_provider()
         load_config.cache_clear()

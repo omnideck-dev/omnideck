@@ -6,21 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from artifacts import record_artifact
-from settings import load_config
+from artifacts import ArtifactStore
 
 
 @pytest.fixture()
-def vc_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point the index file and the virtual-computer home at temp dirs.
-
-    Returns the VC home dir so tests can create real files there and exercise
-    reconcile / delete / prune against actual on-disk state.
-    """
+def vc_home(tmp_path: Path) -> Path:
     home = tmp_path / "vc"
     home.mkdir()
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(home))
     return home
+
+
+@pytest.fixture()
+def store(tmp_path: Path, vc_home: Path) -> ArtifactStore:
+    return ArtifactStore(tmp_path / "index", vc_home)
 
 
 @pytest.fixture()
@@ -36,11 +34,11 @@ def make_file(vc_home: Path):
 
 
 @pytest.fixture()
-def record_file(make_file):
-    """Factory: create a file under the VC home and index it; return its path."""
-    def _record(conv: str, name: str, *, timestamp: str, filename: str | None = None) -> str:
+def record_file(store: ArtifactStore, make_file):
+    """Factory: create a file under the VC home and index it; return its entry."""
+    def _record(conv: str, name: str, *, timestamp: str, filename: str | None = None):
         path = make_file(name)
-        record_artifact(
+        return store.record(
             conversation_id=conv,
             path=path,
             filename=filename or name,
@@ -48,6 +46,5 @@ def record_file(make_file):
             agent_name="Claude",
             sent_at=timestamp,
         )
-        return path
 
     return _record

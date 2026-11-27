@@ -1,8 +1,11 @@
-from ._registry import get_provider, reset_provider
-from ._vision import vision_generate
+from ._fake import FakeProvider
+from ._registry import ProviderRegistry, ProviderSource
+from ._vision import VisionAnswer, VisionModel
 
 __all__ = [
-    "get_provider",
-    "reset_provider",
-    "vision_generate",
+    "FakeProvider",
+    "ProviderRegistry",
+    "ProviderSource",
+    "VisionAnswer",
+    "VisionModel",
 ]

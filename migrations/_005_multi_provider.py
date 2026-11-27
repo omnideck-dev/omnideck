@@ -29,8 +29,6 @@ import json
 import logging
 from pathlib import Path
 
-from agents import PROFILES_SUBDIR
-
 logger = logging.getLogger(__name__)
 
 _SETTINGS_FILE = "settings.json"
@@ -102,7 +100,7 @@ def _migrate_settings(state_dir: Path) -> str | None:
 
 def _migrate_profiles(state_dir: Path, default_provider: str) -> None:
     """Set ``provider`` on every profile JSON file that lacks one."""
-    profiles_dir = state_dir / PROFILES_SUBDIR
+    profiles_dir = state_dir / "agent_profiles"
     if not profiles_dir.is_dir():
         return
 

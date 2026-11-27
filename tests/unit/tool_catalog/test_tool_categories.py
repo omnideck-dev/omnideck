@@ -9,16 +9,15 @@ integration categories resolving (or staying empty) by connection state.
 
 import inspect
 from dataclasses import replace
+from functools import partial
 
 import pytest
 
 from tool_schemas import SchemaTool, callable_to_json_schema
-from agent_runtime import AgentFactory
 from agents import AgentProfile
 from brokering import OPERATIONS_BY_GROUP
 from settings import load_config
 from integrations import IntegrationConnection
-from settings import save_settings
 from tool_catalog import tool_categories
 
 _STATIC_IDS = {
@@ -36,7 +35,6 @@ _STATIC_IDS = {
 def _isolate(monkeypatch):
     """Default: all flags on, no integrations connected."""
     _set_flags(monkeypatch, desktop=True)
-    save_settings({"custom_tools_enabled": True})
 
 
 def _set_flags(monkeypatch, *, desktop: bool):
@@ -55,33 +53,32 @@ def _names(tools):
 
 
 @pytest.mark.unit
-async def test_lists_static_and_integration_categories():
-    cats = await tool_categories()
+async def test_lists_static_and_integration_categories(categories):
+    cats = await categories()
     assert _STATIC_IDS <= set(cats)
     assert not any(cid.startswith("integration:") for cid in cats)
-    assert "integration:acct-1" in await tool_categories(_connections("email.messages.search"))
+    assert "integration:acct-1" in await categories(_connections("email.messages.search"))
 
 
 @pytest.mark.unit
-async def test_each_category_has_metadata():
-    for c in (await tool_categories()).values():
+async def test_each_category_has_metadata(categories):
+    for c in (await categories()).values():
         assert c.label, f"{c.id} missing label"
         assert c.description, f"{c.id} missing description"
 
 
 @pytest.mark.unit
-async def test_agent_tools_have_schema_ready_google_docstrings():
+async def test_agent_tools_have_schema_ready_google_docstrings(categories, factory):
     """Require agent-visible descriptions and Google-style argument docs."""
     async def spawn_agent() -> str:
         raise AssertionError("Schema checks must not spawn children")
 
     every_operation = frozenset().union(*OPERATIONS_BY_GROUP.values())
     connections = (IntegrationConnection(id="acct-1", slug="acct", operation_grants=every_operation),)
-    categories = await tool_categories(connections)
     profile = AgentProfile(
-        id="all", name="All", tool_categories=list(categories), allow_spawn=True, allow_load_skills=True,
+        id="all", name="All", tool_categories=list(await categories(connections)), allow_spawn=True, allow_load_skills=True,
     )
-    state = await AgentFactory().build_capabilities(profile, spawn_agent=spawn_agent, connections=connections)
+    state = await factory.build_capabilities(profile, spawn_agent=spawn_agent, connections=connections)
     exposed_tools = [tool for tool in state.tools if tool is not spawn_agent]
     assert any(tool.__name__.startswith("search_email_") for tool in exposed_tools)
 
@@ -110,56 +107,53 @@ async def test_agent_tools_have_schema_ready_google_docstrings():
 
 
 @pytest.mark.unit
-async def test_static_category_carries_its_tools():
-    coding = (await tool_categories())["coding"]
+async def test_static_category_carries_its_tools(categories):
+    coding = (await categories())["coding"]
     assert {"read_file", "run_bash_cmd"} <= _names(coding.tools)
 
 
 @pytest.mark.unit
-async def test_desktop_off_drops_desktop_category(monkeypatch):
+async def test_desktop_off_drops_desktop_category(categories, monkeypatch):
     _set_flags(monkeypatch, desktop=False)
-    cats = await tool_categories()
+    cats = await categories()
     assert "desktop" not in cats
     assert "coding" in cats
 
 
 @pytest.mark.unit
-async def test_custom_tools_follows_runtime_setting():
+async def test_custom_tools_follows_runtime_setting(profiles, routine_store, vision):
     """Custom Tools availability changes immediately with its user setting."""
-    save_settings({"custom_tools_enabled": False})
-    assert "custom_tools" not in await tool_categories()
+    enabled = [False]
+    categories = partial(
+        tool_categories, routines=routine_store, profiles=profiles, custom_tools_enabled=lambda: enabled[0], vision=vision,
+    )
+    assert "custom_tools" not in await categories()
 
-    save_settings({"custom_tools_enabled": True})
-    custom_tools = (await tool_categories())["custom_tools"]
+    enabled[0] = True
+    custom_tools = (await categories())["custom_tools"]
     assert custom_tools.description == "The agent can create, look up, and run reusable tools."
 
 
 @pytest.mark.unit
-async def test_integration_category_empty_when_disconnected():
+async def test_integration_category_empty_when_disconnected(categories):
     connection = replace(_connections("email.messages.search")[0], state="stopped")
-    email = (await tool_categories((connection,)))["integration:acct-1"]
+    email = (await categories((connection,)))["integration:acct-1"]
     assert email.tools == []
 
 
 @pytest.mark.unit
-async def test_integration_category_resolves_when_connected():
-    email = (await tool_categories(_connections("email.messages.search")))["integration:acct-1"]
+async def test_integration_category_resolves_when_connected(categories):
+    email = (await categories(_connections("email.messages.search")))["integration:acct-1"]
     names = _names(email.tools)
     assert len(names) == 1
     assert next(iter(names)).startswith("search_email_")
-    assert "send_email" not in names  # read tier only
+    assert "send_email" not in names
 
 
 @pytest.mark.unit
-async def test_connected_flag_tracks_integration_state():
-    cats = await tool_categories()
-    assert cats["coding"].connected is None  # static: no connection concept
+async def test_connected_flag_tracks_integration_state(categories):
+    cats = await categories()
+    assert cats["coding"].connected is None
     connection = replace(_connections("email.messages.search")[0], state="stopped")
-    assert (await tool_categories((connection,)))["integration:acct-1"].connected is False
-    assert (await tool_categories(_connections("email.messages.search")))["integration:acct-1"].connected is True
-
-
-@pytest.mark.unit
-async def test_static_categories_built_once():
-    # Cached for the process under fixed flags: same object each call.
-    assert (await tool_categories())["coding"] is (await tool_categories())["coding"]
+    assert (await categories((connection,)))["integration:acct-1"].connected is False
+    assert (await categories(_connections("email.messages.search")))["integration:acct-1"].connected is True

@@ -13,58 +13,16 @@ joined output, so only the running/completed pair is recorded.
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import TypedDict
 
 from events import AgentEvent
 
-from ._store import _get_conv_dir
+from ._store import ConversationFiles, TerminalEntry
 
 logger = logging.getLogger(__name__)
 
-_FILENAME = "terminal.json"
-
 # Mirrors the UI's transcript ceiling — entries beyond this are never shown.
 _MAX_ENTRIES_PER_AGENT = 50
-
-
-class TerminalEntry(TypedDict):
-    """One command's running/completed record as persisted in terminal.json."""
-
-    cmd_id: str
-    cmd: str
-    status: str
-    stdout: str | None
-    stderr: str | None
-    exit_code: int | None
-    agent_id: str
-    timestamp: str
-
-
-def load_terminal(conversation_id: str) -> dict[str, list[TerminalEntry]]:
-    """The saved per-agent terminal transcripts, or {} when none exist."""
-    path = _get_conv_dir(conversation_id) / _FILENAME
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        logger.exception("Failed to read %s", path)
-        return {}
-
-
-def save_terminal(
-    conversation_id: str, transcripts: dict[str, list[TerminalEntry]],
-) -> None:
-    """Write the full agent_id → entries map atomically."""
-    conv_dir = _get_conv_dir(conversation_id)
-    conv_dir.mkdir(parents=True, exist_ok=True)
-    path = conv_dir / _FILENAME
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(transcripts), encoding="utf-8")
-    tmp.replace(path)
 
 
 class TerminalWriter:
@@ -76,7 +34,8 @@ class TerminalWriter:
     the UI's transcript ceiling.
     """
 
-    def __init__(self, conversation_id: str) -> None:
+    def __init__(self, files: ConversationFiles, conversation_id: str) -> None:
+        self._files = files
         self._conversation_id = conversation_id
         self._transcripts: dict[str, list[TerminalEntry]] | None = None
 
@@ -90,7 +49,7 @@ class TerminalWriter:
         agent_id = event.agent_id or ""
         try:
             if self._transcripts is None:
-                self._transcripts = load_terminal(self._conversation_id)
+                self._transcripts = self._files.load_terminal(self._conversation_id)
             entry: TerminalEntry = {
                 "cmd_id": payload["cmd_id"],
                 "cmd": payload["cmd"],
@@ -112,11 +71,11 @@ class TerminalWriter:
                 lines[idx] = entry
             if len(lines) > _MAX_ENTRIES_PER_AGENT:
                 del lines[: len(lines) - _MAX_ENTRIES_PER_AGENT]
-            save_terminal(self._conversation_id, self._transcripts)
+            self._files.save_terminal(self._conversation_id, self._transcripts)
         except Exception:  # pragma: no cover - defensive
             logger.exception(
                 "Failed to update terminal transcript for '%s'", self._conversation_id,
             )
 
 
-__all__ = ["TerminalWriter", "load_terminal", "save_terminal"]
+__all__ = ["TerminalWriter"]

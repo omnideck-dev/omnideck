@@ -1,26 +1,17 @@
-"""Autonomous task engine — persistent, background-executing routines.
-
-Public API::
-
-    from routines import get_store
-
-    store = get_store()  # lazily initialized on first call
-"""
+"""Autonomous task engine — persistent, background-executing routines."""
 
 from __future__ import annotations
 
-from routines._file_store import ROUTINES_SUBDIR, FileTaskStore
+from routines._file_store import FileRoutineStore
 from routines._notifier import TelegramNotifier
 from routines._scheduling import RoutineWorkSource, TaskExecutorProtocol
 from routines._service import RoutineService
-from routines._singleton import get_store
-from routines._store import TaskStore
-from routines._tools import add_task, begin_routine, commit_routine, list_routines, list_tasks, trigger_routine
+from routines._store import RoutineStore
+from routines._tools import make_routine_tools
 from ._models import Routine, Run, Task, TaskResult
 
 __all__ = [
-    "FileTaskStore",
-    "ROUTINES_SUBDIR",
+    "FileRoutineStore",
     "Routine",
     "RoutineService",
     "RoutineWorkSource",
@@ -28,13 +19,7 @@ __all__ = [
     "Task",
     "TaskExecutorProtocol",
     "TaskResult",
-    "TaskStore",
+    "RoutineStore",
     "TelegramNotifier",
-    "add_task",
-    "begin_routine",
-    "commit_routine",
-    "get_store",
-    "list_routines",
-    "list_tasks",
-    "trigger_routine",
+    "make_routine_tools",
 ]

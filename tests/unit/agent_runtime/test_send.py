@@ -5,8 +5,9 @@ import asyncio
 import pytest
 
 from events import AgentEvent, UserMessagePayload
+from tests.unit.agent_runtime.support import make_runtime
 from agent_core import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, AttachmentsWhileRunningError, QueuedMessage, RunAttachment
+from agent_runtime import AgentRunRequest, AttachmentsWhileRunningError, QueuedMessage, RunAttachment
 
 
 class WorkingRunner:
@@ -39,9 +40,9 @@ def payloads(handle, kind):
     return [record.event.payload for record in handle._session.records if record.event.payload.type == kind]
 
 
-async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_works():
+async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_works(stores):
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.send(request())
         await runner.started.wait()
@@ -62,9 +63,9 @@ async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_work
         await runtime.close()
 
 
-async def test_send_with_files_while_the_agent_works_is_refused():
+async def test_send_with_files_while_the_agent_works_is_refused(stores):
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.send(request())
         await runner.started.wait()
@@ -77,9 +78,9 @@ async def test_send_with_files_while_the_agent_works_is_refused():
         await runtime.close()
 
 
-async def test_remove_nudge_works_before_the_agent_reads_it_and_fails_after():
+async def test_remove_nudge_works_before_the_agent_reads_it_and_fails_after(stores):
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.send(request())
         await runner.started.wait()
@@ -100,9 +101,9 @@ async def test_remove_nudge_works_before_the_agent_reads_it_and_fails_after():
 
 
 @pytest.mark.parametrize("ending", ["stop", "error"])
-async def test_run_end_returns_every_unread_message(ending):
+async def test_run_end_returns_every_unread_message(ending, stores):
     runner = WorkingRunner(outcome="error" if ending == "error" else "success")
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.send(request())
         await runner.started.wait()
@@ -123,9 +124,9 @@ async def test_run_end_returns_every_unread_message(ending):
         await runtime.close()
 
 
-async def test_send_while_the_run_is_ending_starts_a_new_run():
+async def test_send_while_the_run_is_ending_starts_a_new_run(stores):
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         first = await runtime.send(request())
         await runner.started.wait()
@@ -142,10 +143,10 @@ async def test_send_while_the_run_is_ending_starts_a_new_run():
         await runtime.close()
 
 
-async def test_observe_events_sees_every_published_event_until_unsubscribed():
+async def test_observe_events_sees_every_published_event_until_unsubscribed(stores):
     runner = WorkingRunner()
     runner.release.set()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     seen = []
     stop = runtime.observe_events(lambda conversation_id, event: seen.append((conversation_id, event.payload.type)))
     try:
@@ -159,10 +160,10 @@ async def test_observe_events_sees_every_published_event_until_unsubscribed():
         await runtime.close()
 
 
-async def test_a_failing_event_observer_does_not_break_the_run():
+async def test_a_failing_event_observer_does_not_break_the_run(stores):
     runner = WorkingRunner()
     runner.release.set()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
 
     def broken(_conversation_id, _event):
         raise RuntimeError("observer bug")
@@ -174,9 +175,9 @@ async def test_a_failing_event_observer_does_not_break_the_run():
         await runtime.close()
 
 
-async def test_queued_message_keeps_its_model_text():
+async def test_queued_message_keeps_its_model_text(stores):
     runner = WorkingRunner()
-    runtime = AgentRuntime(runner)
+    runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.send(request())
         await runner.started.wait()

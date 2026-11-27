@@ -1,13 +1,14 @@
 """The load_skill meta-tool, which adds a skill to the running agent."""
 
 import logging
+from collections.abc import Awaitable, Callable
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
 from agent_core import get_active_agent_capabilities
-from skills import is_reserved_skill_id, list_skill_records
+from skills import SkillLookup, is_reserved_skill_id
 
 logger = logging.getLogger(__name__)
 
@@ -71,45 +72,48 @@ def _log_skill_error(skill_name: str, error: str) -> None:
     )
 
 
-def _available_skill_names() -> list[str]:
-    return [r.name for r in list_skill_records() if not is_reserved_skill_id(r.id)]
+def make_load_skill_tool(skills: SkillLookup) -> Callable[[str], Awaitable[str]]:
+    """Build the model-facing tool that loads a skill into the running agent."""
 
+    def available_skill_names() -> list[str]:
+        return [r.name for r in skills.list() if not is_reserved_skill_id(r.id)]
 
-async def load_skill(name: str) -> str:
-    """Load a skill to gain its tools and capabilities.
+    async def load_skill(name: str) -> str:
+        """Load a skill to gain its tools and capabilities.
 
-    Call list_available_skills() first to see what is available.
-    Already-loaded skills return instantly without duplication.
+        Call list_available_skills() first to see what is available.
+        Already-loaded skills return instantly without duplication.
 
-    Args:
-        name: Skill name from the catalog.
+        Args:
+            name: Skill name from the catalog.
 
-    Returns:
-        Confirmation message, or an error message.
-    """
-    agent_capabilities = get_active_agent_capabilities()
-    if agent_capabilities is None:
-        return "Error: no active skill scope (internal error)"
-    resolver = agent_capabilities.skill_resolver
-    if resolver is None:
-        return "Error: no skill resolver for this agent (internal error)"
+        Returns:
+            Confirmation message, or an error message.
+        """
+        agent_capabilities = get_active_agent_capabilities()
+        if agent_capabilities is None:
+            return "Error: no active skill scope (internal error)"
+        resolver = agent_capabilities.skill_resolver
+        if resolver is None:
+            return "Error: no skill resolver for this agent (internal error)"
 
-    record = next(
-        (item for item in list_skill_records() if item.name == name and not is_reserved_skill_id(item.id)),
-        None,
-    )
-    skill = await resolver(name) if record is not None else None
-    if skill is None:
-        available = ", ".join(_available_skill_names())
-        error_msg = f"Unknown skill '{name}'. Available: {available}"
-        _log_skill_error(name, error_msg)
-        return error_msg
+        record = skills.get_by_name(name)
+        if record is not None and is_reserved_skill_id(record.id):
+            record = None
+        skill = await resolver(name) if record is not None else None
+        if skill is None:
+            available = ", ".join(available_skill_names())
+            error_msg = f"Unknown skill '{name}'. Available: {available}"
+            _log_skill_error(name, error_msg)
+            return error_msg
 
-    if skill.id in agent_capabilities.skill_ids:
-        _log_skill_already_loaded(name)
-        return f"Skill '{name}' is already loaded."
+        if skill.id in agent_capabilities.skill_ids:
+            _log_skill_already_loaded(name)
+            return f"Skill '{name}' is already loaded."
 
-    agent_capabilities.load(skill)
-    skill_tools = [getattr(t, "__name__", "?") for t in skill.tools]
-    _log_skill_loaded(name, skill.description, skill_tools)
-    return f"Loaded skill '{name}' ({len(skill_tools)} tools). Instructions added to system prompt."
+        agent_capabilities.load(skill)
+        skill_tools = [getattr(t, "__name__", "?") for t in skill.tools]
+        _log_skill_loaded(name, skill.description, skill_tools)
+        return f"Loaded skill '{name}' ({len(skill_tools)} tools). Instructions added to system prompt."
+
+    return load_skill

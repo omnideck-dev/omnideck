@@ -37,7 +37,7 @@ from ._save import save_page_content
 from ._scripting import execute_javascript
 from ._select import select_option
 from ._vision import (
-    inspect_page,
+    make_inspect_page_tool,
 )
 
 __all__ = [
@@ -50,7 +50,7 @@ __all__ = [
     "fill_field",
     "go_back",
     "goto",
-    "inspect_page",
+    "make_inspect_page_tool",
     "new_tab",
     "press_and_hold",
     "press_keys",

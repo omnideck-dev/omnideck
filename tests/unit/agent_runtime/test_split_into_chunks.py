@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -12,7 +13,6 @@ from events import AgentEvent, CompactionPayload, ExecutionControl
 from llm import ChatMessage, ChatResponse
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
-from settings import save_settings
 
 ROOT = "root.helper.1"
 
@@ -61,11 +61,11 @@ def _tool(evt_id: str, name: str) -> dict[str, Any]:
 
 
 async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summarizer, CompactionPayload]:
-    save_settings({
+    settings = {
         "compaction_provider": "summary-provider",
         "compaction_model": "summary-model",
         "compaction_options": {"num_ctx": num_ctx},
-    })
+    }
     history = ConversationHistory("system", conversation_id="c1")
     history.seed_events([
         _event("agent_started", "as1", agent_name="Helper", parent_agent_id=None),
@@ -77,6 +77,7 @@ async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summariz
     sink = _Sink()
     strategy = LLMCompactionStrategy(
         threshold=0.5, keep_recent_groups=1, get_provider=lambda _: summarizer, unload_model=AsyncMock(),
+        settings=SimpleNamespace(load=lambda: settings),
     )
     context = ExecutionContext(
         execution_id=ROOT, conversation_id="c1", run_id="r1", event_sink=sink, control=ExecutionControl(),

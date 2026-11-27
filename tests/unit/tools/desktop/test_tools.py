@@ -9,8 +9,9 @@ import pytest
 
 from llm import ProviderError
 from tests.unit.tools.desktop.support import PNG_BYTES, FakeDesktop
+from tests.unit.tools.vision_support import VisionProvider, vision_model
 from tools import (
-    describe_screen,
+    make_describe_screen_tool,
     keyboard_press,
     keyboard_type,
     mouse_click,
@@ -56,74 +57,42 @@ async def test_read_screen_empty_a11y(desktop: FakeDesktop):
 # ── describe_screen ──────────────────────────────────────────────────
 
 
-def _vision(monkeypatch: pytest.MonkeyPatch, fake) -> None:
-    monkeypatch.setattr("providers.vision_generate", fake)
-
-
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_describe_screen_returns_vision_response(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch):
+async def test_describe_screen_returns_vision_response(desktop: FakeDesktop, tmp_path):
     """describe_screen() sends the screenshot and returns the vision model's text."""
-    seen: list[str] = []
-
-    async def _describe(prompt, image_base64, *, media_type="image/png"):
-        seen.append(image_base64)
-        return "A desktop with a terminal and file manager."
-
-    _vision(monkeypatch, _describe)
-    result = await describe_screen()
+    provider = VisionProvider("A desktop with a terminal and file manager.")
+    result = await make_describe_screen_tool(vision_model(tmp_path, provider))()
     assert "terminal" in result.lower()
     assert "file manager" in result.lower()
-    assert seen == [base64.b64encode(PNG_BYTES).decode("ascii")]
+    assert provider.images == [base64.b64encode(PNG_BYTES).decode("ascii")]
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_describe_screen_no_vision_model(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch):
-    """describe_screen() returns an error when no vision model is configured."""
-
-    async def _raises_no_model(*args, **kwargs):
-        raise ValueError("No vision model configured. Set one in Settings > System.")
-
-    _vision(monkeypatch, _raises_no_model)
-    result = await describe_screen()
-    assert result.startswith("Error: No vision model configured")
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_describe_screen_capture_failure(desktop: FakeDesktop):
+async def test_describe_screen_capture_failure(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the screenshot is missing."""
     desktop.write_screenshot = False
-    result = await describe_screen()
+    result = await make_describe_screen_tool(vision_model(tmp_path, VisionProvider()))()
     assert "error" in result.lower()
     assert "screenshot" in result.lower()
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_describe_screen_vision_model_failure(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch):
+async def test_describe_screen_vision_model_failure(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the vision model fails."""
-
-    async def _failing_vision(*args, **kwargs):
-        raise ProviderError("model timeout", retryable=False)
-
-    _vision(monkeypatch, _failing_vision)
-    result = await describe_screen()
+    provider = VisionProvider(ProviderError("model timeout", retryable=False))
+    result = await make_describe_screen_tool(vision_model(tmp_path, provider))()
     assert "error" in result.lower()
     assert "model timeout" in result.lower()
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_describe_screen_empty_response(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch):
+async def test_describe_screen_empty_response(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the vision model returns nothing."""
-
-    async def _empty_vision(*args, **kwargs):
-        return ""
-
-    _vision(monkeypatch, _empty_vision)
-    result = await describe_screen()
+    result = await make_describe_screen_tool(vision_model(tmp_path, VisionProvider("")))()
     assert "error" in result.lower()
     assert "empty" in result.lower()
 

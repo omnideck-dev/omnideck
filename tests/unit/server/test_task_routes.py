@@ -2,7 +2,6 @@
 
 import pytest
 
-from routines import FileTaskStore
 
 pytestmark = pytest.mark.unit
 
@@ -29,8 +28,8 @@ class FakeScheduler:
 
 
 @pytest.fixture
-async def routes(tmp_path, start_server):
-    store = FileTaskStore(tmp_path / "routines")
+async def routes(start_server, routine_store):
+    store = routine_store
     scheduler = FakeScheduler()
     client = await start_server(scheduler=scheduler, routine_store=store)
     return client, store, scheduler

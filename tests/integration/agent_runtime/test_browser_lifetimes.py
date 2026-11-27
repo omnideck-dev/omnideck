@@ -11,6 +11,7 @@ import pytest
 
 from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
+from conversations import ConversationStore
 from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool, get_browser
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, fail, say, spawn
@@ -49,7 +50,7 @@ class BrowserHost:
 
 @pytest.fixture
 async def browsers(harness, monkeypatch, tmp_path):
-    harness.provider = fake_provider(monkeypatch)
+    harness.provider = fake_provider()
     created = []
 
     def create(*, supplied_runner=False):
@@ -60,10 +61,13 @@ async def browsers(harness, monkeypatch, tmp_path):
 
         pool = BrowserSessionPool(start_host=start_host)
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
-        runtime = (
-            AgentRuntime(AgentRunner(factory=harness.factory, browser_runtime=browser), shutdown_timeout=0.01)
-            if supplied_runner
-            else AgentRuntime(browser_runtime=browser, shutdown_timeout=0.01, factory=harness.factory)
+        runner = AgentRunner(
+            factory=harness.factory, conversation_files=harness.files, settings=harness.settings,
+            browser_runtime=browser,
+        )
+        runtime = AgentRuntime(
+            runner, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
+            browser_runtime=None if supplied_runner else browser, shutdown_timeout=0.01,
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)
@@ -150,7 +154,7 @@ async def test_routine_closes_root_and_child_browsers_before_returning(harness, 
     task = harness.store.create_task(routine.id, "browse", prompt, agent_profile="root")
     workflow = harness.store.queue_run(routine.id)
     result = harness.store.get_task_results(workflow.id)[0]
-    owner = asyncio.create_task(TaskExecutor(harness.store, item.runtime).run(result, task))
+    owner = asyncio.create_task(TaskExecutor(harness.store, item.runtime, harness.profiles).run(result, task))
     try:
         if outcome == "cancel":
             await asyncio.wait_for(item.entered.wait(), 5)

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from settings import RoutinesConfig
     from routines._models import Task, TaskResult
     from routines._notifier import TelegramNotifier
-    from routines._store import TaskStore
+    from routines._store import RoutineStore
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ class RoutineWorkSource:
     """Supply routine tasks; keep dependency, retry, deletion and notification policy here."""
     name = "routines"
 
-    def __init__(self, store: TaskStore, executor: TaskExecutorProtocol, config: RoutinesConfig, *,
+    def __init__(self, store: RoutineStore, executor: TaskExecutorProtocol, config: RoutinesConfig, *,
                  max_concurrent: int, notifier: TelegramNotifier | None = None) -> None:
         self._store = store
         self._executor = executor

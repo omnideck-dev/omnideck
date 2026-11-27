@@ -11,11 +11,8 @@ from typing import Any
 
 from ._history import ConversationHistory
 
-from ._browser_tabs import load_browser_tabs
-from ._events_log import load_events_jsonl
 from ._models import ConversationResumeState
-from ._store import load_conversation_profile, load_preview_state
-from ._terminal import load_terminal
+from ._store import ConversationFiles
 
 
 @dataclass
@@ -34,9 +31,10 @@ class ConversationStore:
     browsers or other concrete resource types. Disk remains authoritative for resume.
     """
 
-    def __init__(self, *, max_cached: int = 25) -> None:
+    def __init__(self, files: ConversationFiles, *, max_cached: int = 25) -> None:
         if max_cached < 1:
             raise ValueError("max_cached must be positive")
+        self.files = files
         self._max_cached = max_cached
         self._conversations: OrderedDict[str, ConversationScope] = OrderedDict()
         self._leases: Counter[str] = Counter()
@@ -49,7 +47,7 @@ class ConversationStore:
 
     async def _load_history(self, conversation_id: str) -> ConversationHistory:
         history = ConversationHistory(conversation_id=conversation_id)
-        history.seed_events(load_events_jsonl(conversation_id))
+        history.seed_events(self.files.load_events(conversation_id))
         return history
 
     async def _get_locked(
@@ -159,7 +157,7 @@ class ConversationStore:
         # Disk is the durability contract for resume. The in-memory history keeps
         # only what the active LLM view needs and is deliberately not a second
         # persistence policy.
-        events = load_events_jsonl(conversation_id)
+        events = self.files.load_events(conversation_id)
 
         async with self._lock:
             self._check_open()
@@ -167,8 +165,8 @@ class ConversationStore:
 
         return ConversationResumeState(
             events=events,
-            browser_tabs=load_browser_tabs(conversation_id),
-            terminal=load_terminal(conversation_id),
-            preview_state=load_preview_state(conversation_id),
-            profile_id=load_conversation_profile(conversation_id),
+            browser_tabs=self.files.load_browser_tabs(conversation_id),
+            terminal=self.files.load_terminal(conversation_id),
+            preview_state=self.files.load_preview_state(conversation_id),
+            profile_id=self.files.load_conversation_profile(conversation_id),
         )

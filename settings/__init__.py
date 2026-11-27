@@ -17,7 +17,7 @@ from ._config import (
     AppConfig,
     load_config,
 )
-from ._settings import SettingsUpdate, validate_base_url, custom_apps_enabled, custom_tools_enabled, goals_enabled, load_settings, save_settings
+from ._settings import SettingsFile, SettingsReader, SettingsUpdate, validate_base_url
 
 __all__ = [
     "AppConfig",
@@ -34,14 +34,11 @@ __all__ = [
     "ParallelConfig",
     "RoutinesConfig",
     "SchedulingConfig",
+    "SettingsFile",
+    "SettingsReader",
     "SettingsUpdate",
     "ToolsConfig",
     "VirtualComputerConfig",
-    "custom_apps_enabled",
-    "custom_tools_enabled",
-    "goals_enabled",
     "load_config",
-    "load_settings",
-    "save_settings",
     "validate_base_url",
 ]

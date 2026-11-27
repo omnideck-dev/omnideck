@@ -4,20 +4,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from agents import get_agent_profile
+from agents import ProfileLookup
 from agent_runtime import AgentRuntime, AgentRunRequest, RunPolicy
 
 if TYPE_CHECKING:
     from agents import AgentProfile
-    from routines import TaskStore
+    from routines import RoutineStore
     from routines import Routine, Task, TaskResult
 
 class TaskExecutor:
     """Execute a single TaskResult as an agent turn."""
 
-    def __init__(self, store: TaskStore, runtime: AgentRuntime) -> None:
+    def __init__(self, store: RoutineStore, runtime: AgentRuntime, profiles: ProfileLookup) -> None:
         self._store = store
         self._runtime = runtime
+        self._profiles = profiles
 
     async def run(self, task_result: TaskResult, task: Task) -> tuple[str, list[str]]:
         """Execute a task and return (result_text, file_output_paths)."""
@@ -57,7 +58,7 @@ class TaskExecutor:
         if not task.agent_profile:
             msg = f"Task {task.id} has no agent_profile set"
             raise RuntimeError(msg)
-        profile = get_agent_profile(task.agent_profile)
+        profile = self._profiles.get(task.agent_profile)
         if profile is None:
             msg = f"Agent profile '{task.agent_profile}' not found for task {task.id}"
             raise RuntimeError(msg)

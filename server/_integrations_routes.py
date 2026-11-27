@@ -24,6 +24,7 @@ from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCata
 from server._integrations_http import error_response
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_selections import SELECTION_MUTATION_LOCK, remove_integration_assignments
+from server._stores import PROFILES_KEY, SKILLS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -297,7 +298,7 @@ async def handle_remove_integration(request: web.Request) -> web.Response:
             if exc.code != "NOT_FOUND":
                 return error_response(exc.code, exc.message)
         try:
-            remove_integration_assignments(connection_id)
+            remove_integration_assignments(connection_id, request.app[PROFILES_KEY], request.app[SKILLS_KEY])
         except (OSError, ValueError):
             logger.exception("Failed to remove integration assignments")
             return error_response("UNAVAILABLE", "Integration removed, but assignments could not be cleaned up. Retry deletion.")

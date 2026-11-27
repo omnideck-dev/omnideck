@@ -1,12 +1,14 @@
 """Real supervisor polling and skill resolution share immutable run snapshots."""
 
 import asyncio
+from functools import partial
 
 from agent_core import agent_span
-from agent_runtime import AgentFactory, load_skill
+from agent_runtime import AgentFactory
 from agents import AgentProfile
 from brokering import call_supervisor
-from skills import SkillRecord, save_skill_record
+from skills import SkillRecord
+from tool_catalog import tool_categories
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -24,9 +26,15 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             })
             assert response.status == 201, await response.text()
             connection_id = (await response.json())["id"]
-            save_skill_record(SkillRecord(id="mail", name="Mail", tool_categories=[f"integration:{connection_id}"]))
+            h.skills.save(SkillRecord(id="mail", name="Mail", tool_categories=[f"integration:{connection_id}"]))
             snapshot = h.cache.snapshot()
-            factory = AgentFactory()
+            factory = AgentFactory(
+                profiles=h.profiles, skills=h.skills, get_provider=h.providers.get, vision=h.vision,
+                tool_categories=partial(
+                    tool_categories, routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
+                    vision=h.vision,
+                ),
+            )
             profile = AgentProfile(id="test", name="Test", model="test", skills=["mail"])
 
             async def spawn_agent():
@@ -46,6 +54,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             assert response.status == 200, await response.text()
             assert h.cache.snapshot()[0].operation_grants == frozenset()
             async with agent_span("test", agent_capabilities=dynamic):
+                load_skill = next(t for t in dynamic.tools if t.__name__ == "load_skill")
                 assert "Loaded skill" in await load_skill("Mail")
             assert any(t.__name__.startswith("list_email_folders_") for t in dynamic.tools)
             assert any(t.__name__.startswith("list_email_folders_") for t in initial.tools)

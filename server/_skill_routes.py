@@ -16,18 +16,19 @@ from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_ca
 from server._integration_selections import save_selection_record
 
 from skills import grants_restricted_tool_category, is_reserved_skill_id
-from skills import SkillRecord, delete_skill_record, get_skill_record, list_skill_records, save_skill_record
+from skills import SkillRecord
+from server._stores import SKILLS_KEY
 
 logger = logging.getLogger(__name__)
 
 
-def _public_skills() -> list[SkillRecord]:
-    return [record for record in list_skill_records() if not is_reserved_skill_id(record.id)]
+def _public_skills(request: web.Request) -> list[SkillRecord]:
+    return [record for record in request.app[SKILLS_KEY].list() if not is_reserved_skill_id(record.id)]
 
 
-async def handle_list_skills(_request: web.Request) -> web.Response:
+async def handle_list_skills(request: web.Request) -> web.Response:
     """Return all skill records, sorted by name."""
-    return web.json_response([r.model_dump() for r in _public_skills()])
+    return web.json_response([r.model_dump() for r in _public_skills(request)])
 
 
 async def handle_get_skill(request: web.Request) -> web.Response:
@@ -35,7 +36,7 @@ async def handle_get_skill(request: web.Request) -> web.Response:
     skill_id = request.match_info["id"]
     if is_reserved_skill_id(skill_id):
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
-    record = get_skill_record(skill_id)
+    record = request.app[SKILLS_KEY].get(skill_id)
     if record is None:
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
     return web.json_response(record.model_dump())
@@ -51,7 +52,7 @@ async def handle_create_skill(request: web.Request) -> web.Response:
     if is_reserved_skill_id(body.get("id", "")) or grants_restricted_tool_category(body.get("tool_categories", [])):
         return web.json_response({"error": "Browser access is configured on the agent"}, status=400)
     try:
-        saved = await save_selection_record(request, SkillRecord.model_validate(body), save_skill_record)
+        saved = await save_selection_record(request, SkillRecord.model_validate(body), request.app[SKILLS_KEY].save)
         return web.json_response(saved.model_dump(), status=201)
     except web.HTTPException:
         raise
@@ -65,7 +66,7 @@ async def handle_update_skill(request: web.Request) -> web.Response:
     skill_id = request.match_info["id"]
     if is_reserved_skill_id(skill_id):
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
-    if get_skill_record(skill_id) is None:
+    if request.app[SKILLS_KEY].get(skill_id) is None:
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
     try:
         body = await request.json()
@@ -75,7 +76,7 @@ async def handle_update_skill(request: web.Request) -> web.Response:
     if grants_restricted_tool_category(body.get("tool_categories", [])):
         return web.json_response({"error": "Browser access is configured on the agent"}, status=400)
     try:
-        saved = await save_selection_record(request, SkillRecord.model_validate(body), save_skill_record)
+        saved = await save_selection_record(request, SkillRecord.model_validate(body), request.app[SKILLS_KEY].save)
         return web.json_response(saved.model_dump())
     except web.HTTPException:
         raise
@@ -89,7 +90,7 @@ async def handle_delete_skill(request: web.Request) -> web.Response:
     skill_id = request.match_info["id"]
     if is_reserved_skill_id(skill_id):
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
-    if not delete_skill_record(skill_id):
+    if not request.app[SKILLS_KEY].delete(skill_id):
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
     return web.Response(status=204)
 

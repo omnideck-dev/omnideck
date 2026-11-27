@@ -3,17 +3,18 @@
 from aiohttp import web
 
 from settings import load_config
-from settings import custom_apps_enabled, custom_tools_enabled, goals_enabled
+from server._stores import SETTINGS_KEY
 
 
-async def handle_features(_request: web.Request) -> web.Response:
+async def handle_features(request: web.Request) -> web.Response:
     """Return enabled feature flags for the UI."""
     features = load_config().features
+    settings = request.app[SETTINGS_KEY]
     return web.json_response({
         "desktop": features.desktop,
-        "custom_tools": custom_tools_enabled(),
-        "custom_apps": custom_apps_enabled(),
-        "goals": goals_enabled(),
+        "custom_tools": settings.custom_tools_enabled(),
+        "custom_apps": settings.custom_apps_enabled(),
+        "goals": settings.goals_enabled(),
     })
 
 

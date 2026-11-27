@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 
 from agent_core import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from agent_runtime import AgentRunRequest, RunSession
 from goals import GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
 from scheduling import Scheduler
 
-from tests.unit.goals.support import completed, create, scheduled, waiting
+from tests.unit.goals.support import completed, create, make_runtime, scheduled, waiting
 
 
 class StoppableRunner:
@@ -33,7 +33,7 @@ async def setup(tmp_path):
     enabled = {"value": True}
     store = GoalStore(tmp_path / "goals")
     runner = StoppableRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: enabled["value"])])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: enabled["value"])])
     yield store, runtime, runner, enabled
     await runtime.close()
 

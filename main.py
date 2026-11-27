@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 
 import aiohttp.web
 from dotenv import load_dotenv
 
 from logging_config import setup_logging
+from agents import AgentProfileStore
+from artifacts import ArtifactStore
+from conversations import ConversationFiles
+from providers import ProviderRegistry
+from routines import FileRoutineStore
 from server import create_app
+from settings import SettingsFile, load_config
+from skills import SkillStore
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +34,27 @@ def main() -> None:
     # Initialize environment and logging only when actually running the server.
     load_dotenv()
     setup_logging()
-    app = create_app()
+    config = load_config()
+    home = Path(config.settings.home_dir)
+    settings = SettingsFile(home)
+    conversation_files = ConversationFiles(home / "conversations")
+    app = create_app(
+        settings=settings,
+        profiles=AgentProfileStore(home / "agent_profiles"),
+        skills=SkillStore(home / "skills"),
+        conversation_files=conversation_files,
+        artifacts=ArtifactStore(home / "artifacts", Path(config.virtual_computer.home_dir)),
+        routine_store=FileRoutineStore(
+            Path(config.routines.routines_dir or home / "routines"),
+            default_timezone=config.routines.timezone,
+            delete_history=conversation_files.delete_conversation,
+        ),
+        providers=ProviderRegistry(
+            settings,
+            sockets_dir=Path(config.integrations.sockets_dir),
+            use_fake=os.environ.get("MOCK_LLM", "").lower() in ("1", "true", "yes", "on"),
+        ),
+    )
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover
         import asyncio

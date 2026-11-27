@@ -3,7 +3,6 @@
 import pytest
 
 from agent_core import get_active_agent_capabilities
-from conversations import load_loaded_skills
 from goals import GoalStep, GoalStore
 from skills import SESSION_GOAL_SKILL_ID
 
@@ -39,7 +38,7 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
     )
     h.provider.plan("leaf", inspect_owned, reply(calls=[call("read_goal")]), reply(calls=[finish]), reply("Saved"))
     await h.run(conversation="goal-skill")
-    assert load_loaded_skills("goal-skill") == {"notes"}
+    assert h.files.load_loaded_skills("goal-skill") == {"notes"}
 
     if disposition == "paused":
         store.pause(goal.id)
@@ -65,7 +64,7 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
     await h.run(conversation="goal-skill", message="Let’s chat")
     assert any("Unknown skill 'Session goal'" in m.get("content", "")
                for m in h.provider.requests[-1]["messages"] if m["role"] == "tool")
-    assert load_loaded_skills("goal-skill") == {"notes"}
+    assert h.files.load_loaded_skills("goal-skill") == {"notes"}
     assert store.get(goal.id).paused == (disposition == "paused")
 
     if disposition == "paused":
@@ -74,4 +73,4 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
         h.goal("goal-skill", "Arrange the next cleanup", 'leaf')
     h.provider.plan("leaf", inspect_owned, reply("Continuing"))
     await h.run(conversation="goal-skill", message="Continue the goal")
-    assert load_loaded_skills("goal-skill") == {"notes"}
+    assert h.files.load_loaded_skills("goal-skill") == {"notes"}

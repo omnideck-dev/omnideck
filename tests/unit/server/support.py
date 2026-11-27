@@ -8,6 +8,24 @@ import json
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 
 
+def _not_configured(name: str):
+    raise ValueError(f"Provider {name!r} is not configured")
+
+
+class StubProviders:
+    """Answers every provider name through ``provider_for`` and records resets."""
+
+    def __init__(self, provider_for=_not_configured) -> None:
+        self._provider_for = provider_for
+        self.resets: list[str | None] = []
+
+    def get(self, provider_name: str):
+        return self._provider_for(provider_name)
+
+    def reset(self, provider_name: str | None = None) -> None:
+        self.resets.append(provider_name)
+
+
 class FakeIntegrationService:
     """Answers discovery with the connections a test sets."""
 

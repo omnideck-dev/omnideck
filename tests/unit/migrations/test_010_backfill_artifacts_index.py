@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from artifacts import list_artifacts
+from artifacts import ArtifactStore
 from settings import load_config
 from tests.unit.migrations.support import run_migration
 
@@ -17,11 +17,13 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch) -> SimpleNamespace:
-    """Point the VC home at a temp dir; state_dir is the app home."""
     vc_home = tmp_path / "vc"
     vc_home.mkdir()
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
     monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(vc_home))
-    return SimpleNamespace(state_dir=tmp_path, vc_home=vc_home)
+    store = ArtifactStore(state_dir / "artifacts", vc_home)
+    return SimpleNamespace(state_dir=state_dir, vc_home=vc_home, store=store)
 
 
 def migrate(state_dir: Path) -> None:
@@ -59,19 +61,19 @@ def test_indexes_existing_files(env) -> None:
         _file_event(b, ts="2026-01-01T01:00:00"),
     ])
     migrate(env.state_dir)
-    assert {e.filename for e in list_artifacts()} == {"a.md", "b.md"}
-    assert {e.conversation_id for e in list_artifacts()} == {"c1"}
+    assert {e.filename for e in env.store.list()} == {"a.md", "b.md"}
+    assert {e.conversation_id for e in env.store.list()} == {"c1"}
 
 
 def test_skips_missing_files(env) -> None:
     here = _make_file(env.vc_home, "here.md")
-    gone = str(env.vc_home / "gone.md")  # never created on disk
+    gone = str(env.vc_home / "gone.md")
     _write_events(env.state_dir, "c1", [
         _file_event(here, ts="2026-01-01T00:00:00"),
         _file_event(gone, ts="2026-01-01T01:00:00"),
     ])
     migrate(env.state_dir)
-    assert [e.filename for e in list_artifacts()] == ["here.md"]
+    assert [e.filename for e in env.store.list()] == ["here.md"]
 
 
 def test_ignores_non_file_output_events(env) -> None:
@@ -82,7 +84,7 @@ def test_ignores_non_file_output_events(env) -> None:
         _file_event(a, ts="2026-01-01T01:00:00"),
     ])
     migrate(env.state_dir)
-    assert [e.filename for e in list_artifacts()] == ["a.md"]
+    assert [e.filename for e in env.store.list()] == ["a.md"]
 
 
 def test_skips_file_output_without_path(env) -> None:
@@ -90,7 +92,7 @@ def test_skips_file_output_without_path(env) -> None:
     del event["path"]
     _write_events(env.state_dir, "c1", [event])
     migrate(env.state_dir)
-    assert list_artifacts() == []
+    assert env.store.list() == []
 
 
 def test_dedupes_repeated_path_created_and_updated(env) -> None:
@@ -100,7 +102,7 @@ def test_dedupes_repeated_path_created_and_updated(env) -> None:
         _file_event(a, ts="2026-02-01T00:00:00"),
     ])
     migrate(env.state_dir)
-    entries = list_artifacts()
+    entries = env.store.list()
     assert len(entries) == 1
     assert entries[0].created_at == "2026-01-01T00:00:00"
     assert entries[0].updated_at == "2026-02-01T00:00:00"
@@ -112,7 +114,7 @@ def test_multiple_conversations(env) -> None:
     _write_events(env.state_dir, "c1", [_file_event(a, ts="2026-01-01T00:00:00")])
     _write_events(env.state_dir, "c2", [_file_event(b, ts="2026-01-01T00:00:00")])
     migrate(env.state_dir)
-    assert {(e.conversation_id, e.filename) for e in list_artifacts()} == {
+    assert {(e.conversation_id, e.filename) for e in env.store.list()} == {
         ("c1", "a.md"), ("c2", "b.md"),
     }
 
@@ -125,12 +127,21 @@ def test_idempotent_on_rerun(env) -> None:
     ])
     migrate(env.state_dir)
     migrate(env.state_dir)
-    entries = list_artifacts()
+    entries = env.store.list()
     assert len(entries) == 1
     assert entries[0].created_at == "2026-01-01T00:00:00"
     assert entries[0].updated_at == "2026-02-01T00:00:00"
 
 
 def test_no_conversations_dir_is_noop(env) -> None:
-    migrate(env.state_dir)  # no conversations/ created
-    assert list_artifacts() == []
+    migrate(env.state_dir)
+    assert env.store.list() == []
+    assert not (env.state_dir / "artifacts").exists()
+
+
+def test_index_written_under_state_dir_only(env, tmp_path: Path) -> None:
+    a = _make_file(env.vc_home, "a.md")
+    _write_events(env.state_dir, "c1", [_file_event(a, ts="2026-01-01T00:00:00")])
+    migrate(env.state_dir)
+    assert (env.state_dir / "artifacts" / "index.json").is_file()
+    assert not (tmp_path / "artifacts").exists()

@@ -8,7 +8,7 @@ from conversations import ConversationHistory
 from events import StopRequestedError
 from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictError, RunPolicy
-from conversations import TerminalWriter, load_events_jsonl
+from conversations import TerminalWriter
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
@@ -17,7 +17,7 @@ from ._support import fake_provider
 
 @pytest.fixture(autouse=True)
 def use_fake_provider(harness, monkeypatch):
-    harness.provider = fake_provider(monkeypatch)
+    harness.provider = fake_provider()
 
 
 class FailingCleanupList(list):
@@ -124,7 +124,7 @@ async def test_parallel_children_finish_before_parent_and_terminal_event(harness
     assert [record.seq for record in observed] == list(range(1, len(observed) + 1))
     assert sum(event.payload.type == "turn_end" for event in events) == 1
     assert events[-1].payload.type == "turn_end"
-    persisted = load_events_jsonl(handle.conversation_id)
+    persisted = h.files.load_events(handle.conversation_id)
     assert [event["agent_id"] for event in persisted if event["type"] == "agent_completed"] == [
         event.agent_id for event in ends
     ]
@@ -216,7 +216,7 @@ async def test_session_boundary_failure_releases_resources_and_allows_next_run(h
             patch.setattr(ConversationHistory, "seed_events", failed_load)
         elif boundary == "writer_setup":
 
-            def failed_writer(_writer, _conversation_id):
+            def failed_writer(*_args):
                 raise RuntimeError(failure)
 
             patch.setattr(TerminalWriter, "__init__", failed_writer)
@@ -245,7 +245,7 @@ async def test_session_boundary_failure_releases_resources_and_allows_next_run(h
     successor = await h.manager.start(_request())
     assert (await asyncio.wait_for(successor.wait(), 5)).output == "completed"
     _assert_released(h.manager, successor)
-    events = load_events_jsonl(successor.conversation_id)
+    events = h.files.load_events(successor.conversation_id)
     assert len({event["id"] for event in events}) == len(events)
 
 
@@ -291,7 +291,7 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
     task = h.store.create_task(routine.id, "nested agents", prompt, agent_profile="root")
     workflow = h.store.queue_run(routine.id)
     task_result = h.store.get_task_results(workflow.id)[0]
-    owner = asyncio.create_task(TaskExecutor(h.store, h.manager).run(task_result, task))
+    owner = asyncio.create_task(TaskExecutor(h.store, h.manager, h.profiles).run(task_result, task))
     try:
         contexts = [await asyncio.wait_for(entered.get(), 5) for _ in range(2)]
         stored = h.store.get_task_results(workflow.id)[0]

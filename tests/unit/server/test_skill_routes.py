@@ -6,7 +6,7 @@ rejected, and delete works on any saved record (starters included).
 
 import pytest
 
-from skills import SkillRecord, save_skill_record
+from skills import SkillRecord
 
 pytestmark = pytest.mark.unit
 
@@ -31,8 +31,8 @@ async def test_create_honors_explicit_id(client):
     assert (await resp.json())["id"] == "coder"
 
 
-async def test_create_duplicate_name_rejected(client):
-    save_skill_record(SkillRecord(id="coder", name="Coder"))
+async def test_create_duplicate_name_rejected(client, skills):
+    skills.save(SkillRecord(id="coder", name="Coder"))
     resp = await client.post("/api/skills", json={"name": "Coder"})
     assert resp.status == 400
     assert "in use" in (await resp.json())["error"].lower()
@@ -43,15 +43,15 @@ async def test_create_invalid_json_returns_400(client):
     assert resp.status == 400
 
 
-async def test_list_returns_saved_skills(client):
-    save_skill_record(SkillRecord(id="a", name="Alpha"))
-    save_skill_record(SkillRecord(id="b", name="Beta"))
+async def test_list_returns_saved_skills(client, skills):
+    skills.save(SkillRecord(id="a", name="Alpha"))
+    skills.save(SkillRecord(id="b", name="Beta"))
     body = await (await client.get("/api/skills")).json()
     assert {r["id"] for r in body} == {"a", "b"}
 
 
-async def test_get_returns_record(client):
-    save_skill_record(SkillRecord(id="coder", name="Coder", prompt="Write code."))
+async def test_get_returns_record(client, skills):
+    skills.save(SkillRecord(id="coder", name="Coder", prompt="Write code."))
     resp = await client.get("/api/skills/coder")
     assert resp.status == 200
     assert (await resp.json())["prompt"] == "Write code."
@@ -61,8 +61,8 @@ async def test_get_unknown_returns_404(client):
     assert (await client.get("/api/skills/nope")).status == 404
 
 
-async def test_update_renames_and_keeps_id(client):
-    save_skill_record(SkillRecord(id="coder", name="Coder"))
+async def test_update_renames_and_keeps_id(client, skills):
+    skills.save(SkillRecord(id="coder", name="Coder"))
     resp = await client.put("/api/skills/coder", json={"name": "Renamed"})
     assert resp.status == 200
     body = await resp.json()
@@ -74,14 +74,14 @@ async def test_update_unknown_returns_404(client):
     assert (await client.put("/api/skills/ghost", json={"name": "Ghost"})).status == 404
 
 
-async def test_update_duplicate_name_rejected(client):
-    save_skill_record(SkillRecord(id="coder", name="Coder"))
-    save_skill_record(SkillRecord(id="analyst", name="Analyst"))
+async def test_update_duplicate_name_rejected(client, skills):
+    skills.save(SkillRecord(id="coder", name="Coder"))
+    skills.save(SkillRecord(id="analyst", name="Analyst"))
     assert (await client.put("/api/skills/analyst", json={"name": "Coder"})).status == 400
 
 
-async def test_delete_returns_204(client):
-    save_skill_record(SkillRecord(id="coder", name="Coder"))
+async def test_delete_returns_204(client, skills):
+    skills.save(SkillRecord(id="coder", name="Coder"))
     assert (await client.delete("/api/skills/coder")).status == 204
 
 

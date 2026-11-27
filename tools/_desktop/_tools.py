@@ -13,6 +13,7 @@ import asyncio
 import base64
 import json
 import logging
+from collections.abc import Awaitable, Callable
 import shlex
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 from tools._desktop._exec import _run_desktop_cmd
 from tools._desktop._lifecycle import ensure_desktop_running
 from tools._desktop._screenshot import capture_screenshot
+from providers import VisionModel
 
 logger = logging.getLogger(__name__)
 
@@ -201,53 +203,55 @@ _DESCRIBE_PROMPT = (
 )
 
 
-async def describe_screen() -> str:
-    """Get a vision model description of what is visible on the desktop.
+def make_describe_screen_tool(vision_model: VisionModel) -> Callable[..., Awaitable[str]]:
+    """Build the model-facing tool that describes the desktop with the vision model."""
 
-    Captures a screenshot and sends it to a vision model for a detailed
-    text description. Use this when you need to understand visual context
-    beyond the interactive element list from read_screen().
+    async def describe_screen() -> str:
+        """Get a vision model description of what is visible on the desktop.
 
-    Returns:
-        Text description of the desktop from the vision model.
-    """
-    from llm import ProviderError
-    from providers import vision_generate
-    from settings import load_settings
+        Captures a screenshot and sends it to a vision model for a detailed
+        text description. Use this when you need to understand visual context
+        beyond the interactive element list from read_screen().
 
-    await ensure_desktop_running()
-    t0 = asyncio.get_event_loop().time()
+        Returns:
+            Text description of the desktop from the vision model.
+        """
+        from llm import ProviderError
 
-    try:
-        screenshot_bytes = await capture_screenshot()
-    except RuntimeError as exc:
-        logger.exception("Failed to capture screenshot for describe_screen")
-        return "Error: Failed to capture screenshot: %s" % exc
+        await ensure_desktop_running()
+        t0 = asyncio.get_event_loop().time()
 
-    encoded = base64.b64encode(screenshot_bytes).decode("ascii")
+        try:
+            screenshot_bytes = await capture_screenshot()
+        except RuntimeError as exc:
+            logger.exception("Failed to capture screenshot for describe_screen")
+            return "Error: Failed to capture screenshot: %s" % exc
 
-    try:
-        answer = await vision_generate(_DESCRIBE_PROMPT, encoded)
-    except ValueError as exc:
-        return "Error: %s" % exc
-    except ProviderError as exc:
-        logger.exception("Vision model failed for describe_screen")
-        return "Error: Vision model failed: %s" % exc
+        encoded = base64.b64encode(screenshot_bytes).decode("ascii")
 
-    if not answer:
-        return "Error: Vision model returned an empty response."
+        try:
+            vision = await vision_model.generate(_DESCRIBE_PROMPT, encoded)
+        except ValueError as exc:
+            return "Error: %s" % exc
+        except ProviderError as exc:
+            logger.exception("Vision model failed for describe_screen")
+            return "Error: Vision model failed: %s" % exc
 
-    from tools._vision_logging import log_vision_panel
+        answer = vision.text
+        if not answer:
+            return "Error: Vision model returned an empty response."
 
-    settings = load_settings()
-    elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
-    log_vision_panel(
-        "describe_screen", settings.get("vision_model", ""),
-        _DESCRIBE_PROMPT, answer, elapsed_ms,
-    )
+        from tools._vision_logging import log_vision_panel
 
-    return answer
+        elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
+        log_vision_panel(
+            "make_describe_screen_tool", vision.model,
+            _DESCRIBE_PROMPT, answer, elapsed_ms,
+        )
 
+        return answer
+
+    return describe_screen
 
 
 async def mouse_click(x: int, y: int, button: str = "left") -> str:

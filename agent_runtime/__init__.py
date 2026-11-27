@@ -9,7 +9,6 @@ from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment
 from ._factory import AgentFactory, PreparedAgent
 from ._runner import AgentRunner
 from ._compaction import LLMCompactionStrategy
-from ._load_skill import load_skill
 from agent_core import ExecutionResult, get_execution_context
 from events import StopRequestedError
 
@@ -37,5 +36,4 @@ __all__ = [
     "ExecutionResult",
     "StopRequestedError",
     "get_execution_context",
-    "load_skill",
 ]

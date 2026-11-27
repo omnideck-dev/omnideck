@@ -5,13 +5,12 @@ import json
 from aiohttp.test_utils import make_mocked_request
 
 from server import create_app
-from settings import save_settings
 
 
 async def test_app_serves_a_chats_goal_from_the_conversation_folders(harness):
-    save_settings({"goals_enabled": True})
+    harness.settings.save({"goals_enabled": True})
     goal = harness.goal("chat", "Plan the trip")
-    app = create_app()
+    app = create_app(**harness.stores())
     path = "/api/conversations/sessions/chat/goal"
     match = await app.router.resolve(make_mocked_request("GET", path, app=app))
     response = await match.handler(make_mocked_request("GET", path, app=app, match_info=dict(match)))

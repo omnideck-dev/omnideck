@@ -5,13 +5,30 @@ from __future__ import annotations
 import functools
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext, get_execution_context
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
-from conversations import ConversationHistory
+from agent_runtime import AgentRuntime
+from artifacts import ArtifactStore
+from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
 from goals import Goal, GoalChoice, GoalQuestionChange, GoalRevisionTracker, GoalStep, GoalStore, make_goal_tools
+
+
+def conversation_files(root: Path) -> ConversationFiles:
+    return ConversationFiles(root / "conversations")
+
+
+def make_runtime(runner: Any, root: Path, **kwargs: Any) -> AgentRuntime:
+    """An AgentRuntime whose chats and artifacts live under *root*."""
+    return AgentRuntime(
+        runner,
+        conversations=ConversationStore(conversation_files(root)),
+        artifacts=ArtifactStore(root / "artifacts", root / "vc"),
+        **kwargs,
+    )
 
 
 def create(store: GoalStore, conversation: str = "chat", objective: str = "Plan the family reunion") -> Goal:

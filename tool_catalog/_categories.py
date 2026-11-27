@@ -15,10 +15,12 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from settings import load_config
-from integrations import ConnectionSnapshot
+from agents import ProfileLookup
 from brokering import operation_for_id
-from settings import custom_tools_enabled
+from integrations import ConnectionSnapshot
+from providers import VisionModel
+from routines import RoutineStore, make_routine_tools
+from settings import load_config
 from tools import connection_tools
 
 @dataclass(frozen=True)
@@ -44,14 +46,36 @@ class ToolCategory:
     operations: tuple[dict[str, Any], ...] = ()
 
 
-async def tool_categories(connections: ConnectionSnapshot = ()) -> dict[str, ToolCategory]:
+async def tool_categories(
+    connections: ConnectionSnapshot = (),
+    *,
+    routines: RoutineStore,
+    profiles: ProfileLookup,
+    custom_tools_enabled: Callable[[], bool],
+    vision: VisionModel,
+) -> dict[str, ToolCategory]:
     """Every tool category keyed by id, each with the tools it currently grants.
 
-    Config-gated static categories are built once and held. Settings-backed
-    categories resolve current settings; integration categories use only the
-    supplied snapshot. This function never performs discovery I/O.
+    The Custom Tools category follows the current setting; integration
+    categories use only the supplied snapshot. This function never performs discovery I/O.
+
+    Args:
+        connections: The integration connections a run may use.
+        routines: Where the routine planning tools save routines.
+        profiles: The agent profiles the routine planning tools may assign.
+        custom_tools_enabled: Whether the user turned on Custom Tools.
+        vision: The vision model the page and screen inspection tools ask.
     """
-    categories = dict(_static_tool_categories(load_config().features.desktop))
+    desktop = load_config().features.desktop
+    categories = dict(_static_tool_categories(vision))
+    categories["planning"] = ToolCategory(
+        "planning",
+        "Routine Planning",
+        "Break work into tracked routines and tasks.",
+        make_routine_tools(routines, profiles),
+    )
+    if desktop:
+        categories["desktop"] = _desktop_category(vision)
     if custom_tools_enabled():
         categories["custom_tools"] = _custom_tools_category()
 
@@ -81,19 +105,9 @@ async def tool_categories(connections: ConnectionSnapshot = ()) -> dict[str, Too
     return categories
 
 
-# ── Static categories: config-gated, built once and held ────────────────────
-
-
-@cache
-def _static_tool_categories(desktop: bool) -> dict[str, ToolCategory]:
-    """The feature-gated static categories, built once per flag value.
-
-    A category whose tools require a disabled feature is left out.
-    Tool imports stay inside the flag branches on purpose — don't hoist them, or a
-    disabled feature's module gets imported regardless.
-    """
-    from routines import add_task, begin_routine, commit_routine, list_routines, list_tasks, trigger_routine
-    from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, inspect_page, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
+def _static_tool_categories(vision: VisionModel) -> dict[str, ToolCategory]:
+    """The categories whose tools never change while the app runs."""
+    from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
     from tools import forget, load_memory, remember
     from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, run_bash_cmd, write_file
     from tools import fetch_url
@@ -112,7 +126,7 @@ def _static_tool_categories(desktop: bool) -> dict[str, ToolCategory]:
         scroll_page,
         go_back,
         drag,
-        inspect_page,
+        make_inspect_page_tool(vision),
         execute_javascript,
         save_page_content,
     ]
@@ -141,36 +155,35 @@ def _static_tool_categories(desktop: bool) -> dict[str, ToolCategory]:
             "Persist and recall facts across conversations.",
             [remember, forget, load_memory],
         ),
-        "planning": ToolCategory(
-            "planning",
-            "Routine Planning",
-            "Break work into tracked routines and tasks.",
-            [begin_routine, add_task, commit_routine, list_routines, list_tasks, trigger_routine],
-        ),
     }
-
-    if desktop:
-        from tools import describe_screen, desktop_shell, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll
-
-        desktop_tools: list[Callable[..., Any]] = [
-            read_screen,
-            describe_screen,
-            mouse_click,
-            mouse_double_click,
-            mouse_drag,
-            keyboard_type,
-            keyboard_press,
-            scroll,
-            desktop_shell,
-        ]
-        categories["desktop"] = ToolCategory(
-            "desktop",
-            "Desktop Control",
-            "Control a GUI desktop — mouse, keyboard, screen reading.",
-            desktop_tools,
-        )
-
     return categories
+
+
+def _desktop_category(vision: VisionModel) -> ToolCategory:
+    """The Desktop Control category.
+
+    Its tool imports stay inside this function so the desktop modules load only
+    when the desktop feature is on.
+    """
+    from tools import desktop_shell, make_describe_screen_tool, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll
+
+    desktop_tools: list[Callable[..., Any]] = [
+        read_screen,
+        make_describe_screen_tool(vision),
+        mouse_click,
+        mouse_double_click,
+        mouse_drag,
+        keyboard_type,
+        keyboard_press,
+        scroll,
+        desktop_shell,
+    ]
+    return ToolCategory(
+        "desktop",
+        "Desktop Control",
+        "Control a GUI desktop — mouse, keyboard, screen reading.",
+        desktop_tools,
+    )
 
 
 @cache

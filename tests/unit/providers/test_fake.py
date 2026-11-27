@@ -277,16 +277,3 @@ async def test_list_models_offline():
     names = [m.name for m in models]
     assert any("kimi" in n for n in names)
     assert any("qwen" in n for n in names)
-
-
-@pytest.mark.unit
-def test_env_gating_routes_to_fake(monkeypatch):
-    import providers
-
-    monkeypatch.setenv("MOCK_LLM", "1")
-    providers.reset_provider()
-    try:
-        provider = providers.get_provider("ollama")
-        assert type(provider).__name__ == "FakeProvider"
-    finally:
-        providers.reset_provider()

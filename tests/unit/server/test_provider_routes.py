@@ -5,9 +5,8 @@ from __future__ import annotations
 import pytest
 
 from llm import ModelInfo
-from settings import save_settings
 
-from tests.unit.server.support import FakeSupervisor
+from tests.unit.server.support import FakeSupervisor, StubProviders
 
 pytestmark = pytest.mark.unit
 
@@ -33,7 +32,7 @@ class Provider:
 
 async def _probe_message(start_server, error: str) -> str:
     """The message a failed probe of a newly added direct provider reports."""
-    client = await start_server(provider_for=lambda _name: Provider(RuntimeError(error)))
+    client = await start_server(providers=StubProviders(lambda _name: Provider(RuntimeError(error))))
     response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
     assert response.status == 503
     return (await response.json())["message"]
@@ -73,7 +72,7 @@ async def test_provider_list_reads_only_the_model_provider_domain(start_server) 
 
 async def test_brokered_provider_add_has_no_integration_permissions(start_server) -> None:
     supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"})
-    client = await start_server(supervisor=supervisor, provider_for=lambda _name: Provider())
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: Provider()))
     response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
     assert response.status == 201
     (verb, args), = supervisor.calls
@@ -83,8 +82,8 @@ async def test_brokered_provider_add_has_no_integration_permissions(start_server
     assert "operation_grants" not in args
 
 
-async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server) -> None:
-    save_settings({"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}})
+async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server, settings) -> None:
+    settings.save({"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}})
     client = await start_server()
     response = await client.get("/api/providers")
     body = await response.json()
@@ -98,7 +97,7 @@ async def test_brokered_provider_update_uses_transactional_reconnect(start_serve
         list={"connections": [{"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider"}]},
         reconnect={"id": "llm_openai", "kind": "model_provider"},
     )
-    client = await start_server(supervisor=supervisor, provider_for=lambda _name: Provider())
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: Provider()))
     response = await client.patch("/api/providers/openai", json={"api_key": "sk-new"})
     assert response.status == 200
     assert supervisor.calls[-1] == (

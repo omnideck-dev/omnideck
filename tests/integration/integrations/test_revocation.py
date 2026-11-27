@@ -1,5 +1,7 @@
 """HTTP grant edits update discovery and invalidate previously issued tools."""
 
+from functools import partial
+
 import pytest
 
 from brokering import IntegrationPermissionDenied
@@ -29,7 +31,11 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             iid = record["id"]
             run_snapshot = h.cache.snapshot()
             category_id = f"integration:{iid}"
-            categories = await tool_categories(run_snapshot)
+            categories_for = partial(
+                tool_categories, routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
+                vision=h.vision,
+            )
+            categories = await categories_for(run_snapshot)
             old_tools = categories[category_id].tools
             assert len(old_tools) == 1
             assert old_tools[0].__name__.startswith("list_email_folders_")
@@ -40,9 +46,9 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
 
             saved = await h.client.patch(f"/api/integrations/{iid}", json={"operation_grants": []})
             assert saved.status == 200, await saved.text()
-            categories = await tool_categories(h.cache.snapshot())
+            categories = await categories_for(h.cache.snapshot())
             assert categories[category_id].tools == []
-            assert (await tool_categories(run_snapshot))[category_id].tools
+            assert (await categories_for(run_snapshot))[category_id].tools
             with pytest.raises(IntegrationPermissionDenied):
                 await integration_service.invoke(
                     iid,

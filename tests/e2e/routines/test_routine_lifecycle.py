@@ -26,8 +26,11 @@ def test_routine(page: Page):
             page.request.delete(f"/api/routines/{g['id']}", fail_on_status_code=False)
 
     routine_id = container_exec(
-        "from routines import get_store\n"
-        "s = get_store()\n"
+        "from pathlib import Path\n"
+        "from routines import FileRoutineStore\n"
+        "from settings import load_config\n"
+        "c = load_config()\n"
+        "s = FileRoutineStore(Path(c.routines.routines_dir or Path(c.settings.home_dir) / 'routines'), delete_history=lambda _cid: None)\n"
         f"g = s.create_routine({ROUTINE_DESCRIPTION!r}, auto_run=False)\n"
         "s.create_task(g.id, 'lifecycle task', 'noop')\n"
         "print(g.id)\n"

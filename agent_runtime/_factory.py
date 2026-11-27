@@ -8,14 +8,18 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from agents import AgentProfile, get_agent_profile
+from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from agent_core import Agent
 from agent_core import AgentCapabilities
 from llm import Provider
-from providers import get_provider
+from providers import VisionModel
 from integrations import ConnectionSnapshot
-from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name, tool_categories
+from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
+from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
+from tool_schemas import AgentCapability
 from tools import load_memory
+
+from ._load_skill import make_load_skill_tool
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +41,15 @@ class AgentFactory:
     def __init__(
         self,
         *,
-        get_provider: Callable[[str], Provider] = get_provider,
-        tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]] = tool_categories,
+        profiles: ProfileLookup,
+        skills: SkillLookup,
+        tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]],
+        get_provider: Callable[[str], Provider],
+        vision: VisionModel,
     ) -> None:
+        self.profiles = profiles
+        self._skills = skills
+        self._vision = vision
         self._get_provider = get_provider
         self._tool_categories = tool_categories
 
@@ -47,11 +57,10 @@ class AgentFactory:
         """Return the provider client registered under ``name``."""
         return self._get_provider(name)
 
-    @staticmethod
-    def resolve_profile(profile_id: str | None) -> AgentProfile:
+    def resolve_profile(self, profile_id: str | None) -> AgentProfile:
         if not profile_id:
             raise RuntimeError("profile_id is required")
-        profile = get_agent_profile(profile_id)
+        profile = self.profiles.get(profile_id)
         if profile is None:
             raise RuntimeError(f"Agent profile '{profile_id}' not found")
         if not profile.model:
@@ -64,7 +73,7 @@ class AgentFactory:
         *,
         spawn_agent: Callable[..., Any],
         name: str | None = None,
-        restore_from_conversation: str | None = None,
+        restored_skill_ids: Iterable[str] = (),
         include_memory: bool = False,
         connections: ConnectionSnapshot = (),
     ) -> PreparedAgent:
@@ -72,7 +81,7 @@ class AgentFactory:
         capabilities = await self.build_capabilities(
             profile,
             spawn_agent=spawn_agent,
-            conversation_id=restore_from_conversation,
+            restored_skill_ids=restored_skill_ids,
             connections=connections,
         )
         instruction = agent.instruction
@@ -90,22 +99,19 @@ class AgentFactory:
         profile: AgentProfile,
         *,
         spawn_agent: Callable[..., Any],
-        conversation_id: str | None = None,
+        restored_skill_ids: Iterable[str] = (),
         connections: ConnectionSnapshot = (),
     ) -> AgentCapabilities:
         """Build one run's state from agent settings, capabilities, and skills."""
-        from skills import is_reserved_skill_id, is_restricted_tool_category
-        from tool_schemas import AgentCapability
-
         categories = await self._tool_categories(connections)
 
         state = AgentCapabilities(
-            _base_tools(
+            self._base_tools(
                 allow_spawn=profile.allow_spawn,
                 spawn_agent=spawn_agent,
                 allow_load_skills=profile.allow_load_skills,
             ),
-            skill_resolver=partial(resolve_skill_by_name, categories=categories),
+            skill_resolver=partial(resolve_skill_by_name, skills=self._skills, categories=categories),
         )
         direct_tools = [
             tool for cid in profile.tool_categories
@@ -116,7 +122,7 @@ class AgentFactory:
         for skill_id in profile.skills:
             if is_reserved_skill_id(skill_id):
                 continue
-            skill = await resolve_skill(skill_id, categories=categories)
+            skill = await resolve_skill(skill_id, skills=self._skills, categories=categories)
             if skill is None:
                 logger.warning(
                     "profile %r references unknown skill %r; skipping",
@@ -129,15 +135,39 @@ class AgentFactory:
         if profile.browser_profile_id is not None:
             state.add_capability(await browser_capability(categories))
 
-        if conversation_id is not None:
-            from conversations import load_loaded_skills
-
-            await _restore_persisted_loaded_skills(
-                state,
-                load_loaded_skills(conversation_id),
-                categories=categories,
-            )
+        for skill_id in restored_skill_ids:
+            if is_reserved_skill_id(skill_id) or skill_id in state.skill_ids:
+                continue
+            restored = await resolve_skill(skill_id, skills=self._skills, categories=categories)
+            if restored is None:
+                logger.warning("loaded skill %r no longer resolves; skipping", skill_id)
+                continue
+            state.load(restored)
         return state
+
+    def _base_tools(
+        self, *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any]
+    ) -> list[Callable[..., Any]]:
+        """Return always-on tools plus the profile's toggle-gated tool pairs."""
+        from tools import datetime_tool
+        from tools import recall_from_scratchpad, save_to_scratchpad
+        from tools import make_describe_image_tool
+        from tools import send_file
+        from tools import play_audio
+
+        tools: list[Callable[..., Any]] = [
+            save_to_scratchpad,
+            recall_from_scratchpad,
+            send_file,
+            play_audio,
+            make_describe_image_tool(self._vision),
+            datetime_tool,
+        ]
+        if allow_spawn:
+            tools += [spawn_agent, make_list_profiles_tool(self.profiles)]
+        if allow_load_skills:
+            tools += [make_load_skill_tool(self._skills), make_list_skills_tool(self._skills)]
+        return tools
 
     @staticmethod
     def build_agent(
@@ -185,56 +215,3 @@ class AgentFactory:
         )
 
 
-def _base_tools(
-    *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any]
-) -> list[Callable[..., Any]]:
-    """Return always-on tools plus the profile's toggle-gated tool pairs."""
-    from tools import datetime_tool
-    from tools import recall_from_scratchpad, save_to_scratchpad
-    from tools import describe_image
-    from tools import send_file
-    from tools import play_audio
-
-    tools: list[Callable[..., Any]] = [
-        save_to_scratchpad,
-        recall_from_scratchpad,
-        send_file,
-        play_audio,
-        describe_image,
-        datetime_tool,
-    ]
-    if allow_spawn:
-        from agents import list_agent_profiles_tool
-
-        tools += [spawn_agent, list_agent_profiles_tool]
-    if allow_load_skills:
-        from skills import list_available_skills
-        from ._load_skill import load_skill
-
-        tools += [load_skill, list_available_skills]
-    return tools
-
-
-async def _restore_persisted_loaded_skills(
-    agent_capabilities: AgentCapabilities,
-    skill_ids: Iterable[str],
-    *, categories: Mapping[str, ToolCategory] | None = None,
-) -> None:
-    """Resolve and restore the conversation's dynamically loaded skills."""
-    from skills import is_reserved_skill_id
-
-    for skill_id in skill_ids:
-        if is_reserved_skill_id(skill_id) or skill_id in agent_capabilities.skill_ids:
-            continue
-        skill = await resolve_skill(skill_id, categories=categories)
-        if skill is None:
-            logger.warning("loaded skill %r no longer resolves; skipping", skill_id)
-            continue
-        agent_capabilities.load(skill)
-
-
-def persist_loaded_skills(agent_capabilities: AgentCapabilities, conversation_id: str) -> None:
-    """Persist the conversation's dynamically loaded skill IDs."""
-    from conversations import save_loaded_skills
-
-    save_loaded_skills(conversation_id, agent_capabilities.loaded_skill_ids)

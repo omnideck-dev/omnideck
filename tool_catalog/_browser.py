@@ -9,7 +9,7 @@ from importlib.resources import files
 from typing import Any
 
 from tool_schemas import AgentCapability
-from tool_catalog._categories import ToolCategory, tool_categories
+from tool_catalog._categories import ToolCategory
 
 
 @cache
@@ -21,13 +21,9 @@ def _definition() -> dict[str, Any]:
     return value
 
 
-async def browser_capability(
-    categories: Mapping[str, ToolCategory] | None = None,
-) -> AgentCapability:
+async def browser_capability(categories: Mapping[str, ToolCategory]) -> AgentCapability:
     """Build the application-controlled capability for Browser tools."""
     definition = _definition()
-    if categories is None:
-        categories = await tool_categories()
     tools: list[Callable[..., Any]] = []
     for category_id in definition.get("tool_categories", []):
         category = categories.get(str(category_id))

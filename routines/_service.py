@@ -1,13 +1,13 @@
 """Application operations spanning routine execution and persistent state."""
 
 from routines._scheduling import RoutineWorkSource
-from routines._store import TaskStore
+from routines._store import RoutineStore
 
 
 class RoutineService:
     """Coordinate routine deletion without exposing execution storage details."""
 
-    def __init__(self, store: TaskStore, runner: RoutineWorkSource | None) -> None:
+    def __init__(self, store: RoutineStore, runner: RoutineWorkSource | None) -> None:
         self._store = store
         self._runner = runner
 

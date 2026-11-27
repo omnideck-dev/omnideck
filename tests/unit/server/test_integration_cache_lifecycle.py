@@ -5,7 +5,6 @@ import asyncio
 import pytest
 
 from integrations import IntegrationConnectionCache
-from settings import save_settings
 
 from tests.unit.server.support import FakeIntegrationService
 
@@ -45,8 +44,8 @@ class FlakyService(FakeIntegrationService):
 
 
 @pytest.fixture(autouse=True)
-def setup_is_complete():
-    save_settings({"setup_complete": True})
+def setup_is_complete(settings):
+    settings.save({"setup_complete": True})
 
 
 async def test_successful_empty_snapshot_starts_background_work_and_cleanup_stops_polling(start_server):

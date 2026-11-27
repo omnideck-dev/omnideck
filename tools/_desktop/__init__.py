@@ -19,7 +19,7 @@ from ._lifecycle import (
 )
 from ._screenshot import capture_screenshot
 from ._tools import (
-    describe_screen,
+    make_describe_screen_tool,
     desktop_shell,
     keyboard_press,
     keyboard_type,
@@ -35,7 +35,7 @@ __all__ = [
     "DesktopExecError",
     "allocate_display",
     "capture_screenshot",
-    "describe_screen",
+    "make_describe_screen_tool",
     "desktop_shell",
     "ensure_desktop_running",
     "is_desktop_running",

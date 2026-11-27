@@ -5,7 +5,6 @@ import asyncio
 import pytest
 
 from agent_runtime import AgentRunRequest
-from conversations import load_events_jsonl
 from events import AgentEvent, FileOutputPayload, publish_event
 from llm import ChatResponse, TokenUsage
 from agent_core import get_execution_context
@@ -16,7 +15,7 @@ from ._support import WrappedProvider, fake_provider
 
 
 def use_fake(h, monkeypatch, provider=None):
-    h.provider = provider if provider is not None else fake_provider(monkeypatch)
+    h.provider = provider if provider is not None else fake_provider()
     return h.provider
 
 
@@ -68,7 +67,7 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
                     chunk = chunk.model_copy(update={"usage": TokenUsage(prompt_tokens=10, completion_tokens=2)})
                 yield chunk
 
-    use_fake(h, monkeypatch, MeteredFake(fake_provider(monkeypatch)))
+    use_fake(h, monkeypatch, MeteredFake(fake_provider()))
     path = h.home / "proof.txt"
 
     async def write_proof() -> str:
@@ -122,8 +121,8 @@ async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness,
     left_result, right_result = await asyncio.gather(left.wait(), right.wait())
     assert left_result.output == "updated left"
     assert right_result.output == "right unchanged"
-    assert len([e for e in load_events_jsonl("left") if e.get("is_nudge")]) == 1
-    assert not any(e.get("is_nudge") for e in load_events_jsonl("right"))
+    assert len([e for e in h.files.load_events("left") if e.get("is_nudge")]) == 1
+    assert not any(e.get("is_nudge") for e in h.files.load_events("right"))
     with pytest.raises(ValueError, match="No active execution"):
         left.nudge("too late")
 
@@ -145,7 +144,7 @@ async def test_routine_cancellation_stops_owned_agent_and_releases_session_resou
     task = h.store.create_task(routine.id, "pause", call_tool("pause") + say("unreachable"), agent_profile="leaf")
     workflow = h.store.queue_run(routine.id)
     task_result = h.store.get_task_results(workflow.id)[0]
-    owner = asyncio.create_task(TaskExecutor(h.store, h.manager).run(task_result, task))
+    owner = asyncio.create_task(TaskExecutor(h.store, h.manager, h.profiles).run(task_result, task))
     await asyncio.wait_for(entered.wait(), 5)
     stored = h.store.get_task_results(workflow.id)[0]
     handle = h.manager.get(stored.agent_run_id)
@@ -158,7 +157,7 @@ async def test_routine_cancellation_stops_owned_agent_and_releases_session_resou
     assert h.exited_conversations == [stored.conversation_id]
     assert handle._session.executions == {}
     assert handle._session.history._observers == []
-    events = load_events_jsonl(stored.conversation_id)
+    events = h.files.load_events(stored.conversation_id)
     assert events[-1]["type"] == "agent_completed" and events[-1]["status"] == "stopped"
     records = [r async for r in handle.events()]
     assert records[-1].event.payload.type == "turn_end"

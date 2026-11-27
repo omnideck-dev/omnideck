@@ -14,10 +14,10 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from agents import AgentProfile, get_agent_profile
+from agents import AgentProfile
 from browser import BrowserRuntime
-from settings import load_config
-from conversations import save_conversation_profile
+from settings import SettingsReader, load_config
+from conversations import ConversationFiles
 from agent_core import AgentExecutor, default_hooks
 from agent_core import ContextManager, agent_span
 from conversations import ConversationHistory
@@ -26,7 +26,7 @@ from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from tools import receive_attachment
 
 from ._compaction import LLMCompactionStrategy
-from ._factory import AgentFactory, persist_loaded_skills
+from ._factory import AgentFactory
 from ._models import AgentRunRequest, RunAttachment, RunPolicy
 from ._scratchpad_hook import ScratchpadHook
 from ._session import RunSession
@@ -43,20 +43,24 @@ class AgentRunner:
     def __init__(
         self,
         *,
-        factory: AgentFactory | None = None,
+        factory: AgentFactory,
+        conversation_files: ConversationFiles,
+        settings: SettingsReader,
         browser_runtime: BrowserRuntime | None = None,
         hooks: Callable[..., list[Any]] = default_hooks,
         compaction: Callable[[float], LLMCompactionStrategy] | None = None,
         executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
         self._executor = executor
-        self._factory = factory if factory is not None else AgentFactory()
+        self._factory = factory
+        self._files = conversation_files
+        self._settings = settings
         self.browser_runtime = browser_runtime if browser_runtime is not None else BrowserRuntime()
         self._hooks = hooks
         self._compaction = compaction if compaction is not None else self._default_compaction
 
     def _default_compaction(self, threshold: float) -> LLMCompactionStrategy:
-        return LLMCompactionStrategy(threshold=threshold, get_provider=self._factory.provider)
+        return LLMCompactionStrategy(threshold=threshold, get_provider=self._factory.provider, settings=self._settings)
 
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
         """Translate accepted root input into the shared execution path."""
@@ -68,7 +72,7 @@ class AgentRunner:
             attachments: list[UserAttachment] = []
             if request.attachments:
                 instruction, attachments = _augment_message_with_attachments(request.message, request.attachments)
-            save_conversation_profile(request.conversation_id, profile.id)
+            self._files.save_conversation_profile(request.conversation_id, profile.id)
             return await self.execute(
                 session=session,
                 context=session.root_context,
@@ -121,7 +125,7 @@ class AgentRunner:
                 profile,
                 spawn_agent=spawn_agent,
                 name=name,
-                restore_from_conversation=session.conversation_id if policy.restore_skills else None,
+                restored_skill_ids=self._files.load_loaded_skills(session.conversation_id) if policy.restore_skills else (),
                 include_memory=policy.include_memory,
                 connections=session.integration_connections,
             )
@@ -223,7 +227,7 @@ class AgentRunner:
                 and prepared.capabilities.loaded_skill_ids
             ):
                 try:
-                    persist_loaded_skills(prepared.capabilities, session.conversation_id)
+                    self._files.save_loaded_skills(session.conversation_id, prepared.capabilities.loaded_skill_ids)
                 except Exception:
                     logger.exception("Failed to save loaded skills for '%s'", session.conversation_id)
         return result
@@ -238,7 +242,7 @@ class AgentRunner:
     ) -> str:
         session.require_parent(parent)
         parent.control.check_stop()
-        agent_profile = get_agent_profile(profile)
+        agent_profile = self._factory.profiles.get(profile)
         if agent_profile is None:
             return f"Agent profile '{profile}' not found. Call list_agent_profiles() to see available profiles."
         if not agent_profile.enabled:

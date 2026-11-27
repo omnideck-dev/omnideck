@@ -9,7 +9,7 @@ from contextlib import AsyncExitStack
 from uuid import uuid4
 from integrations import ConnectionSnapshot
 
-from artifacts import ArtifactsIndexWriter
+from artifacts import ArtifactStore, ArtifactsIndexWriter
 from conversations import BrowserTabsWriter, ConversationScope, ConversationStore, EventsLogWriter, TerminalWriter
 from conversations import ConversationHistory
 from events import (
@@ -32,7 +32,7 @@ class RunSession:
     """Own one accepted run and every execution underneath its root."""
 
     def __init__(
-        self, request: AgentRunRequest, run_id: str, conversations: ConversationStore,
+        self, request: AgentRunRequest, run_id: str, conversations: ConversationStore, artifacts: ArtifactStore,
         *, integration_connections: ConnectionSnapshot = (),
         event_observers: set[Callable[[str, AgentEvent], None]] | None = None,
     ) -> None:
@@ -42,6 +42,7 @@ class RunSession:
         self.run_id = run_id
         self.conversation_id = request.conversation_id
         self._conversations = conversations
+        self._artifact_store = artifacts
         self.conversation: ConversationScope | None = None
         self.stop_event = asyncio.Event()
         self.history: ConversationHistory | None = None
@@ -76,10 +77,10 @@ class RunSession:
             ))
             self.history = self.conversation.history
             observers = [
-                EventsLogWriter(self.conversation_id).handle_event,
-                BrowserTabsWriter(self.conversation_id).handle_event,
-                TerminalWriter(self.conversation_id).handle_event,
-                ArtifactsIndexWriter(self.conversation_id).handle_event,
+                EventsLogWriter(self._conversations.files, self.conversation_id).handle_event,
+                BrowserTabsWriter(self._conversations.files, self.conversation_id).handle_event,
+                TerminalWriter(self._conversations.files, self.conversation_id).handle_event,
+                ArtifactsIndexWriter(self._artifact_store, self.conversation_id).handle_event,
             ]
             # Exit-stack ordering: detach all observers before the first await;
             # drain their pending tasks before conversation resource cleanup.

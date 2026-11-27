@@ -23,17 +23,23 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from aiohttp.web_request import Request
     from aiohttp.web_response import StreamResponse
 
-    from llm import Provider
     from browser import BrowserRuntime
     from goals import GoalStore
     from integrations import IntegrationConnectionCache
-    from routines import TaskStore
+    from routines import RoutineStore
 
-from agent_runtime import AgentRuntime
-from settings import load_config
-from conversations import generate_conversation_title
+from functools import partial
+
+from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
+from agents import AgentProfileStore
+from artifacts import ArtifactStore
+from settings import SettingsFile, load_config
+from conversations import ConversationFiles, ConversationStore, generate_conversation_title
+from skills import SkillStore
+from tool_catalog import tool_categories
 from brokering import integration_catalog as default_integration_catalog
-from providers import get_provider
+from providers import ProviderSource, VisionModel
+from server._provider_lookup import PROVIDERS_KEY
 from scheduling import Scheduler
 from server._brokering import SupervisorCall, supervisor_call
 from server._integration_catalog import IntegrationCatalog
@@ -64,9 +70,12 @@ from server._settings_routes import register_settings_routes
 from server._setup import is_ready as is_setup_ready
 from server._setup_routes import register_setup_routes
 from server._skill_routes import register_skill_routes
-from server._task_routes import ROUTINE_SERVICE_KEY, ROUTINE_STORE_KEY, register_task_routes
+from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
 from server._tool_category_routes import register_tool_category_routes
 from server._ui_routes import UI_DIST_DIR, register_ui_routes
+from server._stores import (
+    ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY, SKILLS_KEY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -122,10 +131,15 @@ def create_app(
     integration_cache: IntegrationConnectionCache | None = None,
     goal_store: GoalStore | None = None,
     scheduler: Scheduler | None = None,
-    routine_store: TaskStore | None = None,
+    routine_store: RoutineStore,
+    settings: SettingsFile,
+    profiles: AgentProfileStore,
+    skills: SkillStore,
+    conversation_files: ConversationFiles,
+    artifacts: ArtifactStore,
+    providers: ProviderSource,
     supervisor: SupervisorCall = supervisor_call,
-    provider_for: Callable[[str], Provider] = get_provider,
-    generate_title: Callable[[str], Awaitable[str]] = generate_conversation_title,
+    generate_title: Callable[[str], Awaitable[str]] | None = None,
     mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
     integration_catalog: IntegrationCatalog = default_integration_catalog,
     google_auth_uri: str = GOOGLE_AUTH_URI,
@@ -134,8 +148,9 @@ def create_app(
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
-    Every service argument left as ``None`` is built from the application
-    configuration, and every function argument defaults to the real one.
+    The stores and the provider registry are required. Every other service
+    argument left as ``None`` is built here, and every function argument
+    defaults to the real one.
 
     Args:
         client_max_size: Maximum allowed request body size in bytes.
@@ -145,8 +160,13 @@ def create_app(
         goal_store: Holds every chat's goals.
         scheduler: Runs goal and routine work in the background.
         routine_store: Holds routines, their tasks and their runs.
+        settings: The user's settings file.
+        profiles: The saved agent profiles.
+        skills: The saved skill records.
+        conversation_files: Every conversation's files.
+        artifacts: The index of files agents sent.
+        providers: Hands out configured LLM provider clients by name.
         supervisor: Sends one request to the connection supervisor.
-        provider_for: Resolves a configured LLM provider by name.
         generate_title: Turns a chat's first message into its title.
         mcp_oauth_adapter: Builds the sign-in adapter for an MCP server's settings.
         integration_catalog: Lists the integrations a user can connect.
@@ -159,31 +179,50 @@ def create_app(
     """
     from browser import BrowserRuntime
     from server._browser_runtime import BROWSER_RUNTIME_KEY
-    from conversations import ConversationStore
     from integrations import IntegrationConnectionCache
     from integrations import integration_service
     from server._integration_cache import INTEGRATION_CACHE_KEY
     from server._integration_selections import SELECTION_MUTATION_LOCK
 
+    config = load_config()
+    vision = VisionModel(settings, providers.get)
+    if generate_title is None:
+        generate_title = partial(generate_conversation_title, settings=settings, provider_for=providers.get)
+    categories = partial(
+        tool_categories, routines=routine_store, profiles=profiles,
+        custom_tools_enabled=settings.custom_tools_enabled, vision=vision,
+    )
     if browser_runtime is None:
         browser_runtime = BrowserRuntime()
     app = web.Application(client_max_size=client_max_size, middlewares=[cors_and_error_middleware])
+    app[SETTINGS_KEY] = settings
+    app[PROFILES_KEY] = profiles
+    app[SKILLS_KEY] = skills
+    app[CONVERSATION_FILES_KEY] = conversation_files
+    app[ARTIFACTS_KEY] = artifacts
+    app[ROUTINE_STORE_KEY] = routine_store
+    app[PROVIDERS_KEY] = providers
     app[BROWSER_RUNTIME_KEY] = browser_runtime
     if integration_cache is None:
         integration_cache = IntegrationConnectionCache(integration_service)
     app[INTEGRATION_CACHE_KEY] = integration_cache
-    app[ACTIVITY_FEEDS_KEY] = [ConversationActivityFeed()]
+    app[ACTIVITY_FEEDS_KEY] = [ConversationActivityFeed(conversation_files)]
     goal_extension = create_goal_store(app, goal_store)
     app[SELECTION_MUTATION_LOCK] = asyncio.Lock()
     if agent_runtime is None:
+        factory = AgentFactory(
+            profiles=profiles, skills=skills, tool_categories=categories, get_provider=providers.get, vision=vision,
+        )
+        runner = AgentRunner(
+            factory=factory, conversation_files=conversation_files, settings=settings, browser_runtime=browser_runtime,
+        )
         agent_runtime = AgentRuntime(
-            conversations=ConversationStore(), browser_runtime=browser_runtime,
-            integration_cache=integration_cache,
-            extensions=[goal_extension],
+            runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+            browser_runtime=browser_runtime, integration_cache=integration_cache, extensions=[goal_extension],
         )
     app[AGENT_RUNTIME_KEY] = agent_runtime
     if scheduler is None:
-        scheduling = load_config().scheduling
+        scheduling = config.scheduling
         scheduler = Scheduler(
             limits=scheduling.max_concurrent, poll_interval=scheduling.poll_interval,
             shutdown_timeout=scheduling.shutdown_timeout,
@@ -205,8 +244,8 @@ def create_app(
     register_custom_app_routes(app)
 
     # Models + agents + providers
-    register_model_routes(app, provider_for=provider_for)
-    register_provider_routes(app, supervisor=supervisor, provider_for=provider_for)
+    register_model_routes(app)
+    register_provider_routes(app, supervisor=supervisor)
 
     # Agent profiles
     register_profile_routes(app, supervisor=supervisor)
@@ -218,13 +257,13 @@ def create_app(
     register_pack_routes(app)
 
     # Tool-category catalog
-    register_tool_category_routes(app)
+    register_tool_category_routes(app, categories=categories)
 
     # Application settings
     register_settings_routes(app)
 
     # Setup wizard completion
-    register_setup_routes(app, provider_for=provider_for)
+    register_setup_routes(app)
 
     # Desktop API
     register_desktop_routes(app)
@@ -241,10 +280,7 @@ def create_app(
     register_artifacts_routes(app)
 
     # Task engine routes
-    if routine_store is None:
-        register_task_routes(app)
-    else:
-        register_task_routes(app, store=lambda: routine_store)
+    register_task_routes(app)
 
     # Integrations (supervisor / brokers)
     register_integrations_routes(app, supervisor=supervisor, catalog=integration_catalog)
@@ -312,7 +348,7 @@ def register_ready_contributor(app: web.Application, name: str) -> asyncio.Event
 async def _init_setup_signal(app: web.Application) -> None:
     """Register the setup-readiness contributor."""
     app["setup_ready"] = register_ready_contributor(app, "setup")
-    if is_setup_ready():
+    if is_setup_ready(app[SETTINGS_KEY]):
         app["setup_ready"].set()
         logger.info("Setup already complete — setup-ready signal set")
     else:
@@ -418,12 +454,12 @@ async def _configure_routines(app: web.Application) -> None:
     from routines import RoutineService, RoutineWorkSource, TelegramNotifier
 
     config = load_config()
-    store = app[ROUTINE_STORE_KEY]()
+    store = app[ROUTINE_STORE_KEY]
     if not config.routines.enabled:
         app[ROUTINE_SERVICE_KEY] = RoutineService(store, runner=None)
         return
 
-    executor = TaskExecutor(store, app[AGENT_RUNTIME_KEY])
+    executor = TaskExecutor(store, app[AGENT_RUNTIME_KEY], app[PROFILES_KEY])
 
     notifier = None
     if config.routines.notifications.enabled:

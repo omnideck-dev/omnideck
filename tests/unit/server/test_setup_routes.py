@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from artifacts import record_artifact
-from conversations import archive_conversation, ensure_conversation
+from artifacts import ArtifactStore
+from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
-from settings import load_settings, save_settings
+
+from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
 
@@ -30,49 +31,49 @@ async def test_setup_defaults_returns_null_without_ollama_host(start_server, mon
     assert (await (await client.get("/api/setup/defaults")).json())["ollama_host"] is None
 
 
-def _seed_welcome(vc_home: Path) -> None:
-    dashboard = vc_home / WELCOME_DASHBOARD_FILENAME
+def _seed_welcome(vc_dir: Path, conversation_files: ConversationFiles, artifacts: ArtifactStore) -> None:
+    dashboard = vc_dir / WELCOME_DASHBOARD_FILENAME
     dashboard.write_text("<html></html>")
-    ensure_conversation(WELCOME_CONVERSATION_ID, title="Welcome", profile_id="omnideck")
-    record_artifact(
+    conversation_files.ensure_conversation(WELCOME_CONVERSATION_ID, title="Welcome", profile_id="omnideck")
+    artifacts.record(
         conversation_id=WELCOME_CONVERSATION_ID, path=str(dashboard), filename=WELCOME_DASHBOARD_FILENAME,
         content_type="text/html", agent_name="omnideck", sent_at="2026-01-01T00:00:00",
     )
 
 
 async def _complete(start_server) -> dict:
-    client = await start_server(provider_for=lambda _name: object())
+    client = await start_server(providers=StubProviders(lambda _name: object()))
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 200
     return await response.json()
 
 
-async def test_first_setup_completion_offers_the_welcome_dashboard(start_server, vc_home: Path) -> None:
-    _seed_welcome(vc_home)
+async def test_first_setup_completion_offers_the_welcome_dashboard(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+    _seed_welcome(vc_dir, conversation_files, artifacts)
     body = await _complete(start_server)
     assert body["setup_complete"] is True
     assert body["welcome"]["conversation_id"] == WELCOME_CONVERSATION_ID
     assert body["welcome"]["artifact"]["filename"] == WELCOME_DASHBOARD_FILENAME
-    assert load_settings()["title_model"] == "test-model"
+    assert settings.load()["title_model"] == "test-model"
 
 
-async def test_welcome_is_not_offered_once_its_conversation_is_archived(start_server, vc_home: Path) -> None:
-    _seed_welcome(vc_home)
-    archive_conversation(WELCOME_CONVERSATION_ID)
+async def test_welcome_is_not_offered_once_its_conversation_is_archived(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+    _seed_welcome(vc_dir, conversation_files, artifacts)
+    conversation_files.archive_conversation(WELCOME_CONVERSATION_ID)
     assert (await _complete(start_server))["welcome"] is None
 
 
-async def test_repeated_setup_completion_does_not_offer_welcome_content(start_server, vc_home: Path) -> None:
-    _seed_welcome(vc_home)
-    save_settings({"setup_complete": True})
+async def test_repeated_setup_completion_does_not_offer_welcome_content(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+    _seed_welcome(vc_dir, conversation_files, artifacts)
+    settings.save({"setup_complete": True})
     assert (await _complete(start_server))["welcome"] is None
 
 
-async def test_unconfigured_provider_fails_setup_without_marking_it_complete(start_server) -> None:
+async def test_unconfigured_provider_fails_setup_without_marking_it_complete(start_server, settings) -> None:
     def provider_for(name: str):
         raise ValueError(f"Provider {name!r} is not configured")
 
-    client = await start_server(provider_for=provider_for)
+    client = await start_server(providers=StubProviders(provider_for))
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 400
-    assert load_settings()["setup_complete"] is False
+    assert settings.load()["setup_complete"] is False

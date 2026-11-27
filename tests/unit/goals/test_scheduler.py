@@ -11,11 +11,10 @@ import pytest
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
 from goals import GoalRunExtension, GoalStep
-from conversations import save_conversation_profile
 from goals import GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
-from tests.unit.goals.support import choose, create, failed, scheduled, with_plan
+from tests.unit.goals.support import choose, conversation_files, create, failed, make_runtime, scheduled, with_plan
 
 
 class GoalRunner:
@@ -46,10 +45,10 @@ def make_scheduler(store: GoalStore, runtime: AgentRuntime, enabled=lambda: True
     return scheduler
 
 
-async def test_final_text_never_completes_the_goal_and_the_goal_waits(store: GoalStore) -> None:
+async def test_final_text_never_completes_the_goal_and_the_goal_waits(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     scheduler = make_scheduler(store, runtime)
     try:
         await scheduler.tick()
@@ -69,12 +68,12 @@ async def test_final_text_never_completes_the_goal_and_the_goal_waits(store: Goa
         await runtime.close()
 
 
-async def test_wake_run_names_the_step_in_progress(store: GoalStore) -> None:
+async def test_wake_run_names_the_step_in_progress(tmp_path: Path, store: GoalStore) -> None:
     goal = with_plan(store, create(store, "goal-chat"),
                      GoalStep(id="guests", title="Collect the guest list", status="done"),
                      GoalStep(id="book", title="Book the park pavilion", status="in_progress"))
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
         await make_scheduler(store, runtime).tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
@@ -85,11 +84,11 @@ async def test_wake_run_names_the_step_in_progress(store: GoalStore) -> None:
         await runtime.close()
 
 
-async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(store: GoalStore) -> None:
+async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
     runner.release.clear()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: False)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: False)])
     scheduler = make_scheduler(store, runtime)
     try:
         user = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "profile"))
@@ -100,7 +99,7 @@ async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(store: GoalStore
         runner.release.set()
         await user.wait()
         await runtime.close()
-        runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+        runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
         scheduler = make_scheduler(store, runtime)
         await asyncio.gather(scheduler.tick(), scheduler.tick())
         handle = runtime.active_for_conversation(goal.conversation_id)
@@ -113,10 +112,10 @@ async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(store: GoalStore
         await runtime.close()
 
 
-async def test_pause_after_admission_stops_the_run_and_keeps_the_wake(store: GoalStore) -> None:
+async def test_pause_after_admission_stops_the_run_and_keeps_the_wake(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
         await make_scheduler(store, runtime).tick()
         handle = runtime.active_for_conversation(goal.conversation_id)
@@ -132,11 +131,11 @@ async def test_pause_after_admission_stops_the_run_and_keeps_the_wake(store: Goa
         await runtime.close()
 
 
-async def test_future_wake_and_disabled_feature_do_not_dispatch(store: GoalStore) -> None:
+async def test_future_wake_and_disabled_feature_do_not_dispatch(tmp_path: Path, store: GoalStore) -> None:
     due = datetime.now(timezone.utc) + timedelta(hours=1)
     goal = scheduled(store, create(store, "goal-chat"), at=due.isoformat())
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     enabled = False
     scheduler = make_scheduler(store, runtime, enabled=lambda: enabled)
     try:
@@ -154,10 +153,10 @@ async def test_future_wake_and_disabled_feature_do_not_dispatch(store: GoalStore
         await runtime.close()
 
 
-async def test_scheduler_does_not_claim_due_goals_while_goals_are_off(store: GoalStore) -> None:
+async def test_scheduler_does_not_claim_due_goals_while_goals_are_off(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     scheduler = make_scheduler(store, runtime, enabled=lambda: False)
     try:
         await scheduler.tick()
@@ -170,11 +169,11 @@ async def test_scheduler_does_not_claim_due_goals_while_goals_are_off(store: Goa
         await runtime.close()
 
 
-async def test_continue_chosen_during_a_run_runs_again_after_it(store: GoalStore) -> None:
+async def test_continue_chosen_during_a_run_runs_again_after_it(tmp_path: Path, store: GoalStore) -> None:
     goal = with_plan(store, create(store, "goal-chat"))
     runner = GoalRunner()
     runner.release.clear()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     scheduler = make_scheduler(store, runtime)
     try:
         await scheduler.tick()
@@ -198,11 +197,11 @@ async def test_continue_chosen_during_a_run_runs_again_after_it(store: GoalStore
         await runtime.close()
 
 
-async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(store: GoalStore) -> None:
+async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
     runner.release.clear()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)], shutdown_timeout=0.01)
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)], shutdown_timeout=0.01)
     await make_scheduler(store, runtime).tick()
     await runner.entered.wait()
     await runtime.close()
@@ -216,12 +215,12 @@ async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(store: GoalS
     assert [item.id for item in restarted.due()] == [goal.id]
 
 
-async def test_recover_then_run_tells_the_agent_it_was_interrupted(store: GoalStore) -> None:
+async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     claimed = store.claim(goal.id, goal.next.id, "lost")
     assert claimed is not None
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
         GoalWorkSource(store, runtime, enabled=lambda: True).recover()
         await make_scheduler(store, runtime).tick()
@@ -231,11 +230,11 @@ async def test_recover_then_run_tells_the_agent_it_was_interrupted(store: GoalSt
         await runtime.close()
 
 
-async def test_failed_run_sets_error_and_is_not_retried_by_itself(store: GoalStore) -> None:
+async def test_failed_run_sets_error_and_is_not_retried_by_itself(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
     runner.result = ExecutionResult("error", error="Provider unavailable")
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     scheduler = make_scheduler(store, runtime)
     try:
         await scheduler.tick()
@@ -251,11 +250,11 @@ async def test_failed_run_sets_error_and_is_not_retried_by_itself(store: GoalSto
         await runtime.close()
 
 
-async def test_retry_runs_again_with_the_retry_reason(store: GoalStore) -> None:
+async def test_retry_runs_again_with_the_retry_reason(tmp_path: Path, store: GoalStore) -> None:
     goal = failed(store, create(store, "goal-chat"))
     store.run(goal.id)
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
         await make_scheduler(store, runtime).tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
@@ -264,11 +263,11 @@ async def test_retry_runs_again_with_the_retry_reason(store: GoalStore) -> None:
         await runtime.close()
 
 
-async def test_admission_conflict_releases_the_same_wake(store, monkeypatch):
+async def test_admission_conflict_releases_the_same_wake(tmp_path: Path, store, monkeypatch):
     from agent_runtime import RunConflictError
 
     goal = create(store, "goal-chat")
-    runtime = AgentRuntime(GoalRunner(), extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(GoalRunner(), tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
 
     async def conflict(_request):
         raise RunConflictError("The user started a turn")
@@ -284,9 +283,9 @@ async def test_admission_conflict_releases_the_same_wake(store, monkeypatch):
         await runtime.close()
 
 
-async def test_admission_failure_sets_error(store, monkeypatch):
+async def test_admission_failure_sets_error(tmp_path: Path, store, monkeypatch):
     goal = create(store, "goal-chat")
-    runtime = AgentRuntime(GoalRunner(), extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(GoalRunner(), tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
 
     async def broken(_request):
         raise RuntimeError("No model configured")
@@ -301,11 +300,11 @@ async def test_admission_failure_sets_error(store, monkeypatch):
         await runtime.close()
 
 
-async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(store: GoalStore) -> None:
-    save_conversation_profile("goal-chat", "first-agent")
+async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(tmp_path: Path, store: GoalStore) -> None:
+    conversation_files(tmp_path).save_conversation_profile("goal-chat", "first-agent")
     goal = with_plan(store, create(store, "goal-chat"))
     runner = GoalRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     scheduler = make_scheduler(store, runtime)
     try:
         await scheduler.tick()
@@ -314,7 +313,7 @@ async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(store: GoalStor
         store.claim_for_turn(goal.id, "turn")
         choose(store, goal, "turn", action="continue")
         store.finish_run(goal.id, "turn", "run-turn", "success")
-        save_conversation_profile("goal-chat", "second-agent")
+        conversation_files(tmp_path).save_conversation_profile("goal-chat", "second-agent")
         await scheduler.tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
         assert [request.profile_id for request in runner.requests] == ["first-agent", "second-agent"]
@@ -328,11 +327,11 @@ class MissingProfileRunner(GoalRunner):
         raise ValueError(f"Agent profile '{request.profile_id}' not found")
 
 
-async def test_wake_run_with_a_deleted_profile_sets_error(store: GoalStore) -> None:
-    save_conversation_profile("goal-chat", "deleted-agent")
+async def test_wake_run_with_a_deleted_profile_sets_error(tmp_path: Path, store: GoalStore) -> None:
+    conversation_files(tmp_path).save_conversation_profile("goal-chat", "deleted-agent")
     goal = with_plan(store, create(store, "goal-chat"))
     runner = MissingProfileRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
         await make_scheduler(store, runtime).tick()
         handle = runtime.active_for_conversation(goal.conversation_id)

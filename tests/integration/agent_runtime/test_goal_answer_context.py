@@ -8,7 +8,6 @@ import pytest
 from events import APP_TEXT_PREFIX, AgentEvent, UserMessagePayload
 from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest
-from conversations import load_events_jsonl
 from agent_runtime import QueuedMessage
 from goals import (
     GoalAnswerRecorder, GoalAnswerSubmission, GoalChoice, GoalQuestionChange, GoalRunTrigger, GoalStep, answer_message,
@@ -65,7 +64,7 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
         assert state["next_action"]["action"] == "schedule" and state["next_action"]["at"]
         assert store.get(scheduled.id).next == scheduled.next
         assert not any(e["type"] == "goal" and e["data"]["kind"] == "wakeup"
-                       for e in load_events_jsonl("scheduled-answer"))
+                       for e in h.files.load_events("scheduled-answer"))
     if cause == "answer":
         assert state["questions"][0]["answers"] == [{"answer": "Library entrance", "new": True}]
 
@@ -120,7 +119,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     finally:
         release.set()
 
-    persisted = load_events_jsonl("answer-context")
+    persisted = h.files.load_events("answer-context")
     answers = [e for e in persisted if e["type"] == "user_message" and e["content"] == answer_text]
     assert len(answers) == 1
     assert answers[0]["context"] == [{
@@ -160,7 +159,7 @@ async def test_goal_write_after_compaction_needs_a_new_read(harness):
     h.provider.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
     handle = await h.manager.start(AgentRunRequest('query-compaction', 'Continue', None, 'leaf'))
     assert (await handle.wait()).status == 'success'
-    persisted = load_events_jsonl('query-compaction')
+    persisted = h.files.load_events('query-compaction')
     assert any(e['type'] == 'compaction' for e in persisted)
     order = [e['type'] if e['type'] == 'compaction' else e.get('tool_name') for e in persisted
              if e['type'] == 'compaction' or e['type'] == 'tool_result']

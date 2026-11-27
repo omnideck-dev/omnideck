@@ -1,18 +1,25 @@
 """Real HTTP routes, supervisor, vault, and broker processes on local transports."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from agents import AgentProfileStore
+from artifacts import ArtifactStore
 from brokering import call_supervisor
+from conversations import ConversationFiles
+from routines import FileRoutineStore
+from skills import SkillStore
 from supervisor import Supervisor
-from settings import load_config
+from settings import SettingsFile, load_config
 from integrations import IntegrationConnectionCache, integration_service
+from providers import VisionModel
 from server import create_app
 
-from tests.unit.server.support import HEADERS
+from tests.unit.server.support import HEADERS, StubProviders
 
 from .fixtures._host_paths import make_host_paths
 
@@ -50,15 +57,33 @@ def integration_app(tmp_path_factory, monkeypatch):
 
         await supervisor.start()
         cache = IntegrationConnectionCache(integration_service, poll_interval=.05)
+        home = root / "home"
+        conversation_files = ConversationFiles(home / "conversations")
+        profiles = AgentProfileStore(home / "agent_profiles")
+        skills = SkillStore(home / "skills")
+        routine_store = FileRoutineStore(home / "routines", delete_history=conversation_files.delete_conversation)
+        settings = SettingsFile(home)
+        providers = StubProviders()
         app = create_app(
             integration_cache=cache,
+            settings=settings,
+            profiles=profiles,
+            skills=skills,
+            conversation_files=conversation_files,
+            artifacts=ArtifactStore(home / "artifacts", Path(config.virtual_computer.home_dir)),
+            routine_store=routine_store,
+            providers=providers,
             supervisor=ask_supervisor,
             integration_catalog=lambda: public_catalog,
             **app_args,
         )
         try:
             async with TestClient(TestServer(app), headers=HEADERS) as client:
-                yield SimpleNamespace(client=client, supervisor=supervisor, config=config, cache=cache)
+                yield SimpleNamespace(
+                    client=client, supervisor=supervisor, config=config, cache=cache,
+                    profiles=profiles, skills=skills, routine_store=routine_store,
+                    providers=providers, vision=VisionModel(settings, providers.get),
+                )
         finally:
             await supervisor.stop()
             load_config.cache_clear()

@@ -8,19 +8,23 @@ state.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable, Mapping
 
 from aiohttp import web
 
-from tool_catalog import tool_categories
+from integrations import ConnectionSnapshot
+from tool_catalog import ToolCategory
 from skills import is_restricted_tool_category
 from server._integration_cache import INTEGRATION_CACHE_KEY
 
 logger = logging.getLogger(__name__)
 
 
-async def handle_list_tool_categories(request: web.Request) -> web.Response:
-    """Return the gated tool-category catalog with per-category connection state."""
-    categories = await tool_categories(request.app[INTEGRATION_CACHE_KEY].snapshot())
+Categories = Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]]
+
+
+async def _list_tool_categories(request: web.Request, categories_for: Categories) -> web.Response:
+    categories = await categories_for(request.app[INTEGRATION_CACHE_KEY].snapshot())
     return web.json_response(
         [
             {
@@ -39,8 +43,18 @@ async def handle_list_tool_categories(request: web.Request) -> web.Response:
     )
 
 
-def register_tool_category_routes(app: web.Application) -> None:
-    """Register the tool-category catalog route."""
+def register_tool_category_routes(app: web.Application, *, categories: Categories) -> None:
+    """Register the tool-category catalog route.
+
+    Args:
+        app: The application to register on.
+        categories: Lists every tool category for a connection snapshot.
+    """
+
+    async def handle_list_tool_categories(request: web.Request) -> web.Response:
+        """Return the gated tool-category catalog with per-category connection state."""
+        return await _list_tool_categories(request, categories)
+
     app.router.add_route("GET", "/api/tool-categories", handle_list_tool_categories)
 
 

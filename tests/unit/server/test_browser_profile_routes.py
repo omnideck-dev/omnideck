@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents import AgentProfile, get_agent_profile, save_agent_profile
+from agents import AgentProfile
 from browser import BrowserProfile, BrowserProfileSite
 
 pytestmark = pytest.mark.unit
@@ -83,21 +83,21 @@ async def test_takeover_updates_its_loaded_profile(client, runtime):
     runtime.save_browser_to_existing.assert_awaited_once_with(browser, "work")
 
 
-async def test_new_takeover_snapshot_does_not_rebind_without_confirmation(client, runtime):
-    save_agent_profile(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
+async def test_new_takeover_snapshot_does_not_rebind_without_confirmation(client, runtime, profiles):
+    profiles.save(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
     response = await client.post(TAKEOVER, json={"name": "Snapshot", "assign_to_agent": False})
     assert response.status == 200
     assert (await response.json())["assigned_to_agent"] is False
-    assert get_agent_profile("agent-a").browser_profile_id == "work"
+    assert profiles.get("agent-a").browser_profile_id == "work"
     runtime.assign_profile_to_live_conversation.assert_not_awaited()
 
 
-async def test_new_takeover_snapshot_rebinds_only_when_assigned(client, runtime):
-    save_agent_profile(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
+async def test_new_takeover_snapshot_rebinds_only_when_assigned(client, runtime, profiles):
+    profiles.save(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
     response = await client.post(TAKEOVER, json={"name": "Snapshot", "assign_to_agent": True})
     assert response.status == 200
     assert (await response.json())["assigned_to_agent"] is True
-    assert get_agent_profile("agent-a").browser_profile_id == "new-profile"
+    assert profiles.get("agent-a").browser_profile_id == "new-profile"
     runtime.assign_profile_to_live_conversation.assert_awaited_once_with("conversation-1", "new-profile")
 
 
@@ -146,10 +146,10 @@ async def test_delete_rejects_profile_loaded_in_user_browser(client, runtime):
     runtime.profiles.delete.assert_not_called()
 
 
-async def test_delete_rejects_assigned_or_live_agent_profiles(client, runtime):
+async def test_delete_rejects_assigned_or_live_agent_profiles(client, runtime, profiles):
     runtime.agent_profiles_using_live_profile.return_value = {"live-agent"}
-    save_agent_profile(AgentProfile(id="assigned-agent", name="Recruiting", browser_profile_id="work"))
-    save_agent_profile(AgentProfile(id="live-agent", name="Research", browser_profile_id="default", enabled=False))
+    profiles.save(AgentProfile(id="assigned-agent", name="Recruiting", browser_profile_id="work"))
+    profiles.save(AgentProfile(id="live-agent", name="Research", browser_profile_id="default", enabled=False))
     response = await client.delete("/api/browser/profiles/work")
     assert response.status == 409
     assert (await response.json())["usage"] == {"loaded_in_browser": False, "agents": ["Recruiting", "Research"]}

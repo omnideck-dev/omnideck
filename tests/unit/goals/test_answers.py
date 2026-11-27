@@ -7,14 +7,14 @@ import pytest
 
 from events import AgentEvent, UserMessagePayload
 from agent_core import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, QueuedMessage
+from agent_runtime import AgentRunRequest, QueuedMessage
 from goals import (
     AcceptedGoalAnswer, GoalAnswerRecorder, GoalAnswerSubmission, GoalConflictError, GoalQuestionChange,
     GoalRunExtension, GoalStore,
     answer_message,
 )
 
-from tests.unit.goals.support import waiting
+from tests.unit.goals.support import make_runtime, waiting
 
 
 class AnswerRunner:
@@ -55,8 +55,8 @@ def answer_request(store, answers):
     return AgentRunRequest("chat", message, None, "assistant", context=context, model_text=model_text)
 
 
-def runtime_for(store, runner):
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
+def runtime_for(tmp_path, store, runner):
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     runtime.observe_events(GoalAnswerRecorder(store).handle_event)
     return runtime
 
@@ -64,7 +64,7 @@ def runtime_for(store, runner):
 async def test_answers_are_saved_when_they_open_a_run_and_not_before(tmp_path):
     store, goal, answers = setup_goal(tmp_path)
     runner = AnswerRunner()
-    runtime = runtime_for(store, runner)
+    runtime = runtime_for(tmp_path, store, runner)
     try:
         request = answer_request(store, answers)
         assert store.get(goal.id).questions[0].answers == []
@@ -87,7 +87,7 @@ async def test_answers_are_saved_when_they_open_a_run_and_not_before(tmp_path):
 async def test_queued_answers_are_saved_only_when_the_agent_reads_them(tmp_path):
     store, goal, answers = setup_goal(tmp_path)
     runner = AnswerRunner()
-    runtime = runtime_for(store, runner)
+    runtime = runtime_for(tmp_path, store, runner)
     try:
         handle = await runtime.send(AgentRunRequest("chat", "Continue useful work", None, "assistant"))
         await runner.started.wait()
@@ -113,7 +113,7 @@ async def test_queued_answers_are_saved_only_when_the_agent_reads_them(tmp_path)
 async def test_answers_returned_by_stop_are_never_saved(tmp_path):
     store, goal, answers = setup_goal(tmp_path)
     runner = AnswerRunner()
-    runtime = runtime_for(store, runner)
+    runtime = runtime_for(tmp_path, store, runner)
     try:
         handle = await runtime.send(AgentRunRequest("chat", "Continue", None, "assistant"))
         await runner.started.wait()
@@ -131,7 +131,7 @@ async def test_answers_returned_by_stop_are_never_saved(tmp_path):
 async def test_refused_answer_save_is_logged_and_the_run_continues(tmp_path, caplog):
     store, goal, answers = setup_goal(tmp_path)
     runner = AnswerRunner()
-    runtime = runtime_for(store, runner)
+    runtime = runtime_for(tmp_path, store, runner)
     try:
         handle = await runtime.send(AgentRunRequest("chat", "Continue", None, "assistant"))
         await runner.started.wait()

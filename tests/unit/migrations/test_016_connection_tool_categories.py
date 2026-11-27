@@ -2,8 +2,10 @@ import json
 
 import pytest
 
+from agents import AgentProfileStore
 from migrations import run_migrations
 from packs import Pack, PackedProfile, PackedSkill, import_pack
+from skills import SkillStore
 from tests.unit.migrations.support import MIGRATION_NAMES, mark_applied
 
 NAME = "016_connection_tool_categories"
@@ -69,10 +71,12 @@ def test_packs_do_not_transfer_connection_authority():
 
 
 @pytest.mark.unit
-def test_pack_cannot_import_browser_as_a_direct_tool():
+def test_pack_cannot_import_browser_as_a_direct_tool(tmp_path):
     pack = Pack(profiles=[PackedProfile(name="Test", tool_categories=["browser"])])
+    profiles = AgentProfileStore(tmp_path / "agent_profiles")
     with pytest.raises(ValueError, match="configured locally"):
-        import_pack(pack)
+        import_pack(pack, profiles=profiles, skills=SkillStore(tmp_path / "skills"))
+    assert profiles.list(include_disabled=True) == []
 
 
 @pytest.mark.unit

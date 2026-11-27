@@ -9,17 +9,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
-from agents import AgentProfile, save_agent_profile
+from agents import AgentProfile, AgentProfileStore
+from artifacts import ArtifactStore
 from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from events import get_conversation_id, get_current_agent_id
 from agent_core import get_execution_context
-from skills import SkillRecord, save_skill_record
+from settings import SettingsFile
+from skills import SkillRecord, SkillStore
 from tool_catalog import ToolCategory
-from conversations import ensure_conversation
+from conversations import ConversationFiles
 from goals import GoalStore
-from providers import get_provider, reset_provider
+from providers import FakeProvider
 from server import create_app
-from routines import FileTaskStore
+from routines import FileRoutineStore
 
 
 def reply(content="done", *, calls=()):
@@ -31,7 +33,6 @@ def reply(content="done", *, calls=()):
 
 
 def call(tool_name, **arguments):
-    # IDs intentionally omitted: the production loop must create/pair them.
     return ToolCall(function=ToolCallFunction(name=tool_name, arguments=arguments))
 
 
@@ -78,13 +79,22 @@ class ScriptedProvider:
         return step
 
 
-def fake_provider(monkeypatch):
+def fake_provider():
     """A fresh FakeProvider that follows the e2e instruction protocol."""
-    monkeypatch.setenv("MOCK_LLM", "1")
-    reset_provider("fake")
-    provider = get_provider("fake")
-    reset_provider("fake")
-    return provider
+    return FakeProvider()
+
+
+class HarnessProviders:
+    """Hand the harness's current provider to every provider name the app asks for."""
+
+    def __init__(self, harness):
+        self._harness = harness
+
+    def get(self, _provider_name):
+        return self._harness.provider
+
+    def reset(self, _provider_name=None):
+        pass
 
 
 class WrappedProvider:
@@ -109,18 +119,31 @@ class Harness:
     manager: AgentRuntime
     provider: object
     home: Path
-    store: FileTaskStore
+    store: FileRoutineStore
     config: object
     goals: GoalStore
     factory: AgentFactory
+    settings: SettingsFile
+    profiles: AgentProfileStore
+    skills: SkillStore
+    files: ConversationFiles
+    artifacts: ArtifactStore
     categories: dict = field(default_factory=dict)
     browser_calls: list = field(default_factory=list)
     exited_agents: list = field(default_factory=list)
     exited_conversations: list = field(default_factory=list)
 
+    def stores(self):
+        """The harness stores as application service arguments."""
+        return dict(
+            settings=self.settings, profiles=self.profiles, skills=self.skills,
+            conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
+            providers=HarnessProviders(self),
+        )
+
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):
         """Start a goal in a new chat the way the goal dialog does."""
-        ensure_conversation(conversation_id, title=objective, profile_id=profile_id)
+        self.files.ensure_conversation(conversation_id, title=objective, profile_id=profile_id)
         return self.goals.create(conversation_id, objective)
 
     def profile(self, identifier="leaf", **options):
@@ -131,13 +154,13 @@ class Harness:
             context_window=100_000, max_iterations=10,
         )
         values.update(options)
-        return save_agent_profile(AgentProfile(**values))
+        return self.profiles.save(AgentProfile(**values))
 
     def skill(self, identifier, *tools):
         self.categories[identifier] = ToolCategory(
             identifier, identifier, "Contract fixture tools", list(tools),
         )
-        return save_skill_record(SkillRecord(
+        return self.skills.save(SkillRecord(
             id=identifier, name=identifier, prompt=f"guidance:{identifier}",
             tool_categories=[identifier],
         ))
@@ -163,8 +186,7 @@ def app_for(h, **services):
     """The real application wired to the harness runtime and stores."""
     services.setdefault("agent_runtime", h.manager)
     services.setdefault("goal_store", h.goals)
-    services.setdefault("routine_store", h.store)
-    return create_app(**services)
+    return create_app(**{**h.stores(), **services})
 
 
 SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}

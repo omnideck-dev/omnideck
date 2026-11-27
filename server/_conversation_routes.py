@@ -24,29 +24,10 @@ from collections.abc import Awaitable, Callable
 from aiohttp import web
 from aiohttp.web import Request, Response
 
-from conversations import (
-    archive_conversation,
-    clear_folder_from_conversations,
-    conversation_exists,
-    create_folder,
-    delete_conversation,
-    delete_folder,
-    folder_exists,
-    generate_conversation_title,
-    list_archived_conversations,
-    list_conversations,
-    list_folders,
-    load_conversation_metadata,
-    save_conversation_folder,
-    save_conversation_pinned,
-    save_conversation_title,
-    save_preview_state,
-    unarchive_conversation,
-    update_folder,
-)
 from server._agent_runtime import AGENT_RUNTIME_KEY
 from goals import GoalStore
 from server._goals import GOAL_STORE_KEY
+from server._stores import CONVERSATION_FILES_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -93,21 +74,23 @@ def _resume_content_coding(accept_encoding: str) -> web.ContentCoding:
     raise web.HTTPNotAcceptable(headers={"Vary": "Accept-Encoding"})
 
 
-async def list_conversations_handler(_request: Request) -> Response:
+async def list_conversations_handler(request: Request) -> Response:
     """Return past conversation summaries for the conversations panel."""
-    summaries = list_conversations()
+    files = request.app[CONVERSATION_FILES_KEY]
+    summaries = files.list_conversations()
     data = [s.model_dump() for s in summaries]
     return web.json_response(data)
 
 
 async def delete_conversation_handler(request: Request) -> Response:
     """Delete a conversation and all its turns/history."""
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     manager = request.app[AGENT_RUNTIME_KEY]
     store = request.app[GOAL_STORE_KEY]
     if manager.active_for_conversation(conversation_id) is not None:
         return _still_running(store, conversation_id, "Stop it before deleting.")
-    found = store.delete_conversation(conversation_id, lambda: delete_conversation(conversation_id))
+    found = store.delete_conversation(conversation_id, lambda: files.delete_conversation(conversation_id))
     if not found:
         return web.json_response({"error": "Conversation not found"}, status=404)
     await manager.conversations.evict_conversation(conversation_id)
@@ -122,21 +105,23 @@ def _still_running(store: GoalStore, conversation_id: str, action: str) -> Respo
     return web.json_response({"error": message}, status=409)
 
 
-async def list_archived_handler(_request: Request) -> Response:
+async def list_archived_handler(request: Request) -> Response:
     """Return summaries of archived conversations for the archived panel."""
-    summaries = list_archived_conversations()
+    files = request.app[CONVERSATION_FILES_KEY]
+    summaries = files.list_archived_conversations()
     data = [s.model_dump() for s in summaries]
     return web.json_response(data)
 
 
 async def archive_conversation_handler(request: Request) -> Response:
     """Archive a conversation, moving it out of the active list."""
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     manager = request.app[AGENT_RUNTIME_KEY]
     store = request.app[GOAL_STORE_KEY]
     if manager.active_for_conversation(conversation_id) is not None:
         return _still_running(store, conversation_id, "Stop it before archiving.")
-    found = store.archive_conversation(conversation_id, lambda: archive_conversation(conversation_id))
+    found = store.archive_conversation(conversation_id, lambda: files.archive_conversation(conversation_id))
     if not found:
         return web.json_response({"error": "Conversation not found"}, status=404)
     await manager.conversations.evict_conversation(conversation_id)
@@ -145,9 +130,10 @@ async def archive_conversation_handler(request: Request) -> Response:
 
 async def unarchive_conversation_handler(request: Request) -> Response:
     """Restore an archived conversation back into the active list."""
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     store = request.app[GOAL_STORE_KEY]
-    found = store.unarchive_conversation(conversation_id, lambda: unarchive_conversation(conversation_id))
+    found = store.unarchive_conversation(conversation_id, lambda: files.unarchive_conversation(conversation_id))
     if not found:
         return web.json_response({"error": "Conversation not found"}, status=404)
     return web.Response(status=204)
@@ -161,6 +147,7 @@ async def update_conversation_handler(request: Request) -> Response:
         pinned:    bool       — whether the conversation floats to the Pinned section
         folder_id: str | None — folder to file it into; null removes it from its folder
     """
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     try:
         body = await request.json()
@@ -168,7 +155,7 @@ async def update_conversation_handler(request: Request) -> Response:
         return web.json_response({"error": "Invalid JSON body"}, status=400)
     if not isinstance(body, dict):
         return web.json_response({"error": "Body must be a JSON object"}, status=400)
-    if not conversation_exists(conversation_id):
+    if not files.conversation_exists(conversation_id):
         return web.json_response({"error": "Conversation not found"}, status=404)
 
     # Validate folder_id before writing anything: an unknown folder is a
@@ -180,7 +167,7 @@ async def update_conversation_handler(request: Request) -> Response:
                 {"error": "folder_id must be a string or null"},
                 status=400,
             )
-        if isinstance(folder_id, str) and not folder_exists(folder_id):
+        if isinstance(folder_id, str) and not files.folder_exists(folder_id):
             return web.json_response({"error": "Folder not found"}, status=400)
 
     if "title" in body:
@@ -189,16 +176,16 @@ async def update_conversation_handler(request: Request) -> Response:
             return web.json_response({"error": "title must be a string"}, status=400)
         # Blank input falls back to the conversation's first message in the UI,
         # so persist an empty title rather than rejecting it.
-        save_conversation_title(conversation_id, title.strip()[:_MAX_TITLE_LEN])
+        files.save_conversation_title(conversation_id, title.strip()[:_MAX_TITLE_LEN])
 
     if "pinned" in body:
         pinned = body["pinned"]
         if not isinstance(pinned, bool):
             return web.json_response({"error": "pinned must be a boolean"}, status=400)
-        save_conversation_pinned(conversation_id, pinned)
+        files.save_conversation_pinned(conversation_id, pinned)
 
     if "folder_id" in body:
-        save_conversation_folder(conversation_id, body["folder_id"])
+        files.save_conversation_folder(conversation_id, body["folder_id"])
 
     return web.Response(status=204)
 
@@ -216,6 +203,7 @@ async def generate_title_handler(request: Request) -> Response:
     the existing one is returned without regenerating — re-fires are cheap and
     a user rename is never clobbered.
     """
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     try:
         body = await request.json()
@@ -230,7 +218,7 @@ async def generate_title_handler(request: Request) -> Response:
             status=400,
         )
 
-    existing = load_conversation_metadata(conversation_id).get("title")
+    existing = files.load_conversation_metadata(conversation_id).get("title")
     if isinstance(existing, str) and existing.strip():
         return web.json_response({"title": existing})
 
@@ -240,16 +228,17 @@ async def generate_title_handler(request: Request) -> Response:
         logger.exception("Failed to generate title for conversation %s", conversation_id)
         return web.json_response({"error": "Title generation failed"}, status=502)
 
-    save_conversation_title(conversation_id, title)
+    files.save_conversation_title(conversation_id, title)
     return web.json_response({"title": title})
 
 
 async def resume_conversation_handler(request: Request) -> Response:
     """Resume a past conversation by loading its full-fidelity history."""
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     manager = request.app[AGENT_RUNTIME_KEY]
     active = manager.active_for_conversation(conversation_id)
-    if active is None and not conversation_exists(conversation_id):
+    if active is None and not files.conversation_exists(conversation_id):
         return web.json_response({"error": "Conversation not found"}, status=404)
     coding = _resume_content_coding(",".join(request.headers.getall("Accept-Encoding", [])))
     resume_state = await request.app[AGENT_RUNTIME_KEY].conversations.load_conversation_resume_state(conversation_id)
@@ -293,6 +282,7 @@ async def save_preview_state_handler(request: Request) -> Response:
 
     The body is the full preview-state dict; it replaces any prior value.
     """
+    files = request.app[CONVERSATION_FILES_KEY]
     conversation_id = request.match_info["conversation_id"]
     try:
         body = await request.json()
@@ -300,18 +290,20 @@ async def save_preview_state_handler(request: Request) -> Response:
         return web.json_response({"error": "Invalid JSON body"}, status=400)
     if not isinstance(body, dict):
         return web.json_response({"error": "Body must be a JSON object"}, status=400)
-    save_preview_state(conversation_id, body)
+    files.save_preview_state(conversation_id, body)
     return web.Response(status=204)
 
 
-async def list_folders_handler(_request: Request) -> Response:
+async def list_folders_handler(request: Request) -> Response:
     """Return all conversation folders for the sidebar."""
-    folders = list_folders()
+    files = request.app[CONVERSATION_FILES_KEY]
+    folders = files.list_folders()
     return web.json_response([f.model_dump() for f in folders])
 
 
 async def create_folder_handler(request: Request) -> Response:
     """Create a folder from a JSON body: ``{"name": str, "icon"?: str}``."""
+    files = request.app[CONVERSATION_FILES_KEY]
     try:
         body = await request.json()
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -324,7 +316,7 @@ async def create_folder_handler(request: Request) -> Response:
     icon = body.get("icon")
     if icon is not None and (not isinstance(icon, str) or not _ICON_RE.match(icon)):
         return web.json_response({"error": "icon must be a bootstrap icon class"}, status=400)
-    folder = create_folder(name.strip()[:_MAX_FOLDER_NAME_LEN], icon=icon)
+    folder = files.create_folder(name.strip()[:_MAX_FOLDER_NAME_LEN], icon=icon)
     return web.json_response(folder.model_dump(), status=201)
 
 
@@ -333,6 +325,7 @@ async def update_folder_handler(request: Request) -> Response:
 
     Accepts any of ``name`` (str), ``icon`` (bootstrap icon class), ``order`` (int).
     """
+    files = request.app[CONVERSATION_FILES_KEY]
     folder_id = request.match_info["folder_id"]
     try:
         body = await request.json()
@@ -351,7 +344,7 @@ async def update_folder_handler(request: Request) -> Response:
     if "order" in body and not isinstance(order, int):
         return web.json_response({"error": "order must be an integer"}, status=400)
 
-    folder = update_folder(
+    folder = files.update_folder(
         folder_id,
         name=name if "name" in body else None,
         icon=icon if "icon" in body else None,
@@ -364,19 +357,20 @@ async def update_folder_handler(request: Request) -> Response:
 
 async def delete_folder_handler(request: Request) -> Response:
     """Delete a folder and clear the folder tag from its member conversations."""
+    files = request.app[CONVERSATION_FILES_KEY]
     folder_id = request.match_info["folder_id"]
-    found = delete_folder(folder_id)
+    found = files.delete_folder(folder_id)
     if not found:
         return web.json_response({"error": "Folder not found"}, status=404)
     # Members fall back to the normal date-grouped listing once unfiled.
-    clear_folder_from_conversations(folder_id)
+    files.clear_folder_from_conversations(folder_id)
     return web.Response(status=204)
 
 
 def register_conversation_routes(
     app: web.Application,
     *,
-    generate_title: Callable[[str], Awaitable[str]] = generate_conversation_title,
+    generate_title: Callable[[str], Awaitable[str]],
 ) -> None:
     """Register conversation session routes on the application.
 

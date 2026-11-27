@@ -6,12 +6,6 @@ import json
 import pytest
 
 from agent_runtime import RunAttachment
-from agents import save_agent_profile
-from artifacts import list_artifacts
-from conversations import (
-    load_browser_tabs, load_events_jsonl,
-    load_loaded_skills, load_terminal,
-)
 from events import AgentEvent, FileOutputPayload, publish_event
 from browser import BrowserScreenshotPayload
 from llm import ProviderError
@@ -27,9 +21,9 @@ async def invoke(h, mode):
         task = h.store.create_task(routine.id, "task", "leaf input", agent_profile="leaf")
         run = h.store.queue_run(routine.id)
         result = h.store.get_task_results(run.id)[0]
-        output, files = await TaskExecutor(h.store, h.manager).run(result, task)
+        output, files = await TaskExecutor(h.store, h.manager, h.profiles).run(result, task)
         conversation = h.store.get_task_results(run.id)[0].conversation_id
-        return load_events_jsonl(conversation), output
+        return h.files.load_events(conversation), output
     if mode == "child":
         h.profile("parent", allow_spawn=True, temperature=0.9)
         h.provider.plan("parent",
@@ -105,7 +99,7 @@ async def test_attachment_and_prior_turn_survive_disk_rehydration(harness, monke
     assert [m["content"] for m in messages if m["role"] == "assistant"] == ["first answer"]
     assert [m["content"] for m in messages if m["role"] == "user"][-1] == "continue"
     assert path in messages[1]["content"]
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     assert len({e["id"] for e in persisted}) == len(persisted)
     assert_lifecycle(first, {"LEAF": "success"})
     assert_lifecycle(second, {"LEAF": "success"})
@@ -129,8 +123,8 @@ async def test_loaded_skills_survive_turns_while_profile_baseline_can_change(har
     await h.run()
     assert "extra_tool" not in h.provider.requests[0]["tools"]
     assert "extra_tool" in h.provider.requests[1]["tools"]
-    assert set(load_loaded_skills("contract")) == {"extra"}
-    save_agent_profile(profile.model_copy(update={"skills": ["replacement"]}))
+    assert set(h.files.load_loaded_skills("contract")) == {"extra"}
+    h.profiles.save(profile.model_copy(update={"skills": ["replacement"]}))
     await h.run(message="next turn")
     request = h.provider.requests[-1]
     assert "extra_tool" in request["tools"]
@@ -177,7 +171,7 @@ async def test_nested_children_have_isolated_history_and_paired_results(harness)
     calls = [tc.id for p in payloads(events, "iteration") for tc in p.tool_calls]
     results = payloads(events, "tool_result")
     assert all(calls) and sorted(calls) == sorted(r.tool_call_id for r in results)
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     assert len(persisted) == len({e["id"] for e in persisted})
     assert set(h.exited_agents) == {p.agent_id for p in started.values()}
 
@@ -206,7 +200,7 @@ async def test_child_loading_skill_does_not_grant_parent_its_tools(harness):
     assert all("child_only" not in r["tools"] for r in root_requests)
     assert all("guidance:child-only" not in r["messages"][0]["content"] for r in root_requests)
     assert "child secret" not in json.dumps(root_requests[-1]["messages"])
-    assert load_loaded_skills("contract") == set()
+    assert h.files.load_loaded_skills("contract") == set()
 
 
 @pytest.mark.parametrize("source", ["root", "child"])
@@ -231,11 +225,11 @@ async def test_output_events_reach_transcript_artifact_and_workspace_writers(har
     h.provider.plan("leaf", reply(calls=[call("emit_outputs")]), reply("leaf done"))
     events, _output = await invoke(h, source)
     emitted = next(e for e in events if e["type"] == "file_output")
-    indexed = list_artifacts("contract")
+    indexed = h.artifacts.list("contract")
     assert [(a.path, a.agent_name) for a in indexed] == [(str(output_path), "LEAF")]
-    assert load_browser_tabs("contract")[0]["agent_id"] == emitted["agent_id"]
-    assert load_terminal("contract")[emitted["agent_id"]][0]["stdout"] == "proof"
-    persisted = load_events_jsonl("contract")
+    assert h.files.load_browser_tabs("contract")[0]["agent_id"] == emitted["agent_id"]
+    assert h.files.load_terminal("contract")[emitted["agent_id"]][0]["stdout"] == "proof"
+    persisted = h.files.load_events("contract")
     assert len([e for e in persisted if e["type"] == "file_output"]) == 1
     assert not any(e["type"] in ("browser_screenshot", "terminal_output") for e in persisted)
 

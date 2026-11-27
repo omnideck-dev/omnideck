@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conversations import EventsLogWriter, conversations_dir
+from conversations import ConversationFiles, EventsLogWriter
 from events import (
     AgentEvent,
     ErrorPayload,
@@ -24,14 +24,19 @@ from tools import TerminalOutputPayload
 
 
 @pytest.fixture()
-def _conv_dir() -> Path:
-    return conversations_dir() / "test-conv"
+def files(tmp_path: Path) -> ConversationFiles:
+    return ConversationFiles(tmp_path)
+
+
+@pytest.fixture()
+def _conv_dir(files: ConversationFiles) -> Path:
+    return files.conversation_dir("test-conv")
 
 
 pytestmark = [pytest.mark.unit]
 
 
-def test_serialize_event_flattens_envelope_and_payload(_conv_dir: Path):
+def test_serialize_event_flattens_envelope_and_payload(files: ConversationFiles, _conv_dir: Path):
     """Serialization lifts envelope fields and payload fields into one flat dict."""
     evt = AgentEvent(
         payload=UserMessagePayload(
@@ -44,7 +49,7 @@ def test_serialize_event_flattens_envelope_and_payload(_conv_dir: Path):
         depth=0,
     )
 
-    EventsLogWriter("test-conv").handle_event(evt)
+    EventsLogWriter(files, "test-conv").handle_event(evt)
     (flat,) = [json.loads(line) for line in (_conv_dir / "events.jsonl").read_text().splitlines()]
 
     assert flat["id"].startswith("evt_")
@@ -61,9 +66,9 @@ def test_serialize_event_flattens_envelope_and_payload(_conv_dir: Path):
     assert "payload" not in flat
 
 
-def test_writer_appends_events_in_order(_conv_dir: Path):
+def test_writer_appends_events_in_order(files: ConversationFiles, _conv_dir: Path):
     """Each handle_event call appends one JSONL line in publish order."""
-    writer = EventsLogWriter("test-conv")
+    writer = EventsLogWriter(files, "test-conv")
     e1 = AgentEvent(payload=UserMessagePayload(type="user_message", content="hi"))
     e2 = AgentEvent(payload=IterationPayload(
         type="iteration", iteration_index=0,
@@ -89,17 +94,17 @@ def test_writer_appends_events_in_order(_conv_dir: Path):
     assert rows[2]["tool_call_id"] == "c1"
 
 
-def test_writer_creates_conversation_directory(_conv_dir: Path):
+def test_writer_creates_conversation_directory(files: ConversationFiles, _conv_dir: Path):
     """The writer creates the conv dir lazily on first persisted event."""
     assert not _conv_dir.exists()
-    writer = EventsLogWriter("test-conv")
+    writer = EventsLogWriter(files, "test-conv")
     writer.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="x")))
     assert (_conv_dir / "events.jsonl").exists()
 
 
-def test_writer_persists_user_visible_errors(_conv_dir: Path):
+def test_writer_persists_user_visible_errors(files: ConversationFiles, _conv_dir: Path):
     """A resumed transcript can show the failure that ended its turn."""
-    writer = EventsLogWriter("test-conv")
+    writer = EventsLogWriter(files, "test-conv")
     writer.handle_event(AgentEvent(payload=ErrorPayload(
         type="error", message="provider unavailable", retryable=True,
     )))
@@ -112,10 +117,10 @@ def test_writer_persists_user_visible_errors(_conv_dir: Path):
     assert row["message"] == "provider unavailable"
 
 
-def test_writer_skips_transient_event_types(_conv_dir: Path):
+def test_writer_skips_transient_event_types(files: ConversationFiles, _conv_dir: Path):
     """Terminal output and turn_end signals are dispatcher-only and never
     hit disk."""
-    writer = EventsLogWriter("test-conv")
+    writer = EventsLogWriter(files, "test-conv")
 
     # Persisted: one user_message, one iteration.
     writer.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="hi")))
@@ -132,9 +137,9 @@ def test_writer_skips_transient_event_types(_conv_dir: Path):
     assert [r["type"] for r in rows] == ["user_message", "iteration"]
 
 
-def test_writer_emits_valid_jsonl_for_every_new_payload(_conv_dir: Path):
+def test_writer_emits_valid_jsonl_for_every_new_payload(files: ConversationFiles, _conv_dir: Path):
     """Every line must round-trip through json.loads with no extra commas/newlines."""
-    writer = EventsLogWriter("test-conv")
+    writer = EventsLogWriter(files, "test-conv")
     writer.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="a")))
     writer.handle_event(AgentEvent(payload=IterationPayload(
         type="iteration", iteration_index=0, content="b", tool_calls=[],
@@ -147,8 +152,8 @@ def test_writer_emits_valid_jsonl_for_every_new_payload(_conv_dir: Path):
         json.loads(line)
 
 
-def test_queue_events_are_not_written_to_the_chat_file(_conv_dir: Path):
-    writer = EventsLogWriter("test-conv")
+def test_queue_events_are_not_written_to_the_chat_file(files: ConversationFiles, _conv_dir: Path):
+    writer = EventsLogWriter(files, "test-conv")
     writer.handle_event(AgentEvent(payload=NudgeQueuedPayload(type="nudge_queued", nudge_id="n1", content="hi")))
     writer.handle_event(AgentEvent(payload=NudgeRemovedPayload(type="nudge_removed", nudge_id="n1", reason="removed")))
     writer.handle_event(AgentEvent(payload=UserMessagePayload(

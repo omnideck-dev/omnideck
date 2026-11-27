@@ -23,7 +23,7 @@ During `app.on_startup` (before the server begins accepting requests):
 
 ```
 1. _configure_routines configures runtime services against migrated state
-2. _init_ready_signal creates app["ready"] and checks setup.is_ready()
+2. _init_ready_signal creates app["ready"] and checks setup.is_ready(settings)
    - If True:  app["ready"] is set immediately
    - If False: app["ready"] stays unset
 3. _start_deferred_subsystems waits for app["ready"], then starts
@@ -35,7 +35,7 @@ background tasks block:
 
 ```
 4. User completes the setup wizard in the browser
-5. Settings handler calls setup.mark_ready(app)
+5. Settings handler calls setup.mark_ready(app, settings)
 6. app["ready"] fires, waiting tasks proceed
 ```
 
@@ -54,13 +54,13 @@ implementation.
 
 The `setup` package re-exports two functions:
 
-- **`is_ready() -> bool`** — Returns True if all prerequisites are met.
+- **`is_ready(settings) -> bool`** — Returns True if all prerequisites are met.
   Today this checks `setup_complete` in settings.  To add a new
   prerequisite, add another check here.
 
-- **`mark_ready(app)`** — Called when a prerequisite is fulfilled (e.g.
+- **`mark_ready(app, settings)`** — Called when a prerequisite is fulfilled (e.g.
   the settings handler detects `setup_complete` just flipped to True).
-  Re-checks `is_ready()` before firing the event, so the signal only
+  Re-checks `is_ready(settings)` before firing the event, so the signal only
   fires when *all* prerequisites are satisfied.
 
 Both are defined in `server/_setup/_gate.py` and re-exported from
@@ -71,15 +71,15 @@ Both are defined in `server/_setup/_gate.py` and re-exported from
 1. Add a check in `is_ready()` (in `server/_setup/_gate.py`):
 
    ```python
-   def is_ready() -> bool:
-       if not load_settings().get("setup_complete"):
+   def is_ready(settings: SettingsReader) -> bool:
+       if not settings.load().get("setup_complete"):
            return False
        if not _model_is_available():  # new check
            return False
        return True
    ```
 
-2. Call `setup.mark_ready(app)` from wherever that prerequisite gets
+2. Call `setup.mark_ready(app, settings)` from wherever that prerequisite gets
    fulfilled.  The `mark_ready` function is safe to call multiple times —
    it only fires the event when `is_ready()` returns True.
 
