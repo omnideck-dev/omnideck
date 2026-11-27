@@ -53,6 +53,7 @@ async def tool_categories(
     profiles: ProfileLookup,
     custom_tools_enabled: Callable[[], bool],
     vision: VisionModel,
+    invoke: Callable[..., Any],
 ) -> dict[str, ToolCategory]:
     """Every tool category keyed by id, each with the tools it currently grants.
 
@@ -65,6 +66,7 @@ async def tool_categories(
         profiles: The agent profiles the routine planning tools may assign.
         custom_tools_enabled: Whether the user turned on Custom Tools.
         vision: The vision model the page and screen inspection tools ask.
+        invoke: Runs one operation on a connected integration.
     """
     desktop = load_config().features.desktop
     categories = dict(_static_tool_categories(vision))
@@ -97,7 +99,7 @@ async def tool_categories(
             cid,
             connection.label or connection.slug,
             f"Tools from {connection.label or connection.slug}.",
-            connection_tools(connection),
+            connection_tools(connection, invoke=invoke),
             connected=connection.state == "running",
             connection_id=connection.id,
             operations=tuple(operations),

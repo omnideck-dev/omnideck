@@ -8,7 +8,7 @@ import hashlib
 
 from tool_schemas import SchemaTool, callable_to_json_schema
 
-from integrations import IntegrationConnection, integration_service
+from integrations import IntegrationConnection
 from tools._integrations._mcp_tools import build_mcp_tool
 from tools._integrations._contacts import build_list_contacts_tool
 from tools._integrations._contacts import build_search_contacts_tool
@@ -74,7 +74,7 @@ _BUILDERS: dict[str, ToolBuilder] = {
 def connection_tools(
     connection: IntegrationConnection,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> list[Callable[..., Any]]:
     """Bind approved operations to exactly one connection, with no routing input."""
     if connection.kind != "integration" or connection.state != "running":

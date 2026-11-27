@@ -6,15 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
 
 
-async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any]) -> str:
     """List the folders (mailboxes) available on a connected email integration.
 
     Args:
@@ -25,13 +23,11 @@ async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any] 
         "not connected" notice, or an error description suitable to surface
         verbatim.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "email.mailboxes.list",
             {},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -48,7 +44,7 @@ async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any] 
     return f"Folders on {integration_id!r}:\n{joined}"
 
 
-def build_list_email_folders_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_list_email_folders_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Return a turn-scoped tool whose docstring advertises the given IDs.
 
     The tool-to-JSON-schema converter reads `__doc__`, so embedding the current

@@ -23,7 +23,7 @@ async def test_native_tools_are_bound_and_have_distinct_stable_names():
     invoke = AsyncMock(return_value={"headers": []})
     a, b = connection_tools(connection(), invoke=invoke), connection_tools(connection("personal"), invoke=invoke)
     assert a[0].__name__ != b[0].__name__
-    assert a[0].__name__ == connection_tools(replace(connection(), label="Renamed"))[0].__name__
+    assert a[0].__name__ == connection_tools(replace(connection(), label="Renamed"), invoke=AsyncMock())[0].__name__
     assert "integration_id" not in a[0].definition()["function"]["parameters"]["properties"]
     await a[0](query="hello")
     assert invoke.call_args.args[:2] == ("work", "email.messages.search")
@@ -38,9 +38,9 @@ async def test_only_approved_operations_and_exact_connection_are_selected(skills
     profile = AgentProfile(id="a", name="A", skills=["mail"], tool_categories=["integration:work"])
     snapshot = (connection(), connection("personal"))
     state = await factory.build_capabilities(profile, spawn_agent=AsyncMock(), connections=snapshot)
-    name = connection_tools(snapshot[0])[0].__name__
+    name = connection_tools(snapshot[0], invoke=AsyncMock())[0].__name__
     assert [t.__name__ for t in state.tools].count(name) == 1
-    assert connection_tools(snapshot[1])[0].__name__ not in {t.__name__ for t in state.tools}
+    assert connection_tools(snapshot[1], invoke=AsyncMock())[0].__name__ not in {t.__name__ for t in state.tools}
     state = await factory.build_capabilities(profile.model_copy(update={"tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)
     assert name in {t.__name__ for t in state.tools}
     state = await factory.build_capabilities(profile.model_copy(update={"skills": [], "tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)

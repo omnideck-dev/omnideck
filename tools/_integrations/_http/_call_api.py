@@ -9,9 +9,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +23,7 @@ async def call_api(
     body: dict | None = None,
     file_path: str | None = None,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Make an HTTP request to a configured API and return the response.
 
@@ -67,10 +65,9 @@ async def call_api(
             mimetypes.guess_type(file_path)[0] or "application/octet-stream"
         )
 
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
-            integration_id, "http.request", rpc_args, app_sock_path=app_sock,
+            integration_id, "http.request", rpc_args,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -113,7 +110,7 @@ def _format_response(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def build_call_api_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_call_api_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

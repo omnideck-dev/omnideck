@@ -18,7 +18,7 @@ download_email_attachment = tool_for("email.attachments.download")
 
 
 def _patch_call(monkeypatch: pytest.MonkeyPatch, result: Any) -> None:
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         return result
 
     monkeypatch.setitem(BROKER, "call", _fake)

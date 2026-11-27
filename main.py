@@ -13,6 +13,7 @@ from logging_config import setup_logging
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
+from integrations import IntegrationService
 from providers import ProviderRegistry
 from routines import FileRoutineStore
 from server import create_app
@@ -54,6 +55,7 @@ def main() -> None:
             sockets_dir=Path(config.integrations.sockets_dir),
             use_fake=os.environ.get("MOCK_LLM", "").lower() in ("1", "true", "yes", "on"),
         ),
+        integrations=IntegrationService(Path(config.integrations.app_sock_path)),
     )
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover

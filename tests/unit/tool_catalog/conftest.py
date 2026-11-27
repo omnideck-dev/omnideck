@@ -12,6 +12,8 @@ from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import tool_categories
 
+from tests.unit.server.support import FakeIntegrationService
+
 
 @pytest.fixture
 def profiles(tmp_path) -> AgentProfileStore:
@@ -37,6 +39,7 @@ def vision(tmp_path) -> VisionModel:
 def categories(profiles, routine_store, vision):
     return partial(
         tool_categories, routines=routine_store, profiles=profiles, custom_tools_enabled=lambda: True, vision=vision,
+        invoke=FakeIntegrationService().invoke,
     )
 
 

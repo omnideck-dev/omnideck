@@ -42,12 +42,15 @@ def _invoke(
     script = f"""
 import asyncio
 import json
-from brokering._broker_client import IntegrationError
-from integrations._service import integration_service
+from pathlib import Path
+from brokering import IntegrationError
+from integrations import IntegrationService
+from settings import load_config
 
 async def main():
+    service = IntegrationService(Path(load_config().integrations.app_sock_path))
     try:
-        result = await integration_service.invoke(
+        result = await service.invoke(
             {integration_id!r},
             {operation_id!r},
             json.loads({arguments_json!r}),

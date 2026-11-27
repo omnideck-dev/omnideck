@@ -6,16 +6,14 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._format import format_envelope
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
 
 
-async def list_email_messages(integration_id: str, folder: str, limit: int = 20, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def list_email_messages(integration_id: str, folder: str, limit: int = 20, *, invoke: Callable[..., Any]) -> str:
     """List the most recent messages in ``folder`` for ``integration_id``.
 
     Args:
@@ -28,13 +26,11 @@ async def list_email_messages(integration_id: str, folder: str, limit: int = 20,
         A plain-text bulleted list of envelopes, or a short error/empty
         notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "email.messages.list",
             {"folder": folder, "limit": limit},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -51,7 +47,7 @@ async def list_email_messages(integration_id: str, folder: str, limit: int = 20,
     return f"Recent messages in {folder!r} ({len(lines)}):\n" + "\n".join(lines)
 
 
-def build_list_email_messages_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_list_email_messages_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

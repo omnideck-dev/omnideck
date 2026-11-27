@@ -6,15 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._drive._format import format_size
 
 logger = logging.getLogger(__name__)
 
 
-async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callable[..., Any]) -> str:
     """Download or export a Google Drive file's content.
 
     Google Docs, Sheets, and Slides are exported to portable formats
@@ -30,13 +28,11 @@ async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callab
         The on-disk path with filename and size. Use ``read_file`` or
         ``describe_image`` to work with the downloaded content.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "drive.files.export",
             {"file_id": file_id},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -50,7 +46,7 @@ async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callab
     return f"Saved {filename!r} to {path} ({format_size(size)})."
 
 
-def build_export_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_export_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

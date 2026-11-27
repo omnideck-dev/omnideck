@@ -20,6 +20,8 @@ from settings import load_config
 from integrations import IntegrationConnection
 from tool_catalog import tool_categories
 
+from tests.unit.server.support import FakeIntegrationService
+
 _STATIC_IDS = {
     "coding",
     "browser",
@@ -126,6 +128,7 @@ async def test_custom_tools_follows_runtime_setting(profiles, routine_store, vis
     enabled = [False]
     categories = partial(
         tool_categories, routines=routine_store, profiles=profiles, custom_tools_enabled=lambda: enabled[0], vision=vision,
+        invoke=FakeIntegrationService().invoke,
     )
     assert "custom_tools" not in await categories()
 

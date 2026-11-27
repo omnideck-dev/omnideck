@@ -9,13 +9,12 @@ from typing import Any
 from tool_schemas import SchemaTool
 from integrations import IntegrationConnection
 from brokering import DiscoveredOperation
-from integrations import integration_service
 
 
 def build_mcp_tool(
     connection: IntegrationConnection,
     operation: DiscoveredOperation,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> SchemaTool:
     """Preserve upstream inputs without adding routing arguments to their schema."""
     # Tool names have provider-specific length/character limits. A stable digest

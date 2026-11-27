@@ -6,14 +6,12 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
 
-async def list_calendars(integration_id: str, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def list_calendars(integration_id: str, *, invoke: Callable[..., Any]) -> str:
     """List the calendars (collections) available on a connected integration.
 
     Args:
@@ -23,13 +21,11 @@ async def list_calendars(integration_id: str, *, invoke: Callable[..., Any] = in
         A plain-text bulleted list of calendar names with the opaque reference the agent
         passes back into ``list_events``, or a short empty/error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "calendar.calendars.list",
             {},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -47,7 +43,7 @@ async def list_calendars(integration_id: str, *, invoke: Callable[..., Any] = in
     return f"Calendars on {integration_id!r}:\n" + "\n".join(lines)
 
 
-def build_list_calendars_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_list_calendars_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

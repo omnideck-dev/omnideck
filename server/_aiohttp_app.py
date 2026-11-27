@@ -25,7 +25,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
     from browser import BrowserRuntime
     from goals import GoalStore
-    from integrations import IntegrationConnectionCache
+    from integrations import IntegrationConnectionCache, IntegrationService
     from routines import RoutineStore
 
 from functools import partial
@@ -138,6 +138,7 @@ def create_app(
     conversation_files: ConversationFiles,
     artifacts: ArtifactStore,
     providers: ProviderSource,
+    integrations: IntegrationService,
     supervisor: SupervisorCall = supervisor_call,
     generate_title: Callable[[str], Awaitable[str]] | None = None,
     mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
@@ -148,7 +149,7 @@ def create_app(
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
-    The stores and the provider registry are required. Every other service
+    The stores, the provider registry and the integration service are required. Every other service
     argument left as ``None`` is built here, and every function argument
     defaults to the real one.
 
@@ -166,6 +167,7 @@ def create_app(
         conversation_files: Every conversation's files.
         artifacts: The index of files agents sent.
         providers: Hands out configured LLM provider clients by name.
+        integrations: Lists and invokes the user's connected integrations.
         supervisor: Sends one request to the connection supervisor.
         generate_title: Turns a chat's first message into its title.
         mcp_oauth_adapter: Builds the sign-in adapter for an MCP server's settings.
@@ -180,7 +182,6 @@ def create_app(
     from browser import BrowserRuntime
     from server._browser_runtime import BROWSER_RUNTIME_KEY
     from integrations import IntegrationConnectionCache
-    from integrations import integration_service
     from server._integration_cache import INTEGRATION_CACHE_KEY
     from server._integration_selections import SELECTION_MUTATION_LOCK
 
@@ -190,7 +191,7 @@ def create_app(
         generate_title = partial(generate_conversation_title, settings=settings, provider_for=providers.get)
     categories = partial(
         tool_categories, routines=routine_store, profiles=profiles,
-        custom_tools_enabled=settings.custom_tools_enabled, vision=vision,
+        custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
     )
     if browser_runtime is None:
         browser_runtime = BrowserRuntime()
@@ -204,7 +205,7 @@ def create_app(
     app[PROVIDERS_KEY] = providers
     app[BROWSER_RUNTIME_KEY] = browser_runtime
     if integration_cache is None:
-        integration_cache = IntegrationConnectionCache(integration_service)
+        integration_cache = IntegrationConnectionCache(integrations)
     app[INTEGRATION_CACHE_KEY] = integration_cache
     app[ACTIVITY_FEEDS_KEY] = [ConversationActivityFeed(conversation_files)]
     goal_extension = create_goal_store(app, goal_store)

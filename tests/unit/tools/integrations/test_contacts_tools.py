@@ -17,7 +17,7 @@ search_contacts = tool_for("contacts.people.search")
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
     """Install an async stub for the integration invoke call."""
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result

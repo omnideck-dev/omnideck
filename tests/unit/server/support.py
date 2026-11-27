@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from brokering import IntegrationNotConnected
+
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 
 
@@ -27,13 +29,16 @@ class StubProviders:
 
 
 class FakeIntegrationService:
-    """Answers discovery with the connections a test sets."""
+    """Answers discovery with the connections a test sets. No connection runs operations."""
 
     def __init__(self, connections: list[dict] | None = None) -> None:
         self.connections = list(connections or [])
 
     async def list_connections(self) -> list[dict]:
         return list(self.connections)
+
+    async def invoke(self, connection_id: str, operation_id: str, arguments: dict):
+        raise IntegrationNotConnected(connection_id)
 
 
 async def supervisor_not_running(verb: str, args: dict) -> dict:

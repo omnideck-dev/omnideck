@@ -6,9 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +18,7 @@ async def list_events(
     days_back: int = 0,
     limit: int = 50,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """List events on a calendar over a date range centered on today.
 
@@ -39,7 +37,6 @@ async def list_events(
     Returns:
         A plain-text bulleted list of events, or a short empty/error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
@@ -50,7 +47,6 @@ async def list_events(
                 "days_back": days_back,
                 "limit": limit,
             },
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -83,7 +79,7 @@ def _format_event(e: dict[str, Any]) -> str:
     return f"- {start}  {summary}{suffix}{recurring_tag}{event_tag}{series_tag}"
 
 
-def build_list_events_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_list_events_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

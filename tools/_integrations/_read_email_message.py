@@ -6,16 +6,14 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._format import format_size
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
 
 
-async def read_email_message(integration_id: str, folder: str, uid: str, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def read_email_message(integration_id: str, folder: str, uid: str, *, invoke: Callable[..., Any]) -> str:
     """Fetch and format one message's envelope + readable body.
 
     Args:
@@ -28,13 +26,11 @@ async def read_email_message(integration_id: str, folder: str, uid: str, *, invo
         A header block followed by the text/Markdown body, or a short error
         notice if the UID isn't found.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "email.messages.get",
             {"folder": folder, "uid": uid},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -67,7 +63,7 @@ async def read_email_message(integration_id: str, folder: str, uid: str, *, invo
     return head_block + "\n" + body
 
 
-def build_read_email_message_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_read_email_message_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

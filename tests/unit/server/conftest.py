@@ -60,7 +60,8 @@ def start_server(aiohttp_client, settings, profiles, skills, conversation_files,
     """Start ``create_app`` with test doubles and every store on the test's temp folder."""
 
     async def start(**dependencies):
-        dependencies.setdefault("integration_cache", IntegrationConnectionCache(FakeIntegrationService()))
+        dependencies.setdefault("integrations", FakeIntegrationService())
+        dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("supervisor", supervisor_not_running)
         dependencies.setdefault("providers", StubProviders())
         dependencies.setdefault("settings", settings)

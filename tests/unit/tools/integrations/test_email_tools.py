@@ -31,12 +31,10 @@ send_email = tool_for("email.messages.send")
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
     """Install an async stub for the integration invoke call.
 
-    Either returns ``result`` or raises ``exc`` once awaited. The stub
-    ignores the ``app_sock_path`` kwarg — the tools pass it through but
-    we don't care which value real ``load_config`` produced.
+    Either returns ``result`` or raises ``exc`` once awaited.
     """
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result
@@ -283,7 +281,7 @@ async def test_search_email_uses_inbox_by_default(monkeypatch: pytest.MonkeyPatc
     (rather than the broker silently using its own default)."""
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"headers": []}
 
@@ -337,7 +335,7 @@ async def test_send_email_accepts_string_to_as_single_recipient(monkeypatch: pyt
     """
     captured: dict[str, Any] = {}
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         captured.update(args)
         return {"sent": True, "message_id": "<x@y>"}
 
@@ -424,7 +422,7 @@ async def test_send_email_reads_attachment_paths_and_encodes_to_broker(
 
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"sent": True, "message_id": "<abc@me.com>"}
 
@@ -520,7 +518,7 @@ async def test_move_email_short_circuits_empty_list(monkeypatch: pytest.MonkeyPa
 async def test_move_email_passes_args_through(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["verb"] = verb
         captured["args"] = args
         return {"moved": True}

@@ -6,15 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._drive._format import format_size
 
 logger = logging.getLogger(__name__)
 
 
-async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: Callable[..., Any] = integration_service.invoke) -> str:
+async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: Callable[..., Any]) -> str:
     """Get detailed metadata for one Google Drive file.
 
     Args:
@@ -24,13 +22,11 @@ async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: 
     Returns:
         Plain-text key-value metadata, or a short error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "drive.files.get_metadata",
             {"file_id": file_id},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -56,7 +52,7 @@ async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: 
 
 
 
-def build_get_drive_file_metadata_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_get_drive_file_metadata_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

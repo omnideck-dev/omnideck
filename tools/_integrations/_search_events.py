@@ -6,9 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected
-from integrations import integration_service
 from tools._integrations._list_events import _format_event
 
 logger = logging.getLogger(__name__)
@@ -22,7 +20,7 @@ async def search_events(
     days_back: int = 0,
     limit: int = 50,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Search one calendar for events matching free text.
 
@@ -40,7 +38,6 @@ async def search_events(
     Returns:
         A plain-text bulleted list of matching events, or a short empty/error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
@@ -52,7 +49,6 @@ async def search_events(
                 "days_back": days_back,
                 "limit": limit,
             },
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -74,7 +70,7 @@ async def search_events(
     return f"Matches for {query!r} on {label!r} ({len(lines)}):\n" + "\n".join(lines)
 
 
-def build_search_events_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_search_events_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(integration_id) for integration_id in ids)

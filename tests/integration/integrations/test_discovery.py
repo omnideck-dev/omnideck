@@ -32,7 +32,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
                 profiles=h.profiles, skills=h.skills, get_provider=h.providers.get, vision=h.vision,
                 tool_categories=partial(
                     tool_categories, routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
-                    vision=h.vision,
+                    vision=h.vision, invoke=h.integrations.invoke,
                 ),
             )
             profile = AgentProfile(id="test", name="Test", model="test", skills=["mail"])

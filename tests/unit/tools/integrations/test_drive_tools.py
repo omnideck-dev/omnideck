@@ -30,7 +30,7 @@ def _patch_call(
     exc: Exception | None = None,
 ) -> None:
     async def _fake(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         if exc is not None:
             raise exc
@@ -68,7 +68,7 @@ async def test_upload_uses_custom_name_when_provided(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "x"}}
@@ -91,7 +91,7 @@ async def test_upload_sends_base64_content_and_mime_type(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "x"}}
@@ -115,7 +115,7 @@ async def test_upload_passes_parent_id(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "x"}}
@@ -211,7 +211,7 @@ async def test_create_folder_passes_parent_id(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "x"}}
@@ -264,7 +264,7 @@ async def test_update_file_with_new_content(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "abc", "name": "report.txt"}}
@@ -289,7 +289,7 @@ async def test_update_file_rename_only(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"file": {"id": "abc", "name": "new_name.txt"}}
@@ -394,7 +394,7 @@ async def test_trash_file_passes_file_id(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["verb"] = verb
         captured["args"] = args
@@ -481,7 +481,7 @@ async def test_share_file_passes_args_to_broker(
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"permission": {"id": "x"}}

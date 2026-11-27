@@ -6,9 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +16,7 @@ async def create_drive_folder(
     name: str,
     parent_id: str | None = None,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Create a folder on Google Drive.
 
@@ -30,13 +28,11 @@ async def create_drive_folder(
     Returns:
         Plain text — a confirmation with the folder ID, or a short error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "drive.folders.create",
             {"name": name, "parent_id": parent_id},
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -52,7 +48,7 @@ async def create_drive_folder(
     return f"Created folder '{name}' (folder ID: {folder_id})."
 
 
-def build_create_drive_folder_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_create_drive_folder_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

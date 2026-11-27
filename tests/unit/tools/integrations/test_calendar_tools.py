@@ -28,7 +28,7 @@ update_event_series = tool_for("calendar.series.update")
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
     """Install an async stub for the integration invoke call."""
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result
@@ -187,7 +187,7 @@ async def test_list_events_uses_default_date_range(monkeypatch: pytest.MonkeyPat
     """
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"events": []}
 
@@ -257,8 +257,6 @@ async def test_search_events_passes_default_range(monkeypatch: pytest.MonkeyPatc
         integration_id: str,
         verb: str,
         args: dict,
-        *,
-        app_sock_path: str,
     ) -> Any:
         captured.update({"integration_id": integration_id, "verb": verb, "args": args})
         return {"events": []}
@@ -318,7 +316,7 @@ async def test_create_event_passes_optional_fields(monkeypatch: pytest.MonkeyPat
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-x", "summary": "s", "start": "", "end": "", "location": ""}}
@@ -378,7 +376,7 @@ async def test_create_event_omits_empty_optional_fields(monkeypatch: pytest.Monk
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-x", "summary": "s", "start": "", "end": "", "location": ""}}
@@ -455,7 +453,7 @@ async def test_update_event_passes_only_provided_fields(monkeypatch: pytest.Monk
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x", "start": "", "end": "", "location": ""}}
@@ -501,7 +499,7 @@ async def test_update_event_attendees(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x", "start": "", "end": "", "location": ""}}
@@ -518,7 +516,7 @@ async def test_update_event_can_clear_optional_text(monkeypatch: pytest.MonkeyPa
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x"}}
@@ -576,7 +574,7 @@ async def test_update_event_series_passes_series_ref(monkeypatch: pytest.MonkeyP
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["verb"] = verb
         captured["args"] = args
@@ -608,7 +606,7 @@ async def test_delete_event_series_passes_series_ref(monkeypatch: pytest.MonkeyP
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["verb"] = verb
         captured["args"] = args

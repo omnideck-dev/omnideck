@@ -9,9 +9,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 from tools._integrations._drive._format import format_size
 
 logger = logging.getLogger(__name__)
@@ -23,7 +21,7 @@ async def upload_drive_file(
     name: str | None = None,
     parent_id: str | None = None,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Upload a local file to Google Drive.
 
@@ -45,7 +43,6 @@ async def upload_drive_file(
     upload_name = name or path.name
     mime_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
@@ -56,7 +53,6 @@ async def upload_drive_file(
                 "mime_type": mime_type,
                 "parent_id": parent_id,
             },
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -73,7 +69,7 @@ async def upload_drive_file(
     return f"Uploaded '{upload_name}' to Drive (file ID: {file_id}, {size_str})."
 
 
-def build_upload_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_upload_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

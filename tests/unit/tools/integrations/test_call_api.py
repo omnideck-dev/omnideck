@@ -29,7 +29,7 @@ def _patch_call(
     captured: dict[str, Any] = {}
 
     async def _fake(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["integration_id"] = integration_id
         captured["verb"] = verb

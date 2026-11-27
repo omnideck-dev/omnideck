@@ -15,7 +15,7 @@ from routines import FileRoutineStore
 from skills import SkillStore
 from supervisor import Supervisor
 from settings import SettingsFile, load_config
-from integrations import IntegrationConnectionCache, integration_service
+from integrations import IntegrationConnectionCache, IntegrationService
 from providers import VisionModel
 from server import create_app
 
@@ -34,7 +34,6 @@ def integration_app(tmp_path_factory, monkeypatch):
         monkeypatch.setenv("OMNIDECK_HOME_DIR", str(root / "home"))
         load_config.cache_clear()
         config = load_config()
-        monkeypatch.setattr(config.integrations, "app_sock_path", str(root / "app.sock"))
         monkeypatch.setattr(config.integrations, "sockets_dir", str(root / "s"))
         public_catalog = {key: entry for key, entry in catalog.items() if entry.kind == "integration"}
         supervisor_args = {}
@@ -56,7 +55,8 @@ def integration_app(tmp_path_factory, monkeypatch):
             return await call_supervisor(verb, args, app_sock_path=supervisor.app_sock_path)
 
         await supervisor.start()
-        cache = IntegrationConnectionCache(integration_service, poll_interval=.05)
+        integrations = IntegrationService(supervisor.app_sock_path)
+        cache = IntegrationConnectionCache(integrations, poll_interval=.05)
         home = root / "home"
         conversation_files = ConversationFiles(home / "conversations")
         profiles = AgentProfileStore(home / "agent_profiles")
@@ -73,6 +73,7 @@ def integration_app(tmp_path_factory, monkeypatch):
             artifacts=ArtifactStore(home / "artifacts", Path(config.virtual_computer.home_dir)),
             routine_store=routine_store,
             providers=providers,
+            integrations=integrations,
             supervisor=ask_supervisor,
             integration_catalog=lambda: public_catalog,
             **app_args,
@@ -80,7 +81,7 @@ def integration_app(tmp_path_factory, monkeypatch):
         try:
             async with TestClient(TestServer(app), headers=HEADERS) as client:
                 yield SimpleNamespace(
-                    client=client, supervisor=supervisor, config=config, cache=cache,
+                    client=client, supervisor=supervisor, config=config, cache=cache, integrations=integrations,
                     profiles=profiles, skills=skills, routine_store=routine_store,
                     providers=providers, vision=VisionModel(settings, providers.get),
                 )

@@ -9,9 +9,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +20,7 @@ async def update_drive_file(
     file_path: str | None = None,
     name: str | None = None,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Update an existing Drive file's content and/or name.
 
@@ -50,13 +48,11 @@ async def update_drive_file(
         args["data_b64"] = base64.b64encode(content).decode("ascii")
         args["mime_type"] = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
-    app_sock = load_config().integrations.app_sock_path
     try:
         result = await invoke(
             integration_id,
             "drive.files.update",
             args,
-            app_sock_path=app_sock,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -72,7 +68,7 @@ async def update_drive_file(
     return f"Updated '{updated_name}' (file ID: {file_id})."
 
 
-def build_update_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_update_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

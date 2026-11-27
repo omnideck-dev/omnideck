@@ -31,7 +31,8 @@ def start_server(aiohttp_client, tmp_path: Path):
 
     async def start(**dependencies):
         conversation_files = ConversationFiles(tmp_path / "conversations")
-        dependencies.setdefault("integration_cache", IntegrationConnectionCache(FakeIntegrationService()))
+        dependencies.setdefault("integrations", FakeIntegrationService())
+        dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("supervisor", supervisor_not_running)
         dependencies.setdefault("providers", StubProviders())
         dependencies.setdefault("settings", SettingsFile(tmp_path))

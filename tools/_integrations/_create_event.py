@@ -6,9 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +23,7 @@ async def create_event(
     recurrence_rule: str = "",
     time_zone: str = "",
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Create a new event on a calendar.
 
@@ -48,7 +46,6 @@ async def create_event(
     Returns:
         A confirmation with the opaque event_ref and summary, or an error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     args: dict[str, Any] = {
         "calendar_ref": calendar_ref,
         "summary": summary,
@@ -67,7 +64,7 @@ async def create_event(
         args["time_zone"] = time_zone
     try:
         result = await invoke(
-            integration_id, "calendar.events.create", args, app_sock_path=app_sock,
+            integration_id, "calendar.events.create", args,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -88,7 +85,7 @@ async def create_event(
     return f"Created event '{title}' at {start_str} [event_ref: {event_ref}]{series_tag}."
 
 
-def build_create_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_create_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

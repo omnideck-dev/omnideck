@@ -4,7 +4,7 @@ import json
 
 from brokering import MCP_DRIVER, IntegrationCatalogEntry, call_supervisor, parse_discovered_operations
 from supervisor import Supervisor
-from integrations import IntegrationConnection
+from integrations import IntegrationConnection, IntegrationService
 from tools import connection_tools
 from tests.integration.brokering.broker_process import rpc
 from tests.integration.brokering.mcp.fixtures import authorization_server
@@ -52,7 +52,7 @@ async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect
                     connection_id, "mcp", operation_grants=frozenset(record["operation_grants"]),
                     discovered_operations=parse_discovered_operations(json.dumps(record["operations"])),
                 )
-                assert len(connection_tools(connection)) == 1
+                assert len(connection_tools(connection, invoke=IntegrationService(supervisor.app_sock_path).invoke)) == 1
                 rejected = await rpc(record["socket"], "mcp.write_value")
                 assert rejected["error"]["code"] == "NOT_FOUND"
                 accepted = await rpc(record["socket"], "mcp.read_value")

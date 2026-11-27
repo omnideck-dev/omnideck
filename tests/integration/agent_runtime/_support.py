@@ -20,6 +20,7 @@ from tool_catalog import ToolCategory
 from conversations import ConversationFiles
 from goals import GoalStore
 from providers import FakeProvider
+from tests.unit.server.support import FakeIntegrationService
 from server import create_app
 from routines import FileRoutineStore
 
@@ -138,7 +139,7 @@ class Harness:
         return dict(
             settings=self.settings, profiles=self.profiles, skills=self.skills,
             conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
-            providers=HarnessProviders(self),
+            providers=HarnessProviders(self), integrations=FakeIntegrationService(),
         )
 
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):

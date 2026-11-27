@@ -14,8 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from brokering import parse_discovered_operations
-from settings import load_config
-from integrations import IntegrationConnection
+from integrations import IntegrationConnection, IntegrationService
 from tests.unit.agent_core._execution_inputs import call_tool
 from tools import connection_tools
 
@@ -109,11 +108,10 @@ async def test_send_email_shows_renewal_guidance_after_broker_auth_failure(renew
                 return {"error": {"code": "AUTH", "message": "private token response"}}
             return {"result": {"renewed": renewal == "renewed"}}
 
-        load_config().integrations.app_sock_path = str(sockets / "app.sock")
         connection = IntegrationConnection(
             "google", "google", label="Work mail", operation_grants=frozenset({"email.messages.send"}),
         )
-        [tool] = connection_tools(connection)
+        [tool] = connection_tools(connection, invoke=IntegrationService(sockets / "app.sock").invoke)
         async with _socket(sockets / "broker.sock", broker), _socket(sockets / "app.sock", supervisor):
             _call, result = await call_tool(
                 tool, {"to": "a@example.test", "subject": "Hello", "body": "Hi"}, name=tool.__name__,

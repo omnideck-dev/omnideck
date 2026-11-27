@@ -6,9 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from settings import load_config
 from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
-from integrations import integration_service
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +21,7 @@ async def update_event(
     location: str | None = None,
     attendees: list[str] | None = None,
     *,
-    invoke: Callable[..., Any] = integration_service.invoke,
+    invoke: Callable[..., Any],
 ) -> str:
     """Update fields on an existing calendar event.
 
@@ -42,7 +40,6 @@ async def update_event(
     Returns:
         A confirmation with the updated event, or an error notice.
     """
-    app_sock = load_config().integrations.app_sock_path
     args: dict[str, Any] = {
         "event_ref": event_ref,
     }
@@ -64,7 +61,7 @@ async def update_event(
 
     try:
         result = await invoke(
-            integration_id, "calendar.events.update", args, app_sock_path=app_sock,
+            integration_id, "calendar.events.update", args,
         )
     except IntegrationNotConnected:
         return f"Integration {integration_id!r} is not connected."
@@ -82,7 +79,7 @@ async def update_event(
     return f"Updated event '{title}' [event_ref: {returned_ref}]."
 
 
-def build_update_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any] = integration_service.invoke) -> Callable[..., Any]:
+def build_update_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

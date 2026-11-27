@@ -5,7 +5,6 @@ from functools import partial
 import pytest
 
 from brokering import IntegrationPermissionDenied
-from integrations import integration_service
 from tool_catalog import tool_categories
 
 from .fixtures._catalog import make_fake_email_catalog
@@ -33,7 +32,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             category_id = f"integration:{iid}"
             categories_for = partial(
                 tool_categories, routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
-                vision=h.vision,
+                vision=h.vision, invoke=h.integrations.invoke,
             )
             categories = await categories_for(run_snapshot)
             old_tools = categories[category_id].tools
@@ -50,12 +49,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             assert categories[category_id].tools == []
             assert (await categories_for(run_snapshot))[category_id].tools
             with pytest.raises(IntegrationPermissionDenied):
-                await integration_service.invoke(
-                    iid,
-                    "email.mailboxes.list",
-                    {},
-                    app_sock_path=h.supervisor.app_sock_path,
-                )
+                await h.integrations.invoke(iid, "email.mailboxes.list", {})
             # A tool retained by an in-flight agent is still gated by the broker.
             assert "not granted" in await old_tools[0]()
     finally:
