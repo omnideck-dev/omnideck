@@ -15,7 +15,7 @@
     padding: 0 14px;
     border-radius: var(--radius-md);
     font-family: var(--font-body);
-    font-size: 13px;
+    font-size: var(--font-size-body);
     font-weight: 500;
     white-space: nowrap;
     border: 1px solid transparent;
@@ -65,4 +65,20 @@
 }
 .danger:hover:not(:disabled) {
     background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
+
+.wrap {
+    height: auto;
+    min-height: 32px;
+    min-width: 0;
+    max-width: 100%;
+    padding-top: var(--sp-2);
+    padding-bottom: var(--sp-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+    .btn { height: 44px; }
+    .wrap { min-height: 44px; }
 }

@@ -8,13 +8,15 @@ import ConversationsPanel from './ConversationsPanel.jsx';
 import SidebarReorderMenu from './SidebarReorderMenu.jsx';
 import { useTheme } from '../contexts/Theme.jsx';
 import { useCustomApps } from '../features/customApps/CustomApps.jsx';
+import { useConversationCatalog } from '../features/conversation/catalog/ConversationCatalog.jsx';
+import { useNeedsYou } from '../features/goals/conversationGoals.js';
+import { useGoals } from '../features/goals/GoalsState.jsx';
 import PinnedAppsSidebarSection from '../features/customApps/sidebar/PinnedAppsSidebarSection.jsx';
 import {
     useCurrentNavigationTarget,
     useDesktopNavigationCommands,
 } from '../features/navigation/DesktopNavigation.jsx';
 import navigationItemStyles from '../features/navigation/sidebar/SidebarNavigationItem.module.css';
-import useIsMobileViewport from '../hooks/useIsMobileViewport.js';
 import useSidebarReorder from './useSidebarReorder.js';
 import styles from './Sidebar.module.css';
 
@@ -33,7 +35,10 @@ const NAV_ITEMS = [
         id: 'agents', icon: 'bi-robot', label: 'Agents', command: 'openAgents',
     },
     {
-        id: 'routines', icon: 'bi-bullseye', label: 'Routines', command: 'openRoutines',
+        id: 'routines', icon: 'bi-alarm', label: 'Routines', command: 'openRoutines',
+    },
+    {
+        id: 'goals', icon: 'bi-bullseye', label: 'Goals', feature: 'goals', command: 'openGoals',
     },
     {
         id: 'artifacts', icon: 'bi-collection', label: 'Artifacts', command: 'openArtifacts',
@@ -59,16 +64,11 @@ function _normalizeNavigationOrder(order) {
     return normalized;
 }
 
-// Honors an explicit stored preference either way; only the un-set default
-// depends on viewport size, so a mobile user who expands the sidebar keeps
-// it expanded on their next visit.
-function _readCollapsed(isMobile) {
+function _readCollapsed() {
     try {
-        const stored = localStorage.getItem(COLLAPSE_KEY);
-        if (stored !== null) return stored === '1';
-        return isMobile;
+        return localStorage.getItem(COLLAPSE_KEY) === '1';
     } catch {
-        return isMobile;
+        return false;
     }
 }
 
@@ -106,8 +106,10 @@ export default function Sidebar({
     const navigationTarget = useCurrentNavigationTarget();
     const navigation = useDesktopNavigationCommands();
     const customApps = useCustomApps();
-    const isMobile = useIsMobileViewport();
-    const [collapsed, setCollapsed] = useState(() => _readCollapsed(isMobile));
+    const goals = useGoals();
+    const { items: conversations } = useConversationCatalog();
+    const needsYouCount = useNeedsYou(conversations).length;
+    const [collapsed, setCollapsed] = useState(_readCollapsed);
     const [navigationOrder, setNavigationOrder] = useState(_readNavigationOrder);
     const [navigationMenu, setNavigationMenu] = useState(null);
     const closeNavigationMenu = useCallback(() => setNavigationMenu(null), []);
@@ -119,6 +121,7 @@ export default function Sidebar({
         .map((id) => navItemsById.get(id))
         .filter((item) => {
             if (item.feature === 'customApps') return customApps.enabled;
+            if (item.feature === 'goals') return goals.enabled;
             return true;
         });
     const visibleNavigationIds = orderedNavigationItems.map((item) => item.id);
@@ -187,6 +190,8 @@ export default function Sidebar({
             <nav ref={navigationReorder.containerRef} className={styles.nav}>
                 {orderedNavigationItems.map((item) => {
                     const active = activeItemId === item.id;
+                    const badge = item.id === 'goals' && needsYouCount > 0 ? needsYouCount : 0;
+                    const badgeText = badge === 1 ? '1 goal needs you' : `${badge} goals need you`;
                     return (
                         <button
                             key={item.id}
@@ -218,8 +223,8 @@ export default function Sidebar({
                                     y: event.clientY,
                                 });
                             }}
-                            title={item.label}
-                            aria-label={item.label}
+                            title={badge ? badgeText : item.label}
+                            aria-label={badge ? `${item.label}, ${badge} need${badge === 1 ? 's' : ''} you` : item.label}
                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                             data-reorder-id={item.id}
                             data-testid={`sidebar-nav-${item.id}`}
@@ -228,6 +233,12 @@ export default function Sidebar({
                             {!collapsed && (
                                 <span className={navigationItemStyles.label}>
                                     {item.label}
+                                </span>
+                            )}
+                            {badge > 0 && (
+                                <span className={collapsed ? navigationItemStyles.badgeOnIcon : navigationItemStyles.badge}
+                                    data-testid="sidebar-goals-needs-you" aria-hidden="true">
+                                    {badge}
                                 </span>
                             )}
                             {!collapsed && (

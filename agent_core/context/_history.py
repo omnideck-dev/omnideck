@@ -10,7 +10,7 @@ state:
   recorded interaction.
 - ``_events``: the in-memory copy of the persisted events.jsonl log.
   Populated at construction by ``seed_events`` and kept in sync with
-  the live dispatcher by ``handle_event``.
+  live events by ``add_event``.
 
 ``derived_messages`` runs ``build_llm_view`` against ``_events`` to
 produce the LLM-shaped message list for this agent. Callers who used
@@ -79,7 +79,7 @@ class ConversationHistory:
 
     @property
     def messages(self) -> list[dict[str, Any]]:
-        """LLM-ready message list: system message + derived conversation."""
+        """LLM-ready messages derived from the append-only conversation."""
         body = self.derived_messages
         if self._system_message is None:
             return body
@@ -131,7 +131,7 @@ class ConversationHistory:
         """Replace the in-memory event log with *events*.
 
         Used at construction / resume time to populate from disk before
-        live events start arriving via ``handle_event``.
+        live events start arriving via ``add_event``.
         """
         self._events = list(events)
 
@@ -144,7 +144,7 @@ class ConversationHistory:
         event regardless of type; persistence and the UI stream also handle
         types the in-memory log doesn't retain.
         """
-        if self._conversation_id is not None and event.payload.type in _RETAINED_EVENT_TYPES:
+        if self._conversation_id is not None and (event.payload.type in _RETAINED_EVENT_TYPES or event.model_text):
             self._events.append(event.to_flat_dict(self._conversation_id))
         for obs in tuple(self._observers):
             try:
@@ -197,15 +197,6 @@ class ConversationHistory:
             await handler(event)
         except Exception:  # pragma: no cover - logged
             logger.exception("Unhandled exception in async observer")
-
-    def handle_event(self, event: AgentEvent) -> None:
-        """Backwards-compatible alias for ``add_event``.
-
-        Old code subscribed ``handle_event`` to a dispatcher. New code calls
-        ``add_event`` directly and subscribes other observers to the
-        conversation.
-        """
-        self.add_event(event)
 
     # -- dunder helpers ----------------------------------------------------
 

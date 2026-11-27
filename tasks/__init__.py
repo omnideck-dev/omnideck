@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from tasks._file_store import ROUTINES_SUBDIR
 from tasks._notifier import TelegramNotifier
-from tasks._runner import TaskExecutorProtocol, TaskRunner
+from tasks._scheduling import RoutineWorkSource, TaskExecutorProtocol
 from tasks._service import RoutineService
 from tasks._singleton import get_store
 from tasks._store import TaskStore
@@ -20,8 +20,8 @@ from tasks._tools import add_task, begin_routine, commit_routine, list_routines,
 __all__ = [
     "ROUTINES_SUBDIR",
     "RoutineService",
+    "RoutineWorkSource",
     "TaskExecutorProtocol",
-    "TaskRunner",
     "TaskStore",
     "TelegramNotifier",
     "add_task",

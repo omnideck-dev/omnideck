@@ -10,13 +10,15 @@ from ._folders import (
     list_folders,
     update_folder,
 )
-from ._models import ConversationResumeState, ConversationSummary, Folder
+from ._models import ConversationChange, ConversationResumeState, ConversationSummary, Folder
 from ._terminal import TerminalWriter, load_terminal
 from ._store import (
     archive_conversation,
     clear_folder_from_conversations,
     conversation_exists,
+    conversations_dir,
     delete_conversation,
+    ensure_conversation,
     list_archived_conversations,
     list_conversations,
     load_conversation_metadata,
@@ -29,12 +31,14 @@ from ._store import (
     save_conversation_title,
     save_loaded_skills,
     save_preview_state,
+    subscribe_conversation_changes,
     unarchive_conversation,
 )
 from ._title_generation import generate_conversation_title
 
 __all__ = [
     "BrowserTabsWriter",
+    "ConversationChange",
     "ConversationResumeState",
     "ConversationScope",
     "ConversationStore",
@@ -45,8 +49,10 @@ __all__ = [
     "archive_conversation",
     "clear_folder_from_conversations",
     "conversation_exists",
+    "conversations_dir",
     "create_folder",
     "delete_conversation",
+    "ensure_conversation",
     "delete_folder",
     "folder_exists",
     "generate_conversation_title",
@@ -66,6 +72,7 @@ __all__ = [
     "save_conversation_title",
     "save_loaded_skills",
     "save_preview_state",
+    "subscribe_conversation_changes",
     "unarchive_conversation",
     "update_folder",
 ]

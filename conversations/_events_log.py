@@ -20,7 +20,7 @@ from typing import Any
 
 from agent_core.events import AgentEvent
 
-from ._store import _get_conv_dir
+from ._store import _get_conv_dir, is_root_user_message, notify_conversation_changed
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +33,11 @@ logger = logging.getLogger(__name__)
 # commands, so those live in bounded overwrite-in-place sidecars
 # (browser_tabs.json, terminal.json) instead of growing the append-only
 # log forever (real logs were >90% screenshots before the split).
+# Queued-message events (nudge_queued, nudge_removed) live only in the run's
+# replay; the message itself is saved once the agent reads it.
 _PERSISTED_TYPES: frozenset[str] = frozenset({
     "user_message",
+    "goal",
     "iteration",
     "tool_result",
     "compaction",
@@ -82,6 +85,8 @@ class EventsLogWriter:
             with self._path.open("a", encoding="utf-8") as f:
                 f.write(line)
                 f.write("\n")
+            if is_root_user_message(flat):
+                notify_conversation_changed(self._conversation_id)
         except Exception:  # pragma: no cover - defensive
             logger.exception(
                 "Failed to append event to %s (event_id=%s, type=%s)",

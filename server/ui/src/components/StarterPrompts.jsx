@@ -17,7 +17,7 @@ const DEFAULT_PROMPTS = [
         text: 'Go to wikipedia.org and summarize the featured article of the day',
     },
     {
-        icon: 'bi-bullseye',
+        icon: 'bi-alarm',
         title: 'Create a routine',
         text: 'Help me create a routine and break it down into actionable steps',
     },
@@ -38,6 +38,7 @@ export default function StarterPrompts({
     prompts = DEFAULT_PROMPTS,
     heading = <>What can I <AccentWord>help</AccentWord> you with?</>,
     subheading,
+    action,
 }) {
     return (
         <div className={styles.container}>
@@ -59,6 +60,7 @@ export default function StarterPrompts({
                     </button>
                 ))}
             </div>
+            {action}
         </div>
     );
 }

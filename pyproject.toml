@@ -220,6 +220,8 @@ include = [
     "repls*",
     "server*",
     "tasks*",
+    "goals*",
+    "scheduling*",
     "tool_catalog*",
     "tools*",
     "tool_schemas*",

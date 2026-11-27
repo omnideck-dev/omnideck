@@ -19,13 +19,27 @@
     border-radius: var(--radius-sm);
     cursor: pointer;
     font-family: var(--font-body);
-    font-size: 12px;
+    font-size: var(--font-size-small);
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--text-tertiary);
     text-align: left;
 }
 .sectionToggle:hover { color: var(--text-secondary); }
+.sectionLabel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 4px;
+    font-family: var(--font-body);
+    font-size: var(--font-size-small);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-tertiary);
+}
 .sectionToggle i { font-size: 9px; }
 .sectionToggle .chev { color: var(--text-tertiary); width: 9px; flex-shrink: 0; }
 .sectionName {
@@ -60,3 +74,7 @@
 .folderMenuBtn:focus-visible { opacity: 1; }
 .folderMenuBtn:hover { background: var(--accent-muted); color: var(--text-primary); }
 .folderHead.menuOpen .folderMenuBtn { color: var(--text-primary); }
+
+@media (pointer: coarse) {
+    .sectionToggle, .sectionLabel { height: 44px; }
+}

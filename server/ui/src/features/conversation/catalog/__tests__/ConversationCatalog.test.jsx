@@ -1,3 +1,4 @@
+import { AppEffectsProvider } from '../../../app/AppEffects.jsx';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -47,14 +48,14 @@ afterEach(() => {
 
 describe('ConversationCatalogProvider', () => {
     it('loads the list once on mount and never refetches it', async () => {
-        render(<ConversationCatalogProvider><Probe /></ConversationCatalogProvider>);
+        render(<AppEffectsProvider><ConversationCatalogProvider><Probe /></ConversationCatalogProvider></AppEffectsProvider>);
         await waitFor(() => expect(screen.getByText('c1:one')).toBeInTheDocument());
         const listCalls = global.fetch.mock.calls.filter(([u]) => u === '/api/conversations/sessions');
         expect(listCalls).toHaveLength(1);
     });
 
     it('addStartedConversation shows the row immediately, then fills in the generated title', async () => {
-        render(<ConversationCatalogProvider><Probe /></ConversationCatalogProvider>);
+        render(<AppEffectsProvider><ConversationCatalogProvider><Probe /></ConversationCatalogProvider></AppEffectsProvider>);
         await waitFor(() => expect(screen.getByText('c1:one')).toBeInTheDocument());
 
         act(() => api.addStartedConversation({ conversationId: 'c2', firstMessage: 'hi there' }));
@@ -66,8 +67,21 @@ describe('ConversationCatalogProvider', () => {
         expect(listCalls).toHaveLength(1);
     });
 
+    it('addConversation adds a chat the server already saved without asking for a title or refetching', async () => {
+        render(<AppEffectsProvider><ConversationCatalogProvider><Probe /></ConversationCatalogProvider></AppEffectsProvider>);
+        await waitFor(() => expect(screen.getByText('c1:one')).toBeInTheDocument());
+
+        act(() => api.addConversation({ conversation_id: 'c3', title: 'Renew the passports' }));
+        act(() => api.addConversation({ conversation_id: 'c3', title: 'Something else' }));
+        expect(screen.getAllByTestId('row')[0]).toHaveTextContent('c3:Renew the passports');
+        expect(screen.getAllByTestId('row')).toHaveLength(2);
+        const calls = global.fetch.mock.calls.map(([u]) => u);
+        expect(calls.filter((u) => u === '/api/conversations/sessions')).toHaveLength(1);
+        expect(calls.some((u) => u.endsWith('/title'))).toBe(false);
+    });
+
     it('addStartedConversation is deduped by id', async () => {
-        render(<ConversationCatalogProvider><Probe /></ConversationCatalogProvider>);
+        render(<AppEffectsProvider><ConversationCatalogProvider><Probe /></ConversationCatalogProvider></AppEffectsProvider>);
         await waitFor(() => expect(screen.getByText('c1:one')).toBeInTheDocument());
 
         act(() => api.addStartedConversation({ conversationId: 'c2', firstMessage: 'hi' }));

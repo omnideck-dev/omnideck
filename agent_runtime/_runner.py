@@ -106,6 +106,7 @@ class AgentRunner:
         """Use explicit session-owned identity, controls, history, and event delivery."""
         prepared = None
         child_history = None
+        history = None
         cancelled = False
         result = ExecutionResult("error", error="Execution did not complete")
         try:
@@ -126,7 +127,7 @@ class AgentRunner:
                     conversation_id=session.conversation_id, agent_id=context.execution_id
                 )
                 history = child_history
-                session.subscribe(history.handle_event)
+                session.subscribe(history.add_event)
             if history is None or session.conversation is None:
                 raise RuntimeError("RunSession has no prepared history")
             history.set_system_message(prepared.system_prompt)
@@ -138,8 +139,14 @@ class AgentRunner:
                 compaction_threshold=agent.compaction_threshold,
                 strategies=[LLMCompactionStrategy(threshold=agent.compaction_threshold)],
             )
-            hooks = default_hooks(agent, max_iterations=agent.max_iterations, ctx_manager=ctx_manager)
+            hooks = default_hooks(agent, ctx_manager=ctx_manager)
             hooks.append(ScratchpadHook())
+            is_root = context.parent_execution_id is None
+            if is_root:
+                session.root_agent_name = agent.name
+                for additions in session.additions:
+                    for skill in additions.skills:
+                        prepared.capabilities.add(skill)
             if correlation_id is not None:
                 publish_event(
                     AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id))
@@ -160,11 +167,20 @@ class AgentRunner:
                         agent_profile_id=profile.id,
                         browser_profile_id=profile.browser_profile_id,
                     ))
-                    publish_event(
-                        AgentEvent(
-                            payload=UserMessagePayload(type="user_message", content=message, attachments=attachments or [])
+                    if is_root:
+                        for additions in session.additions:
+                            for event in additions.opening_events:
+                                publish_event(event)
+                    if not is_root or session.request.trigger is None:
+                        publish_event(
+                            AgentEvent(
+                                payload=UserMessagePayload(
+                                    type="user_message", content=message, attachments=attachments or [],
+                                    context=list(session.request.context) if is_root else [],
+                                ),
+                                model_text=session.request.model_text if is_root else None,
+                            )
                         )
-                    )
                     parallel = load_config().parallel
                     result = await AgentExecutor().execute(
                         history=history,
@@ -192,7 +208,7 @@ class AgentRunner:
         finally:
             session.finish_execution(context, result)
             if child_history is not None:
-                session.unsubscribe(child_history.handle_event)
+                session.unsubscribe(child_history.add_event)
             if (
                 policy.persist_skills
                 and not cancelled
