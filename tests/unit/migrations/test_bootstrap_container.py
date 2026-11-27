@@ -17,7 +17,7 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
     from brokering.supervisor._store import read_raw_meta, read_secrets, write_secrets
     from brokering.supervisor._operation_metadata import bind_mcp_catalog
     from brokering.connection_data import BrokerConnectionData
-    from integrations.discovery import parse_discovered_operations
+    from brokering.discovery import parse_discovered_operations
 
     assert os.geteuid() == 0
     app, broker = pwd.getpwnam("omnideck"), pwd.getpwnam("broker")

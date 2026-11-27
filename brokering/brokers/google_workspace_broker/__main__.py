@@ -16,7 +16,7 @@ from brokering._env import capture_connection_fields, env_required
 from brokering._perms import PROCESS_UMASK, disable_core_dumps
 from brokering.brokers._common._runtime import run_integration_broker
 from brokering.brokers.google_workspace_broker._verbs import VerbDispatcher
-from integrations.operation_grants import operation_grants_from_env
+from brokering.grants import operation_grants_from_env
 
 os.umask(PROCESS_UMASK)
 disable_core_dumps()

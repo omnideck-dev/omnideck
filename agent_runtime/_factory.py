@@ -14,7 +14,7 @@ from agent_core.agent_capabilities import AgentCapabilities
 from agent_core.providers import Provider
 from providers import get_provider
 from integrations.connection_cache import ConnectionSnapshot
-from skills._tool_categories import ToolCategory, tool_categories
+from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name, tool_categories
 from tools.memory import load_memory
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,6 @@ class AgentFactory:
         """Build one run's state from agent settings, capabilities, and skills."""
         from skills._policy import is_reserved_skill_id, is_restricted_tool_category
         from agent_core.capabilities import AgentCapability
-        from skills._resolve import resolve_skill, resolve_skill_by_name
 
         categories = await tool_categories(connections)
 
@@ -115,8 +114,6 @@ class AgentFactory:
             state.add(skill)
 
         if profile.browser_profile_id is not None:
-            from tools.browser.capability import browser_capability
-
             state.add_capability(await browser_capability(categories))
 
         if conversation_id is not None:
@@ -211,7 +208,6 @@ async def _restore_persisted_loaded_skills(
 ) -> None:
     """Resolve and restore the conversation's dynamically loaded skills."""
     from skills._policy import is_reserved_skill_id
-    from skills._resolve import resolve_skill
 
     for skill_id in skill_ids:
         if is_reserved_skill_id(skill_id) or skill_id in agent_capabilities.skill_ids:

@@ -14,12 +14,12 @@ from agents._agent_profiles import AgentProfile
 from agent_core.agent_capabilities import AgentCapabilities
 from agent_runtime._factory import AgentFactory, _restore_persisted_loaded_skills, persist_loaded_skills
 from agent_runtime._spawn import make_spawn_tool
-from skills._resolve import (
+from tool_catalog._resolve import (
     resolve_skill,
     resolve_skill_by_name,
 )
 from skills._store import SkillRecord, save_skill_record
-from skills._tool_categories import ToolCategory
+from tool_catalog._categories import ToolCategory
 
 
 async def _invoke_child(instructions, profile, agent_name):
@@ -53,9 +53,9 @@ def _isolate(tmp_path, monkeypatch):
     async def _cats(*_args):
         return _categories()
 
-    monkeypatch.setattr("skills._resolve.tool_categories", _cats)
+    monkeypatch.setattr("tool_catalog._resolve.tool_categories", _cats)
     monkeypatch.setattr("agent_runtime._factory.tool_categories", _cats)
-    monkeypatch.setattr("tools.browser.capability.tool_categories", _cats)
+    monkeypatch.setattr("tool_catalog._browser.tool_categories", _cats)
 
 
 def _names(tools):

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from brokering.catalog import CatalogEntry
-from integrations.catalog import IntegrationCatalogEntry
+from brokering.catalog_types import IntegrationCatalogEntry
 from brokering.drivers import BrokerDriver
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 from tests.integration.integrations.fixtures._host_paths import EMAIL_BROKER_HOST_PATHS
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 

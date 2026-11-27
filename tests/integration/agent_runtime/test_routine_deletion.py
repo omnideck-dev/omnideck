@@ -10,7 +10,8 @@ from agent_core.turn import get_execution_context
 from conversations import archive_conversation, load_events_jsonl
 from providers._fake import FakeProvider
 from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
-from tasks import RoutineService, TaskExecutor, TaskRunner
+from routine_runner import TaskExecutor
+from tasks import RoutineService, TaskRunner
 from tests.e2e._protocol import call_tool, say, spawn
 
 

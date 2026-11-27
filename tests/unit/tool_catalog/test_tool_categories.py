@@ -16,8 +16,8 @@ import pytest
 from config import FeaturesConfig
 from agent_runtime._factory import _base_tools
 from agent_runtime._spawn import make_spawn_tool
-from skills._tool_categories import _custom_tools_category
-from skills._tool_categories import _static_tool_categories, tool_categories
+from tool_catalog._categories import _custom_tools_category
+from tool_catalog._categories import _static_tool_categories, tool_categories
 from agent_core.tools._callable_schema import callable_to_json_schema
 from tools.integrations._tool_resolution import _BUILDERS
 from integrations.connection_cache import IntegrationConnection
@@ -46,7 +46,7 @@ def _features(**overrides) -> FeaturesConfig:
 def _isolate(monkeypatch):
     """Default: all flags on, no integrations connected; static cache cleared per test."""
     _set_flags(monkeypatch)
-    monkeypatch.setattr("settings.custom_tools_enabled", lambda: True)
+    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: True)
 
     yield
     _static_tool_categories.cache_clear()
@@ -135,10 +135,10 @@ async def test_desktop_off_drops_desktop_category(monkeypatch):
 @pytest.mark.unit
 async def test_custom_tools_follows_runtime_setting(monkeypatch):
     """Custom Tools availability changes immediately with its user setting."""
-    monkeypatch.setattr("settings.custom_tools_enabled", lambda: False)
+    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: False)
     assert "custom_tools" not in await tool_categories()
 
-    monkeypatch.setattr("settings.custom_tools_enabled", lambda: True)
+    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: True)
     custom_tools = (await tool_categories())["custom_tools"]
     assert custom_tools.description == "The agent can create, look up, and run reusable tools."
 

@@ -9,7 +9,7 @@ from typing import Any
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
-from integrations.calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
+from brokering.brokers._common._calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
 
 logger = logging.getLogger(__name__)
 

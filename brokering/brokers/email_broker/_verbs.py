@@ -30,7 +30,7 @@ from brokering.brokers.email_broker._caldav_client import CalDavClient
 from brokering.brokers.email_broker._imap_client import ImapClient
 from brokering.brokers.email_broker._smtp_client import SmtpClient
 from brokering.brokers.email_broker.types import Calendar, Event, OutboundAttachment
-from integrations.calendar_refs import (
+from brokering.brokers._common._calendar_refs import (
     CalendarTarget,
     InvalidCalendarRef,
     decode_event_ref,
@@ -38,7 +38,7 @@ from integrations.calendar_refs import (
     encode_event_ref,
     encode_series_ref,
 )
-from integrations.operation_grants import OperationGrants
+from brokering.grants import OperationGrants
 
 # Total raw byte cap across all outbound attachments in one send. Above this
 # we refuse rather than try — provider SMTP limits land near 25MB and we want

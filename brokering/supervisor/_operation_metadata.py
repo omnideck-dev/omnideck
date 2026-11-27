@@ -5,7 +5,7 @@ import json
 
 from brokering.catalog import CatalogEntry
 from brokering.connection_data import BrokerConnectionData
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 
 
 def catalog_digest(operations: tuple[DiscoveredOperation, ...]) -> str:

@@ -16,8 +16,8 @@ from brokering.brokers.google_workspace_broker._gmail_client import (
     _list_attachments,
 )
 from brokering.brokers.google_workspace_broker._verbs import _flatten_contact, _wire_event
-from integrations.calendar_refs import decode_event_ref, decode_series_ref
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.brokers._common._calendar_refs import decode_event_ref, decode_series_ref
+from brokering.operations import OPERATIONS_BY_GROUP
 
 
 @pytest.mark.unit

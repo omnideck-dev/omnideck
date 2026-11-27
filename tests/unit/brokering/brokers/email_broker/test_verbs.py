@@ -18,12 +18,12 @@ import pytest
 from brokering._rpc import RpcError
 from brokering.brokers.email_broker._verbs import VerbDispatcher
 from brokering.brokers.email_broker.types import Event, Mailbox, OutboundAttachment
-from integrations.calendar_refs import (
+from brokering.brokers._common._calendar_refs import (
     decode_event_ref,
     encode_event_ref,
     encode_series_ref,
 )
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
 EMAIL_READ_GRANTS = frozenset({
     "email.mailboxes.list",

@@ -3,7 +3,7 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 from integrations.connection_cache import IntegrationConnection
-from integrations.discovery import parse_discovered_operations
+from brokering.discovery import parse_discovered_operations
 from tools.integrations._tool_resolution import connection_tools
 from tools.integrations._mcp_tools import integration_service
 

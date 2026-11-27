@@ -56,9 +56,9 @@ async def harness(tmp_path, monkeypatch):
     async def categories(*_args):
         return h.categories
 
-    monkeypatch.setattr("skills._resolve.tool_categories", categories)
+    monkeypatch.setattr("tool_catalog._resolve.tool_categories", categories)
     monkeypatch.setattr("agent_runtime._factory.tool_categories", categories)
-    monkeypatch.setattr("tools.browser.capability.tool_categories", categories)
+    monkeypatch.setattr("tool_catalog._browser.tool_categories", categories)
 
     class BrowserService:
         def __init__(self):

@@ -10,7 +10,7 @@ from brokering.connection_data import BrokerConnectionData
 from brokering.supervisor._app_sock import AppSockHandler, _parse_connection_data, _record_to_dict
 from brokering.supervisor._registry import BrokeredConnectionRecord, Registry
 from brokering.supervisor.types import IntegrationConnectionMeta, ModelProviderConnectionMeta
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
 
 def _record(meta, available=frozenset()) -> BrokeredConnectionRecord:

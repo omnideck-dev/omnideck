@@ -10,7 +10,7 @@ from providers._fake import FakeProvider
 from agent_core.events import AgentEvent, FileOutputPayload, publish_event
 from agent_core.providers import ChatResponse, TokenUsage
 from agent_core.turn import get_execution_context
-from tasks import TaskExecutor
+from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
 

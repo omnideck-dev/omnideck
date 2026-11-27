@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 from migrations._engine import _load_applied, _save_applied
 from migrations._runner import _migration_plan, run_migrations
 

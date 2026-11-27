@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from brokering.catalog import DEFAULT_CATALOG, build_default_catalog, validate_catalog, validate_host_path_bindings
-from integrations.catalog import IntegrationCatalogEntry, OperationDisplayGroup, integration_catalog
+from brokering.catalog import validate_catalog, validate_host_path_bindings
+from brokering.supervisor._default_catalog import DEFAULT_CATALOG, build_default_catalog
+from brokering.catalog_types import IntegrationCatalogEntry, OperationDisplayGroup
+from integrations.catalog import integration_catalog
 from brokering.brokers.llm_proxy.catalog import ModelProviderCatalogEntry, model_provider_catalog
 from brokering.drivers import BrokerDriver, HostPathBinding
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
 
 def test_catalogs_are_separated_by_domain_type() -> None:

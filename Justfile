@@ -378,6 +378,11 @@ lint:
     uv run --extra dev ruff check .
     npm --prefix {{UI_DIR}} run lint
 
+# Enforce the package structure rules: import-linter contracts in pyproject.toml and tests/architecture/
+architecture:
+    uv run --extra dev lint-imports
+    uv run --extra test pytest -p no:warnings -q tests/architecture/
+
 # Type check Python and the typed React event boundary
 typecheck:
     uv run --extra dev mypy .
@@ -385,7 +390,7 @@ typecheck:
 
 # Verify every registered agent tool has schema-ready Google documentation
 tool-docs:
-    uv run --extra test pytest -p no:warnings tests/unit/agent_core/skills/test_tool_categories.py::test_agent_tools_have_schema_ready_google_docstrings
+    uv run --extra test pytest -p no:warnings tests/unit/tool_catalog/test_tool_categories.py::test_agent_tools_have_schema_ready_google_docstrings
 
 # Verify the shared release-note contract and any outstanding fragments
 release-note-policy:
@@ -406,7 +411,7 @@ format-check:
     uv run --extra dev ruff format --check .
 
 # Fast, non-mutating agent quality gate
-check: lint typecheck tool-docs release-note-policy workflow-policy
+check: lint architecture typecheck tool-docs release-note-policy workflow-policy
 
 # CI-style: check + unit tests
 ci: check unit

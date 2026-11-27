@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import uuid4
 
-from integrations.operation_grants import OperationGrants
-from integrations.discovery import DiscoveredOperation
+from brokering.grants import OperationGrants
+from brokering.discovery import DiscoveredOperation
 from brokering.supervisor._spawn import BrokerHandle
 from brokering.supervisor.types import ConnectionMeta, IntegrationConnectionMeta
 

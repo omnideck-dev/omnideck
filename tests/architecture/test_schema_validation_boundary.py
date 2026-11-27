@@ -6,7 +6,7 @@ import sys
 
 
 def test_schema_validation_imports_without_runtime_or_integration_packages():
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[2]
     blocked = {
         path.stem if path.is_file() else path.name
         for path in root.iterdir()

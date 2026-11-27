@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from skills import ToolCategory
+from tool_catalog import ToolCategory
 from server._tool_category_routes import handle_list_tool_categories
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from integrations.connection_cache import IntegrationConnection
@@ -74,7 +74,7 @@ async def test_integration_connection_state_reported():
 
 @pytest.mark.unit
 async def test_route_passes_current_app_snapshot_without_discovery_io(monkeypatch):
-    from skills._tool_categories import tool_categories
+    from tool_catalog._categories import tool_categories
 
     snapshot = (IntegrationConnection(
         id="work", slug="gmail", operation_grants=frozenset({"email.messages.search"}),

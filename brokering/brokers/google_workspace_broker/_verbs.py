@@ -23,7 +23,7 @@ from brokering.brokers.google_workspace_broker._calendar_client import CalendarC
 from brokering.brokers.google_workspace_broker._contacts_client import ContactsClient
 from brokering.brokers.google_workspace_broker._drive_client import DriveClient, _run_sync
 from brokering.brokers.google_workspace_broker._gmail_client import GmailClient
-from integrations.calendar_refs import (
+from brokering.brokers._common._calendar_refs import (
     CalendarTarget,
     InvalidCalendarRef,
     decode_event_ref,
@@ -31,7 +31,7 @@ from integrations.calendar_refs import (
     encode_event_ref,
     encode_series_ref,
 )
-from integrations.operation_grants import OperationGrants
+from brokering.grants import OperationGrants
 
 logger = logging.getLogger(__name__)
 

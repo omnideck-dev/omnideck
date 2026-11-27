@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from integrations.calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
+from brokering.brokers._common._calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
 
 
 def test_recurrence_rule_accepts_prefix_and_canonicalizes() -> None:

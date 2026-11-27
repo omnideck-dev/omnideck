@@ -35,7 +35,7 @@ from icalendar import Event as ICalendarEvent
 from icalendar import Timezone, vCalAddress
 
 from brokering.brokers.email_broker.types import Calendar, Event
-from integrations.calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
+from brokering.brokers._common._calendar_recurrence import normalize_recurrence_rule, normalize_time_zone
 
 logger = logging.getLogger(__name__)
 

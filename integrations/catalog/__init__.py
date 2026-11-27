@@ -1,7 +1,7 @@
-"""Tool-integration presets and operation display metadata.
+"""Tool-integration presets.
 
-Broker launch contracts live in ``brokering.drivers``. Model-provider presets
-live alongside their HTTP proxy in ``brokering.brokers.llm_proxy.catalog``.
+The preset shape and broker launch contracts belong to the brokering layer.
+Model-provider presets live alongside their HTTP proxy in that layer too.
 """
 
 from ._defaults import (
@@ -10,11 +10,8 @@ from ._defaults import (
     integration_catalog,
     test_integrations_enabled,
 )
-from ._types import IntegrationCatalogEntry, OperationDisplayGroup
 
 __all__ = [
-    "IntegrationCatalogEntry",
-    "OperationDisplayGroup",
     "TEST_INTEGRATIONS_ENV",
     "build_integration_catalog",
     "integration_catalog",

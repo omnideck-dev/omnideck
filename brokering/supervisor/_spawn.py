@@ -16,7 +16,7 @@ from pathlib import Path
 
 from brokering.catalog import CatalogEntry
 from brokering.connection_data import BrokerConnectionData
-from integrations.operation_grants import OperationGrants, operation_grants_to_env
+from brokering.grants import OperationGrants, operation_grants_to_env
 from brokering.supervisor.types import HostPath
 
 logger = logging.getLogger(__name__)

@@ -16,8 +16,8 @@ from brokering.supervisor._operation_metadata import bind_mcp_catalog, connectio
 from brokering.supervisor._registry import Registry
 from brokering.supervisor._store import read_raw_meta, read_secrets, write_meta, write_secrets
 from brokering.supervisor.types import IntegrationConnectionMeta, connection_meta_from_dict
-from integrations.catalog import IntegrationCatalogEntry
-from integrations.discovery import parse_discovered_operations
+from brokering.catalog_types import IntegrationCatalogEntry
+from brokering.discovery import parse_discovered_operations
 
 
 OPERATIONS = parse_discovered_operations(json.dumps([

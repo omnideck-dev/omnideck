@@ -48,9 +48,9 @@ from typing import Any
 
 from brokering._rpc import RpcError
 from brokering.connection_data import BrokerConnectionData
-from integrations.operation_grants import OperationGrants
-from integrations.operations import operation_descriptors
-from integrations.discovery import DiscoveredOperation, parse_discovered_operations
+from brokering.grants import OperationGrants
+from brokering.operations import operation_descriptors
+from brokering.discovery import DiscoveredOperation, parse_discovered_operations
 from brokering.supervisor._manager import BrokerManager
 from brokering.supervisor._registry import BrokeredConnectionRecord, Registry
 from brokering.supervisor.types import IntegrationConnectionMeta

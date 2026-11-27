@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from integrations.operation_grants import (
+from brokering.grants import (
     normalize_operation_grants,
     operation_grants_from_env,
     operation_grants_to_env,

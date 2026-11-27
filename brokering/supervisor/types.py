@@ -10,8 +10,8 @@ from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, field_serializer, field_validator
 
-from integrations.operation_grants import OperationGrants
-from integrations.discovery import DiscoveredOperation, parse_discovered_operations
+from brokering.grants import OperationGrants
+from brokering.discovery import DiscoveredOperation, parse_discovered_operations
 
 
 @dataclass(frozen=True)

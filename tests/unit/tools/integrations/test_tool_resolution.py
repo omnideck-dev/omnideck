@@ -2,7 +2,7 @@
 
 import pytest
 
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 from tools.integrations._tool_resolution import (
     _BUILDERS,
     connection_tools,

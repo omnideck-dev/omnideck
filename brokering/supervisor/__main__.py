@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from brokering._perms import PROCESS_UMASK, disable_core_dumps
-from brokering.catalog import DEFAULT_CATALOG
+from brokering.supervisor._default_catalog import DEFAULT_CATALOG
 from brokering.supervisor._lifecycle import Supervisor
 from brokering.supervisor.types import HostPath
 

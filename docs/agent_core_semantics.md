@@ -22,8 +22,10 @@ rather than naming either architectural layer.
 - `agents`: saved `AgentProfile` configuration.
 - `providers`: configured provider selection, vision selection, and the
   application-aware FakeProvider directive protocol.
-- `skills`: stored skill catalog, resolution, policy, and skill management tools.
-- `server` and `tasks`: adapters for HTTP and scheduled workflows.
+- `skills`: stored skill records, policy, and skill management tools.
+- `tool_catalog`: tool categories, skill resolution into tools, and the browser capability.
+- `tasks`: routine storage and scheduling.
+- `server` and `routine_runner`: adapters for HTTP and scheduled workflows.
 
 ## Agent preparation and execution
 

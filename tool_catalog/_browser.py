@@ -9,7 +9,7 @@ from importlib.resources import files
 from typing import Any
 
 from agent_core.capabilities import AgentCapability
-from skills._tool_categories import ToolCategory, tool_categories
+from tool_catalog._categories import ToolCategory, tool_categories
 
 
 @cache

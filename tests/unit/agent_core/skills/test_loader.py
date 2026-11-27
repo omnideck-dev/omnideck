@@ -8,7 +8,7 @@ import pytest
 
 from skills._store import SkillRecord, save_skill_record
 from skills._tools import list_available_skills, load_skill
-from skills._tool_categories import ToolCategory
+from tool_catalog import ToolCategory, resolve_skill_by_name
 from agent_core.agent_capabilities import AgentCapabilities, _active_agent_capabilities
 
 
@@ -28,12 +28,12 @@ def _isolate(tmp_path, monkeypatch):
     async def _cats():
         return {"coding": ToolCategory("coding", "Coding", "", [_make_tool("new_tool")])}
 
-    monkeypatch.setattr("skills._resolve.tool_categories", _cats)
+    monkeypatch.setattr("tool_catalog._resolve.tool_categories", _cats)
 
 
 @pytest.fixture()
 def agent_capabilities():
-    state = AgentCapabilities([_make_tool("preexisting")])
+    state = AgentCapabilities([_make_tool("preexisting")], skill_resolver=resolve_skill_by_name)
     token = _active_agent_capabilities.set(state)
     yield state
     _active_agent_capabilities.reset(token)
@@ -70,6 +70,17 @@ async def test_unknown_skill_lists_available(agent_capabilities):
     result = await load_skill("bogus")
     assert "Unknown skill 'bogus'" in result
     assert "Available: real" in result
+
+
+@pytest.mark.unit
+async def test_load_without_resolver_reports_internal_error():
+    save_skill_record(SkillRecord(id="real", name="real", tool_categories=["coding"]))
+    token = _active_agent_capabilities.set(AgentCapabilities([]))
+    try:
+        result = await load_skill("real")
+    finally:
+        _active_agent_capabilities.reset(token)
+    assert result == "Error: no skill resolver for this agent (internal error)"
 
 
 @pytest.mark.unit

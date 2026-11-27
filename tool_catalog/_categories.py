@@ -14,7 +14,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
+
 from integrations.connection_cache import ConnectionSnapshot
+from brokering.operations import operation_for_id
+from settings import custom_tools_enabled
+from tools.integrations import connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -46,15 +50,7 @@ async def tool_categories(connections: ConnectionSnapshot = ()) -> dict[str, Too
     categories resolve current settings; integration categories use only the
     supplied snapshot. This function never performs discovery I/O.
     """
-    # Imported here, not at module top: reaching into the tools package runs its
-    # __init__, which pulls tools.browser -> agent_core.events -> this package — a
-    # load-time cycle. By call time agent_core.events is fully initialized.
-    from tools.integrations._tool_resolution import connection_tools
-    from integrations.operations import operation_for_id
-
     categories = dict(_static_tool_categories())
-    from settings import custom_tools_enabled
-
     if custom_tools_enabled():
         categories["custom_tools"] = _custom_tools_category()
 

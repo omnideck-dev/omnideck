@@ -6,7 +6,7 @@ import pytest
 
 from brokering import broker_client
 from integrations.service import integration_service
-from skills._tool_categories import tool_categories
+from tool_catalog._categories import tool_categories
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail

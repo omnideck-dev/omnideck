@@ -9,9 +9,9 @@ import pytest
 from agents import AgentProfile
 from agent_runtime._factory import AgentFactory
 from integrations.connection_cache import IntegrationConnection
-from integrations.discovery import parse_discovered_operations
+from brokering.discovery import parse_discovered_operations
 from skills._store import SkillRecord, save_skill_record
-from skills._tool_categories import tool_categories
+from tool_catalog._categories import tool_categories
 from tools.integrations._tool_resolution import connection_tools
 
 

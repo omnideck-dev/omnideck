@@ -9,7 +9,7 @@ import pytest
 from agent_core.tools import SchemaTool
 from brokering.mcp_protocol import discover
 from brokering.supervisor._operation_metadata import catalog_digest
-from integrations.discovery import MAX_CATALOG_BYTES, parse_discovered_operations
+from brokering.discovery import MAX_CATALOG_BYTES, parse_discovered_operations
 
 
 def descriptor(**overrides):

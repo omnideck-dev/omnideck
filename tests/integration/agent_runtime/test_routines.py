@@ -8,7 +8,8 @@ import pytest
 from conversations import load_events_jsonl
 from agent_core.events import AgentEvent, FileOutputPayload, publish_event
 from agent_core.providers import ProviderError
-from tasks import TaskExecutor, TaskRunner
+from routine_runner import TaskExecutor
+from tasks import TaskRunner
 from tasks._file_store import FileTaskStore
 
 from ._support import call, reply

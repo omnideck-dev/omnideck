@@ -6,7 +6,7 @@ import pytest
 
 from brokering._rpc import RpcError
 from brokering.brokers._common._dispatch import dispatch_granted_operation
-from integrations.operations import NATIVE_OPERATIONS
+from brokering.operations import NATIVE_OPERATIONS
 
 
 @pytest.mark.parametrize("operation_id", [operation.id for operation in NATIVE_OPERATIONS])

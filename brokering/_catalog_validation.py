@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING
 
-from integrations.catalog import IntegrationCatalogEntry
-from integrations.operations import OPERATIONS_BY_ID
+from brokering.catalog_types import IntegrationCatalogEntry
+from brokering.operations import OPERATIONS_BY_ID
 
 if TYPE_CHECKING:
     from .catalog import CatalogEntry

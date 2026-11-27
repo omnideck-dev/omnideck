@@ -10,9 +10,9 @@ import os
 
 from brokering.drivers import BrokerDriver, HostPathBinding
 from brokering.brokers.mcp_broker.catalog import MCP_DRIVER
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
-from ._types import IntegrationCatalogEntry, OperationDisplayGroup
+from brokering.catalog_types import IntegrationCatalogEntry, OperationDisplayGroup
 
 _EMAIL_DRIVER = BrokerDriver(
     id="native.email",

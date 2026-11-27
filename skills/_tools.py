@@ -7,7 +7,6 @@ from rich.panel import Panel
 from rich.text import Text
 
 from ._policy import is_reserved_skill_id
-from ._resolve import resolve_skill_by_name
 from ._store import list_skill_records
 from agent_core.agent_capabilities import get_active_agent_capabilities
 
@@ -108,12 +107,14 @@ async def load_skill(name: str) -> str:
     agent_capabilities = get_active_agent_capabilities()
     if agent_capabilities is None:
         return "Error: no active skill scope (internal error)"
+    resolver = agent_capabilities.skill_resolver
+    if resolver is None:
+        return "Error: no skill resolver for this agent (internal error)"
 
     record = next(
         (item for item in list_skill_records() if item.name == name and not is_reserved_skill_id(item.id)),
         None,
     )
-    resolver = agent_capabilities.skill_resolver or resolve_skill_by_name
     skill = await resolver(name) if record is not None else None
     if skill is None:
         available = ", ".join(_available_skill_names())

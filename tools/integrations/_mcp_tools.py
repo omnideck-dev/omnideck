@@ -7,7 +7,7 @@ from typing import Any
 
 from agent_core.tools import SchemaTool
 from integrations.connection_cache import IntegrationConnection
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 from integrations.service import integration_service
 
 

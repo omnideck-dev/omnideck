@@ -10,7 +10,7 @@ from agent_runtime import RunResult
 from agent_core.events import FileOutputPayload
 from agent_core.providers import TokenUsage
 from agent_core.turn import ExecutionResult, ToolLoopError
-from tasks._executor import TaskExecutor
+from routine_runner import TaskExecutor
 from tasks._models import Routine, Run, Task, TaskResult
 
 
@@ -26,7 +26,7 @@ def prepared(monkeypatch):
         "agent-run", "routines/routine/workflow-run/result", ExecutionResult("success", "completed"), TokenUsage(),
         (FileOutputPayload(type="file_output", filename="proof.txt", content_type="text/plain", path="/proof.txt"),), (),
     ))
-    monkeypatch.setattr("tasks._executor.get_agent_profile", lambda _: AgentProfile(id="profile", name="Profile", model="model"))
+    monkeypatch.setattr("routine_runner._executor.get_agent_profile", lambda _: AgentProfile(id="profile", name="Profile", model="model"))
     return TaskExecutor(store, runtime), task_result, task, store, runtime, handle
 
 
@@ -84,7 +84,7 @@ async def test_failed_run_metadata_write_cancels_owned_execution(monkeypatch):
 
 @pytest.mark.parametrize("profile", [None, "missing"])
 def test_profile_for_rejects_missing_configuration(monkeypatch, profile):
-    monkeypatch.setattr("tasks._executor.get_agent_profile", lambda _: None)
+    monkeypatch.setattr("routine_runner._executor.get_agent_profile", lambda _: None)
     task = Task(routine_id="routine", description="Task", instruction="Work", agent_profile=profile)
     with pytest.raises(RuntimeError, match="no agent_profile" if profile is None else "not found"):
         TaskExecutor(MagicMock(), MagicMock())._profile_for(task)

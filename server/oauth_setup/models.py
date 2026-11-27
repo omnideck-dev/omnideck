@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 from .callback import OAuthCallback
 
 

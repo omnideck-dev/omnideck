@@ -21,7 +21,7 @@ from brokering.brokers.http_broker._verbs import (
     _INLINE_BODY_CAP,
     VerbDispatcher,
 )
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
 
 class _StubResponse:

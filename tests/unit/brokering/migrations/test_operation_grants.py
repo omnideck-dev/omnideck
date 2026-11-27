@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 from brokering.migrations._001_operation_grants import convert_metadata
 from brokering.supervisor.types import IntegrationConnectionMeta, ModelProviderConnectionMeta, connection_meta_from_dict
 
@@ -87,7 +87,7 @@ def test_v3_parse_is_idempotent() -> None:
 def test_google_migration_needs_neither_scopes_nor_current_catalog(monkeypatch):
     # Availability and even the live operation catalog must not affect a
     # historical conversion: no scopes or credentials are supplied here.
-    monkeypatch.setattr("integrations.operations.OPERATIONS_BY_GROUP", {})
+    monkeypatch.setattr("brokering.operations.OPERATIONS_BY_GROUP", {})
     raw = _raw(slug="google_workspace") | {"permissions": {"email": "rw"}}
     migrated = convert_metadata(raw)
     assert "email.messages.send" in migrated["agent_operation_grants"]

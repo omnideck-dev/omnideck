@@ -9,15 +9,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from skills._policy import is_restricted_tool_category
 from agent_core.skills import Skill
-from skills._store import get_skill_record, list_skill_records
-from skills._tool_categories import ToolCategory, tool_categories
-
-if TYPE_CHECKING:
-    from skills._store import SkillRecord
+from skills import SkillRecord, get_skill_record, is_restricted_tool_category, list_skill_records
+from tool_catalog._categories import ToolCategory, tool_categories
 
 logger = logging.getLogger(__name__)
 

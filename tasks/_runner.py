@@ -9,16 +9,27 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from config import RoutinesConfig
-    from tasks._executor import TaskExecutor
     from tasks._models import Task, TaskResult
     from tasks._notifier import TelegramNotifier
     from tasks._store import TaskStore
 
 logger = logging.getLogger(__name__)
+
+
+class TaskExecutorProtocol(Protocol):
+    """Runs one task step as an agent and reports its output.
+
+    The runner only schedules steps. Starting agents belongs to the layer
+    above this package, which supplies the concrete executor.
+    """
+
+    async def run(self, task_result: TaskResult, task: Task) -> tuple[str, list[str]]:
+        """Execute a task and return its result text and file output paths."""
+        ...
 
 
 class TaskRunner:
@@ -32,7 +43,7 @@ class TaskRunner:
     def __init__(
         self,
         store: TaskStore,
-        executor: TaskExecutor,
+        executor: TaskExecutorProtocol,
         config: RoutinesConfig,
         notifier: TelegramNotifier | None = None,
     ) -> None:

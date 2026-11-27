@@ -7,11 +7,11 @@ import subprocess
 import sys
 import tomllib
 
-from brokering.catalog import build_default_catalog
+from brokering.supervisor._default_catalog import build_default_catalog
 from brokering.brokers.llm_proxy.catalog import model_provider_catalog
 from integrations.catalog import integration_catalog
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_clients_and_llm_proxy_import_without_tool_integrations():

@@ -11,7 +11,7 @@ from brokering._control import CredentialRejected
 from brokering._env import capture_connection_fields, env_required
 from brokering._perms import PROCESS_UMASK, disable_core_dumps
 from brokering.brokers._common._runtime import run_integration_broker
-from integrations.operation_grants import operation_grants_from_env
+from brokering.grants import operation_grants_from_env
 from .client import MCPDispatcher
 from brokering.mcp_protocol import connect, discover, MCPRequestError
 

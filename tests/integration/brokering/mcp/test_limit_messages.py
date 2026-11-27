@@ -11,7 +11,7 @@ from brokering._rpc import RpcError
 from brokering.mcp_protocol import MCPFailure, MCPRequestError, mcp_error_boundary
 from brokering.brokers.mcp_broker.client import MCPDispatcher
 from brokering.mcp_protocol import connect, discover
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 from server.oauth_setup.coordinator import OAuthSetupCoordinator
 from server.oauth_setup.adapters.mcp import MCPOAuthAdapter
 from server.oauth_setup.models import NewConnection, PreparedConnection

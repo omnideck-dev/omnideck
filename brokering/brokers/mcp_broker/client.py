@@ -10,7 +10,7 @@ from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult
 from brokering._rpc import RpcError
 from brokering._operation_errors import UNKNOWN_OUTCOME
 from brokering.mcp_protocol import MCPFailure, MCPRequestError, mcp_error_boundary, request_failure
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 
 
 class MCPDispatcher:

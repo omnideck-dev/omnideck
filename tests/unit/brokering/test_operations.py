@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from integrations.operations import (
+from brokering.operations import (
     NATIVE_OPERATIONS,
     OPERATIONS_BY_ID,
     operation_descriptors,

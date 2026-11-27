@@ -15,7 +15,7 @@ from browser.profile_store import BrowserProfileStore
 from browser.runtime import BrowserRuntime, get_browser
 from browser.session_pool import BrowserSessionPool
 from providers._fake import FakeProvider
-from tasks import TaskExecutor
+from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, fail, say, spawn
 
 

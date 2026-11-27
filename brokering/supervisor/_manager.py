@@ -41,16 +41,16 @@ from brokering._rpc import RpcError
 from brokering._control import CredentialRejected, credential_command, update_broker_grants
 from brokering.connection_data import BrokerConnectionData
 from brokering.catalog import CatalogEntry
-from integrations.catalog import IntegrationCatalogEntry
+from brokering.catalog_types import IntegrationCatalogEntry
 from brokering.brokers.llm_proxy.catalog import ModelProviderCatalogEntry
-from integrations.operation_grants import (
+from brokering.grants import (
     OperationGrants,
     normalize_operation_grants,
 )
 from brokering.supervisor._crypto import DecryptError
 from brokering.supervisor._registry import BrokeredConnectionRecord, Registry
 from brokering.supervisor._operation_metadata import bind_mcp_catalog, connection_operations
-from integrations.discovery import DiscoveredOperation
+from brokering.discovery import DiscoveredOperation
 from brokering.supervisor._mcp_refresh import refresh_mcp_authorization
 from brokering.supervisor._google_refresh import refresh_google_authorization
 from brokering.supervisor._spawn import BrokerHandle, BrokerSpawnError, connection_fields, spawn_broker

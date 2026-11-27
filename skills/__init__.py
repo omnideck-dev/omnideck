@@ -1,23 +1,21 @@
-"""Skill system: progressive tool loading for agents.
+"""Skill system: stored skill records, skill policy, and the skill meta-tools.
 
-Provides the Skill model, skill resolution, and the load_skill /
-list_available_skills meta-tools.
+A skill record names the tool categories it grants. Turning those ids into
+tools belongs to the tool catalog, which sits above this package.
 """
 
 from agent_core.skills import Skill
-from ._resolve import (
-    resolve_skill,
-    resolve_skill_by_name,
-)
-from ._tool_categories import ToolCategory, tool_categories
+from ._policy import is_reserved_skill_id, is_restricted_tool_category
+from ._store import SkillRecord, get_skill_record, list_skill_records
 from ._tools import list_available_skills, load_skill
 
 __all__ = [
     "Skill",
-    "ToolCategory",
+    "SkillRecord",
+    "get_skill_record",
+    "is_reserved_skill_id",
+    "is_restricted_tool_category",
     "list_available_skills",
+    "list_skill_records",
     "load_skill",
-    "resolve_skill",
-    "resolve_skill_by_name",
-    "tool_categories",
 ]

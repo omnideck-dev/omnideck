@@ -11,8 +11,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from brokering._rpc import RpcError
-from integrations.operation_grants import OperationGrants
-from integrations.operations import OPERATIONS_BY_ID
+from brokering.grants import OperationGrants
+from brokering.operations import OPERATIONS_BY_ID
 
 OperationHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 

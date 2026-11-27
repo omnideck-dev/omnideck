@@ -346,7 +346,8 @@ async def _start_deferred_subsystems(app: web.Application) -> None:
 
 async def _configure_routines(app: web.Application) -> None:
     """Compose routine services before requests; defer execution until readiness."""
-    from tasks import RoutineService, TaskExecutor, TaskRunner, TelegramNotifier, get_store
+    from routine_runner import TaskExecutor
+    from tasks import RoutineService, TaskRunner, TelegramNotifier, get_store
 
     config = load_config()
     store = get_store()

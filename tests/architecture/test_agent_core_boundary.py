@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 APPLICATION_MODULES = {
     p.stem if p.is_file() else p.name
     for p in ROOT.iterdir()

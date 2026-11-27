@@ -15,7 +15,7 @@ from brokering.brokers.mcp_broker.catalog import MCP_DRIVER
 from brokering.supervisor._lifecycle import Supervisor
 from brokering.supervisor._store import read_raw_meta, read_secrets, write_secrets
 from brokering.connection_data import BrokerConnectionData
-from integrations.catalog import IntegrationCatalogEntry
+from brokering.catalog_types import IntegrationCatalogEntry
 from integrations.catalog.slack import SLACK_MCP_SCOPES
 from integrations.service import IntegrationService
 from server.oauth_setup.coordinator import OAuthSetupCoordinator

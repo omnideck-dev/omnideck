@@ -14,7 +14,7 @@ from conversations import (
 )
 from agent_core.events import AgentEvent, BrowserScreenshotPayload, FileOutputPayload, TerminalOutputPayload, publish_event
 from agent_core.providers import ProviderError
-from tasks import TaskExecutor
+from routine_runner import TaskExecutor
 
 from ._support import assert_lifecycle, call, payloads, reply
 

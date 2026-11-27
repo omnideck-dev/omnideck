@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from integrations.operations import OPERATIONS_BY_GROUP
+from brokering.operations import OPERATIONS_BY_GROUP
 
 import pytest
 

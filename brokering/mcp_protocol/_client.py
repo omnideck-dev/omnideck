@@ -9,7 +9,7 @@ from typing import Any
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from integrations.discovery import DiscoveredOperation, MAX_CATALOG_BYTES, MAX_OPERATIONS, mcp_operation_id, parse_discovered_operations
+from brokering.discovery import DiscoveredOperation, MAX_CATALOG_BYTES, MAX_OPERATIONS, mcp_operation_id, parse_discovered_operations
 from ._network import mcp_http_client
 from ._errors import MCPFailure, mcp_error_boundary, request_failure
 

@@ -11,9 +11,9 @@ from brokering.brokers.mcp_broker.catalog import MCP_DRIVER
 from brokering.mcp_protocol import connect, discover
 from brokering.supervisor._lifecycle import Supervisor
 from brokering.supervisor._store import read_raw_meta
-from integrations.catalog import IntegrationCatalogEntry
+from brokering.catalog_types import IntegrationCatalogEntry
 from integrations.connection_cache import IntegrationConnection
-from integrations.discovery import parse_discovered_operations
+from brokering.discovery import parse_discovered_operations
 from tools.integrations._mcp_tools import build_mcp_tool
 from tools.integrations._tool_resolution import connection_tools
 from tests.integration.brokering.mcp.fixtures import authorization_server

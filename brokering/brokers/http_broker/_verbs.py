@@ -37,7 +37,7 @@ from brokering.brokers._common._dispatch import (
     OperationHandler,
     dispatch_granted_operation,
 )
-from integrations.operation_grants import OperationGrants
+from brokering.grants import OperationGrants
 
 logger = logging.getLogger(__name__)
 

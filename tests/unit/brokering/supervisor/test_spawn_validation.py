@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from integrations.catalog import IntegrationCatalogEntry
+from brokering.catalog_types import IntegrationCatalogEntry
 from brokering.drivers import BrokerDriver
 from brokering.supervisor._spawn import BrokerSpawnError, spawn_broker
 

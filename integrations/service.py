@@ -8,8 +8,8 @@ from typing import Any
 from config import load_config
 from brokering import broker_client, supervisor_client
 from brokering.broker_client import IntegrationError
-from integrations.operations import operation_for_id
-from integrations.discovery import mcp_operation_id
+from brokering.operations import operation_for_id
+from brokering.discovery import mcp_operation_id
 from brokering.supervisor_client import SupervisorError
 
 

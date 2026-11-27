@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from integrations.calendar_refs import (
+from brokering.brokers._common._calendar_refs import (
     InvalidCalendarRef,
     decode_event_ref,
     decode_series_ref,

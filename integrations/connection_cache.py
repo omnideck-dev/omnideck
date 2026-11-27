@@ -7,9 +7,9 @@ import logging
 import json
 from dataclasses import dataclass
 
-from integrations.operation_grants import OperationGrants
+from brokering.grants import OperationGrants
 from integrations.service import IntegrationService
-from integrations.discovery import DiscoveredOperation, parse_discovered_operations
+from brokering.discovery import DiscoveredOperation, parse_discovered_operations
 
 logger = logging.getLogger(__name__)
 

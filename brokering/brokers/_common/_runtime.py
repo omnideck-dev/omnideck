@@ -8,7 +8,7 @@ from typing import Any, Protocol
 from brokering._control import BrokerControl, run_with_control
 from brokering._session_slot import BrokerSessionSlot
 from brokering._rpc import serve_rpc
-from integrations.operation_grants import OperationGrants
+from brokering.grants import OperationGrants
 
 
 class Dispatcher(Protocol):

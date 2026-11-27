@@ -18,7 +18,7 @@ from brokering.brokers.email_broker._caldav_client import CalDavAuthError, CalDa
 from brokering.brokers.email_broker._imap_client import ImapAuthError, ImapClient
 from brokering.brokers.email_broker._smtp_client import SmtpAuthError, SmtpClient
 from brokering.brokers.email_broker._verbs import VerbDispatcher
-from integrations.operation_grants import operation_grants_from_env
+from brokering.grants import operation_grants_from_env
 
 os.umask(PROCESS_UMASK)
 disable_core_dumps()

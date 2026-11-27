@@ -17,7 +17,7 @@ from aiohttp import web
 
 from integrations.catalog import integration_catalog
 from brokering.brokers.llm_proxy.catalog import model_provider_catalog
-from integrations.operations import operation_descriptors
+from brokering.operations import operation_descriptors
 from brokering.supervisor_client import SupervisorError
 from server._brokering import supervisor_call as _supervisor_call
 from server._integrations_http import error_response

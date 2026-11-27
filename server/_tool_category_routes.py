@@ -11,7 +11,7 @@ import logging
 
 from aiohttp import web
 
-from skills import tool_categories
+from tool_catalog import tool_categories
 from skills._policy import is_restricted_tool_category
 from server._integration_cache import INTEGRATION_CACHE_KEY
 
