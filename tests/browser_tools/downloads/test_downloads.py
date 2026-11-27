@@ -6,7 +6,7 @@ attachment, and direct navigation to a file content type.
 
 from __future__ import annotations
 
-from tools.browser import browse_page, click, goto
+from tools import browse_page, click, goto
 
 from .._helpers import find_ref
 

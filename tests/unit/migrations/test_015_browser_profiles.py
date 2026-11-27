@@ -1,6 +1,10 @@
 import json
 
-from migrations._015_browser_profiles import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("015_browser_profiles", state_dir)
 
 
 def test_migration_moves_browser_skill_to_agent_setting(tmp_path):

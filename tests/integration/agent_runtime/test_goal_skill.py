@@ -2,10 +2,10 @@
 
 import pytest
 
-from agent_core.agent_capabilities import get_active_agent_capabilities
+from agent_core import get_active_agent_capabilities
 from conversations import load_loaded_skills
 from goals import GoalStep, GoalStore
-from skills._policy import SESSION_GOAL_SKILL_ID
+from skills import SESSION_GOAL_SKILL_ID
 
 from ._support import call, reply
 

@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from tools.memory import forget as forget_memory
-from tools.memory import load_memory, set_key_hidden
+from tools import forget as forget_memory
+from tools import load_memory, set_key_hidden
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from aiohttp.web_request import Request

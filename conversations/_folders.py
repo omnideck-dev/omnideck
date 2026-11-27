@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from config import load_config
+from settings import load_config
 
 from ._models import Folder
 

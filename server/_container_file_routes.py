@@ -12,7 +12,7 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.web import Request, Response, StreamResponse
 
-from config import load_config
+from settings import load_config
 
 logger = logging.getLogger(__name__)
 

@@ -9,8 +9,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering.mcp_protocol._network import MCPTransport
-from brokering.mcp_protocol import validated_address, mcp_http_client
+from brokering import mcp_http_client, validated_address
 
 
 @pytest.mark.parametrize("url", ["ftp://example.com/mcp", "https://user:secret@example.com/mcp", "https://example.com/mcp#fragment"])
@@ -49,23 +48,23 @@ async def test_plain_http_requires_all_dns_answers_to_be_local(addresses, monkey
         await validated_address(httpx2.URL("http://service.example/mcp"))
 
 
-async def test_pinned_dns_preserves_host_and_tls_name(monkeypatch):
-    resolver = AsyncMock(return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))])
-    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolver)
+async def test_pinned_dns_preserves_host_and_resolves_once(monkeypatch):
     seen = []
 
     async def upstream(request):
-        seen.append(request)
-        return httpx2.Response(200, json={})
+        seen.append(request.headers["Host"])
+        return web.json_response({})
 
-    transport = MCPTransport()
-    await transport._transport.aclose()
-    transport._transport = httpx2.MockTransport(upstream)
-    async with httpx2.AsyncClient(transport=transport) as client:
-        await client.get("https://service.example/mcp")
-    assert seen[0].url.host == "8.8.8.8"
-    assert seen[0].headers["Host"] == "service.example"
-    assert seen[0].extensions["sni_hostname"] == "service.example"
+    app = web.Application()
+    app.router.add_get("/mcp", upstream)
+    async with TestServer(app) as server:
+        port = server.port
+        resolver = AsyncMock(return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))])
+        monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolver)
+        async with mcp_http_client() as client:
+            response = await client.get(f"http://service.example:{port}/mcp")
+    assert response.status_code == 200
+    assert seen == [f"service.example:{port}"]
     assert resolver.await_count == 1
 
 

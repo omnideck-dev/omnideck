@@ -3,31 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from agent_core.events import AgentEvent
-from agent_core.skills import Skill
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
+from events import AgentEvent
 
-from ._models import AgentRunRequest
+from ._models import AgentRunRequest, RunAdditions
 
 if TYPE_CHECKING:
     from ._session import RunSession
-
-
-@dataclass(frozen=True, slots=True)
-class RunAdditions:
-    """What an extension adds to one root run.
-
-    Attributes:
-        skills: Granted to the root agent for this run only.
-        opening_events: Published in order inside the run, before its first
-            message.
-    """
-
-    skills: tuple[Skill, ...] = ()
-    opening_events: tuple[AgentEvent, ...] = ()
 
 
 class RunExtension(Protocol):
@@ -48,4 +32,4 @@ class RunExtension(Protocol):
     ) -> Sequence[AgentEvent]: ...
 
 
-__all__ = ["RunAdditions", "RunExtension"]
+__all__ = ["RunExtension"]

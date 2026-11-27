@@ -1,4 +1,4 @@
-"""Tests for anti-bot challenge detection helpers."""
+"""Tests for anti-bot challenge detection."""
 
 from __future__ import annotations
 
@@ -7,101 +7,116 @@ from typing import Any
 import pytest
 from playwright.async_api import Error as PlaywrightError
 
-from browser.core.challenges import (
-    ChallengeInfo,
-    detect_challenge,
-    is_cloudflare_challenge_response,
-)
+from browser import Browser, Tab
+from tests.unit.browser.fake_devtools import FakeDevToolsContext
 
 
 class _FakeMainFrame:
-    def __init__(self, *, interstitial: Any) -> None:
+    def __init__(self, page: _FakePage, *, interstitial: Any) -> None:
+        self.page = page
         self._interstitial = interstitial
 
-    async def evaluate(self, _script: str, _arg: Any = None) -> Any:
+    async def evaluate(self, script: str) -> Any:
+        if "innerWidth" in script:
+            return {"width": 1280, "height": 800}
         if isinstance(self._interstitial, Exception):
             raise self._interstitial
         return self._interstitial
 
 
-class _FakePage:
-    def __init__(self, *, interstitial: Any, url: str = "https://site.test/x") -> None:
-        self.main_frame = _FakeMainFrame(interstitial=interstitial)
-        self.url = url
-
-
 class _FakeResponse:
-    def __init__(self, headers: dict[str, str]) -> None:
+    def __init__(self, url: str, headers: dict[str, str]) -> None:
+        self.url = url
+        self.status = 200
         self.headers = headers
 
 
-@pytest.fixture(autouse=True)
-def _stub_native_evaluation(monkeypatch):
-    async def evaluate(frame, expression):
-        return await frame.evaluate(expression)
+class _FakePage:
+    def __init__(
+        self,
+        *,
+        interstitial: Any,
+        url: str = "https://site.test/x",
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self.main_frame = _FakeMainFrame(self, interstitial=interstitial)
+        self.frames = [self.main_frame]
+        self.url = url
+        self.context = FakeDevToolsContext()
+        self._headers = headers or {}
 
-    monkeypatch.setattr("browser.core.challenges.evaluate_frame", evaluate)
+    def is_closed(self) -> bool:
+        return False
+
+    def on(self, _event: str, _callback: Any) -> None:
+        return None
+
+    async def goto(self, url: str, **_kwargs: Any) -> _FakeResponse:
+        self.url = url
+        return _FakeResponse(url, self._headers)
+
+    async def wait_for_load_state(self, *_args: Any, **_kwargs: Any) -> None:
+        return None
+
+
+class _FakeBrowserContext:
+    def __init__(self, page: _FakePage) -> None:
+        self.pages = [page]
+
+    def on(self, _event: str, _callback: Any) -> None:
+        return None
+
+
+async def _challenge_after_selection(page: _FakePage):
+    tab = Tab(1, page)  # type: ignore[arg-type]
+    await tab.document()
+    return tab.challenge
+
+
+async def _challenge_after_navigation(headers: dict[str, str]):
+    page = _FakePage(interstitial=False, url="https://site.test/start", headers=headers)
+    browser = Browser(_FakeBrowserContext(page))  # type: ignore[arg-type]
+    tab = browser.get_tab(1)
+    await browser.navigate("https://site.test/next", tab=tab)
+    return tab.challenge
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
 async def test_detect_returns_cloudflare_for_dom_interstitial() -> None:
-    page = _FakePage(interstitial=True)
-    info = await detect_challenge(page)  # type: ignore[arg-type]
+    info = await _challenge_after_selection(_FakePage(interstitial=True))
     assert info is not None
     assert info.vendor == "cloudflare"
-    # The banner must route the agent to the fetch fallback.
     assert "fetch_url" in info.banner
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
 async def test_detect_returns_none_for_normal_page() -> None:
-    page = _FakePage(interstitial=False)
-    assert await detect_challenge(page) is None  # type: ignore[arg-type]
+    assert await _challenge_after_selection(_FakePage(interstitial=False)) is None
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
 async def test_detect_swallows_playwright_error() -> None:
-    # A probe that raises must be treated as "no challenge", not blow up.
     page = _FakePage(interstitial=PlaywrightError("context destroyed"))
-    assert await detect_challenge(page) is None  # type: ignore[arg-type]
+    assert await _challenge_after_selection(page) is None
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
 async def test_detect_via_url_token_without_dom_markers() -> None:
-    # The "Simple Page" variant has a generic title and no scaffold, but the
-    # URL still carries the challenge token — detection must catch it.
     page = _FakePage(interstitial=False, url="https://www.site.test/a?__cf_chl_rt_tk=abc123")
-    info = await detect_challenge(page)  # type: ignore[arg-type]
+    info = await _challenge_after_selection(page)
     assert info is not None
     assert info.vendor == "cloudflare"
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_detect_via_cf_mitigated_header() -> None:
-    page = _FakePage(interstitial=False)
-    resp = _FakeResponse({"cf-mitigated": "challenge"})
-    info = await detect_challenge(page, resp)  # type: ignore[arg-type]
+@pytest.mark.parametrize("value", ["challenge", "CAPTCHA"])
+async def test_navigation_detects_cf_mitigated_header(value: str) -> None:
+    info = await _challenge_after_navigation({"cf-mitigated": value})
     assert info is not None
     assert info.vendor == "cloudflare"
 
 
 @pytest.mark.unit
-def test_is_challenge_response_header_values() -> None:
-    assert is_cloudflare_challenge_response(_FakeResponse({"cf-mitigated": "challenge"}))  # type: ignore[arg-type]
-    assert is_cloudflare_challenge_response(_FakeResponse({"cf-mitigated": "CAPTCHA"}))  # type: ignore[arg-type]
-    assert not is_cloudflare_challenge_response(_FakeResponse({}))  # type: ignore[arg-type]
-    assert not is_cloudflare_challenge_response(_FakeResponse({"cf-mitigated": ""}))  # type: ignore[arg-type]
-    assert not is_cloudflare_challenge_response(None)
-
-
-@pytest.mark.unit
-def test_challenge_info_carries_only_vendor_and_banner() -> None:
-    # ChallengeInfo is the vendor-agnostic shape consumers depend on.
-    info = ChallengeInfo(vendor="cloudflare", banner="hi")
-    assert info.vendor == "cloudflare"
-    assert info.banner == "hi"
+@pytest.mark.parametrize("headers", [{}, {"cf-mitigated": ""}])
+async def test_navigation_without_challenge_header_is_not_a_challenge(headers: dict[str, str]) -> None:
+    assert await _challenge_after_navigation(headers) is None

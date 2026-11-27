@@ -4,22 +4,16 @@ import asyncio
 import json
 
 import pytest
-from aiohttp import web
 
 from conversations import load_events_jsonl
-from agent_core.events import get_current_agent_id
-from agent_core.providers import ChatDelta, ProviderError
-from agent_core.turn import get_conversation_id
-from goals import GoalStore
-from server._agent_run_routes import register_agent_run_routes
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._goals import GOAL_STORE_KEY
+from llm import ChatDelta, ProviderError
+from events import get_conversation_id, get_current_agent_id
 
-from ._support import assert_lifecycle, call, collect, payloads, reply
+from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, collect, payloads, reply
 
 
 @pytest.mark.parametrize("outcome", ["success", "stopped", "error"])
-async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_client, outcome, tmp_path):
+async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_client, outcome):
     h = harness
     release = asyncio.Event()
 
@@ -39,11 +33,7 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     h.provider.plan("leaf", stream)
     if outcome == "success":
         h.provider.plan("leaf", reply("finished"))
-    app = web.Application()
-    app[AGENT_RUNTIME_KEY] = h.manager
-    app[GOAL_STORE_KEY] = GoalStore(tmp_path / "session-goals")
-    register_agent_run_routes(app)
-    client = await aiohttp_client(app)
+    client = await aiohttp_client(app_for(h), headers=SAME_ORIGIN)
     request = {"conversation_id": "contract", "profile_id": "leaf", "message": "work"}
     initial = await client.post("/api/chat", json=request)
     assert initial.status == 200

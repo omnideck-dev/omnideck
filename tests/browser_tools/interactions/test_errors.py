@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from tools.browser import BrowserToolError, browse_page, click, fill_field, select_option
+from browser import BrowserToolError
+from tools import browse_page, click, fill_field, select_option
 
 from .._helpers import find_ref
 

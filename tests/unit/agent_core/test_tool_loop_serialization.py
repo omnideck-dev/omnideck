@@ -2,7 +2,7 @@
 
 These tests mock the provider to emit tool_calls and verify that tool
 results are stored as plain strings in tool messages — Pydantic models are
-normalized via _normalize_tool_result and str()-converted, exceptions become
+normalized to plain data and str()-converted, exceptions become
 their string representation, and dicts are str()-converted.
 
 Additional tests verify that thinking content is always persisted in the
@@ -14,16 +14,21 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from contextlib import nullcontext
 from tests.unit.agent_core._execution_inputs import execution_inputs
 
-from agent_core.context import ConversationHistory
-from agent_core.events import agent_span
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.providers._models import ChatMessage, ChatResponse, TokenUsage
-from agent_core.turn import AgentExecutor
-from agent_core.agent import Agent
-from tools.virtual_computer.models import ApplyPatchResult
+from conversations import ConversationHistory
+from agent_core import agent_span
+from agent_core import AgentCapabilities
+from llm import ChatMessage, ChatResponse, TokenUsage
+from agent_core import AgentExecutor
+from agent_core import Agent
+from pydantic import BaseModel
+
+
+class ApplyPatchResult(BaseModel):
+    success: bool
+    file_path: str
+    error: str | None = None
 
 
 def _make_response(
@@ -32,7 +37,7 @@ def _make_response(
     tool_calls: list[dict[str, Any]] | None = None,
 ) -> ChatResponse:
     """Build a normalized ChatResponse for testing."""
-    from agent_core.providers._models import ToolCall, ToolCallFunction
+    from llm import ToolCall, ToolCallFunction
 
     tc_list = None
     if tool_calls:
@@ -75,8 +80,6 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
@@ -115,8 +118,6 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
@@ -142,8 +143,6 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
     resp1 = _make_response(tool_calls=[{"name": "explode", "arguments": {"x": 1}}])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def explode(x: int) -> str:
@@ -167,8 +166,6 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
     """Async tool returning a dict should serialize under result without extra conversion."""
     resp1 = _make_response(tool_calls=[{"name": "run_bash_cmd", "arguments": {"cmd": "echo hi"}}])
     resp2 = _make_response(content="done")
-
-    import agent_core.turn._execution as mod
 
     provider = _ProviderScript([resp1, resp2])
 
@@ -197,8 +194,6 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
 async def test_thinking_always_persisted_in_history(monkeypatch):
     """Thinking content is always stored in the assistant message."""
     resp = _make_response(content="hello", thinking="deep thought")
-
-    import agent_core.turn._execution as mod
 
     provider = _ProviderScript([resp])
 

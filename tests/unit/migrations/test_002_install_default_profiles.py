@@ -1,10 +1,17 @@
 """Tests for migration 002: install default agent profiles."""
 
 import json
+from pathlib import Path
 
 import pytest
 
-from migrations._002_install_default_profiles import _DEFAULT_PROFILES_DIR, migrate
+from tests.unit.migrations.support import run_migration
+
+_DEFAULT_PROFILES_DIR = Path(__file__).resolve().parents[3] / "agents" / "default_profiles"
+
+
+def migrate(state_dir):
+    run_migration("002_install_default_profiles", state_dir)
 
 
 @pytest.fixture()

@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from agent_core.events import AgentEvent, IterationPayload, UserMessagePayload
-from conversations import ConversationChange
-from conversations._events_log import EventsLogWriter
-from conversations._store import (
+from events import AgentEvent, IterationPayload, UserMessagePayload
+from conversations import (
+    ConversationChange,
+    EventsLogWriter,
     archive_conversation,
     delete_conversation,
     ensure_conversation,
@@ -28,10 +27,8 @@ pytestmark = [pytest.mark.unit]
 
 
 @pytest.fixture()
-def conv_root(tmp_path: Path) -> Iterator[Path]:
-    root = tmp_path / "conversations"
-    with patch("conversations._store._get_conversations_dir", return_value=root):
-        yield root
+def conv_root(tmp_path: Path) -> Path:
+    return tmp_path / "conversations"
 
 
 @pytest.fixture()

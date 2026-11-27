@@ -58,9 +58,9 @@ class GoalActivityFeed:
 GOAL_FEED_KEY: web.AppKey[GoalActivityFeed] = web.AppKey("goal_feed", GoalActivityFeed)
 
 
-def create_goal_store(app: web.Application) -> GoalRunExtension:
-    """Create the goal store and return the run extension the agent runtime needs."""
-    store = GoalStore(conversations_dir())
+def create_goal_store(app: web.Application, store: GoalStore | None = None) -> GoalRunExtension:
+    """Install the goal store, saved with conversations unless one is given, and return its run extension."""
+    store = store if store is not None else GoalStore(conversations_dir())
     app[GOAL_STORE_KEY] = store
     return GoalRunExtension(store, enabled=goals_enabled)
 

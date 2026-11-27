@@ -7,11 +7,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from agent_core.control import StopRequestedError
-from agent_core.events import AgentEvent, GoalEventPayload, GoalTransitionData, GoalWakeupData
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunAdditions, RunSession
+from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunSession, StopRequestedError
+from events import AgentEvent
 
+from ._events import GoalEventPayload, GoalTransitionData, GoalWakeupData
 from ._models import GoalNext, WakeReason
 from ._skill import goal_skill
 from ._store import GoalStore

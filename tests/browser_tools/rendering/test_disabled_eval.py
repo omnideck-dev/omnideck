@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from config import load_config
-from tools.browser import browse_page, click, execute_javascript, fill_field, read_page, save_page_content, scroll_page
+from settings import load_config
+from tools import browse_page, click, execute_javascript, fill_field, read_page, save_page_content, scroll_page
 
 from .._helpers import find_ref
 

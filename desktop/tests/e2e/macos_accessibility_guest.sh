@@ -665,4 +665,4 @@ fi
 
 test_status=passed
 current_step=complete
-printf 'PASS: macOS package smoke, setup/recovery, Custom App restart, native boundaries, and DMG lifecycle completed.\n'
+printf 'PASS: macOS package smoke, server/_setup/recovery, Custom App restart, native boundaries, and DMG lifecycle completed.\n'

@@ -6,10 +6,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from agent_core.tools import SchemaTool
-from brokering.mcp_protocol import discover
-from brokering.supervisor._operation_metadata import catalog_digest
-from brokering.discovery import MAX_CATALOG_BYTES, parse_discovered_operations
+from tool_schemas import SchemaTool
+from brokering import discover, parse_discovered_operations
+
+MAX_CATALOG_BYTES = 1024 * 1024
 
 
 def descriptor(**overrides):
@@ -53,7 +53,7 @@ async def test_discovery_retains_rejected_tools_without_disabling_valid_siblings
     wire = [{**entry, "unavailable_reason": None} for entry in original]
     restored = parse_discovered_operations(json.dumps(wire))
     assert restored[1].unavailable_reason == rejected.unavailable_reason
-    assert catalog_digest(restored) == catalog_digest((good, rejected))
+    assert [operation.public_dict() for operation in restored] == original
     if schema["type"] == "object":
         with pytest.raises(ValueError, match="schema"):
             SchemaTool("rejected", "", schema, AsyncMock())

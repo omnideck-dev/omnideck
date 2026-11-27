@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path
 import fcntl
 
-from brokering.migrations._001_operation_grants import migrate as _broker_operation_grants
+from supervisor import migrate as _broker_operation_grants
 
 from migrations._001_task_agent_to_profile import migrate as _001_task_agent_to_profile
 from migrations._002_install_default_profiles import migrate as _002_install_default_profiles
@@ -57,7 +57,12 @@ def _migration_plan(vault_dir: Path) -> list[tuple[str, Callable[[Path], None]]]
     ]
 
 
-def run_migrations(state_dir: Path, vault_dir: Path) -> None:
+def run_migrations(
+    state_dir: Path,
+    vault_dir: Path,
+    *,
+    plan: Callable[[Path], list[tuple[str, Callable[[Path], None]]]] = _migration_plan,
+) -> None:
     """Import legacy histories without replay, then run before either service.
 
     Existing app IDs are unchanged. The old vault ledger is read-only historical
@@ -76,4 +81,4 @@ def run_migrations(state_dir: Path, vault_dir: Path) -> None:
         imported = {f"broker:{name}" for name in _load_applied(vault_dir)}
         if imported - applied:
             _save_applied(state_dir, applied | imported)
-        run_migration_plan(state_dir, _migration_plan(vault_dir))
+        run_migration_plan(state_dir, plan(vault_dir))

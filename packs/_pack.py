@@ -26,19 +26,9 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
-from agents._agent_profiles import (
-    AgentProfile,
-    get_agent_profile,
-    list_agent_profiles,
-    save_agent_profile,
-)
-from skills._policy import grants_restricted_tool_category, is_reserved_skill_id
-from skills._store import (
-    SkillRecord,
-    get_skill_record,
-    list_skill_records,
-    save_skill_record,
-)
+from agents import AgentProfile, get_agent_profile, list_agent_profiles, save_agent_profile
+from skills import grants_restricted_tool_category, is_reserved_skill_id
+from skills import SkillRecord, get_skill_record, list_skill_records, save_skill_record
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +39,7 @@ PACK_VERSION = 1
 def _portable_categories(categories: list[str]) -> list[str]:
     # Connection identities are local authority, not portable permissions.
     # Neither old broad grants nor same-ID connections may attach on import.
-    from migrations._016_connection_tool_categories import LEGACY
+    from migrations import LEGACY
 
     return [cid for cid in categories if not cid.startswith("integration:") and cid not in LEGACY]
 

@@ -1,0 +1,69 @@
+"""Test doubles for the services the server reaches outside the process."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+HEADERS = {"X-Requested-With": "XMLHttpRequest"}
+
+
+class FakeIntegrationService:
+    """Answers discovery with the connections a test sets."""
+
+    def __init__(self, connections: list[dict] | None = None) -> None:
+        self.connections = list(connections or [])
+
+    async def list_connections(self) -> list[dict]:
+        return list(self.connections)
+
+
+async def supervisor_not_running(verb: str, args: dict) -> dict:
+    raise FileNotFoundError("app.sock")
+
+
+class FakeSupervisor:
+    """Records every request and answers from a per-verb handler."""
+
+    def __init__(self, **handlers) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.handlers = handlers
+
+    async def __call__(self, verb: str, args: dict) -> dict:
+        self.calls.append((verb, args))
+        handler = self.handlers.get(verb)
+        if handler is None:
+            raise AssertionError(f"unexpected supervisor call: {verb}")
+        if isinstance(handler, BaseException):
+            raise handler
+        result = handler(args) if callable(handler) else handler
+        if hasattr(result, "__await__"):
+            result = await result
+        return result
+
+
+class ActivityStream:
+    """Reads the app-wide activity stream one message at a time."""
+
+    def __init__(self, response) -> None:
+        self.response = response
+
+    @classmethod
+    async def open(cls, client) -> "ActivityStream":
+        response = await client.get("/api/chat/activity")
+        assert response.status == 200
+        return cls(response)
+
+    async def next(self, *, skip: tuple[str, ...] = (), timeout: float = 2) -> dict:
+        async with asyncio.timeout(timeout):
+            while True:
+                line = await self.response.content.readline()
+                if not line:
+                    raise EOFError("activity stream closed")
+                if line.startswith(b"data: "):
+                    message = json.loads(line[len(b"data: "):])
+                    if message["type"] not in skip:
+                        return message
+
+    def close(self) -> None:
+        self.response.close()

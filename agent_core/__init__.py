@@ -1,38 +1,45 @@
-"""Public exports for the reusable agent execution core.
+"""The agent loop: one agent's model calls, tool calls, hooks, and context management."""
 
-This module re-exports commonly used helpers for convenience.
-"""
-
-from .agent import Agent
-from .agent_capabilities import AgentCapabilities
-from .control import ExecutionControl
-from .context import ContextManager, ConversationHistory
-from .hooks import (
+from ._agent import Agent
+from ._agent_capabilities import AgentCapabilities, get_active_agent_capabilities
+from ._context import ContextManager, ContextStats, ContextStrategy, History, TriggerPoint, estimate_tokens
+from ._hooks import (
     BudgetGuard,
     ContextHook,
     LoggingHook,
+    LoadedSkillHook,
     LoopDetector,
+    NudgeHook,
     StopHook,
+    ToolResultCapHook,
     default_hooks,
 )
-from .turn import AgentExecutor, ExecutionContext, ExecutionResult
-from .providers import LLMRuntimeStats, llm_runtime_stats
+from ._span import agent_span
+from ._turn import AgentExecutor, ExecutionContext, ExecutionResult, ToolLoopError, get_execution_context
 
 __all__ = [
     "Agent",
     "AgentCapabilities",
-    "ExecutionControl",
+    "AgentExecutor",
     "BudgetGuard",
     "ContextHook",
     "ContextManager",
-    "ConversationHistory",
-    "LLMRuntimeStats",
-    "LoggingHook",
-    "LoopDetector",
-    "StopHook",
-    "default_hooks",
-    "llm_runtime_stats",
-    "AgentExecutor",
+    "ContextStats",
+    "ContextStrategy",
     "ExecutionContext",
     "ExecutionResult",
+    "History",
+    "LoadedSkillHook",
+    "LoggingHook",
+    "LoopDetector",
+    "NudgeHook",
+    "StopHook",
+    "ToolLoopError",
+    "ToolResultCapHook",
+    "TriggerPoint",
+    "agent_span",
+    "default_hooks",
+    "estimate_tokens",
+    "get_active_agent_capabilities",
+    "get_execution_context",
 ]

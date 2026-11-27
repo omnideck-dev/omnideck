@@ -2,18 +2,19 @@
 
 This file ensures that a local .env file is loaded before tests run so that
 environment-variable-driven configuration works consistently in tests.
-It also redirects conversation persistence to a temp directory so tests
-never write to the real ~/.omnideck/conversations/ location.
+It also points the app home folder at a temp directory so tests never
+read or write real app state.
 """
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from dotenv import load_dotenv
+
+from settings import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +31,8 @@ def _load_env_for_tests() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_conversations(tmp_path: Path) -> None:
-    """Redirect all conversation persistence to a temp directory.
-
-    Prevents tests from reading or writing the real conversations store.
-    """
-    with patch(
-        "conversations._store._get_conversations_dir",
-        return_value=tmp_path / "conversations",
-    ):
-        yield
+def _isolate_home_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(tmp_path))
+    load_config.cache_clear()
+    yield
+    load_config.cache_clear()

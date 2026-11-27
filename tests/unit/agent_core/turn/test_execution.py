@@ -1,4 +1,4 @@
-"""Tests for the turn execution engine (agent_core.turn._execution).
+"""Tests for the turn execution engine.
 
 Covers the full AgentExecutor.execute loop: provider calls, tool execution, hook
 invocation order, history mutation, and stop/error propagation.
@@ -8,28 +8,17 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.unit.agent_core._execution_inputs import bound_sink, execution_inputs
 
-import agent_core.turn._execution as _execution
-from agent_core.agent import Agent
-from agent_core.context import ConversationHistory
-from agent_core.providers._models import (
-    ChatDelta,
-    ChatMessage,
-    ChatResponse,
-    ProviderError,
-    TokenUsage,
-    ToolCall,
-    ToolCallFunction,
-)
-from agent_core.agent_capabilities import AgentCapabilities, _active_agent_capabilities
-from agent_core.turn._execution import ToolLoopError, AgentExecutor
-from agent_core.control import StopRequestedError
-
-_MOD = "agent_core.turn._execution"
+from agent_core import Agent
+from conversations import ConversationHistory
+from llm import ChatDelta, ChatMessage, ChatResponse, ProviderError, TokenUsage, ToolCall, ToolCallFunction
+from agent_core import AgentCapabilities, get_execution_context
+from agent_core import ToolLoopError, AgentExecutor
+from events import StopRequestedError
 
 
 # ---------------------------------------------------------------------------
@@ -158,37 +147,26 @@ def tool_concurrency():
 
 
 @pytest.fixture
-def _patch_publish_event():
+def published_spy(_events_first_test_bridge):
     """Spy that captures published events for tests that need to assert on them.
 
-    The shared agent_core conftest already forwards published events into the
-    test's ConversationHistory. This fixture additionally wraps the
-    forwarder so individual tests can inspect calls. Not autouse — most
-    tests don't need to introspect events.
+    Not autouse — most tests don't need to introspect events.
     """
-    real_publish = _execution.publish_event
-
-    def spy(event):
-        spy.mock(event)
-        real_publish(event)
-
-    spy.mock = MagicMock()
-    with patch.object(_execution, "publish_event", spy):
-        yield spy.mock
+    spy = MagicMock()
+    _events_first_test_bridge.observers.append(spy)
+    return spy
 
 
 def _activate_agent_capabilities(tools: list[Callable[..., Any]]):
-    """Set up the AgentCapabilities context var with the given tools."""
-    state = AgentCapabilities(base_tools=tools)
-    return _active_agent_capabilities.set(state)
+    """Bind an AgentCapabilities with the given tools."""
+    return bound_sink(MagicMock(), capabilities=AgentCapabilities(base_tools=tools))
 
 
 @pytest.fixture(autouse=True)
 def _agent_capabilities():
     """Provide a default AgentCapabilities with _dummy_tool."""
-    token = _activate_agent_capabilities([_dummy_tool])
-    yield
-    _active_agent_capabilities.reset(token)
+    with _activate_agent_capabilities([_dummy_tool]):
+        yield
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +241,7 @@ async def test_multiple_tool_calls_sequential() -> None:
     assert tool_msgs[1]["content"] == "result:b"
 
 
-async def test_streaming_deltas_published(_patch_publish_event: MagicMock) -> None:
+async def test_streaming_deltas_published(published_spy: MagicMock) -> None:
     """Streaming deltas are published as events before the final response."""
     streamed_turn: list[ChatDelta | ChatResponse] = [
         ChatDelta(content="Hel"),
@@ -281,12 +259,12 @@ async def test_streaming_deltas_published(_patch_publish_event: MagicMock) -> No
     # Two content delta events stream before the final response.
     delta_calls = [
         c
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if hasattr(c.args[0].payload, "delta") and c.args[0].payload.delta is True
     ]
     assert len(delta_calls) == 2
     turn_end_calls = [
-        c for c in _patch_publish_event.call_args_list if getattr(c.args[0].payload, "type", None) == "turn_end"
+        c for c in published_spy.call_args_list if getattr(c.args[0].payload, "type", None) == "turn_end"
     ]
     assert turn_end_calls == []
 
@@ -473,8 +451,7 @@ async def test_stop_requested_propagates() -> None:
     async def _stopping_tool(x: str) -> str:
         raise StopRequestedError()
 
-    token = _activate_agent_capabilities([_stopping_tool])
-    try:
+    with _activate_agent_capabilities([_stopping_tool]):
         provider = FakeProvider(
             [
                 _tool_call_response("_stopping_tool", {"x": "go"}),
@@ -485,8 +462,6 @@ async def test_stop_requested_propagates() -> None:
         with pytest.raises(StopRequestedError):
             execution = await AgentExecutor().execute(history=history, agent=_make_agent(), **execution_inputs(provider, 1))
             execution.raise_for_status()
-    finally:
-        _active_agent_capabilities.reset(token)
 
 
 async def test_tool_error_wrapped_in_tool_loop_error() -> None:
@@ -495,8 +470,7 @@ async def test_tool_error_wrapped_in_tool_loop_error() -> None:
     async def _broken_tool(x: str) -> str:
         raise ValueError("tool broke")
 
-    token = _activate_agent_capabilities([_broken_tool])
-    try:
+    with _activate_agent_capabilities([_broken_tool]):
         provider = FakeProvider(
             [
                 _tool_call_response("_broken_tool", {"x": "go"}),
@@ -507,8 +481,6 @@ async def test_tool_error_wrapped_in_tool_loop_error() -> None:
         with pytest.raises(ToolLoopError):
             execution = await AgentExecutor().execute(history=history, agent=_make_agent(), **execution_inputs(provider, 1))
             execution.raise_for_status()
-    finally:
-        _active_agent_capabilities.reset(token)
 
 
 async def test_non_retryable_provider_error_raises_immediately() -> None:
@@ -631,8 +603,7 @@ async def test_parallel_tool_failure_recorded_as_result(tool_concurrency: MagicM
     async def _failing_tool(x: str) -> str:
         raise ValueError("nope")
 
-    token = _activate_agent_capabilities([_dummy_tool, _failing_tool])
-    try:
+    with _activate_agent_capabilities([_dummy_tool, _failing_tool]):
         response = ChatResponse(
             message=ChatMessage(
                 content=None,
@@ -655,8 +626,6 @@ async def test_parallel_tool_failure_recorded_as_result(tool_concurrency: MagicM
         assert len(tool_msgs) == 2
         error_msg = next(m for m in tool_msgs if m["tool_call_id"] == "c2")
         assert "nope" in error_msg["content"]
-    finally:
-        _active_agent_capabilities.reset(token)
 
 
 async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -> None:
@@ -666,8 +635,7 @@ async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -
     async def _stopping_tool(x: str) -> str:
         raise StopRequestedError()
 
-    token = _activate_agent_capabilities([_dummy_tool, _stopping_tool])
-    try:
+    with _activate_agent_capabilities([_dummy_tool, _stopping_tool]):
         response = ChatResponse(
             message=ChatMessage(
                 content=None,
@@ -684,8 +652,6 @@ async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -
         with pytest.raises(StopRequestedError):
             execution = await AgentExecutor().execute(history=history, agent=_make_agent(), **execution_inputs(provider, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1))
             execution.raise_for_status()
-    finally:
-        _active_agent_capabilities.reset(token)
 
 
 # ---------------------------------------------------------------------------
@@ -693,7 +659,7 @@ async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -
 # ---------------------------------------------------------------------------
 
 
-async def test_provider_error_publishes_error_event(_patch_publish_event: MagicMock) -> None:
+async def test_provider_error_publishes_error_event(published_spy: MagicMock) -> None:
     """A non-retryable provider error publishes an ErrorPayload before raising.
 
     Guards the regression where a mid-turn provider failure was swallowed and
@@ -713,7 +679,7 @@ async def test_provider_error_publishes_error_event(_patch_publish_event: MagicM
         execution.raise_for_status()
 
     error_events = [
-        c.args[0] for c in _patch_publish_event.call_args_list if getattr(c.args[0].payload, "type", None) == "error"
+        c.args[0] for c in published_spy.call_args_list if getattr(c.args[0].payload, "type", None) == "error"
     ]
     assert len(error_events) == 1
     assert error_events[0].payload.message == "usage limit reached"
@@ -742,14 +708,13 @@ async def test_pre_set_external_stop_skips_provider_request() -> None:
     assert provider.calls == 0
 
 
-async def test_stop_mid_stream_persists_partial_iteration(_patch_publish_event: MagicMock) -> None:
+async def test_stop_mid_stream_persists_partial_iteration(published_spy: MagicMock) -> None:
     """Stopping mid-stream persists the streamed-so-far text as a stopped iteration."""
-    from agent_core.control import get_execution_control
 
     class _StreamThenStop:
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(content="par")
-            get_execution_control().stop()  # arm the stop before the next token arrives
+            get_execution_context().control.stop()  # arm the stop before the next token arrives
             yield ChatDelta(content="tial")
 
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
@@ -763,24 +728,23 @@ async def test_stop_mid_stream_persists_partial_iteration(_patch_publish_event: 
 
     stopped = [
         c.args[0]
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if getattr(c.args[0].payload, "type", None) == "iteration" and getattr(c.args[0].payload, "stopped", False)
     ]
     assert len(stopped) == 1
     assert stopped[0].payload.content == "partial"
 
 
-async def test_stop_during_thinking_only_stream_keeps_history_clean(_patch_publish_event: MagicMock) -> None:
+async def test_stop_during_thinking_only_stream_keeps_history_clean(published_spy: MagicMock) -> None:
     """A thinking-only partial captured by a stop is published as a stopped
     iteration event but never derives into provider-facing history — an
     assistant message with no content and no tool calls would be rejected
     by OpenAI-style providers on the next turn."""
-    from agent_core.control import get_execution_control
 
     class _ThinkThenStop:
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(thinking="planning")
-            get_execution_control().stop()
+            get_execution_context().control.stop()
             yield ChatDelta(thinking="more planning")
 
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
@@ -795,7 +759,7 @@ async def test_stop_during_thinking_only_stream_keeps_history_clean(_patch_publi
     # The event log keeps the partial for the UI...
     stopped = [
         c.args[0]
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if getattr(c.args[0].payload, "type", None) == "iteration" and getattr(c.args[0].payload, "stopped", False)
     ]
     assert len(stopped) == 1
@@ -806,18 +770,17 @@ async def test_stop_during_thinking_only_stream_keeps_history_clean(_patch_publi
     assert history.messages == [{"role": "user", "content": "hi"}]
 
 
-async def test_stop_after_final_delta_persists_full_answer(_patch_publish_event: MagicMock) -> None:
+async def test_stop_after_final_delta_persists_full_answer(published_spy: MagicMock) -> None:
     """A stop landing between the final delta and the iteration publish (the
     after_model window) must not lose the fully-streamed answer."""
-    from agent_core.hooks import StopHook
-    from agent_core.control import get_execution_control
+    from agent_core import StopHook
 
     class _StreamAll:
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(content="complete ")
             yield ChatDelta(content="answer")
             # Stop arrives after streaming finished, before after_model runs.
-            get_execution_control().stop()
+            get_execution_context().control.stop()
             yield _text_response("complete answer")
 
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
@@ -831,7 +794,7 @@ async def test_stop_after_final_delta_persists_full_answer(_patch_publish_event:
 
     stopped = [
         c.args[0]
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if getattr(c.args[0].payload, "type", None) == "iteration" and getattr(c.args[0].payload, "stopped", False)
     ]
     assert len(stopped) == 1
@@ -839,7 +802,7 @@ async def test_stop_after_final_delta_persists_full_answer(_patch_publish_event:
     assert history.messages[-1]["content"] == "complete answer"
 
 
-async def test_provider_error_mid_stream_persists_partial(_patch_publish_event: MagicMock) -> None:
+async def test_provider_error_mid_stream_persists_partial(published_spy: MagicMock) -> None:
     """A provider failure mid-stream keeps what already streamed: a truncated
     iteration event followed by the error event."""
 
@@ -858,10 +821,10 @@ async def test_provider_error_mid_stream_persists_partial(_patch_publish_event: 
         execution = await AgentExecutor().execute(history=history, agent=_make_agent(), **execution_inputs(provider, 1))
         execution.raise_for_status()
 
-    payload_types = [getattr(c.args[0].payload, "type", None) for c in _patch_publish_event.call_args_list]
+    payload_types = [getattr(c.args[0].payload, "type", None) for c in published_spy.call_args_list]
     stopped = [
         c.args[0]
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if getattr(c.args[0].payload, "type", None) == "iteration" and getattr(c.args[0].payload, "stopped", False)
     ]
     assert len(stopped) == 1
@@ -870,7 +833,7 @@ async def test_provider_error_mid_stream_persists_partial(_patch_publish_event: 
     assert payload_types.index("iteration") < payload_types.index("error")
 
 
-async def test_tool_failure_does_not_republish_completed_iteration(_patch_publish_event: MagicMock) -> None:
+async def test_tool_failure_does_not_republish_completed_iteration(published_spy: MagicMock) -> None:
     """A failure during tool execution must not re-persist the already-published
     iteration as a partial."""
 
@@ -884,14 +847,17 @@ async def test_tool_failure_does_not_republish_completed_iteration(_patch_publis
     provider = FakeProvider([streamed_turn])
     history = ConversationHistory([{"role": "user", "content": "go"}])
 
-    with patch(f"{_MOD}._run_tool_with_hooks", side_effect=RuntimeError("tool blew up")):
-        with pytest.raises(ToolLoopError):
-            execution = await AgentExecutor().execute(history=history, agent=_make_agent(), **execution_inputs(provider, 1))
-            execution.raise_for_status()
+    class _ToolRunnerBlowsUp:
+        def before_tool(self, tool_name: str, tool_arguments: dict[str, Any]) -> str | None:
+            raise RuntimeError("tool blew up")
+
+    with pytest.raises(ToolLoopError):
+        execution = await AgentExecutor().execute(history=history, hooks=[_ToolRunnerBlowsUp()], agent=_make_agent(), **execution_inputs(provider, 1))
+        execution.raise_for_status()
 
     iterations = [
         c.args[0]
-        for c in _patch_publish_event.call_args_list
+        for c in published_spy.call_args_list
         if getattr(c.args[0].payload, "type", None) == "iteration"
     ]
     assert len(iterations) == 1
@@ -899,7 +865,7 @@ async def test_tool_failure_does_not_republish_completed_iteration(_patch_publis
 
 
 async def test_nudge_during_final_response_is_delivered_before_execution_finishes():
-    from agent_core.hooks import NudgeHook
+    from agent_core import NudgeHook
 
     class LateReplyProvider(FakeProvider):
         async def chat_stream(self, **kwargs):

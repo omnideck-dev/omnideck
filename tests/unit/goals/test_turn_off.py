@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
 from goals import GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
 from scheduling import Scheduler

@@ -76,9 +76,9 @@ Stdlib only — no new dependency. Must be **cgroup-aware**, not just host-wide,
 
 **Routines — `tasks/_runner.py` / `tasks/_executor.py`:** `TaskExecutor.run()` already calls the same `AgentRuntime.start()` as chat, so unification is nearly free. Remove the independent admission check in `TaskRunner._tick()` (`tasks/_runner.py:172`, `if len(self._running) >= self._config.max_concurrent: break`) — every ready task result now calls `self._executor.run(...)` immediately, which queues on the shared pool exactly like a chat turn. `TaskRunner._running` remains as pure bookkeeping (cancellation/ownership tracking, `status` property) but stops being an admission gate. `RoutinesConfig.max_concurrent` (`config/__init__.py:143`, `config.yaml:48`) is soft-deprecated: parsed but ignored (log a warning if set to non-default) for one release, then removed. `TaskRunner.status["max_concurrent"]` (`_runner.py:139`) is replaced with the pool's live capacity/active counts.
 
-**Unaffected:** `parallel.max_concurrent` (`config.yaml:41-43`, `agent_core/turn/_execution.py:382`) stays completely independent — it bounds parallel *tool calls within one agent's turn*, not agent-run admission. A `spawn_agent` tool call that clears that semaphore still separately queues on the new pool.
+**Unaffected:** `parallel.max_concurrent` (`config.yaml:41-43`, `agent_core/_turn/_execution.py:382`) stays completely independent — it bounds parallel *tool calls within one agent's turn*, not agent-run admission. A `spawn_agent` tool call that clears that semaphore still separately queues on the new pool.
 
-### Event types (`agent_core/events/_models.py`)
+### Event types (`agent_core/_event_models.py`)
 
 Add `PoolQueuedPayload` / `PoolAdmittedPayload` to the existing `AgentEventPayload` discriminated union (same shape as neighboring payloads like `AgentStartedPayload`), fields: `tier: Literal["top_level", "subagent"]`. **Not** added to `conversations/_events_log.py`'s `_PERSISTED_TYPES` allow-list — queued state is transient live-UI state, not conversation content worth persisting per-conversation (mirrors how `content` deltas are excluded today).
 
@@ -123,7 +123,7 @@ Policy: when the flag is off, `resolve_pool_capacity()` ignores any stored overr
 - `agent_runtime/_runner.py` — `AgentRunner._invoke_child()`, pool wiring for Tier B
 - `agent_runtime/_session.py` — `RunSession.add_event()`/`create_child()` (no changes needed, but the design depends on their current behavior)
 - `tasks/_runner.py` — `TaskRunner._tick()`, admission-gate removal
-- `agent_core/events/_models.py` — new `PoolQueuedPayload`/`PoolAdmittedPayload`
+- `agent_core/_event_models.py` — new `PoolQueuedPayload`/`PoolAdmittedPayload`
 - `settings.py` — new settings fields
 - `server/_settings_routes.py`, `server/_feature_routes.py` — settings/flag wiring
 - `server/ui/src/components/SystemSettings.jsx` — override UI

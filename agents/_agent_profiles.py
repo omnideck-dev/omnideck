@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
-from config import load_config
+from settings import load_config
 from settings import load_settings
 
 logger = logging.getLogger(__name__)

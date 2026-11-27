@@ -17,7 +17,7 @@ def container_exec(script: str) -> str:
 
     Used for seeding state that has no HTTP API. The
     snippet executes in the same Python environment as the running app —
-    `from tasks import get_store` works, file writes land in the volume
+    `from routines import get_store` works, file writes land in the volume
     the app reads from.
 
     Runs as `omnideck` (the user the app runs as) so any files written
@@ -53,7 +53,7 @@ def push_file_to_container(host_path: str, container_path: str) -> None:
 def container_run_root(cmd: str) -> str:
     """Run a shell command inside the container as root.
 
-    For setup/teardown ops that need privileges the app user doesn't
+    For server/_setup/teardown ops that need privileges the app user doesn't
     have — chmod on broker-owned files in /run/cvault, /etc/hosts edits,
     process signals to the supervisor. Use sparingly; tests that touch
     state managed by the app should prefer `container_exec` (runs as

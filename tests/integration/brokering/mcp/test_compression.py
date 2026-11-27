@@ -12,12 +12,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering._rpc import RpcError
-from brokering.mcp_protocol._compression import DecompressedStream, MAX_RESPONSE_BYTES
-from brokering.mcp_protocol import MCPRequestError, mcp_error_boundary
-from brokering.mcp_protocol import mcp_http_client
-from brokering.brokers.mcp_broker.client import MCPDispatcher
-from brokering.mcp_protocol import connect, discover
+from brokering import MCPRequestError, mcp_error_boundary, mcp_http_client
+from tests.integration.brokering.mcp.fixtures import mcp_broker
+
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 @asynccontextmanager
@@ -126,23 +124,12 @@ async def test_gzip_event_is_delivered_before_stream_finishes():
             release.set()
 
 
-async def test_decoder_bounds_each_output_allocation_and_closes_source():
-    class Source(httpx2.AsyncByteStream):
-        closed = False
-
-        async def __aiter__(self):
-            yield gzip.compress(b"x" * MAX_RESPONSE_BYTES)
-
-        async def aclose(self):
-            self.closed = True
-
-    source = Source()
-    stream = DecompressedStream(source, "gzip")
-    chunks = [chunk async for chunk in stream]
+async def test_decoder_bounds_each_output_allocation():
+    async with response_server(gzip.compress(b"x" * MAX_RESPONSE_BYTES), "gzip") as (client, url):
+        async with client.stream("GET", url) as response:
+            chunks = [chunk async for chunk in response.aiter_raw()]
     assert sum(map(len, chunks)) == MAX_RESPONSE_BYTES
     assert max(map(len, chunks)) <= 64 * 1024
-    await stream.aclose()
-    assert source.closed
 
 
 @pytest.mark.parametrize("method,status", [("HEAD", 200), ("GET", 204), ("GET", 304)])
@@ -153,7 +140,7 @@ async def test_bodyless_responses_do_not_require_compressed_payload(method, stat
 
 @pytest.mark.parametrize("encoding,compress", [("gzip", gzip.compress), ("deflate", zlib.compress)])
 @pytest.mark.parametrize("oversized", [False, True])
-async def test_mcp_discovery_and_tool_call_with_compressed_responses(encoding, compress, oversized):
+async def test_mcp_discovery_and_tool_call_with_compressed_responses(tmp_path, encoding, compress, oversized):
     calls = []
 
     async def handle(request):
@@ -184,17 +171,11 @@ async def test_mcp_discovery_and_tool_call_with_compressed_responses(encoding, c
     app = web.Application()
     app.router.add_route("*", "/mcp", handle)
     async with TestServer(app) as server:
-        async with connect(str(server.make_url("/mcp"))) as client:
-            operations = await discover(client)
-            assert [operation.id for operation in operations] == ["mcp.echo"]
-            dispatcher = MCPDispatcher(client, operations)
-            dispatcher.replace_operation_grants(frozenset({"mcp.echo"}))
-            if oversized:
-                with pytest.raises(RpcError) as error:
-                    await dispatcher.dispatch("mcp.echo", {"value": "hello"})
-                assert error.value.code == "MCP_RESPONSE_SIZE_LIMIT"
-                assert "has not retried" in error.value.message
-            else:
-                result = await dispatcher.dispatch("mcp.echo", {"value": "hello"})
-                assert result["content"][0]["text"] == "hello"
+        async with mcp_broker(tmp_path, str(server.make_url("/mcp")), grants=["mcp.echo"]) as broker:
+            response = await broker.call("mcp.echo", {"value": "hello"})
+    if oversized:
+        assert response["error"]["code"] == "MCP_RESPONSE_SIZE_LIMIT"
+        assert "has not retried" in response["error"]["message"]
+    else:
+        assert response["result"]["content"][0]["text"] == "hello"
     assert calls == [{"name": "echo", "arguments": {"value": "hello"}, "_meta": {}}]

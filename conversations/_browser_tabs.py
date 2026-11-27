@@ -14,7 +14,7 @@ import json
 import logging
 from typing import TypedDict
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
 from ._store import _get_conv_dir
 
@@ -76,6 +76,7 @@ class BrowserTabsWriter:
         """Record a browser_screenshot event; ignore everything else."""
         if event.payload.type != "browser_screenshot":
             return
+        payload = event.payload.model_dump()
         try:
             if self._tabs is None:
                 path = _get_conv_dir(self._conversation_id) / _FILENAME
@@ -84,15 +85,14 @@ class BrowserTabsWriter:
                     loaded = json.loads(path.read_text(encoding="utf-8"))
                     if isinstance(loaded, dict):
                         self._tabs = loaded
-            payload = event.payload
-            shot = payload.screenshot
+            shot = payload["screenshot"]
             has_shot = shot is not None
             if shot is not None:
-                tab_id = str(payload.tab_id)
+                tab_id = str(payload["tab_id"])
                 self._tabs[tab_id] = {
                     "tab_id": tab_id,
-                    "url": payload.url,
-                    "title": payload.title,
+                    "url": payload["url"],
+                    "title": payload["title"],
                     "screenshot": shot,
                     "agent_id": event.agent_id,
                     "timestamp": event.timestamp.isoformat(),
@@ -102,8 +102,8 @@ class BrowserTabsWriter:
             # straight from the live page list, so a tab that's still open is
             # always in it and its fresh snapshot survives; one that has closed
             # is dropped here.
-            if payload.open_tab_ids is not None:
-                keep = {str(t) for t in payload.open_tab_ids}
+            if payload["open_tab_ids"] is not None:
+                keep = {str(t) for t in payload["open_tab_ids"]}
                 self._tabs = {k: v for k, v in self._tabs.items() if k in keep}
             elif not has_shot:
                 # Nothing to record and no open-tab set to reconcile against.

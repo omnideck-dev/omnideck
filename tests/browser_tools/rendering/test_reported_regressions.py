@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools.browser import browse_page, click, execute_javascript, fill_field
+from tools import browse_page, click, execute_javascript, fill_field
 
 from .._helpers import find_ref, page_body
 

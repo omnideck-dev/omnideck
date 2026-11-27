@@ -2,9 +2,9 @@
 
 import pytest
 
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.capabilities import AgentCapability
-from agent_core.skills._registry import Skill
+from agent_core import AgentCapabilities
+from tool_schemas import AgentCapability
+from tool_schemas import Skill
 
 
 def _make_tool(name: str):

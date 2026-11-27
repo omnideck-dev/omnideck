@@ -8,18 +8,18 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agent_runtime import AgentRuntime, AgentRunRequest
-from agents import AgentProfile
-from agents._agent_profiles import save_agent_profile
-from agent_core.events import AgentEvent, get_current_agent_id
-from agent_core.providers import ChatDelta, ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from skills._store import SkillRecord, save_skill_record
-from tool_catalog._categories import ToolCategory
-from agent_core.turn import get_conversation_id
-from agent_core.turn._models import _current_execution
+from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
+from agents import AgentProfile, save_agent_profile
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from events import get_conversation_id, get_current_agent_id
+from agent_core import get_execution_context
+from skills import SkillRecord, save_skill_record
+from tool_catalog import ToolCategory
 from conversations import ensure_conversation
 from goals import GoalStore
-from tasks._file_store import FileTaskStore
+from providers import get_provider, reset_provider
+from server import create_app
+from routines import FileTaskStore
 
 
 def reply(content="done", *, calls=()):
@@ -44,7 +44,7 @@ class ScriptedProvider:
         self.scripts[model].extend(steps)
 
     def take(self, kwargs):
-        execution = _current_execution.get()
+        execution = get_execution_context()
         request = {
             "run_id": execution.run_id if execution is not None else None,
             "parent_execution_id": execution.parent_execution_id if execution is not None else None,
@@ -78,14 +78,41 @@ class ScriptedProvider:
         return step
 
 
+def fake_provider(monkeypatch):
+    """A fresh FakeProvider that follows the e2e instruction protocol."""
+    monkeypatch.setenv("MOCK_LLM", "1")
+    reset_provider("fake")
+    provider = get_provider("fake")
+    reset_provider("fake")
+    return provider
+
+
+class WrappedProvider:
+    """Observe a provider's calls without changing what it returns."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    async def chat_stream(self, **kwargs):
+        async for chunk in self.inner.chat_stream(**kwargs):
+            yield chunk
+
+    async def chat(self, **kwargs):
+        return await self.inner.chat(**kwargs)
+
+
 @dataclass
 class Harness:
     manager: AgentRuntime
-    provider: ScriptedProvider
+    provider: object
     home: Path
     store: FileTaskStore
     config: object
     goals: GoalStore
+    factory: AgentFactory
     categories: dict = field(default_factory=dict)
     browser_calls: list = field(default_factory=list)
     exited_agents: list = field(default_factory=list)
@@ -130,6 +157,17 @@ class Harness:
         assert matching[-1]["run_id"] == info.run_id
         assert [r.seq for r in records] == list(range(1, len(records) + 1))
         return [r.event for r in records]
+
+
+def app_for(h, **services):
+    """The real application wired to the harness runtime and stores."""
+    services.setdefault("agent_runtime", h.manager)
+    services.setdefault("goal_store", h.goals)
+    services.setdefault("routine_store", h.store)
+    return create_app(**services)
+
+
+SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}
 
 
 async def collect(stream):

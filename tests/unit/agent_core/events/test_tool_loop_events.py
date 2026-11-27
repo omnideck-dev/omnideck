@@ -10,23 +10,12 @@ from __future__ import annotations
 from typing import Any, List
 
 import pytest
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.unit.agent_core._execution_inputs import make_context
 
-from agent_core.context import ConversationHistory
-from agent_core.events import (
-    AgentEvent,
-    ContentPayload,
-    IterationPayload,
-    ToolCallPayload,
-    ToolResultPayload,
-    agent_span,
-    reset_current_conversation,
-    set_current_conversation,
-)
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.providers._models import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from agent_core.turn import AgentExecutor
-from agent_core.agent import Agent
+from agent_core import Agent, AgentCapabilities, AgentExecutor
+from events import AgentEvent, ContentPayload, IterationPayload, ToolCallPayload, ToolResultPayload
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from conversations import ConversationHistory
 
 
 def _make_response(
@@ -104,13 +93,13 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    conv_token = set_current_conversation(history)
     try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([echo_tool])):
-            execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-            execution.raise_for_status()
+        execution = await AgentExecutor().execute(
+            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool]),
+            provider=provider, context=make_context(history),
+        )
+        execution.raise_for_status()
     finally:
-        reset_current_conversation(conv_token)
         await history.drain_observers()
 
     # Assert: at least two events: one model output and one tool_call
@@ -176,13 +165,13 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    conv_token = set_current_conversation(history)
     try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([echo_tool])):
-            execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-            execution.raise_for_status()
+        execution = await AgentExecutor().execute(
+            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool]),
+            provider=provider, context=make_context(history),
+        )
+        execution.raise_for_status()
     finally:
-        reset_current_conversation(conv_token)
         await history.drain_observers()
 
     iterations = [e.payload for e in captured if isinstance(e.payload, IterationPayload)]

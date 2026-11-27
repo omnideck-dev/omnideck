@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from textwrap import dedent
 
-from tools.browser import browse_page
+from tools import browse_page
 
 from .._helpers import page_body
 

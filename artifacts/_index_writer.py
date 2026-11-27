@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
 from ._store import record_artifact
 

@@ -5,11 +5,9 @@ import json
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import supervisor_client
-from brokering.brokers.llm_proxy.catalog import ModelProviderCatalogEntry
-from brokering.drivers import BrokerDriver
-from agent_core.providers._models import ChatDelta, ChatResponse
-from agent_core.providers._openai import OpenAIProvider
+from llm import ChatDelta, ChatResponse, provider_adapter
+from brokering import BrokerDriver, ModelProviderCatalogEntry, call_supervisor
+from tests.integration.supervisor.support import broker_pid
 
 
 async def test_model_requests_use_replaced_credentials_without_tool_grants(integration_app):
@@ -59,7 +57,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
             provider_protocol="openai",
             driver=BrokerDriver(
                 id="test.llm",
-                command=("python", "-m", "brokering.brokers.llm_proxy"),
+                command=("python", "-m", "brokers._llm_proxy"),
                 env_injection={"api_key": "LLM_API_KEY"},
             ),
             driver_config={"LLM_PROVIDER": "openai", "LLM_BASE_URL": str(upstream.make_url("/"))},
@@ -67,7 +65,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
         async with integration_app({entry.slug: entry}) as h:
 
             async def rpc(verb, args):
-                return await supervisor_client.call(verb, args, app_sock_path=h.supervisor.app_sock_path)
+                return await call_supervisor(verb, args, app_sock_path=h.supervisor.app_sock_path)
 
             added = await rpc(
                 "add",
@@ -78,8 +76,8 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                     "auth_blob": {"api_key": "old-local-key"},
                 },
             )
-            provider = OpenAIProvider(proxy_socket=added["socket"])
-            proc = h.supervisor._registry.get(entry.slug).broker.proc
+            provider = provider_adapter("openai_compat")(proxy_socket=added["socket"])
+            pid = broker_pid(added["socket"])
             messages = [{"role": "user", "content": "Hello"}]
             try:
                 before = await provider.chat(model="local", messages=messages)
@@ -87,7 +85,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                 await rpc(
                     "reconnect", {"id": entry.slug, "kind": "model_provider", "auth_blob": {"api_key": "new-local-key"}}
                 )
-                assert h.supervisor._registry.get(entry.slug).broker.proc is proc
+                assert broker_pid(added["socket"]) == pid
                 # Reuse the same SDK client after the live credential update.
                 chunks = [chunk async for chunk in provider.chat_stream(model="local", messages=messages)]
                 assert (

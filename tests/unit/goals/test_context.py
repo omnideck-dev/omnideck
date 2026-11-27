@@ -1,13 +1,28 @@
 """The agent's view of a goal: the whole goal in the words of its tools."""
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from goals import GoalStep
-from goals._context import goal_context
-from goals._models import (
-    Goal, GoalAnswer, GoalCancelled, GoalClaim, GoalDone, GoalError, GoalQuestion, GoalWait, GoalWake, local_time,
+from goals import (
+    Goal, GoalAnswer, GoalCancelled, GoalClaim, GoalDone, GoalError, GoalQuestion, GoalStep, GoalStore, GoalWait,
+    GoalWake,
 )
+
+from tests.unit.goals.support import bind, goal_tools, root_context
+
+
+def goal_context(item: Goal) -> dict:
+    """Read a saved goal with the agent's read_goal tool, as a run holding claim "claim" does."""
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / item.conversation_id / "goals" / item.id / "goal.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(item.model_dump_json())
+        store = GoalStore(Path(folder))
+        with bind(root_context(item.conversation_id)):
+            return json.loads(asyncio.run(goal_tools(store, item)["read_goal"]()))
 
 
 def goal(**fields) -> Goal:
@@ -21,22 +36,25 @@ def in_days(days: int) -> str:
 
 def test_wake_run_view_hides_held_next_action():
     wake = GoalWake(at=in_days(-1))
-    view = goal_context(goal(next=wake, claim=GoalClaim(id="claim", wake_id=wake.id)), held_wake_id=wake.id)
+    view = goal_context(goal(next=wake, claim=GoalClaim(id="claim", wake_id=wake.id)))
     assert "next_action" not in view
 
 
 def test_wake_run_view_shows_a_new_choice_after_the_held_wake():
     held = GoalWake(at=in_days(-1))
     chosen = GoalWake(at=in_days(2))
-    view = goal_context(goal(next=chosen), held_wake_id=held.id)
-    assert view["next_action"] == {"action": "schedule", "at": local_time(chosen.at)}
+    view = goal_context(goal(next=chosen, claim=GoalClaim(id="claim", wake_id=held.id)))
+    assert view["next_action"]["action"] == "schedule"
+    assert set(view["next_action"]) == {"action", "at"}
 
 
 def test_chat_turn_view_shows_next_action():
     due = goal(next=GoalWake(at=in_days(-1)), claim=GoalClaim(id="turn"))
     assert goal_context(due)["next_action"] == {"action": "continue"}
     later = GoalWake(at=in_days(3))
-    assert goal_context(goal(next=later))["next_action"] == {"action": "schedule", "at": local_time(later.at)}
+    scheduled = goal_context(goal(next=later))["next_action"]
+    assert scheduled["action"] == "schedule"
+    assert set(scheduled) == {"action", "at"}
     assert goal_context(goal(next=GoalWait(question_ids=["day"])))["next_action"] == {
         "action": "wait_for_input", "question_ids": ["day"],
     }

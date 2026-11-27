@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
 from agents import AgentProfile, get_agent_profile
-from agent_core.agent import Agent
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.providers import Provider
+from agent_core import Agent
+from agent_core import AgentCapabilities
+from llm import Provider
 from providers import get_provider
-from integrations.connection_cache import ConnectionSnapshot
+from integrations import ConnectionSnapshot
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name, tool_categories
-from tools.memory import load_memory
+from tools import load_memory
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,19 @@ class PreparedAgent:
 
 class AgentFactory:
     """Own application policy for profile, capability, and prompt composition."""
+
+    def __init__(
+        self,
+        *,
+        get_provider: Callable[[str], Provider] = get_provider,
+        tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]] = tool_categories,
+    ) -> None:
+        self._get_provider = get_provider
+        self._tool_categories = tool_categories
+
+    def provider(self, name: str) -> Provider:
+        """Return the provider client registered under ``name``."""
+        return self._get_provider(name)
 
     @staticmethod
     def resolve_profile(profile_id: str | None) -> AgentProfile:
@@ -70,7 +83,7 @@ class AgentFactory:
             instruction = (
                 f"\n── Memory (persisted across sessions) ──────────────────────────\n{lines}\n{sep}\n" + instruction
             )
-        return PreparedAgent(profile, agent, capabilities, get_provider(agent.provider), instruction)
+        return PreparedAgent(profile, agent, capabilities, self.provider(agent.provider), instruction)
 
     async def build_capabilities(
         self,
@@ -81,10 +94,10 @@ class AgentFactory:
         connections: ConnectionSnapshot = (),
     ) -> AgentCapabilities:
         """Build one run's state from agent settings, capabilities, and skills."""
-        from skills._policy import is_reserved_skill_id, is_restricted_tool_category
-        from agent_core.capabilities import AgentCapability
+        from skills import is_reserved_skill_id, is_restricted_tool_category
+        from tool_schemas import AgentCapability
 
-        categories = await tool_categories(connections)
+        categories = await self._tool_categories(connections)
 
         state = AgentCapabilities(
             _base_tools(
@@ -176,11 +189,11 @@ def _base_tools(
     *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any]
 ) -> list[Callable[..., Any]]:
     """Return always-on tools plus the profile's toggle-gated tool pairs."""
-    from tools.misc import datetime_tool
-    from tools.scratchpad import recall_from_scratchpad, save_to_scratchpad
-    from tools.virtual_computer.describe_image import describe_image
-    from tools.virtual_computer.file_output import send_file
-    from tools.virtual_computer.play_audio import play_audio
+    from tools import datetime_tool
+    from tools import recall_from_scratchpad, save_to_scratchpad
+    from tools import describe_image
+    from tools import send_file
+    from tools import play_audio
 
     tools: list[Callable[..., Any]] = [
         save_to_scratchpad,
@@ -191,11 +204,12 @@ def _base_tools(
         datetime_tool,
     ]
     if allow_spawn:
-        from agents._list_profiles_tool import list_agent_profiles
+        from agents import list_agent_profiles_tool
 
-        tools += [spawn_agent, list_agent_profiles]
+        tools += [spawn_agent, list_agent_profiles_tool]
     if allow_load_skills:
-        from skills._tools import list_available_skills, load_skill
+        from skills import list_available_skills
+        from ._load_skill import load_skill
 
         tools += [load_skill, list_available_skills]
     return tools
@@ -207,7 +221,7 @@ async def _restore_persisted_loaded_skills(
     *, categories: Mapping[str, ToolCategory] | None = None,
 ) -> None:
     """Resolve and restore the conversation's dynamically loaded skills."""
-    from skills._policy import is_reserved_skill_id
+    from skills import is_reserved_skill_id
 
     for skill_id in skill_ids:
         if is_reserved_skill_id(skill_id) or skill_id in agent_capabilities.skill_ids:

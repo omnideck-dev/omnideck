@@ -6,17 +6,10 @@ from typing import Any, List
 
 import pytest
 
-from agent_core.context import ConversationHistory
-from agent_core.events import (
-    AgentEvent,
-    UserMessagePayload,
-    agent_span,
-    reset_current_conversation,
-    set_current_conversation,
-)
-from agent_core.hooks._nudge_hook import NudgeHook
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.control import get_execution_control
+from events import AgentEvent, UserMessagePayload
+from conversations import ConversationHistory
+from agent_core import NudgeHook
+from tests.unit.agent_core._execution_inputs import bound_sink
 
 
 class _FakeHistory:
@@ -41,14 +34,12 @@ async def test_nudge_hook_publishes_user_message_event_when_nudges_present():
     conv = ConversationHistory(conversation_id="c1")
     conv.subscribe(_handler)
 
-    conv_token = set_current_conversation(conv)
     try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([])):
-            get_execution_control().nudge("first nudge")
-            get_execution_control().nudge("second nudge")
+        with bound_sink(conv) as context:
+            context.control.nudge("first nudge")
+            context.control.nudge("second nudge")
             await hook.before_model(history, iteration=1, agent_name="Test")
     finally:
-        reset_current_conversation(conv_token)
         await conv.drain_observers()
 
     nudge_events = [e.payload for e in captured if isinstance(e.payload, UserMessagePayload)]
@@ -70,12 +61,10 @@ async def test_nudge_hook_emits_nothing_when_queue_empty():
     conv = ConversationHistory(conversation_id="c1")
     conv.subscribe(_handler)
 
-    conv_token = set_current_conversation(conv)
     try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([])):
+        with bound_sink(conv):
             await hook.before_model(history, iteration=1, agent_name="Test")
     finally:
-        reset_current_conversation(conv_token)
         await conv.drain_observers()
 
     assert not any(isinstance(e.payload, UserMessagePayload) for e in captured)

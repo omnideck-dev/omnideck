@@ -5,21 +5,13 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from aiohttp import web
 
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
 from goals import GoalRunExtension, GoalStore
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._agent_run_routes import register_agent_run_routes
-from server._goals import GOAL_FEED_KEY, GOAL_STORE_KEY, GoalActivityFeed
-from server._settings_routes import register_settings_routes
-from server.aiohttp_app import cors_and_error_middleware
 from settings import goals_enabled, save_settings
 
 from tests.unit.goals.support import create, scheduled, waiting
-
-HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 
 
 class StoppableRunner:
@@ -35,19 +27,12 @@ class StoppableRunner:
 
 
 @pytest.fixture
-async def app_client(tmp_path, monkeypatch, aiohttp_client):
-    monkeypatch.setattr("settings._settings_path", lambda: tmp_path / "settings.json")
+async def app_client(tmp_path, start_server):
     save_settings({"goals_enabled": True})
     store = GoalStore(tmp_path / "goals")
     runner = StoppableRunner()
     runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=goals_enabled)])
-    app = web.Application(middlewares=[cors_and_error_middleware])
-    app[GOAL_STORE_KEY] = store
-    app[GOAL_FEED_KEY] = GoalActivityFeed(store, goals_enabled)
-    app[AGENT_RUNTIME_KEY] = runtime
-    register_agent_run_routes(app)
-    register_settings_routes(app)
-    client = await aiohttp_client(app, headers=HEADERS)
+    client = await start_server(agent_runtime=runtime, goal_store=store)
     yield client, store, runtime, runner
     await runtime.close()
 

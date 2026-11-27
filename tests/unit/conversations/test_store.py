@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from conversations._store import (
+from conversations import (
     archive_conversation,
     clear_folder_from_conversations,
     conversation_exists,
@@ -27,13 +26,7 @@ from conversations._store import (
 
 @pytest.fixture()
 def _conv_dir(tmp_path: Path) -> Path:
-    """Patch the conversations directory to a temp directory."""
-    conv_dir = tmp_path / "conversations"
-    with patch(
-        "conversations._store._get_conversations_dir",
-        return_value=conv_dir,
-    ):
-        yield conv_dir
+    return tmp_path / "conversations"
 
 
 def _seed_events_jsonl(

@@ -21,7 +21,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from config import load_config
+from settings import load_config
 
 from ._models import ArtifactEntry, ArtifactsIndex, ArtifactView
 

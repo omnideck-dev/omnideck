@@ -7,19 +7,13 @@ import logging
 
 from aiohttp import web
 
-from agents._agent_profiles import (
-    AgentProfile,
-    delete_agent_profile,
-    duplicate_agent_profile,
-    get_agent_profile,
-    list_agent_profiles,
-    save_agent_profile,
-)
-from browser.profile_store import EMPTY_BROWSER_PROFILE_ID
-from browser.profile_store import BrowserProfileStore
+from agents import AgentProfile, delete_agent_profile, duplicate_agent_profile, get_agent_profile, list_agent_profiles, save_agent_profile
+from browser import EMPTY_BROWSER_PROFILE_ID
+from browser import BrowserProfileStore
 from server._browser_runtime import BROWSER_RUNTIME_KEY
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
 from server._integration_selections import save_selection_record
-from skills._policy import strip_reserved_skills, grants_restricted_tool_category
+from skills import strip_reserved_skills, grants_restricted_tool_category
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +169,7 @@ async def handle_profile_usage(request: web.Request) -> web.Response:
 def _get_profile_usage(profile_id: str) -> list[dict]:
     """Find routines/tasks referencing a profile."""
     try:
-        from tasks import get_store
+        from routines import get_store
 
         store = get_store()
     except RuntimeError:
@@ -210,8 +204,9 @@ async def handle_list_agents(_request: web.Request) -> web.Response:
     )
 
 
-def register_profile_routes(app: web.Application) -> None:
+def register_profile_routes(app: web.Application, *, supervisor: SupervisorCall = supervisor_call) -> None:
     """Register all profile API routes."""
+    app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/agents", handle_list_agents)
     app.router.add_route("GET", "/api/profiles", handle_list_profiles)
     app.router.add_route("POST", "/api/profiles", handle_create_profile)

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from agent_core.turn import get_execution_context
+from agent_runtime import get_execution_context
 
 from ._context import goal_context, next_action_view
 from ._models import Goal, GoalChoice, GoalQuestionChange, GoalStepChange

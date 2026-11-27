@@ -4,20 +4,31 @@ import asyncio
 
 import pytest
 
-from agent_core.context import ConversationHistory
-from agent_core.control import StopRequestedError
-from agent_core.turn import get_execution_context
+from conversations import ConversationHistory
+from events import StopRequestedError
+from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictError, RunPolicy
-from conversations import load_events_jsonl
-from providers._fake import FakeProvider
+from conversations import TerminalWriter, load_events_jsonl
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
+from ._support import fake_provider
+
 
 @pytest.fixture(autouse=True)
-def fake_provider(harness, monkeypatch):
-    provider = FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+def use_fake_provider(harness, monkeypatch):
+    harness.provider = fake_provider(monkeypatch)
+
+
+class FailingCleanupList(list):
+    def __init__(self, failure):
+        super().__init__()
+        self.failure = failure
+
+    def append(self, item):
+        super().append(item)
+        if len(self) == 1:
+            raise RuntimeError(self.failure)
 
 
 def _request(conversation="cleanup", *, lifetime="cached", message=None, profile="leaf"):
@@ -127,8 +138,6 @@ async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, m
     entered, release, finished, agent_finished = (asyncio.Event() for _ in range(4))
 
     if boundary == "observer":
-        from agent_runtime._session import TerminalWriter
-
         original = TerminalWriter.handle_event
 
         async def delayed_writer(self, event):
@@ -201,16 +210,16 @@ async def test_session_boundary_failure_releases_resources_and_allows_next_run(h
     with monkeypatch.context() as patch:
         if boundary == "hydration":
 
-            async def failed_load(_conversation_id):
+            def failed_load(_history, _events):
                 raise RuntimeError(failure)
 
-            patch.setattr(h.manager.conversations, "_load_history", failed_load)
+            patch.setattr(ConversationHistory, "seed_events", failed_load)
         elif boundary == "writer_setup":
 
-            def failed_writer(_conversation_id):
+            def failed_writer(_writer, _conversation_id):
                 raise RuntimeError(failure)
 
-            patch.setattr("agent_runtime._session.TerminalWriter", failed_writer)
+            patch.setattr(TerminalWriter, "__init__", failed_writer)
         elif boundary == "observer_drain":
             original = ConversationHistory.drain_observers
 
@@ -220,13 +229,7 @@ async def test_session_boundary_failure_releases_resources_and_allows_next_run(h
 
             patch.setattr(ConversationHistory, "drain_observers", failed_drain)
         else:
-            evict = h.manager.conversations._evict
-
-            async def failed_cleanup(conversation_id):
-                await evict(conversation_id)
-                raise RuntimeError(failure)
-
-            patch.setattr(h.manager.conversations, "_evict", failed_cleanup)
+            h.exited_conversations = FailingCleanupList(failure)
 
         handle = await h.manager.start(_request(lifetime=lifetime))
         result = await asyncio.wait_for(handle.wait(), 5)
@@ -339,8 +342,6 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
 async def test_forced_shutdown_awaits_cancellation_of_pending_event_writers(harness, monkeypatch):
     h = harness
     h.profile()
-    from agent_runtime._session import TerminalWriter
-
     original = TerminalWriter.handle_event
     entered, cancelled = asyncio.Queue(), asyncio.Queue()
     release_cleanup = asyncio.Event()

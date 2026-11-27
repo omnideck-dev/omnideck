@@ -42,8 +42,8 @@ def _invoke(
     script = f"""
 import asyncio
 import json
-from brokering.broker_client import IntegrationError
-from integrations.service import integration_service
+from brokering._broker_client import IntegrationError
+from integrations._service import integration_service
 
 async def main():
     try:

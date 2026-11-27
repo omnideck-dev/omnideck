@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from agent_core.hooks._result_cap import ToolResultCapHook
+from agent_core import ToolResultCapHook
 
 
 @pytest.fixture(autouse=True)
@@ -41,12 +41,11 @@ def test_parallel_results_get_distinct_paths(tmp_path):
     assert {p.read_text() for p in tmp_path.iterdir()} == {"a" * 2000, "b" * 2000}
 
 
-def test_spill_reaps_stale_files_past_ttl(tmp_path, monkeypatch):
-    monkeypatch.setattr("agent_core.hooks._result_cap._SPILL_TTL_SECONDS", 1)
+def test_spill_reaps_stale_files_past_ttl(tmp_path):
     hook = ToolResultCapHook(4096)
     first_notice = hook.after_tool("read_file", {}, "a" * 2000)
     stale_path = Path(re.search(r"temporary file: (.+)\n", first_notice)[1])
-    old = time.time() - 10
+    old = time.time() - 2 * 60 * 60
     os.utime(stale_path, (old, old))
 
     hook.after_tool("read_file", {}, "b" * 2000)

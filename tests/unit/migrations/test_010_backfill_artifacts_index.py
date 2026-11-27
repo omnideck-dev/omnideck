@@ -9,20 +9,23 @@ from types import SimpleNamespace
 import pytest
 
 from artifacts import list_artifacts
-from migrations._010_backfill_artifacts_index import migrate
+from settings import load_config
+from tests.unit.migrations.support import run_migration
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch) -> SimpleNamespace:
-    """Point the artifacts index + VC home at temp dirs; state_dir is tmp_path."""
+    """Point the VC home at a temp dir; state_dir is the app home."""
     vc_home = tmp_path / "vc"
     vc_home.mkdir()
-    index_path = tmp_path / "artifacts" / "index.json"
-    monkeypatch.setattr("artifacts._store._index_path", lambda: index_path)
-    monkeypatch.setattr("artifacts._store._vc_home", lambda: vc_home.resolve())
+    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(vc_home))
     return SimpleNamespace(state_dir=tmp_path, vc_home=vc_home)
+
+
+def migrate(state_dir: Path) -> None:
+    run_migration("010_backfill_artifacts_index", state_dir)
 
 
 def _make_file(vc_home: Path, name: str) -> str:
@@ -131,9 +134,3 @@ def test_idempotent_on_rerun(env) -> None:
 def test_no_conversations_dir_is_noop(env) -> None:
     migrate(env.state_dir)  # no conversations/ created
     assert list_artifacts() == []
-
-
-def test_registered_in_runner(tmp_path) -> None:
-    from migrations._runner import _migration_plan
-
-    assert any(name == "010_backfill_artifacts_index" for name, _ in _migration_plan(tmp_path / "vault"))

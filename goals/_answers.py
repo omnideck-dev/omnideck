@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 
-from agent_core.events import AgentEvent, GoalQuestionContext, UserMessagePayload
+from events import AgentEvent, GoalQuestionContext, UserMessagePayload
 
 from ._models import AcceptedGoalAnswer, GoalAnswerInput, GoalAnswerSubmission
 from ._store import GoalStore

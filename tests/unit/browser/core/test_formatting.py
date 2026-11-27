@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from browser.core.formatting import (
+from browser import (
+    RenderedDocument,
     format_javascript_result,
     format_page_header,
     format_rendered_document,
     format_save_result,
 )
-from browser.core.rendering import RenderedDocument
 
 
 @pytest.mark.unit

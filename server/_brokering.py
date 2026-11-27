@@ -1,10 +1,15 @@
 """Server-side connection-management client shared by route families."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any
 
-from brokering import supervisor_client
-from config import load_config
+from aiohttp import web
+
+from brokering import call_supervisor
+from settings import load_config
+
+SupervisorCall = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 async def supervisor_call(verb: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -17,6 +22,9 @@ async def supervisor_call(verb: str, args: dict[str, Any]) -> dict[str, Any]:
     # Keep the persisted configuration key stable across the package split.
     app_sock = load_config().integrations.app_sock_path
     return await asyncio.wait_for(
-        supervisor_client.call(verb, args, app_sock_path=app_sock),
+        call_supervisor(verb, args, app_sock_path=app_sock),
         timeout=90.0,
     )
+
+
+SUPERVISOR_CALL_KEY: web.AppKey[SupervisorCall] = web.AppKey("supervisor_call")

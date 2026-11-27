@@ -1,10 +1,10 @@
-"""Tests for agents._agent_profiles."""
+"""Tests for agent profiles."""
 
 import json
 
 import pytest
 
-from agents._agent_profiles import (
+from agents import (
     AgentProfile,
     apply_llm_config_to_profiles,
     delete_agent_profile,
@@ -13,21 +13,8 @@ from agents._agent_profiles import (
     get_default_profile,
     list_agent_profiles,
     save_agent_profile,
-    _profiles_dir,
 )
-
-
-@pytest.fixture(autouse=True)
-def _isolate_profiles(tmp_path, monkeypatch):
-    """Point profiles at a temp directory and stub settings per test."""
-    monkeypatch.setattr(
-        "agents._agent_profiles._profiles_dir",
-        lambda: tmp_path / "agent_profiles",
-    )
-    monkeypatch.setattr(
-        "agents._agent_profiles.load_settings",
-        lambda: {"default_agent": "omnideck"},
-    )
+from settings import save_settings
 
 
 def _make_profile(**overrides):
@@ -266,12 +253,9 @@ class TestGetDefaultProfile:
         p = get_default_profile()
         assert p.id == "omnideck"
 
-    def test_honors_non_omnideck_default(self, monkeypatch):
+    def test_honors_non_omnideck_default(self):
         """Returns whichever profile is configured as default_agent."""
-        monkeypatch.setattr(
-            "agents._agent_profiles.load_settings",
-            lambda: {"default_agent": "code_expert"},
-        )
+        save_settings({"default_agent": "code_expert"})
         save_agent_profile(_make_profile(id="code_expert", name="Code Expert"))
         p = get_default_profile()
         assert p.id == "code_expert"
@@ -286,12 +270,8 @@ class TestGetDefaultProfile:
 class TestLegacySystemFieldStripped:
     """Legacy 'system' field is stripped on load."""
 
-    def test_system_field_ignored(self, tmp_path, monkeypatch):
+    def test_system_field_ignored(self, tmp_path):
         """Old profiles with 'system' field load without error."""
-        monkeypatch.setattr(
-            "agents._agent_profiles._profiles_dir",
-            lambda: tmp_path / "agent_profiles",
-        )
         d = tmp_path / "agent_profiles"
         d.mkdir(parents=True)
         data = {"id": "old", "name": "Old", "model": "m", "system": True}

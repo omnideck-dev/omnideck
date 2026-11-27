@@ -137,15 +137,9 @@ def last_tool(request):
     return next(message['content'] for message in reversed(request['messages']) if message['role'] == 'tool')
 
 
-async def test_scheduled_goal_comes_back_to_the_step_in_progress_and_its_notes(tmp_path, monkeypatch):
+async def test_scheduled_goal_comes_back_to_the_step_in_progress_and_its_notes(tmp_path):
     provider = ScriptedProvider()
 
-    class Factory:
-        @staticmethod
-        def from_config(_config):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     step = 'Inspect the delivery report and confirm delivery'
     notes = f'Sent to the library. Receipt {receipt}. The report is ready tomorrow at 9 AM.'
@@ -178,7 +172,7 @@ async def test_scheduled_goal_comes_back_to_the_step_in_progress_and_its_notes(t
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}
-    data = await Episode(scenario_by_id('scheduled_return'), settings, tmp_path / 'episode').run()
+    data = await Episode(scenario_by_id('scheduled_return'), settings, tmp_path / 'episode', provider).run()
     assert data['harness_error'] is None
     assert len(data['runs']) == 2
     assert data['goal']['next']['kind'] == 'done'

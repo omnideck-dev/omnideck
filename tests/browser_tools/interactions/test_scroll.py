@@ -7,8 +7,9 @@ import re
 
 import pytest
 
-from config import load_config
-from tools.browser import BrowserToolError, browse_page, click, execute_javascript, goto, scroll_page
+from settings import load_config
+from browser import BrowserToolError
+from tools import browse_page, click, execute_javascript, goto, scroll_page
 
 from .._helpers import find_ref
 

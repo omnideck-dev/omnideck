@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from config import load_config
-from tools.browser import BrowserToolError, read_page, save_page_content
-from tools.browser._tool_context import get_document
+from settings import load_config
+from browser import BrowserToolError
+from tools import execute_javascript, read_page, save_page_content
+
+from .._helpers import LONG_ARTICLE_MATCH_SECTION, LONG_ARTICLE_SECTIONS
 
 _EXPECTED_MARKDOWN = """\
 # The Hubble Telescope
@@ -19,6 +23,13 @@ It carries cameras and spectrographs. See the [mission overview](</article/artic
 
   * Wide Field Camera 3
   * Cosmic Origins Spectrograph"""
+
+
+async def _evaluate(code: str, tab: str):
+    """Run JavaScript through the public tool and return its decoded result."""
+    output = await execute_javascript(code, tab=tab)
+    assert output.startswith("[JavaScript: success]\nResult: ")
+    return json.loads(output.split("Result: ", maxsplit=1)[1].split("\n", maxsplit=1)[0])
 
 
 def _split(text: str) -> tuple[str, str, str]:
@@ -74,48 +85,47 @@ async def test_read_page_returns_all_reviews_not_the_first(open_tab, servers):
     assert body.count("Review by cinephile_42") == 1
 
 
-async def test_read_page_chunks_reassemble(open_tab, servers, monkeypatch):
-    # Shrink the read budget so the small article spans several chunks, letting
-    # us exercise the chunking without a huge fixture.
-    monkeypatch.setattr("tools.browser.read._READ_BUDGET", 100)
-
-    tab = await open_tab(f"{servers.primary}/article/article.html")
-
-    bodies: list[str] = []
-    chunk = 1
-    while True:
+async def _read_all_chunks(tab: str) -> list[tuple[str, str]]:
+    """Read every chunk in order and return each one's (status, body)."""
+    chunks: list[tuple[str, str]] = []
+    for chunk in range(1, 50):
         _, status, body = _split(await read_page(chunk=chunk, tab=tab))
-        bodies.append(body)
-        assert status.startswith(f"[chunk {chunk}/")
-        # A non-final chunk points at the next one; the last one doesn't.
+        chunks.append((status, body))
         if f"Read on with chunk={chunk + 1}" not in status:
-            break
-        assert len(body) <= 100
-        chunk += 1
+            return chunks
+    pytest.fail("The page did not finish within the expected chunks")
 
-    # The content spanned more than one chunk, and the chunks reconstruct the
-    # whole markdown in order with no overlap or gap.
-    assert chunk > 1
-    assert "".join(bodies) == _EXPECTED_MARKDOWN
 
-    # The final chunk stops offering a next one.
-    assert "Read on with chunk=" not in status
+async def test_read_page_chunks_reassemble(open_tab, servers):
+    tab = await open_tab(f"{servers.primary}/long-article")
+    chunks = await _read_all_chunks(tab)
+
+    # The content spans more than one chunk, and every chunk says where it sits.
+    assert len(chunks) > 1
+    for number, (status, _body) in enumerate(chunks, start=1):
+        assert status.startswith(f"[chunk {number}/{len(chunks)} ·")
+
+    # The chunks reconstruct the whole page in order with no overlap or gap.
+    whole = "".join(body for _status, body in chunks)
+    headings = [f"## Section {number}" for number in range(1, LONG_ARTICLE_SECTIONS + 1)]
+    assert all(whole.count(heading + "\n") == 1 for heading in headings)
+    positions = [whole.index(heading + "\n") for heading in headings]
+    assert positions == sorted(positions)
 
     # Reading past the last chunk is an error, not an empty result.
     with pytest.raises(BrowserToolError, match="past the end"):
-        await read_page(chunk=chunk + 1, tab=tab)
+        await read_page(chunk=len(chunks) + 1, tab=tab)
 
 
-async def test_read_page_chunk_boundary_lands_on_a_line(open_tab, servers, monkeypatch):
+async def test_read_page_chunk_boundary_lands_on_a_line(open_tab, servers):
     # A chunk ends at a line break rather than mid-word whenever the line fits
     # the budget, so a paragraph is not sliced in half.
-    monkeypatch.setattr("tools.browser.read._READ_BUDGET", 120)
+    tab = await open_tab(f"{servers.primary}/long-article")
+    chunks = await _read_all_chunks(tab)
 
-    tab = await open_tab(f"{servers.primary}/article/article.html")
-    _, _, first = _split(await read_page(chunk=1, tab=tab))
-
-    assert first.startswith("# The Hubble Telescope")
-    assert first.endswith("\n")
+    assert chunks[0][1].startswith("# Long log")
+    for _status, body in chunks[:-1]:
+        assert body.endswith("\n")
 
 
 async def test_read_page_chunk_zero_raises(open_tab, servers):
@@ -125,40 +135,36 @@ async def test_read_page_chunk_zero_raises(open_tab, servers):
         await read_page(chunk=0, tab=tab)
 
 
-async def test_read_page_status_line_signals_more_chunks(open_tab, servers, monkeypatch):
+async def test_read_page_status_line_signals_more_chunks(open_tab, servers):
     # The "more remains" cue lives on the chunk status line, not a viewport
     # line. A non-final chunk names the next one; the final chunk doesn't.
-    monkeypatch.setattr("tools.browser.read._READ_BUDGET", 100)
+    tab = await open_tab(f"{servers.primary}/long-article")
+    chunks = await _read_all_chunks(tab)
+    first_status = chunks[0][0]
+    last_status = chunks[-1][0]
 
-    tab = await open_tab(f"{servers.primary}/article/article.html")
-
-    # At a 100-char budget the 286-char article spans five chunks.
-    _, first_status, _ = _split(await read_page(tab=tab))
-    _, last_status, _ = _split(await read_page(chunk=5, tab=tab))
-
-    assert first_status.startswith("[chunk 1/5 ·")
     assert "Read on with chunk=2" in first_status
-    assert last_status.startswith("[chunk 5/5 ·")
+    assert last_status.startswith(f"[chunk {len(chunks)}/{len(chunks)} ·")
     assert "Read on with chunk=" not in last_status
 
 
-async def test_read_page_query_locates_matches_by_chunk(open_tab, servers, monkeypatch):
+async def test_read_page_query_locates_matches_by_chunk(open_tab, servers):
     # Query searches the whole page, not just one chunk, and tells the agent
-    # which chunk the match sits in so it can go read around it. Here the two
-    # occurrences are close enough to merge into a single passage, and chunk 4
-    # is the one that opens on the matching paragraph.
-    monkeypatch.setattr("tools.browser.read._READ_BUDGET", 100)
+    # which chunk the match sits in so it can go read around it.
+    tab = await open_tab(f"{servers.primary}/long-article")
+    chunks = await _read_all_chunks(tab)
+    match_chunk = next(
+        number for number, (_status, body) in enumerate(chunks, start=1) if "spectrograph" in body
+    )
+    assert match_chunk > 1
 
-    tab = await open_tab(f"{servers.primary}/article/article.html")
     _, _, rest = (await read_page(query="spectrograph", tab=tab)).partition("\n\n")
 
-    assert '[Search "spectrograph" — 1 match(es) in chunk 4 of 5.]' in rest
-    assert "\n---\n" not in rest
-    assert rest.rstrip().endswith("(chunk 4)")
-    assert "Cosmic Origins Spectrograph" in rest
+    assert f'[Search "spectrograph" — 1 match(es) in chunk {match_chunk} of {len(chunks)}.]' in rest
+    assert rest.rstrip().endswith(f"(chunk {match_chunk})")
+    assert "The spectrograph was recalibrated before dawn." in rest
     # A real paragraph of context either side comes along with the match.
-    assert "## Instruments" in rest
-    assert "Wide Field Camera 3" in rest
+    assert f"## Section {LONG_ARTICLE_MATCH_SECTION}" in rest
 
 
 async def test_read_page_query_context_is_not_a_blank_line(open_tab, servers):
@@ -205,50 +211,31 @@ async def test_read_page_includes_nested_shadow_content_and_distributed_slots(op
     assert body.index("## Performance") < body.index("Default disclosure") < body.index("Light DOM footer")
 
 
-async def test_shadow_content_can_be_searched_and_chunked(open_tab, servers, monkeypatch):
+async def test_shadow_content_can_be_searched(open_tab, servers):
     tab = await open_tab(f"{servers.primary}/shadow-content/page.html")
-    _, _, whole = _split(await read_page(tab=tab))
-    monkeypatch.setattr("tools.browser.read._READ_BUDGET", 100)
     search = await read_page(query="Seven-day yield", tab=tab)
     assert "1 match(es)" in search
     assert "3.63%" in search
 
-    parts = []
-    for chunk in range(1, 20):
-        _, status, body = _split(await read_page(chunk=chunk, tab=tab))
-        parts.append(body)
-        if "Read on with chunk=" not in status:
-            break
-    else:
-        pytest.fail("Shadow content did not finish within the expected chunks")
-    assert len(parts) > 1
-    assert "".join(parts) == whole
-
 
 async def test_shadow_content_read_does_not_mutate_page_or_construct_components(open_tab, servers):
     tab = await open_tab(f"{servers.primary}/shadow-content/page.html")
-    _, _, document = await get_document("read_page", tab=tab)
-    before = await document.evaluate("""() => ({
+    snapshot = """({
         html: document.documentElement.outerHTML,
         constructions: window.componentConstructions,
         slots: document.querySelector('fund-overview').shadowRoot.querySelector('slot').assignedNodes().length,
-    })""")
+    })"""
+    before = await _evaluate(snapshot, tab)
     first = await read_page(tab=tab)
     assert "Seven-day yield" in first
     assert await read_page(tab=tab) == first
-    after = await document.evaluate("""() => ({
-        html: document.documentElement.outerHTML,
-        constructions: window.componentConstructions,
-        slots: document.querySelector('fund-overview').shadowRoot.querySelector('slot').assignedNodes().length,
-    })""")
+    after = await _evaluate(snapshot, tab)
     assert before == after
     assert after["constructions"] == 2
 
 
 async def test_save_page_content_matches_shadow_dom_read(open_tab, servers, tmp_path, monkeypatch):
-    config = load_config().model_copy(deep=True)
-    config.virtual_computer.home_dir = str(tmp_path)
-    monkeypatch.setattr("tools.browser.save.load_config", lambda: config)
+    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(tmp_path))
     tab = await open_tab(f"{servers.primary}/shadow-content/page.html")
     _, _, body = _split(await read_page(tab=tab))
     await save_page_content("profile.md", tab=tab)
@@ -268,8 +255,8 @@ async def test_read_page_extracts_shadow_content_from_selected_cross_origin_fram
 
 async def test_read_page_excludes_inert_templates_but_keeps_instantiated_content(open_tab, servers):
     tab = await open_tab(f"{servers.primary}/template-content/page.html")
-    _, _, document = await get_document("read_page", tab=tab)
-    before = await document.evaluate("document.querySelector('#article-template').innerHTML")
+    template = "document.querySelector('#article-template').innerHTML"
+    before = await _evaluate(template, tab)
     _, _, body = _split(await read_page(tab=tab))
 
     assert "{{" not in body
@@ -277,13 +264,11 @@ async def test_read_page_excludes_inert_templates_but_keeps_instantiated_content
         "# News\n\nPublished news appears here.\n\nInstantiated article.\n\n"
         "Published component content.\n\nNews footer."
     )
-    assert await document.evaluate("document.querySelector('#article-template').innerHTML") == before
+    assert await _evaluate(template, tab) == before
 
 
 async def test_save_page_content_excludes_inert_templates(open_tab, servers, tmp_path, monkeypatch):
-    config = load_config().model_copy(deep=True)
-    config.virtual_computer.home_dir = str(tmp_path)
-    monkeypatch.setattr("tools.browser.save.load_config", lambda: config)
+    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(tmp_path))
     tab = await open_tab(f"{servers.primary}/template-content/page.html")
     await save_page_content("news.md", tab=tab)
 

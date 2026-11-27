@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from textwrap import dedent
 
-from tools.browser import click
-from tools.browser import browse_page
+from tools import click
+from tools import browse_page
 
 from .._helpers import find_ref, page_body
 
@@ -48,19 +48,14 @@ async def test_original_tab_stays_open(open_tab, servers):
         [1] [link] Open the report""")
 
 
-async def test_screenshot_follows_the_new_tab(open_tab, servers, monkeypatch):
-    shots: list = []
-
-    async def _record(page) -> None:
-        shots.append(page)
-
-    monkeypatch.setattr("tools.browser.events._emit_screenshot", _record)
-
+async def test_screenshot_follows_the_new_tab(open_tab, servers, events):
     _tab, result = await _click_the_link(open_tab, servers)
+    shots = events.payloads("browser_screenshot")
 
     # The screenshot the UI renders has to be the tab the agent was handed. If it
     # still shot the tab the click started from, the agent would be reading tab 2
     # while the preview showed tab 1.
     assert shots
     assert shots[-1].url.endswith("/new-tab/opened.html")
+    assert shots[-1].tab_id == 2
     assert "tab=2]" in result

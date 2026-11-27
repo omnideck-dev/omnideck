@@ -7,8 +7,8 @@ import tempfile
 
 import pytest
 
-from tools.virtual_computer.edit_ops import insert_text, replace_in_file
-from tools.virtual_computer.file_ops import write_file
+from tools import replace_in_file, write_file
+from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -28,15 +28,15 @@ def test_insert_text_after_before_replace() -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         target = str(Path(tmp_home) / "i.txt")
         write_file(target, "start\nKEY\nend\n")
-        a = insert_text(target, "KEY", "-A-", where="after")
+        a = vc.insert_text(target, "KEY", "-A-", where="after")
         assert a.success and a.occurrences == 1
         after_a = Path(target).read_text(encoding="utf-8")
         assert after_a == "start\nKEY-A-\nend\n"
-        b = insert_text(target, "KEY", "-B-", where="before")
+        b = vc.insert_text(target, "KEY", "-B-", where="before")
         assert b.success and b.occurrences == 1
         after_b = Path(target).read_text(encoding="utf-8")
         assert after_b == "start\n-B-KEY-A-\nend\n"
-        c = insert_text(target, "KEY", "-C-", where="replace")
+        c = vc.insert_text(target, "KEY", "-C-", where="replace")
         assert c.success and c.occurrences == 1
         after_c = Path(target).read_text(encoding="utf-8")
         assert after_c == "start\n-B--C--A-\nend\n"
@@ -77,7 +77,7 @@ def test_insert_text_all_occurrences_literal_after() -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         target = str(Path(tmp_home) / "multi.txt")
         write_file(target, "X_1 X_2\nX_3 X_4\n")
-        res = insert_text(
+        res = vc.insert_text(
             target,
             "X_",
             "*",
@@ -95,12 +95,12 @@ def test_insert_text_invalid_where_and_occurrences() -> None:
     """Invalid parameters should fail fast before touching the file system."""
     with tempfile.TemporaryDirectory() as tmp_home:
         target = str(Path(tmp_home) / "anything.txt")
-        bad_where = insert_text(target, "A", "B", where="around")
+        bad_where = vc.insert_text(target, "A", "B", where="around")
         assert bad_where.success is False
         assert bad_where.error == "invalid where"
         assert bad_where.file_path == target
 
-        bad_occ = insert_text(
+        bad_occ = vc.insert_text(
             target, "A", "B", where="after", occurrences="many"
         )
         assert bad_occ.success is False
@@ -115,18 +115,18 @@ def test_insert_text_anchor_not_found_and_file_not_found_and_binary() -> None:
         target = str(Path(tmp_home) / "a.txt")
         write_file(target, "hello world\n")
 
-        miss = insert_text(target, "XYZ", "!", where="after")
+        miss = vc.insert_text(target, "XYZ", "!", where="after")
         assert miss.success is False and miss.error == "anchor not found"
         content = Path(target).read_text(encoding="utf-8")
         assert content == "hello world\n"
 
         nope = str(Path(tmp_home) / "nope.txt")
-        nf = insert_text(nope, "hello", "!", where="after")
+        nf = vc.insert_text(nope, "hello", "!", where="after")
         assert nf.success is False and nf.error == "file not found"
         assert nf.file_path == nope
 
         bin_path = str(Path(tmp_home) / "bin2.dat")
         Path(bin_path).write_bytes(b"\x00bin\x00")
-        bf = insert_text(bin_path, "bin", "X", where="after")
+        bf = vc.insert_text(bin_path, "bin", "X", where="after")
         assert bf.success is False and bf.error == "binary file not supported"
         assert bf.file_path == bin_path

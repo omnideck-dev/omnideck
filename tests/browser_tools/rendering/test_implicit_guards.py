@@ -7,7 +7,7 @@ content is an image is promoted and named from the image's alt.
 
 from __future__ import annotations
 
-from tools.browser import browse_page
+from tools import browse_page
 
 from .._helpers import find_ref
 

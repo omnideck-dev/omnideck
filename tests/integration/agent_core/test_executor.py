@@ -1,28 +1,45 @@
 """Exercise the public agent core directly with the real FakeProvider protocol."""
 
 import asyncio
+import os
 from copy import deepcopy
 
 import pytest
 
-from agent_core import AgentExecutor, ExecutionContext
-from agent_core.agent import Agent
-from agent_core.agent_capabilities import AgentCapabilities, get_active_agent_capabilities
-from agent_core.control import ExecutionControl, _current_control
-from agent_core.turn._models import _current_execution
-from agent_core.context import ConversationHistory
-from agent_core.events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
-from agent_core.hooks import LoadedSkillHook, NudgeHook
-from providers._fake import FakeProvider
-from agent_core.skills._registry import Skill
+from agent_core import AgentExecutor, ExecutionContext, get_execution_context
+from events import ExecutionControl
+from agent_core import Agent
+from agent_core import AgentCapabilities, get_active_agent_capabilities
+from conversations import ConversationHistory
+from events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
+from agent_core import LoadedSkillHook, NudgeHook
+from tool_schemas import Skill
+from providers import get_provider, reset_provider
 from tests.e2e._protocol import call_tool, say
 
 
-class RecordingProvider(FakeProvider):
-    """Record requests at the model boundary, retaining FakeProvider behavior."""
+def fake_provider():
+    """Return a fresh instance of the app's scripted fake provider, selected through MOCK_LLM."""
+    name = "integration-test-fake"
+    previous = os.environ.get("MOCK_LLM")
+    os.environ["MOCK_LLM"] = "1"
+    reset_provider(name)
+    try:
+        return get_provider(name)
+    finally:
+        reset_provider(name)
+        if previous is None:
+            os.environ.pop("MOCK_LLM", None)
+        else:
+            os.environ["MOCK_LLM"] = previous
+
+
+class RecordingProvider:
+    """Record requests at the model boundary, retaining the fake provider's behavior."""
 
     def __init__(self):
         self.requests = []
+        self._fake = fake_provider()
 
     async def chat_stream(self, **kwargs):
         self.requests.append(
@@ -31,7 +48,7 @@ class RecordingProvider(FakeProvider):
                 "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
             }
         )
-        async for chunk in super().chat_stream(**kwargs):
+        async for chunk in self._fake.chat_stream(**kwargs):
             yield chunk
 
 
@@ -169,11 +186,10 @@ async def test_cancellation_restores_scoped_capabilities():
 
     async def execute_and_verify_cleanup():
         try:
-            return await AgentExecutor().execute(**inputs, provider=FakeProvider())
+            return await AgentExecutor().execute(**inputs, provider=fake_provider())
         finally:
             assert get_active_agent_capabilities() is None
-            assert _current_control.get() is None
-            assert _current_execution.get() is None
+            assert get_execution_context() is None
 
     task = asyncio.create_task(execute_and_verify_cleanup())
     await asyncio.wait_for(reached.wait(), 5)

@@ -1,30 +1,29 @@
 """Real runtime and scheduler with isolated persistence, clock and service I/O."""
 import asyncio
-import importlib
 import json
+import os
 import time
 from contextlib import ExitStack, asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-from agent_core.control import StopRequestedError
-from agent_core.providers import ChatResponse
-from agent_core.tools._callable_schema import callable_to_json_schema
-from agent_runtime import AgentRuntime, AgentRunRequest
-from agents import AgentProfile
-from agents._agent_profiles import save_agent_profile
-from config import load_config
-from conversations import ensure_conversation, load_events_jsonl
+from llm import ChatResponse, LLMConfig, provider_adapter
+from agent_core import ContextStats, default_hooks
+from events import StopRequestedError
+from tool_schemas import callable_to_json_schema
+from agent_runtime import AgentFactory, AgentRunner, AgentRuntime, AgentRunRequest, LLMCompactionStrategy
+from agents import AgentProfile, save_agent_profile
+from settings import load_config
+from conversations import conversations_dir, ensure_conversation, load_events_jsonl
 from goals import (
-    GoalAnswerRecorder, GoalAnswerSubmission, GoalQuestionChange, GoalRunExtension, GoalStep, GoalStore, answer_message,
+    GoalAnswerRecorder, GoalAnswerSubmission, GoalQuestionChange, GoalRunExtension, GoalStep, GoalStore,
+    GoalWorkSource, answer_message,
 )
-from goals._scheduling import GoalWorkSource
 from scheduling import Scheduler
-from providers import _provider_class, get_provider
-from agent_core.providers import LLMConfig
-from skills._store import SkillRecord, save_skill_record
+from providers import get_provider
+from settings import save_settings
+from skills import SkillRecord, save_skill_record
 from tool_catalog import ToolCategory
 
 from .world import Clock, World
@@ -94,14 +93,19 @@ class NoBrowser:
         pass
 
 
+async def no_unload(_model):
+    pass
+
+
 class Episode:
-    def __init__(self, scenario, settings, output):
+    def __init__(self, scenario, settings, output, provider=None):
         self.scenario, self.settings, self.output = scenario, settings, Path(output)
+        self.base_provider = provider
         self.output.mkdir(parents=True, exist_ok=False)
         (self.output / 'requests').mkdir()
         self.clock = Clock()
         self.world = World(scenario, self.clock, self.output / 'world.json', settings['split'])
-        self.store = GoalStore(self.output / 'conversations')
+        self.store = None
         self.goal_id = None
         self.edit_pending = False
         self.runtime = None
@@ -121,36 +125,25 @@ class Episode:
         self.timeline.append({'kind': kind, 'hour': self.clock.hours, **data})
 
     def prepare(self):
-        provider = (
-            _provider_class(self.settings['provider']).from_config(LLMConfig(
+        if self.base_provider is not None:
+            provider = self.base_provider
+        elif self.settings['base_url']:
+            provider = provider_adapter(self.settings['provider']).from_config(LLMConfig(
                 provider=self.settings['provider'], base_url=self.settings['base_url']))
-            if self.settings['base_url'] else get_provider(self.settings['provider'])
-        )
+        else:
+            provider = get_provider(self.settings['provider'])
         self.provider = RecordedProvider(provider, self, self.output / 'requests', self.settings['max_calls'])
-        config = load_config().model_copy(deep=True)
-        config.settings.home_dir = str(self.output / 'state')
+        self.stack.enter_context(patch.dict(os.environ, {'OMNIDECK_HOME_DIR': str(self.output / 'state')}))
+        load_config.cache_clear()
+        self.stack.callback(load_config.cache_clear)
+        config = load_config()
         config.virtual_computer.home_dir = str(self.output / 'home')
         config.parallel.enabled = False
         Path(config.virtual_computer.home_dir).mkdir()
-        for target in (
-            'agents._agent_profiles.load_config', 'skills._store.load_config',
-            'tools.memory.memory.load_config', 'tools.virtual_computer.receive_file.load_config',
-            'tools.scratchpad.scratchpad.load_config', 'artifacts._store.load_config',
-            'agent_runtime._runner.load_config',
-        ):
-            self.stack.enter_context(patch(target, lambda: config))
-        self.stack.enter_context(patch('conversations._store._get_conversations_dir', lambda: self.output / 'conversations'))
-        self.stack.enter_context(patch('agent_runtime._factory.get_provider', lambda _: self.provider))
-        self.stack.enter_context(patch('agent_runtime._compaction.get_provider', lambda _: self.provider))
-        self.stack.enter_context(patch('agent_runtime._compaction.load_settings', lambda: {
+        save_settings({
             'compaction_provider': self.settings['provider'], 'compaction_model': self.settings['model'],
             'compaction_options': self.settings['options'],
-        }))
-
-        async def no_unload(_model):
-            pass  # Do not unload a model used by other local work.
-
-        self.stack.enter_context(patch('agent_runtime._compaction._unload_model', no_unload))
+        })
         clock = self.clock
 
         class VirtualDatetime(datetime):
@@ -158,30 +151,30 @@ class Episode:
             def now(cls, tz=None):
                 return clock.now.astimezone(tz) if tz else clock.now.replace(tzinfo=None)
 
-        self.stack.enter_context(patch('goals._models.datetime', VirtualDatetime))
-        self.stack.enter_context(patch('goals._store.datetime', VirtualDatetime))
-        datetime_module = importlib.import_module('tools.misc.datetime')
-        self.stack.enter_context(patch.object(datetime_module, 'datetime', SimpleNamespace(datetime=VirtualDatetime, UTC=timezone.utc)))
-        self.stack.enter_context(patch('agent_runtime._compaction.datetime', VirtualDatetime))
+        self.stack.enter_context(patch('datetime.datetime', VirtualDatetime))
+        self.store = GoalStore(conversations_dir(), clock=lambda: clock.now)
         category = ToolCategory('benchmark-services', 'Connected services', 'Simulated services', self.world.tools())
 
         async def categories(*_args):
             return {category.id: category}
 
-        self.stack.enter_context(patch('agent_runtime._factory.tool_categories', categories))
-        self.stack.enter_context(patch('tool_catalog._resolve.tool_categories', categories))
-        from agent_core.hooks import default_hooks
+        self.factory = AgentFactory(get_provider=lambda _: self.provider, tool_categories=categories)
         episode = self
 
+        def compaction(threshold=0.75, keep_recent_groups=2):
+            return LLMCompactionStrategy(threshold=threshold, keep_recent_groups=keep_recent_groups,
+                                         get_provider=lambda _: episode.provider, unload_model=no_unload)
+
         class BenchmarkEvents:
+            def __init__(self, ctx_manager):
+                self.ctx_manager = ctx_manager
+
             async def before_model(self, history, iteration, agent_name):
                 if episode.scenario.id == 'compaction' and iteration >= 4 and not episode.compaction_injected:
-                    from agent_runtime._compaction import LLMCompactionStrategy
-                    from agent_core.context import ContextStats
-                    from agent_core.context._estimator import estimate_tokens
                     before = sum(e['type'] == 'compaction' for e in history.scoped_events)
-                    await LLMCompactionStrategy(keep_recent_groups=1).apply(history, ContextStats(
-                        context_used=estimate_tokens(history.messages), context_limit=episode.settings['context_window']))
+                    stats = self.ctx_manager.stats
+                    await compaction(keep_recent_groups=1).apply(history, ContextStats(
+                        context_used=stats.context_used, context_limit=episode.settings['context_window']))
                     episode.compaction_injected = sum(e['type'] == 'compaction' for e in history.scoped_events) > before
                 if episode.scenario.id != 'blocking_question' or episode.world.answers_delivered:
                     return
@@ -199,10 +192,11 @@ class Episode:
                 episode.world.answers_delivered += 1
                 episode.note('answer_during_run')
 
-        def hooks(*args, **kwargs):
-            return [*default_hooks(*args, **kwargs), BenchmarkEvents()]
+        def hooks(agent, *, ctx_manager=None):
+            return [*default_hooks(agent, ctx_manager=ctx_manager), BenchmarkEvents(ctx_manager)]
 
-        self.stack.enter_context(patch('agent_runtime._runner.default_hooks', hooks))
+        self.hooks = hooks
+        self.compaction = compaction
         save_skill_record(SkillRecord(id='benchmark-services', name='Connected services',
             prompt='Use the connected services to carry out the requested work.', tool_categories=[category.id]))
         options = self.settings['options']
@@ -249,7 +243,9 @@ class Episode:
         self.new_runtime()
 
     def new_runtime(self):
-        self.runtime = AgentRuntime(browser_runtime=NoBrowser(), shutdown_timeout=0.1,
+        runner = AgentRunner(factory=self.factory, browser_runtime=NoBrowser(), hooks=self.hooks,
+                             compaction=self.compaction)
+        self.runtime = AgentRuntime(runner, shutdown_timeout=0.1,
                                     extensions=[GoalRunExtension(self.store, enabled=lambda: True)])
         self.runtime.observe_events(GoalAnswerRecorder(self.store).handle_event)
         self.scheduler = Scheduler(limits={"goals": 2, "routines": 2}, poll_interval=0.01, shutdown_timeout=0)
@@ -330,7 +326,7 @@ class Episode:
                 await self.runtime.close()
                 self.crash_pending = False
                 self.restarted = True
-                self.store = GoalStore(self.output / 'conversations')
+                self.store = GoalStore(conversations_dir(), clock=lambda: self.clock.now)
                 self.store.recover_claims()
                 self.new_runtime()
                 self.note('restarted')

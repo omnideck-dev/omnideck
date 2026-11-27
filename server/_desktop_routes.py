@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from tools.desktop._exec import DesktopExecError
-from tools.desktop._lifecycle import start_desktop
+from tools import DesktopExecError
+from tools import start_desktop
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from aiohttp.web_request import Request

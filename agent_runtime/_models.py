@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
-from agent_core.turn import ExecutionResult
-from agent_core.providers import TokenUsage
-from agent_core.events import FileOutputPayload
+from agent_core import ExecutionResult
+from llm import TokenUsage
+from events import FileOutputPayload
 
-from agent_core.events import AgentEvent, GoalQuestionContext
+from events import AgentEvent, GoalQuestionContext
+from tool_schemas import Skill
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,4 +106,21 @@ class RunResult:
         self.root.raise_for_status()
 
 
-__all__ = ["AgentRunRequest", "QueuedMessage", "RunAttachment", "RunPolicy", "RunResult", "RunSnapshot", "SequencedEvent"]
+@dataclass(frozen=True, slots=True)
+class RunAdditions:
+    """What an extension adds to one root run.
+
+    Attributes:
+        skills: Granted to the root agent for this run only.
+        opening_events: Published in order inside the run, before its first
+            message.
+    """
+
+    skills: tuple[Skill, ...] = ()
+    opening_events: tuple[AgentEvent, ...] = ()
+
+
+__all__ = [
+    "AgentRunRequest", "QueuedMessage", "RunAdditions", "RunAttachment", "RunPolicy", "RunResult", "RunSnapshot",
+    "SequencedEvent",
+]

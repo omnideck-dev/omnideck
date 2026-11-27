@@ -5,7 +5,7 @@ suite cannot reliably prove: normal-browser warnings and native macOS trust UX,
 targets without an automation host, subjective desktop integration and visual
 quality, live network/sleep transitions, and timing-dependent destructive
 recovery. Windows SmartScreen, UAC, restart-now, RunOnce reopening, deterministic
-setup/recovery, and package lifecycle are automated VM coverage.
+server/_setup/recovery, and package lifecycle are automated VM coverage.
 
 Run them with the real published packages on disposable VMs or dedicated test
 machines. Never run the Windows reset on a development or personal computer.

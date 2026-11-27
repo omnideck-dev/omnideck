@@ -14,16 +14,18 @@ Two design constraints worth calling out:
   null and the same-origin iframe scenarios become impossible to reproduce.
   Serving over ``http://127.0.0.1:<port>`` gives real same-origin iframes,
   and a second port gives a real cross-origin one.
-* The fixture starts a real ``Browser`` and patches only the lifecycle lookup
-  that supplies it. Every page operation still goes through the public tool
-  functions exported by ``tools.browser``.
+* The fixture binds a real agent execution and a real ``BrowserRuntime`` whose
+  Chromium host is headed and downloads into the test's directory. Every page
+  operation goes through the public browser tool functions.
 
 Kept out of the default unit ``testpaths``; run with ``just browser-tools``.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+import contextvars
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
@@ -31,8 +33,18 @@ from urllib.parse import urlencode
 import pytest
 from aiohttp import web
 
-from browser.core.browser import Browser
-from tools.browser import new_tab
+from agent_core import AgentCapabilities, ExecutionContext
+from events import AgentEvent, ExecutionControl
+from browser import (
+    EMPTY_BROWSER_PROFILE_ID,
+    BrowserHost,
+    BrowserProfileStore,
+    BrowserRuntime,
+    BrowserSessionPool,
+)
+from tools import new_tab
+
+from ._helpers import long_article_html
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -53,7 +65,11 @@ async def _serve() -> tuple[web.AppRunner, str]:
             },
         )
 
+    async def _long_article(_request: web.Request) -> web.Response:
+        return web.Response(text=long_article_html(), content_type="text/html")
+
     app.router.add_get("/dl/attachment", _attachment)
+    app.router.add_get("/long-article", _long_article)
     app.router.add_static("/", str(FIXTURES_DIR))
     runner = web.AppRunner(app)
     await runner.setup()
@@ -128,42 +144,91 @@ def downloads_dir(tmp_path: Path) -> Path:
     return tmp_path / "downloads"
 
 
-@pytest.fixture
-async def _live_browser(
-    downloads_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> AsyncIterator[None]:
-    """A real headed Browser wired into every ``get_browser`` call site.
+class RecordingSink:
+    """An event sink that keeps every event the tools publish."""
 
-    Patching ``get_browser`` (rather than constructing an agent context) is
-    the same seam the unit suite uses; here it's backed by a real browser so
-    the tools exercise real Chromium. The post-tool screenshot is stubbed to a
-    no-op so the tools don't need a live event/conversation context.
+    def __init__(self) -> None:
+        self.events: list[AgentEvent] = []
+
+    def add_event(self, event: AgentEvent) -> None:
+        self.events.append(event)
+
+    def subscribe(self, handler: Callable[[AgentEvent], object]) -> None:
+        pass
+
+    def unsubscribe(self, handler: Callable[[AgentEvent], object]) -> None:
+        pass
+
+    def payloads(self, event_type: str) -> list:
+        return [event.payload for event in self.events if event.payload.type == event_type]
+
+
+@contextmanager
+def _entered_in_test_context(loop, manager: AbstractAsyncContextManager) -> Iterator[None]:
+    """Enter an async context manager so the context variables it sets reach the test.
+
+    The asyncio plugin runs each async test in a task copied from the main
+    context, so only values set there are visible to the test body.
     """
-    browser = await Browser.start(
-        headless=False,
-        downloads_path=str(downloads_dir),
-    )
-
-    async def _get_live_browser() -> Browser:
-        return browser
-
-    for target in (
-        "tools.browser._tool_context.get_browser",
-        "tools.browser.events.get_browser",
-        "tools.browser.navigation.get_browser",
-    ):
-        monkeypatch.setattr(target, _get_live_browser)
-
-    async def _noop_emit(_page: object) -> None:
-        return None
-
-    monkeypatch.setattr("tools.browser.events._emit_screenshot", _noop_emit)
-
+    scope = contextvars.copy_context()
+    loop.run_until_complete(loop.create_task(manager.__aenter__(), context=scope))
+    tokens = [variable.set(value) for variable, value in scope.items()]
     try:
         yield
     finally:
-        await browser.close()
+        for token in reversed(tokens):
+            token.var.reset(token)
+        loop.run_until_complete(loop.create_task(manager.__aexit__(None, None, None), context=scope))
+
+
+@pytest.fixture
+def events() -> RecordingSink:
+    """Events published by the browser tools during the test."""
+    return RecordingSink()
+
+
+@pytest.fixture
+def _live_browser(
+    event_loop,
+    downloads_dir: Path,
+    events: RecordingSink,
+    tmp_path: Path,
+) -> Iterator[None]:
+    """Bind a root agent execution whose Browser is a real headed Chrome."""
+
+    async def _start_host() -> BrowserHost:
+        return await BrowserHost.start(headless=False, downloads_path=str(downloads_dir))
+
+    runtime = BrowserRuntime(
+        BrowserProfileStore(tmp_path / "browser-profiles"),
+        BrowserSessionPool(start_host=_start_host),
+    )
+    execution = ExecutionContext(
+        execution_id="browser-tools",
+        conversation_id="browser-tools",
+        run_id="browser-tools",
+        event_sink=events,
+        control=ExecutionControl(),
+    )
+    resources = AsyncExitStack()
+    try:
+        with execution.bind("browser-tools", AgentCapabilities([])):
+            with _entered_in_test_context(
+                event_loop,
+                runtime.execution(
+                    conversation_id=execution.conversation_id,
+                    execution_id=execution.execution_id,
+                    parent_execution_id=execution.parent_execution_id,
+                    execution_resources=resources,
+                    conversation_resources=resources,
+                    agent_profile_id="browser-tools",
+                    browser_profile_id=EMPTY_BROWSER_PROFILE_ID,
+                ),
+            ):
+                yield
+    finally:
+        event_loop.run_until_complete(resources.aclose())
+        event_loop.run_until_complete(runtime.close())
 
 
 @pytest.fixture

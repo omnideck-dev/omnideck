@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from agent_core.events import AgentEvent, UserMessagePayload
-from agent_core.turn import ExecutionResult
+from events import AgentEvent, UserMessagePayload
+from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, AttachmentsWhileRunningError, QueuedMessage, RunAttachment
 
 

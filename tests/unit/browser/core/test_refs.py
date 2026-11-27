@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from browser.core.document import Document
-from browser.core.exceptions import BrowserToolError
+from browser import Document
+from browser import BrowserToolError
 from tests.unit.tools.browser.support.playwright_stubs import StubPage
 
 

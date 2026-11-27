@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.browser import browse_page, scroll_page
+from tools import browse_page, scroll_page
 
 from .._helpers import find_ref
 

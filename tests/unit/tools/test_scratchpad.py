@@ -1,76 +1,91 @@
 """Unit tests for the disk-backed scratchpad tools."""
 
-from unittest.mock import patch
+import json
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
-from tools.scratchpad import recall_from_scratchpad, save_to_scratchpad
-from tools.scratchpad.scratchpad import _cache
+from agent_core import AgentCapabilities, ExecutionContext
+from events import ExecutionControl
+from tools import recall_from_scratchpad, save_to_scratchpad
 
 
-@pytest.fixture(autouse=True)
-def _fresh_scratchpad(tmp_path):
-    """Ensure each test starts with no scratchpad state and writes to tmp."""
-    token = _cache.set({})
-    with patch("tools.scratchpad.scratchpad.get_conversation_id", return_value="test-conv"), \
-         patch("tools.scratchpad.scratchpad._scratchpad_path", return_value=tmp_path / "test-conv.json"):
+@contextmanager
+def _conversation(conversation_id: str = "test-conv"):
+    context = ExecutionContext(
+        execution_id="root",
+        conversation_id=conversation_id,
+        run_id="run",
+        event_sink=MagicMock(),
+        control=ExecutionControl(),
+    )
+    with context.bind("agent", AgentCapabilities([])):
         yield
-    _cache.reset(token)
 
 
 @pytest.mark.unit
 async def test_save_and_recall():
     """Save a key, recall it, and verify the value matches."""
-    save_result = await save_to_scratchpad("color", "blue")
+    with _conversation():
+        save_result = await save_to_scratchpad("color", "blue")
+        recall_result = await recall_from_scratchpad("color")
     assert save_result == {"status": "ok", "key": "color", "value": "blue"}
-
-    recall_result = await recall_from_scratchpad("color")
     assert recall_result == {"status": "ok", "key": "color", "value": "blue"}
 
 
 @pytest.mark.unit
 async def test_recall_missing_key():
     """Recalling a key that was never saved returns not_found."""
-    result = await recall_from_scratchpad("nonexistent")
+    with _conversation():
+        result = await recall_from_scratchpad("nonexistent")
     assert result == {"status": "not_found", "key": "nonexistent"}
 
 
 @pytest.mark.unit
 async def test_recall_all():
     """Save multiple keys, recall with key=None to get all items."""
-    await save_to_scratchpad("a", "1")
-    await save_to_scratchpad("b", "2")
-    await save_to_scratchpad("c", "3")
-
-    result = await recall_from_scratchpad(key=None)
+    with _conversation():
+        await save_to_scratchpad("a", "1")
+        await save_to_scratchpad("b", "2")
+        await save_to_scratchpad("c", "3")
+        result = await recall_from_scratchpad(key=None)
     assert result == {"status": "ok", "items": {"a": "1", "b": "2", "c": "3"}}
 
 
 @pytest.mark.unit
 async def test_recall_all_empty():
     """Recalling all from an empty scratchpad returns an empty dict."""
-    result = await recall_from_scratchpad(key=None)
+    with _conversation():
+        result = await recall_from_scratchpad(key=None)
     assert result == {"status": "ok", "items": {}}
 
 
 @pytest.mark.unit
 async def test_overwrite():
     """Saving the same key twice overwrites the previous value."""
-    await save_to_scratchpad("x", "old")
-    await save_to_scratchpad("x", "new")
-
-    result = await recall_from_scratchpad("x")
+    with _conversation():
+        await save_to_scratchpad("x", "old")
+        await save_to_scratchpad("x", "new")
+        result = await recall_from_scratchpad("x")
     assert result == {"status": "ok", "key": "x", "value": "new"}
 
 
 @pytest.mark.unit
-async def test_persists_to_disk(tmp_path):
-    """Scratchpad writes should flush to a JSON file on disk."""
-    disk_path = tmp_path / "disk-conv.json"
-    with patch("tools.scratchpad.scratchpad._scratchpad_path", return_value=disk_path):
+async def test_persists_to_disk(tmp_path: Path):
+    """Scratchpad writes flush to a JSON file under the conversation folder."""
+    with _conversation("disk-conv"):
         await save_to_scratchpad("k", "v")
+    disk_path = tmp_path / "conversations" / "disk-conv" / "scratchpad.json"
+    assert json.loads(disk_path.read_text())["k"] == "v"
 
-    assert disk_path.exists()
-    import json
-    data = json.loads(disk_path.read_text())
-    assert data["k"] == "v"
+
+@pytest.mark.unit
+async def test_conversations_do_not_share_notes():
+    """A note saved in one conversation is not visible in another."""
+    with _conversation("one"):
+        await save_to_scratchpad("k", "v")
+    with _conversation("two"):
+        result = await recall_from_scratchpad("k")
+    assert result == {"status": "not_found", "key": "k"}

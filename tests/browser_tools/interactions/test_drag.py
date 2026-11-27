@@ -8,8 +8,8 @@ refs to pass to drag().
 
 from __future__ import annotations
 
-from tools.browser import drag
-from tools.browser import browse_page
+from tools import drag
+from tools import browse_page
 
 from .._helpers import find_ref
 

@@ -1,6 +1,7 @@
 """Long-running goal recall, bounded state and atomic journal writes."""
 
 import json
+from contextlib import contextmanager
 
 import pytest
 
@@ -22,6 +23,23 @@ def pages(store, goal_id, query=''):
         cursor = page['next_before']
         if cursor is None:
             return entries
+
+
+def goal_dir(root, goal):
+    return root / goal.conversation_id / 'goals' / goal.id
+
+
+def corrupt_latest_history(root, goal):
+    (goal_dir(root, goal) / 'history' / f'{goal.revision:012d}.json').write_text('not json')
+
+
+@contextmanager
+def read_only(directory):
+    directory.chmod(0o555)
+    try:
+        yield
+    finally:
+        directory.chmod(0o755)
 
 
 def change_question(store, goal_id, change):
@@ -139,33 +157,21 @@ def test_resolved_question_stays_in_goal_json_and_can_be_reopened(tmp_path):
     assert goal.questions[0].question == 'Which plan?'
 
 
-def test_new_question_id_reads_no_history_files(tmp_path, monkeypatch):
+def test_new_question_id_reads_no_history_files(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
-    claim_wake(store, goal)
-
-    def reject_history(*args):
-        raise AssertionError('A new question must not read history')
-
-    monkeypatch.setattr(store._files, '_batches', reject_history)
+    corrupt_latest_history(tmp_path, claim_wake(store, goal))
     goal = change_question(store, goal.id, GoalQuestionChange(id='new', question='Which venue?'))
     assert [item.id for item in goal.questions] == ['new']
 
 
 @pytest.mark.parametrize('failed_file', ['history', 'goal.json'])
-def test_failed_save_keeps_previous_state_and_history_visible(tmp_path, monkeypatch, failed_file):
+def test_failed_save_keeps_previous_state_and_history_visible(tmp_path, failed_file):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
     before = store.read_history(goal.id)
-    original = store._files._write_json
-
-    def fail(path, data):
-        if path.name == failed_file or path.parent.name == failed_file:
-            raise OSError('simulated disk failure')
-        original(path, data)
-
-    monkeypatch.setattr(store._files, '_write_json', fail)
-    with pytest.raises(OSError, match='disk failure'):
+    directory = goal_dir(tmp_path, goal)
+    with read_only(directory / 'history' if failed_file == 'history' else directory), pytest.raises(OSError):
         save_summary(store, goal.id, 'Should roll back')
     restored = GoalStore(tmp_path)
     assert restored.get(goal.id) == goal
@@ -175,7 +181,7 @@ def test_failed_save_keeps_previous_state_and_history_visible(tmp_path, monkeypa
     assert len(restored.read_history(goal.id, 'Retry succeeds')['entries']) == 1
 
 
-def test_goal_files_are_readable_and_current_reads_do_not_load_history(tmp_path, monkeypatch):
+def test_goal_files_are_readable_and_current_reads_do_not_load_history(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Grow the neighborhood newsletter')
     save_summary(store, goal.id, 'Library confirmed our announcement')
@@ -186,30 +192,18 @@ def test_goal_files_are_readable_and_current_reads_do_not_load_history(tmp_path,
     batches = [json.loads(path.read_text()) for path in sorted((directory / 'history').glob('*.json'))]
     assert batches[-1]['entries'][-1]['data']['summary'] == 'Library confirmed our announcement'
 
-    def reject_history(*args):
-        raise AssertionError('Current goal reads must not load history')
-
-    monkeypatch.setattr(store._files, '_batches', reject_history)
+    corrupt_latest_history(tmp_path, store.get(goal.id))
     assert store.get(goal.id).summary == 'Library confirmed our announcement'
     assert store.list()[0].id == goal.id
 
 
-def test_unpublished_question_update_is_invisible_after_restart(tmp_path, monkeypatch):
+def test_unpublished_question_update_is_invisible_after_restart(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Plan an event')
     claim_wake(store, goal)
     ask(store, goal, question_id='time', text='Which afternoon?')
-    original = store._files._write_json
-
-    def fail(path, data):
-        if path.name == 'goal.json':
-            raise OSError('snapshot unavailable')
-        original(path, data)
-
-    monkeypatch.setattr(store._files, '_write_json', fail)
-    with pytest.raises(OSError):
+    with read_only(goal_dir(tmp_path, goal)), pytest.raises(OSError):
         change_question(store, goal.id, GoalQuestionChange(id='time', status='resolved'))
-    monkeypatch.undo()
     restored = GoalStore(tmp_path)
     assert restored.question(goal.id, 'time').status == 'open'
     assert not any(entry['data'].get('status') == 'resolved' for entry in pages(restored, goal.id))

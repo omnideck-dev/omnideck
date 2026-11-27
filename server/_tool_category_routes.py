@@ -12,7 +12,7 @@ import logging
 from aiohttp import web
 
 from tool_catalog import tool_categories
-from skills._policy import is_restricted_tool_category
+from skills import is_restricted_tool_category
 from server._integration_cache import INTEGRATION_CACHE_KEY
 
 logger = logging.getLogger(__name__)

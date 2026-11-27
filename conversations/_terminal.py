@@ -17,7 +17,7 @@ import json
 import logging
 from typing import TypedDict
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
 from ._store import _get_conv_dir
 
@@ -84,19 +84,20 @@ class TerminalWriter:
         """Record a terminal_output running/completed event; ignore the rest."""
         if event.payload.type != "terminal_output":
             return
-        if event.payload.status == "streaming":
+        payload = event.payload.model_dump()
+        if payload["status"] == "streaming":
             return
         agent_id = event.agent_id or ""
         try:
             if self._transcripts is None:
                 self._transcripts = load_terminal(self._conversation_id)
             entry: TerminalEntry = {
-                "cmd_id": event.payload.cmd_id,
-                "cmd": event.payload.cmd,
-                "status": event.payload.status,
-                "stdout": event.payload.stdout,
-                "stderr": event.payload.stderr,
-                "exit_code": event.payload.exit_code,
+                "cmd_id": payload["cmd_id"],
+                "cmd": payload["cmd"],
+                "status": payload["status"],
+                "stdout": payload["stdout"],
+                "stderr": payload["stderr"],
+                "exit_code": payload["exit_code"],
                 "agent_id": agent_id,
                 "timestamp": event.timestamp.isoformat(),
             }

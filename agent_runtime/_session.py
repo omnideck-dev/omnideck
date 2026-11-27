@@ -7,20 +7,19 @@ import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack
 from uuid import uuid4
-from integrations.connection_cache import ConnectionSnapshot
+from integrations import ConnectionSnapshot
 
 from artifacts import ArtifactsIndexWriter
 from conversations import BrowserTabsWriter, ConversationScope, ConversationStore, EventsLogWriter, TerminalWriter
-from agent_core.context import ConversationHistory
-from agent_core.control import ExecutionControl
-from agent_core.events import (
-    AgentEvent, FileOutputPayload, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload, TurnEndPayload,
+from conversations import ConversationHistory
+from events import (
+    AgentEvent, ExecutionControl, FileOutputPayload, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload,
+    TurnEndPayload, get_current_agent_name,
 )
-from agent_core.providers import TokenUsage
-from agent_core.turn import ExecutionContext, ExecutionResult, get_execution_context
+from llm import TokenUsage
+from agent_core import ExecutionContext, ExecutionResult, get_execution_context
 
-from ._extensions import RunAdditions
-from ._models import AgentRunRequest, RunResult, RunSnapshot, SequencedEvent
+from ._models import AgentRunRequest, RunAdditions, RunResult, RunSnapshot, SequencedEvent
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +153,6 @@ class RunSession:
     def create_child(self, parent: ExecutionContext) -> ExecutionContext:
         self.require_parent(parent)
         parent.control.check_stop()
-        from agent_core.events import get_current_agent_name
 
         child = ExecutionContext(
             execution_id=f"{parent.execution_id}.agent.{uuid4().hex}",

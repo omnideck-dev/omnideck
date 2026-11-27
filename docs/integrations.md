@@ -13,7 +13,7 @@ connection. Multiple connections can use the same integration.
 | Connection | One configured account or endpoint, with its own ID and state | `BrokeredConnectionMeta`, `BrokeredConnectionRecord` |
 | Integration connection | A connection with explicit agent operation grants | `IntegrationConnectionMeta` |
 | Model-provider connection | A brokered LLM provider, without integration operation grants | `ModelProviderConnectionMeta` |
-| Broker | The implementation executing authenticated upstream requests | `brokering.brokers` |
+| Broker | The implementation executing authenticated upstream requests | `brokering._brokers` |
 | Operation | A stable application action, independent of its LLM-facing wrapper | `IntegrationOperation` |
 | Grant | Permission to invoke a specific operation through a connection | `OperationGrants` |
 
@@ -113,7 +113,7 @@ and setup-UI term, not an alternative name in tool parameter documentation.
 
 ### Application service and package boundaries
 
-`integrations.service.IntegrationService` exposes two methods:
+`integrations._service.IntegrationService` exposes two methods:
 
 - `list_connections()` returns non-secret connection records, including
   status, available operation descriptors, and granted operation IDs.
@@ -142,7 +142,7 @@ migration is needed for these terminology changes.
 ### Discovery lifecycle and run snapshots
 
 The server constructs one `IntegrationConnectionCache` from
-`integrations/connection_cache.py`, stores it under the typed
+`integrations/_connection_cache.py`, stores it under the typed
 `INTEGRATION_CACHE_KEY`, and injects it into `AgentRuntime`. It runs on the
 existing application event loop, not in another process or one poller per
 connection. Lower-level packages do not import the server or look up a global
@@ -341,7 +341,7 @@ Factories must also clean up partially created resources if preparation fails.
   It does not interpret the provider-specific object or write the vault. The
   wire commands remain `prepare_credentials`, `activate_credentials`, and
   `discard_credentials`; session terminology changes only internal Python names.
-- **`brokering.brokers._common._runtime.run_integration_broker`** wraps the
+- **`brokers._common._runtime.run_integration_broker`** wraps the
   factory to apply current operation grants and routes
   each operation through the active dispatcher. This `Dispatcher` protocol is
   specific to integrations. The LLM proxy reuses the session slot and control
@@ -377,7 +377,7 @@ path sends credentials to the LLM tool adapter.
 
 ### Remote MCP preview
 
-`server.oauth_setup.coordinator.OAuthSetupCoordinator` owns bounded, expiring OAuth setup attempts for Google, generic MCP, and the Slack MCP preset. Provider adapters prepare credentials; the coordinator alone saves them through the supervisor. Google uses its existing OAuth library in a worker thread with a network timeout; MCP uses the pinned MCP SDK. Cancellation stops consent or exchange, but an in-flight save finishes before setup can close. A saved connection stays successful even if the discovery-cache refresh fails. Application shutdown cancels pending attempts and drains saves. Registered callback URLs and stored credential formats are unchanged; this refactor needs no data migration.
+`server._oauth_setup._coordinator.OAuthSetupCoordinator` owns bounded, expiring OAuth setup attempts for Google, generic MCP, and the Slack MCP preset. Provider adapters prepare credentials; the coordinator alone saves them through the supervisor. Google uses its existing OAuth library in a worker thread with a network timeout; MCP uses the pinned MCP SDK. Cancellation stops consent or exchange, but an in-flight save finishes before setup can close. A saved connection stays successful even if the discovery-cache refresh fails. Application shutdown cancels pending attempts and drains saves. Registered callback URLs and stored credential formats are unchanged; this refactor needs no data migration.
 The official SDK handles discovery, registration, PKCE, issuer verification and
 code exchange; omnideck accepts one state-matched callback on the configured
 loopback origin. Setup holds tokens in memory until the supervisor encrypts the
@@ -385,7 +385,7 @@ connection. Browser status responses never include credentials. OAuth access
 logs omit callback queries and SDK protocol logs are suppressed because they
 can contain sensitive responses. Normal sanitized lifecycle logs remain enabled.
 
-`brokering.mcp_protocol` owns the shared SDK OAuth state adapter, protected HTTP
+`brokering._mcp_protocol` owns the shared SDK OAuth state adapter, protected HTTP
 transport (including bounded decompression), transport lifetime, tool discovery,
 and safe protocol errors. Setup, supervisor refresh, and the MCP broker consume
 its public package API. It does not import the server, supervisor, or broker
@@ -396,7 +396,7 @@ scopes. Client secrets, refresh tokens, and token endpoints stay in the encrypte
 vault and supervisor. Existing Google vault records remain usable without a data
 migration; the broker environment projection changes.
 
-`brokering.brokers.mcp_broker` is the single Streamable HTTP broker implementation
+`brokers._mcp_broker` is the single Streamable HTTP broker implementation
 used by both Slack and custom MCP presets. Each connection gets its own process.
 Its public socket only invokes selected `mcp.<remote-tool-name>` operations;
 there is no MCP method passthrough, stdio execution, automatic resource fetching,
@@ -438,7 +438,7 @@ racing a late credential write. Renewal never changes the saved tool grants.
 
 
 Discovered descriptors travel through the existing `operations` list and immutable
-connection cache. `tools.integrations._mcp_tools` builds connection-bound
+connection cache. `tools._integrations._mcp_tools` builds connection-bound
 `SchemaTool` adapters: provider-compatible names disambiguate duplicate remote
 tool names, the remote input schema stays intact, and no routing parameter is
 inserted into the upstream schema. The **Connected tools** skill category exposes
@@ -462,7 +462,7 @@ response bytes. Other encodings are not advertised or accepted.
 HTTP fixtures; it does not permit arbitrary private-network endpoints.
 
 Slack's preset requests the reviewed scope policy described above. The internal
-app manifest comes from `integrations.catalog.slack`; its redirect is
+app manifest comes from `brokering._integration_catalog._slack`; its redirect is
 `<callback-origin>/api/integrations/mcp/oauth/callback`. Organizations provide
 their own registration; distributing a shared app to other organizations needs
 Marketplace approval. `mcp_setup_settings` is an app-socket supervisor RPC that
@@ -484,7 +484,7 @@ The master key is on local disk at mode `0600 broker:broker`. If an attacker can
 
 ### Metadata migration and startup recovery
 
-`brokering.migrations` owns the vault migration plan and uses the shared
+`brokering._migrations` owns the vault migration plan and uses the shared
 `migrations._engine` runner with a vault-local completion ledger. Before any
 broker starts or `app.sock` accepts requests, legacy version-1/2 metadata is
 converted to version 3. Historical read/write mappings are frozen: future
@@ -660,37 +660,37 @@ The broker reconnects automatically when the upstream server drops an idle conne
 
 | Component | Path |
 |---|---|
-| Supervisor (vault, lifecycle, RPC) | `brokering/supervisor/` |
-| Email broker (IMAP + SMTP + CalDAV) | `brokering/brokers/email_broker/` |
-| Shared MCP protocol, network policy and SDK OAuth adapter | `brokering/mcp_protocol/` |
-| Remote MCP broker and tool-grant enforcement | `brokering/brokers/mcp_broker/` |
-| MCP setup coordinator and browser callback routes | `server/oauth_setup/` |
-| Supervisor-owned OAuth refresh | `brokering/supervisor/_manager.py`, `_mcp_refresh.py`, `_google_refresh.py` |
+| Supervisor (vault, lifecycle, RPC) | `supervisor/` |
+| Email broker (IMAP + SMTP + CalDAV) | `brokers/email_broker/` |
+| Shared MCP protocol, network policy and SDK OAuth adapter | `brokering/_mcp_protocol/` |
+| Remote MCP broker and tool-grant enforcement | `brokers/mcp_broker/` |
+| MCP setup coordinator and browser callback routes | `server/_oauth_setup/` |
+| Supervisor-owned OAuth refresh | `supervisor/_manager.py`, `_mcp_refresh.py`, `_google_refresh.py` |
 | Wire framing + ready signal + exit codes | `brokering/_rpc.py`, `brokering/_ready.py`, `brokering/_exit_codes.py` |
 | Tool-integration catalog | `integrations/catalog/` |
-| Model-provider presets and HTTP proxy | `brokering/brokers/llm_proxy/` |
-| Combined process catalog and validation | `brokering/catalog.py` |
-| Broker launch contracts | `brokering/drivers.py` |
+| Model-provider presets and HTTP proxy | `brokers/llm_proxy/` |
+| Combined process catalog and validation | `brokering/_catalog.py` |
+| Broker launch contracts | `brokering/_drivers.py` |
 | Canonical operation registry | `integrations/operations.py` |
-| Application/SDK boundary | `integrations/service.py` |
-| Application discovery cache | `integrations/connection_cache.py` |
-| Vault migration plan | `brokering/migrations/` |
+| Application/SDK boundary | `integrations/_service.py` |
+| Application discovery cache | `integrations/_connection_cache.py` |
+| Vault migration plan | `supervisor/_migrations/` |
 | Broker session ownership and private control | `brokering/_session_slot.py`, `brokering/_control.py` |
-| Shared integration broker runtime | `brokering/brokers/_common/_runtime.py` |
-| App-server HTTP/OAuth routes | `server/_integrations_routes.py`, `server/oauth_setup/routes.py` |
-| Agent-side broker client | `brokering/broker_client/` |
-| Agent tool wrappers | `tools/integrations/` |
+| Shared integration broker runtime | `brokers/_common/_runtime.py` |
+| App-server HTTP/OAuth routes | `server/_integrations_routes.py`, `server/_oauth_setup/_routes.py` |
+| Agent-side broker client | `brokering/_broker_client/` |
+| Agent tool wrappers | `tools/_integrations/` |
 | React UI | `server/ui/src/features/integrations/` |
 
 `integrations` owns tool presets, operations, grants, the application service,
 and the connection discovery cache.
 `brokering` owns credential storage, process lifecycle, transport clients, and
-all concrete brokers under `brokering.brokers`, including the separate LLM HTTP
-proxy. Model adapters remain in `agent_core.providers`,
+all concrete brokers under `brokering._brokers`, including the separate LLM HTTP
+proxy. Model adapters remain in `agent_core._providers`,
 with configured provider selection in `providers`; LLM requests do not use
 integration operations or the HTTP API broker.
 
-`brokering.catalog` is the composition boundary that combines the two preset
+`brokering._catalog` is the composition boundary that combines the two preset
 catalogs and validates them before startup. The supervisor still applies the
 existing integration/model-provider connection policies; it is not a generic
 plugin framework. Transport primitives and the LLM proxy do not import tool
@@ -705,7 +705,7 @@ Isolated tests live under `tests/unit/brokering/`, `tests/unit/integrations/`,
 real HTTP/Unix sockets, broker subprocesses, OAuth token exchange, and vault
 lifecycle live under `tests/integration/brokering/` and
 `tests/integration/integrations/`; run both with `just integration`.
-Browser setup/edit/recovery tests live under `tests/e2e/settings/` and run
+Browser server/_setup/edit/recovery tests live under `tests/e2e/settings/` and run
 through `just e2e`. See the [integration test guide](../tests/integration/integrations/README.md)
 for the boundaries and local fake services.
 

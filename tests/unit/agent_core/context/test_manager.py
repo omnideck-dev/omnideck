@@ -1,11 +1,13 @@
 """Tests for the ContextManager orchestrator."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core.context import ContextManager, ConversationHistory, TriggerPoint
-from agent_core.agent_capabilities import AgentCapabilities
+from agent_core import ContextManager, TriggerPoint
+from conversations import ConversationHistory
+from agent_core import AgentCapabilities
+from tests.unit.agent_core._execution_inputs import bound_sink
 
 
 def _empty_state() -> AgentCapabilities:
@@ -88,11 +90,12 @@ async def test_after_model_publishes_event():
         context_limit=128_000,
     )
 
-    with patch("agent_core.context._manager.publish_event") as mock_pub:
+    sink = MagicMock()
+    with bound_sink(sink):
         await cm.after_model(iteration=3, max_iterations=10)
 
-    mock_pub.assert_called_once()
-    event = mock_pub.call_args[0][0]
+    sink.add_event.assert_called_once()
+    event = sink.add_event.call_args[0][0]
     assert event.payload.type == "context_usage"
     assert event.payload.context_used > 0
     assert event.payload.context_limit == 128_000
@@ -113,17 +116,18 @@ async def test_after_model_emits_configured_compaction_threshold():
         compaction_threshold=0.6,
     )
 
-    with patch("agent_core.context._manager.publish_event") as mock_pub:
+    sink = MagicMock()
+    with bound_sink(sink):
         await cm.after_model()
 
-    event = mock_pub.call_args[0][0]
+    event = sink.add_event.call_args[0][0]
     assert event.payload.compaction_threshold == 0.6
 
 
 @pytest.mark.asyncio
 @pytest.mark.unit
 async def test_context_hook_drives_after_model():
-    from agent_core.hooks import ContextHook
+    from agent_core import ContextHook
 
     history = ConversationHistory()
     cm = ContextManager(
@@ -132,7 +136,7 @@ async def test_context_hook_drives_after_model():
     hook = ContextHook(cm)
     sentinel = object()
 
-    with patch("agent_core.context._manager.publish_event"):
+    with bound_sink(MagicMock()):
         result = await hook.after_model(sentinel, history, 1, "test")
 
     assert result is sentinel

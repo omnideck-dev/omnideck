@@ -1,12 +1,10 @@
 """Only the resource request's explicit token rejection triggers renewal."""
 
-from unittest.mock import AsyncMock
-
-import httpx2
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
-from brokering.mcp_protocol import MCPRequestError
-from brokering.mcp_protocol._network import MCPTransport
+from brokering import MCPRequestError, mcp_http_client
 
 
 @pytest.mark.parametrize('method,status,challenge,renew', [
@@ -16,21 +14,21 @@ from brokering.mcp_protocol._network import MCPTransport
     ('POST', 401, '', False),
     ('POST', 200, '', False),
 ])
-async def test_mcp_renewal_signal_requires_resource_post_rejection(monkeypatch, method, status, challenge, renew):
-    monkeypatch.setattr('brokering.mcp_protocol._network.validated_address', AsyncMock(return_value='203.0.113.1'))
-    endpoint = 'https://mcp.example/mcp'
-    transport = MCPTransport(resource_endpoint=endpoint)
-    await transport._transport.aclose()
-    transport._transport = httpx2.MockTransport(lambda request: httpx2.Response(status, headers={'WWW-Authenticate': challenge}, json={'error': 'unauthorized'}))
-    try:
-        request = httpx2.Request(method, endpoint, headers={'Authorization': 'Bearer access'})
-        if renew:
-            with pytest.raises(MCPRequestError) as error:
-                await transport.handle_async_request(request)
-            assert error.value.code == 'AUTH'
-        else:
-            response = await transport.handle_async_request(request)
-            assert response.status_code == status
-            await response.aclose()
-    finally:
-        await transport.aclose()
+async def test_mcp_renewal_signal_requires_resource_post_rejection(method, status, challenge, renew):
+    async def handle(request):
+        assert request.headers['Authorization'] == 'Bearer access'
+        headers = {'WWW-Authenticate': challenge} if challenge else {}
+        return web.json_response({'error': 'unauthorized'}, status=status, headers=headers)
+
+    app = web.Application()
+    app.router.add_route('*', '/mcp', handle)
+    async with TestServer(app) as server:
+        endpoint = str(server.make_url('/mcp'))
+        async with mcp_http_client(token='access', resource_endpoint=endpoint) as client:
+            if renew:
+                with pytest.raises(MCPRequestError) as error:
+                    await client.request(method, endpoint)
+                assert error.value.code == 'AUTH'
+            else:
+                response = await client.request(method, endpoint)
+                assert response.status_code == status

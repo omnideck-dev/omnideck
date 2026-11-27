@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from tools.browser import execute_javascript
+from tools import execute_javascript
 
 
 async def test_execute_javascript_expression(open_tab, servers):

@@ -1,165 +1,197 @@
-"""Shared pytest fixtures for browser tool tests."""
+"""Shared browser doubles for agent-facing browser tool tests."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-from browser.core.browser import ActionResult
-from browser.core.document import Document
-from browser.core.evaluation import NO_ARGUMENT
-from browser.core.rendering import DEFAULT_BUDGET
-from browser.core.rendering import render_document as render
-from config import load_config
+import browser as browser_domain
+from browser import ActionResult, BrowserToolError, RenderedDocument, ScrollOutcome
 
 
-@pytest.fixture(autouse=True)
-def _stub_native_evaluation(monkeypatch):
-    """Keep browser tool unit doubles behind the native evaluation boundary."""
+@dataclass
+class FakeElement:
+    """Resolved element handle carrying only the agent-visible ref."""
 
-    async def evaluate(frame, expression, arg=NO_ARGUMENT):
-        if arg is NO_ARGUMENT:
-            return await frame.evaluate(expression)
-        return await frame.evaluate(expression, arg)
-
-    for module in ("document", "settling", "input.scroll", "input.pointer"):
-        monkeypatch.setattr(f"browser.core.{module}.evaluate_frame", evaluate, raising=False)
+    ref: str
 
 
-class _StubTab:
-    """Small public-surface stand-in for a browser ``Tab``."""
+@dataclass
+class FakeDocument:
+    """Document double that records the operations tools delegate to it."""
 
-    def __init__(self, page: Any) -> None:
-        self.id = 1
-        self._page = page
-        self._document = Document(frame=page, page=page)
+    refs: set[str] = field(default_factory=set)
+    html: str = "<body></body>"
+    calls: list[tuple[Any, ...]] = field(default_factory=list)
+    failures: dict[str, BaseException] = field(default_factory=dict)
+    scroll_outcome: ScrollOutcome = field(default_factory=lambda: ScrollOutcome(moved=True))
+    scroll_hook: Callable[[], Awaitable[None]] | None = None
+    element_screenshot: bytes = b"element-bytes"
 
-    @property
-    def url(self) -> str:
-        return self._page.url
+    async def resolve_ref(self, ref: str, *, tool_name: str) -> FakeElement:
+        if ref not in self.refs:
+            raise BrowserToolError(
+                f"Ref {ref} not found. The document may have changed; call browse_page() for fresh refs.",
+                tool=tool_name,
+            )
+        return FakeElement(ref)
 
-    @property
-    def challenge(self) -> None:
-        return None
+    async def _record(self, name: str, *args: Any) -> None:
+        self.calls.append((name, *args))
+        if name in self.failures:
+            raise self.failures[name]
+
+    async def click(self, element: FakeElement) -> None:
+        await self._record("click", element.ref)
+
+    async def fill_field(self, element: FakeElement, value: str) -> None:
+        await self._record("fill_field", element.ref, value)
+
+    async def press_keys(self, keys: list[str]) -> None:
+        await self._record("press_keys", list(keys))
+
+    async def press_and_hold(self, element: FakeElement, *, duration_ms: int) -> None:
+        await self._record("press_and_hold", element.ref, duration_ms)
+
+    async def drag(self, source: FakeElement, target: FakeElement) -> None:
+        await self._record("drag", source.ref, target.ref)
+
+    async def scroll(self, direction: str, amount: int | None) -> ScrollOutcome:
+        await self._record("scroll", direction, amount)
+        if self.scroll_hook is not None:
+            await self.scroll_hook()
+        return self.scroll_outcome
+
+    async def content(self) -> str:
+        await self._record("content")
+        return self.html
+
+    async def screenshot(self, element: FakeElement) -> bytes:
+        await self._record("screenshot", element.ref)
+        return self.element_screenshot
+
+
+class FakeTab:
+    """Tab double that renders a fixed document body."""
+
+    def __init__(self, tab_id: int, *, url: str = "about:blank", title: str = "Test Page", body: str = "") -> None:
+        self.id = tab_id
+        self.url = url
+        self.page_title = title
+        self.body = body
+        self.challenge = None
+        self.closed = False
+        self.document_double = FakeDocument()
+        self.render_count = 0
+        self.render_failure: BaseException | None = None
+        self.page_screenshot = b"page-bytes"
 
     async def title(self) -> str:
-        try:
-            return await self._page.title()
-        except Exception:
-            return "Test Page"
+        return self.page_title
 
-    async def document(self) -> Document:
-        return self._document
+    async def document(self) -> FakeDocument:
+        return self.document_double
 
-    async def render_document(
-        self,
-        response: Any = None,
-        **kwargs: Any,
-    ) -> Any:
-        document = await self.document()
-        waits = load_config().tools.browser.waits
-        timings = await document.settle(waits) if kwargs.get("settle", True) else None
-        return await render(
-            self,
-            document,
-            response,
-            scope=kwargs.get("scope"),
-            budget=kwargs.get("budget", DEFAULT_BUDGET),
-            full_page=kwargs.get("full_page", False),
-            settle_timings=timings,
+    async def render_document(self, response: Any = None, **kwargs: Any) -> RenderedDocument:
+        del response, kwargs
+        self.render_count += 1
+        if self.render_failure is not None:
+            raise self.render_failure
+        return RenderedDocument(
+            title=self.page_title,
+            url=self.url,
+            status_code=200,
+            content=self.body,
+            viewport={"scroll_top": 0, "viewport_height": 600, "viewport_width": 800, "document_height": 2000},
+            truncated=False,
         )
 
     def is_closed(self) -> bool:
-        return bool(getattr(self._page, "is_closed", lambda: False)())
+        return self.closed
+
+    async def close(self) -> None:
+        self.closed = True
 
     async def screenshot(self, **kwargs: Any) -> bytes:
-        return await self._page.screenshot(**kwargs)
+        del kwargs
+        return self.page_screenshot
 
 
-class _StubBrowser:
-    """Minimal Browser-shaped coordinator for interaction tool tests."""
+class FakeBrowser:
+    """Browser double with stable tab IDs and pass-through action coordination."""
 
-    def __init__(self, page: Any) -> None:
-        self._page = page
-        self._tab = _StubTab(page)
+    def __init__(self) -> None:
+        self._tabs: list[FakeTab] = []
+        self._in_navigation: set[int] = set()
+        self.history: dict[int, list[tuple[str, str, str]]] = {}
+        self.download: Any = None
 
-    async def navigate_back(self, tab: _StubTab) -> ActionResult:
-        async def _back() -> None:
-            await self._page.go_back(wait_until="domcontentloaded")
+    def add_tab(self, *, url: str, title: str = "Test Page", body: str = "") -> FakeTab:
+        tab = FakeTab(len(self._tabs) + 1, url=url, title=title, body=body)
+        self._tabs.append(tab)
+        return tab
 
-        return await self.coordinate_action(_back, source_tab=tab)
+    def tabs(self) -> list[FakeTab]:
+        return [tab for tab in self._tabs if not tab.is_closed()]
 
-    def get_tab(self, tab: Any) -> _StubTab:
-        del tab
-        return self._tab
+    def get_tab(self, tab: Any) -> FakeTab:
+        tabs = self.tabs()
+        if not tabs:
+            raise ValueError("No open tabs; call new_tab(url) first")
+        target = int(str(tab).strip())
+        for candidate in tabs:
+            if candidate.id == target:
+                return candidate
+        raise ValueError(f"tab={tab!r} not found.")
+
+    async def new_tab(self) -> FakeTab:
+        return self.add_tab(url="about:blank")
+
+    async def navigate(self, url: str, *, tab: FakeTab) -> ActionResult:
+        if tab.id in self._in_navigation:
+            raise BrowserToolError(f"Navigation already in flight on tab={tab.id}.", tool="goto")
+        self._in_navigation.add(tab.id)
+        try:
+            self.history.setdefault(tab.id, []).append((tab.url, tab.page_title, tab.body))
+            tab.url = url
+            return ActionResult(tab=tab, download=self.download)
+        finally:
+            self._in_navigation.discard(tab.id)
+
+    async def navigate_back(self, tab: FakeTab) -> ActionResult:
+        previous = self.history.get(tab.id)
+        if previous:
+            tab.url, tab.page_title, tab.body = previous.pop()
+        return ActionResult(tab=tab)
 
     async def coordinate_action(
         self,
         action: Callable[[], Awaitable[Any]],
         *,
-        source_tab: _StubTab,
+        source_tab: FakeTab,
         wait_for_navigation: bool = True,
     ) -> ActionResult:
-        """Run an action while leaving settling to the render-return boundary."""
         del wait_for_navigation
         await action()
-        return ActionResult(
-            navigation_response=None,
-            tab=source_tab,
-        )
+        return ActionResult(tab=source_tab, action_ms=1.0)
 
 
 @pytest.fixture
-def browser_tool_harness(monkeypatch: pytest.MonkeyPatch) -> Callable[[Any], _StubBrowser]:
-    """Connect agent-tool modules to a browser test double.
+def fake_browser(monkeypatch: pytest.MonkeyPatch) -> FakeBrowser:
+    """Bind the browser tools to a fresh browser double."""
+    browser = FakeBrowser()
 
-    Also patches ``tools.browser.events.get_browser`` so the
-    ``emit_screenshot_after`` decorator does not try to launch a
-    real Playwright browser when capturing post-interaction screenshots.
-
-    Returns a callable so individual tests can supply their own fake page objects while
-    reusing the same patching logic.
-    """
-
-    def _apply(page: Any) -> _StubBrowser:
-        browser = _StubBrowser(page)
-
-        async def _get_document(
-            tool_name: str,
-            *,
-            tab: Any = None,
-        ) -> tuple[_StubBrowser, _StubTab, Document]:
-            from browser.core.exceptions import BrowserToolError
-
-            resolved_tab = browser.get_tab(tab)
-            if resolved_tab.url in {"", "about:blank"}:
-                raise BrowserToolError("Navigate to a page first.", tool=tool_name)
-            return browser, resolved_tab, await resolved_tab.document()
-
-        async def _events_get_browser() -> _StubBrowser:
-            return browser
-
-        monkeypatch.setattr("tools.browser.interactions.get_document", _get_document)
-        monkeypatch.setattr("tools.browser.navigation.get_document", _get_document)
-        monkeypatch.setattr("tools.browser.events.get_browser", _events_get_browser)
+    async def _get_browser() -> FakeBrowser:
         return browser
 
-    return _apply
+    monkeypatch.setattr(browser_domain, "get_browser", _get_browser)
+    return browser
 
 
 @pytest.fixture
-def settle_tracker(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """Intercept document settling and record invocation metadata."""
-
-    calls: dict[str, Any] = {"count": 0}
-
-    async def _fake_settle(document: Document, waits: Any) -> Any:
-        from browser.core.settling import SettleTimings
-
-        calls["count"] += 1
-        return SettleTimings()
-
-    monkeypatch.setattr(Document, "settle", _fake_settle)
-    return calls
+def page_tab(fake_browser: FakeBrowser) -> FakeTab:
+    """One open tab (tab=1) already showing a page."""
+    return fake_browser.add_tab(url="https://example.test/start", title="Start", body="Start body")

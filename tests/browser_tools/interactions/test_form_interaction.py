@@ -9,9 +9,9 @@ checks the page reacts to what was entered.
 
 from __future__ import annotations
 
-from tools.browser import click, fill_field
-from tools.browser import select_option
-from tools.browser import browse_page
+from tools import click, fill_field
+from tools import select_option
+from tools import browse_page
 
 from .._helpers import find_ref
 

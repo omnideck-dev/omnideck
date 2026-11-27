@@ -2,7 +2,7 @@
 
 from aiohttp import web
 
-from config import load_config
+from settings import load_config
 from settings import custom_apps_enabled, custom_tools_enabled, goals_enabled
 
 

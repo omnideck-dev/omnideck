@@ -9,7 +9,7 @@ import aiohttp.web
 from dotenv import load_dotenv
 
 from logging_config import setup_logging
-from server.aiohttp_app import create_app
+from server import create_app
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def main() -> None:
 
     app.on_cleanup.append(_shutdown_executor)
     logger.info("Starting server on port %s", PORT)
-    from server._access_log import SafeAccessLogger
+    from server import SafeAccessLogger
     aiohttp.web.run_app(app, port=PORT, access_log_class=SafeAccessLogger)
 
 

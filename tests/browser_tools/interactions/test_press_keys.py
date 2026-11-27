@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from tools.browser import fill_field, press_keys
-from tools.browser import browse_page
+from tools import fill_field, press_keys
+from tools import browse_page
 
 from .._helpers import find_ref
 

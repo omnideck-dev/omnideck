@@ -102,10 +102,10 @@ def test_delete_running_work_stops_processes_and_prevents_late_side_effects(page
             ))
             assert remaining_events == [[], []]
             remaining_directories = json.loads(container_exec(
-                "import json; from conversations._store import _get_conversations_dir; "
+                "import json; from conversations import conversations_dir; "
                 f"print(json.dumps([cid for cid in {conversations!r} "
-                "if (_get_conversations_dir() / cid).exists() "
-                "or (_get_conversations_dir() / '_archived' / cid).exists()]))"
+                "if (conversations_dir() / cid).exists() "
+                "or (conversations_dir() / '_archived' / cid).exists()]))"
             ))
             assert remaining_directories == []
             if target == "routine":

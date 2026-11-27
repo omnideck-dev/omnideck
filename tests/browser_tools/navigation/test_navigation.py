@@ -7,7 +7,8 @@ import re
 
 import pytest
 
-from tools.browser import BrowserToolError, browse_page, close_tab, go_back, goto, new_tab
+from browser import BrowserToolError
+from tools import browse_page, close_tab, go_back, goto, new_tab
 
 
 async def test_browse_page_rejects_blank_tab(_live_browser):

@@ -8,16 +8,16 @@ from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
 from uuid import uuid4
-from integrations.connection_cache import IntegrationConnectionCache
+from integrations import IntegrationConnectionCache
 
 from conversations import ConversationStore
-from browser.runtime import BrowserRuntime
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.control import StopRequestedError
-from agent_core.events import AgentEvent, ErrorPayload, publish_event
-from agent_core.turn import ExecutionResult
+from browser import BrowserRuntime
+from agent_core import AgentCapabilities
+from events import AgentEvent, ErrorPayload, StopRequestedError, publish_event
+from agent_core import ExecutionResult
 
 from ._extensions import RunExtension
+from ._factory import AgentFactory
 from ._models import AgentRunRequest, QueuedMessage, RunResult, RunSnapshot, SequencedEvent
 from ._session import RunSession
 
@@ -99,6 +99,7 @@ class AgentRuntime:
         integration_cache: IntegrationConnectionCache | None = None,
         shutdown_timeout: float = 5.0,
         extensions: Sequence[RunExtension] = (),
+        factory: AgentFactory | None = None,
     ) -> None:
         from ._runner import AgentRunner
 
@@ -108,7 +109,7 @@ class AgentRuntime:
             browser_runtime = runner.browser_runtime
         self.conversations = conversations if conversations is not None else ConversationStore()
         self._browser = browser_runtime if browser_runtime is not None else BrowserRuntime()
-        self._runner = runner if runner is not None else AgentRunner(browser_runtime=self._browser)
+        self._runner = runner if runner is not None else AgentRunner(factory=factory, browser_runtime=self._browser)
         self._extensions = tuple(extensions)
         self._shutdown_timeout = shutdown_timeout
         self._integration_cache = integration_cache

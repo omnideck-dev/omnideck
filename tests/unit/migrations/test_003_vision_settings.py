@@ -4,11 +4,14 @@ import json
 
 import pytest
 
-from migrations._003_vision_settings import (
-    _LEGACY_VISION_OPTIONS,
-    _LEGACY_VISION_THINK,
-    migrate,
-)
+from tests.unit.migrations.support import run_migration
+
+_LEGACY_VISION_THINK = False
+_LEGACY_VISION_OPTIONS = {"num_ctx": 60000, "num_predict": 512, "temperature": 0.3, "top_k": 20}
+
+
+def migrate(state_dir):
+    run_migration("003_vision_settings", state_dir)
 
 
 @pytest.fixture()

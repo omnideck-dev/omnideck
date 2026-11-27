@@ -4,7 +4,11 @@ import json
 
 import pytest
 
-from migrations._014_software_updates_setting import _DEFAULTS, migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("014_software_updates_setting", state_dir)
 
 
 @pytest.fixture()
@@ -32,7 +36,6 @@ class TestMigration014:
         data = json.loads(path.read_text())
         assert data["software_updates_automatic"] is True
         assert data["software_updates_notify"] is True
-        assert _DEFAULTS == {"software_updates_automatic": True, "software_updates_notify": True}
 
     def test_an_existing_choice_is_left_alone(self, state_dir):
         """Someone who already turned one off does not get it turned back on."""

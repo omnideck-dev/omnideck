@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 
 from aiohttp import web
 
-from agent_core.providers import Provider
+from llm import Provider
 from providers import get_provider
+from server._provider_lookup import GET_PROVIDER_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +36,7 @@ def _resolve_provider(request: web.Request) -> tuple[Provider | None, web.Respon
     if not name:
         return None, web.json_response({"error": "provider query parameter is required"}, status=400)
     try:
-        return get_provider(name), None
+        return request.app[GET_PROVIDER_KEY](name), None
     except ValueError as exc:
         return None, web.json_response({"error": _sanitize(str(exc))}, status=400)
 
@@ -73,7 +75,8 @@ async def handle_refresh_models(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-def register_model_routes(app: web.Application) -> None:
+def register_model_routes(app: web.Application, *, provider_for: Callable[[str], Provider] = get_provider) -> None:
     """Register model API routes."""
+    app[GET_PROVIDER_KEY] = provider_for
     app.router.add_route("GET", "/api/models", handle_list_models)
     app.router.add_route("POST", "/api/models/refresh", handle_refresh_models)

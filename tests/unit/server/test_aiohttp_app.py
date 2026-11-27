@@ -1,193 +1,110 @@
-"""Tests for the public agent-run and application HTTP handlers.
+"""Input validation at the agent-run API edge, and the browser app's entry files.
 
-Focused on input validation at the API edge — the chat and stop
-endpoints must reject requests without a ``conversation_id`` instead
-of silently falling back to a shared "default" conversation.
+The chat and stop endpoints must reject requests without a ``conversation_id``
+instead of silently falling back to a shared "default" conversation.
 """
 
 from __future__ import annotations
 
-import json
-from unittest.mock import AsyncMock, MagicMock
+import asyncio
 
 import pytest
 
-from goals import GoalStore
-from server._agent_run_routes import (
-    chat_handler,
-    chat_run_events_handler,
-    stop_handler,
-)
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._goals import GOAL_STORE_KEY
-from server._ui_routes import index_handler, manifest_handler
+from agent_core import ExecutionResult
+from agent_runtime import AgentRunRequest, AgentRuntime
+
+pytestmark = pytest.mark.unit
 
 
-def _make_request(*, raw_body: str | None = None, query: dict | None = None) -> MagicMock:
-    """Build a minimal aiohttp.web.Request-ish double."""
-    req = MagicMock()
-    req.query = query or {}
-    if raw_body is not None:
-        req.text = AsyncMock(return_value=raw_body)
-    return req
+class StoppableRunner:
+    """Runs until the run is asked to stop."""
+
+    def __init__(self) -> None:
+        self.entered = asyncio.Event()
+
+    async def run(self, request, session) -> ExecutionResult:
+        self.entered.set()
+        await session.stop_event.wait()
+        return ExecutionResult("stopped")
 
 
-# -- chat_handler -----------------------------------------------------------
+@pytest.mark.parametrize("body", [
+    {"message": "hi", "profile_id": "omnideck"},
+    {"message": "hi", "profile_id": "omnideck", "conversation_id": None},
+    {"message": "hi", "profile_id": "omnideck", "conversation_id": ""},
+])
+async def test_chat_without_a_conversation_id_returns_400(start_server, body) -> None:
+    client = await start_server()
+    response = await client.post("/api/chat", json=body)
+    assert response.status == 400
+    assert (await response.json())["error"] == "conversation_id is required."
 
 
-@pytest.mark.unit
-async def test_chat_missing_conversation_id_returns_400() -> None:
-    """No conversation_id field → 400 with a clear error message."""
-    req = _make_request(raw_body=json.dumps({
-        "message": "hi",
-        "profile_id": "computron",
-    }))
-    resp = await chat_handler(req)
-    assert resp.status == 400
-    body = json.loads(resp.body)
-    assert body["error"] == "conversation_id is required."
+async def test_chat_with_a_blank_message_returns_400(start_server) -> None:
+    client = await start_server()
+    response = await client.post("/api/chat", json={
+        "message": "   ", "profile_id": "omnideck", "conversation_id": "abc",
+    })
+    assert response.status == 400
+    assert (await response.json())["error"] == "Message field is required."
 
 
-@pytest.mark.unit
-async def test_chat_null_conversation_id_returns_400() -> None:
-    """Explicit null conversation_id → 400."""
-    req = _make_request(raw_body=json.dumps({
-        "message": "hi",
-        "profile_id": "computron",
-        "conversation_id": None,
-    }))
-    resp = await chat_handler(req)
-    assert resp.status == 400
+@pytest.mark.parametrize("query", ["", "?conversation_id="])
+async def test_stop_without_a_conversation_id_returns_400(start_server, query) -> None:
+    client = await start_server()
+    response = await client.post("/api/chat/stop" + query)
+    assert response.status == 400
+    assert (await response.json())["error"] == "conversation_id is required."
 
 
-@pytest.mark.unit
-async def test_chat_empty_conversation_id_returns_400() -> None:
-    """Empty-string conversation_id → 400."""
-    req = _make_request(raw_body=json.dumps({
-        "message": "hi",
-        "profile_id": "computron",
-        "conversation_id": "",
-    }))
-    resp = await chat_handler(req)
-    assert resp.status == 400
+async def test_stop_ends_the_conversation_run_the_runtime_owns(start_server) -> None:
+    runner = StoppableRunner()
+    runtime = AgentRuntime(runner)
+    client = await start_server(agent_runtime=runtime)
+    handle = await runtime.start(AgentRunRequest("conversation-1", "hello", None, None))
+    await runner.entered.wait()
+
+    response = await client.post("/api/chat/stop?conversation_id=conversation-1")
+
+    assert response.status == 200
+    assert (await asyncio.wait_for(handle.wait(), 2)).status == "stopped"
 
 
-@pytest.mark.unit
-async def test_chat_missing_message_returns_400() -> None:
-    """Pre-existing behavior preserved: empty message also rejected."""
-    req = _make_request(raw_body=json.dumps({
-        "message": "   ",
-        "profile_id": "computron",
-        "conversation_id": "abc",
-    }))
-    resp = await chat_handler(req)
-    assert resp.status == 400
-    body = json.loads(resp.body)
-    assert body["error"] == "Message field is required."
+async def test_run_events_rejects_a_cursor_that_is_not_an_integer(start_server) -> None:
+    client = await start_server()
+    response = await client.get("/api/chat/runs/run-1/events?after=later")
+    assert response.status == 400
 
 
-# -- stop_handler -----------------------------------------------------------
+async def test_run_events_for_a_finished_or_unknown_run_returns_404(start_server) -> None:
+    client = await start_server()
+    response = await client.get("/api/chat/runs/run-1/events?after=3")
+    assert response.status == 404
 
 
-@pytest.mark.unit
-async def test_stop_missing_conversation_id_returns_400() -> None:
-    """No conversation_id query param → 400."""
-    req = _make_request(query={})
-    resp = await stop_handler(req)
-    assert resp.status == 400
-    body = json.loads(resp.body)
-    assert body["error"] == "conversation_id is required."
+@pytest.fixture
+def ui_dist(tmp_path):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    return dist
 
 
-@pytest.mark.unit
-async def test_stop_empty_conversation_id_returns_400() -> None:
-    """Empty conversation_id query value → 400."""
-    req = _make_request(query={"conversation_id": ""})
-    resp = await stop_handler(req)
-    assert resp.status == 400
-
-
-@pytest.mark.unit
-async def test_stop_targets_active_run_manager(tmp_path) -> None:
-    """Stop sets the manager-owned signal rather than an HTTP-task signal."""
-    manager = MagicMock()
-    req = _make_request(query={"conversation_id": "conversation-1"})
-    req.app = {AGENT_RUNTIME_KEY: manager, GOAL_STORE_KEY: GoalStore(tmp_path / "goals")}
-
-    resp = await stop_handler(req)
-
-    assert resp.status == 200
-    manager.active_for_conversation.assert_called_once_with("conversation-1")
-    manager.active_for_conversation.return_value.stop.assert_called_once_with()
-
-
-# -- run events handler ----------------------------------------------------
-
-
-@pytest.mark.unit
-async def test_run_events_rejects_non_integer_cursor() -> None:
-    """Reconnect cursors must be unambiguous integer sequence numbers."""
-    req = _make_request(query={"after": "later"})
-    req.match_info = {"run_id": "run-1"}
-
-    resp = await chat_run_events_handler(req)
-
-    assert resp.status == 400
-
-
-@pytest.mark.unit
-async def test_run_events_returns_404_for_completed_run() -> None:
-    """Unknown and already-pruned runs tell the client to reload persistence."""
-    manager = MagicMock()
-    manager.get.return_value = None
-    req = _make_request(query={"after": "3"})
-    req.match_info = {"run_id": "run-1"}
-    req.app = {AGENT_RUNTIME_KEY: manager}
-
-    resp = await chat_run_events_handler(req)
-
-    assert resp.status == 404
-    manager.get.assert_called_once_with("run-1")
-
-
-# -- index_handler ----------------------------------------------------------
-
-
-@pytest.mark.unit
-async def test_index_handler_sets_no_cache_header(monkeypatch, tmp_path) -> None:
-    """The SPA entry point must revalidate so deploys pick up new hashed assets."""
-    ui_dist = tmp_path / "dist"
-    ui_dist.mkdir()
+async def test_index_must_revalidate_so_deploys_load_new_hashed_assets(start_server, ui_dist) -> None:
     (ui_dist / "index.html").write_text("<html></html>")
-    monkeypatch.setattr("server._ui_routes.UI_DIST_DIR", ui_dist)
-
-    resp = await index_handler(_make_request())
-
-    assert resp.headers["Cache-Control"] == "no-cache"
-
-
-# -- manifest_handler ---------------------------------------------------------
+    client = await start_server(ui_dist_dir=ui_dist)
+    response = await client.get("/")
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "no-cache"
 
 
-@pytest.mark.unit
-async def test_manifest_handler_sets_no_cache_header(monkeypatch, tmp_path) -> None:
-    """The dist/ root isn't otherwise routed, so this must serve the manifest directly."""
-    ui_dist = tmp_path / "dist"
-    ui_dist.mkdir()
+async def test_manifest_is_served_from_the_dist_root_without_caching(start_server, ui_dist) -> None:
     (ui_dist / "manifest.webmanifest").write_text("{}")
-    monkeypatch.setattr("server._ui_routes.UI_DIST_DIR", ui_dist)
+    client = await start_server(ui_dist_dir=ui_dist)
+    response = await client.get("/manifest.webmanifest")
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "no-cache"
 
-    resp = await manifest_handler(_make_request())
 
-    assert resp.headers["Cache-Control"] == "no-cache"
-
-
-@pytest.mark.unit
-async def test_manifest_handler_404s_when_missing(monkeypatch, tmp_path) -> None:
-    ui_dist = tmp_path / "dist"
-    ui_dist.mkdir()
-    monkeypatch.setattr("server._ui_routes.UI_DIST_DIR", ui_dist)
-
-    resp = await manifest_handler(_make_request())
-
-    assert resp.status == 404
+async def test_missing_manifest_returns_404(start_server, ui_dist) -> None:
+    client = await start_server(ui_dist_dir=ui_dist)
+    assert (await client.get("/manifest.webmanifest")).status == 404

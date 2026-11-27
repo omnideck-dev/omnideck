@@ -7,16 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from conversations import BrowserTabsWriter, load_browser_tabs
-from agent_core.events import AgentEvent, BrowserScreenshotPayload, ContentPayload
+from conversations import BrowserTabsWriter, conversations_dir, load_browser_tabs
+from events import AgentEvent, UserMessagePayload
+from browser import BrowserScreenshotPayload
 
 
 @pytest.fixture()
-def _conv_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(
-        "conversations._store._get_conversations_dir", lambda: tmp_path,
-    )
-    return tmp_path
+def _conv_dir() -> Path:
+    return conversations_dir()
 
 
 def _shot(
@@ -63,7 +61,7 @@ def test_tabs_survive_across_writer_instances(_conv_dir: Path) -> None:
 
 def test_non_screenshot_events_ignored(_conv_dir: Path) -> None:
     w = BrowserTabsWriter("c1")
-    w.handle_event(AgentEvent(payload=ContentPayload(type="content", content="x")))
+    w.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="x")))
     assert load_browser_tabs("c1") == []
     assert not (_conv_dir / "c1" / "browser_tabs.json").exists()
 

@@ -8,8 +8,8 @@ ref to the div and rejects it (it's not an input/textarea/contenteditable).
 
 from __future__ import annotations
 
-from tools.browser import fill_field
-from tools.browser import browse_page
+from tools import fill_field
+from tools import browse_page
 
 from .._helpers import find_ref
 

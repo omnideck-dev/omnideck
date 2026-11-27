@@ -6,16 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from conversations import TerminalWriter, load_terminal
-from agent_core.events import AgentEvent, ContentPayload, TerminalOutputPayload
+from conversations import TerminalWriter, conversations_dir, load_terminal
+from events import AgentEvent, UserMessagePayload
+from tools import TerminalOutputPayload
 
 
 @pytest.fixture()
-def _conv_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(
-        "conversations._store._get_conversations_dir", lambda: tmp_path,
-    )
-    return tmp_path
+def _conv_dir() -> Path:
+    return conversations_dir()
 
 
 def _term(cmd_id: str, status: str, *, cmd: str = "ls", stdout: str | None = None,
@@ -78,6 +76,6 @@ def test_agents_tracked_separately(_conv_dir: Path) -> None:
 
 def test_non_terminal_events_ignored(_conv_dir: Path) -> None:
     w = TerminalWriter("c1")
-    w.handle_event(AgentEvent(payload=ContentPayload(type="content", content="x")))
+    w.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="x")))
     assert load_terminal("c1") == {}
     assert not (_conv_dir / "c1" / "terminal.json").exists()

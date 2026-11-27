@@ -8,9 +8,9 @@ from agents import get_agent_profile
 from agent_runtime import AgentRuntime, AgentRunRequest, RunPolicy
 
 if TYPE_CHECKING:
-    from agents._agent_profiles import AgentProfile
-    from tasks import TaskStore
-    from tasks._models import Routine, Task, TaskResult
+    from agents import AgentProfile
+    from routines import TaskStore
+    from routines import Routine, Task, TaskResult
 
 class TaskExecutor:
     """Execute a single TaskResult as an agent turn."""

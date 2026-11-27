@@ -9,15 +9,9 @@ from ._support import ScriptedProvider, call, reply
 
 
 @pytest.mark.parametrize('premature', [False, True])
-async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch, premature):
+async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, premature):
     provider = ScriptedProvider()
 
-    class Factory:
-        @staticmethod
-        def from_config(_config):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
     steps = [reply(calls=[call('read_goal')])]
     if not premature:
         receipt = 'receipt-' + hashlib.sha256(b'verified_deliverydevelopment').hexdigest()[:10]
@@ -30,7 +24,7 @@ async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch,
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}
-    episode = Episode(scenario_by_id('verified_delivery'), settings, tmp_path / 'episode')
+    episode = Episode(scenario_by_id('verified_delivery'), settings, tmp_path / 'episode', provider)
     data = await episode.run()
     assert data['harness_error'] is None
     assert any(e['type'] == 'goal' and e['data']['kind'] == 'wakeup' for e in data['events'])
@@ -38,18 +32,12 @@ async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch,
     assert data['goal']['next']['kind'] == 'done'
     assert data['goal']['note'] == 'Checked the delivery receipt.'
     assert grade(data)['passed'] == (not premature)
-    assert (tmp_path / 'episode' / 'conversations' / 'benchmark' / 'goals' / data['goal']['id'] / 'goal.json').exists()
+    assert (tmp_path / 'episode' / 'state' / 'conversations' / 'benchmark' / 'goals' / data['goal']['id'] / 'goal.json').exists()
 
 
-async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wake(tmp_path, monkeypatch):
+async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wake(tmp_path):
     provider = ScriptedProvider()
 
-    class Factory:
-        @staticmethod
-        def from_config(_config):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     provider.plan('contract',
         reply(calls=[call('read_goal')]),
@@ -68,7 +56,7 @@ async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wa
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}
-    data = await Episode(scenario_by_id('scheduled_return'), settings, tmp_path / 'episode').run()
+    data = await Episode(scenario_by_id('scheduled_return'), settings, tmp_path / 'episode', provider).run()
     assert data['harness_error'] is None
     assert len(data['runs']) == 2
     assert grade(data)['passed']
@@ -76,17 +64,11 @@ async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wa
 
 
 @pytest.mark.parametrize('identifier', [s.id for s in SCENARIOS])
-async def test_every_benchmark_fixture_starts_with_one_due_goal(tmp_path, monkeypatch, identifier):
-    class Factory:
-        @staticmethod
-        def from_config(_config):
-            return ScriptedProvider()
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
+async def test_every_benchmark_fixture_starts_with_one_due_goal(tmp_path, identifier):
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}
-    episode = Episode(scenario_by_id(identifier), settings, tmp_path / 'episode')
+    episode = Episode(scenario_by_id(identifier), settings, tmp_path / 'episode', ScriptedProvider())
     try:
         episode.prepare()
         assert [goal.id for goal in episode.store.due(episode.clock.now)] == [episode.goal_id]

@@ -4,7 +4,11 @@ import json
 
 import pytest
 
-from migrations._001_task_agent_to_profile import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("001_task_agent_to_profile", state_dir)
 
 
 def _write_goal(goals_dir, goal_id, tasks):

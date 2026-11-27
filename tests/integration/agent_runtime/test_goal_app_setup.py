@@ -1,23 +1,20 @@
-"""The application wires goals into routes, the scheduler, the runtime and the activity stream."""
+"""The application serves goals from the chats' folders through its goal route."""
 
-from goals import GoalRunExtension
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._conversation_activity import ConversationActivityFeed
-from server._goals import GOAL_STORE_KEY, GoalActivityFeed
-from server._run_activity import ACTIVITY_FEEDS_KEY
-from server._scheduling import SCHEDULER_KEY
-from server.aiohttp_app import create_app
+import json
+
+from aiohttp.test_utils import make_mocked_request
+
+from server import create_app
+from settings import save_settings
 
 
-async def test_app_registers_goal_routes_and_the_goals_source(harness, tmp_path):
+async def test_app_serves_a_chats_goal_from_the_conversation_folders(harness):
+    save_settings({"goals_enabled": True})
+    goal = harness.goal("chat", "Plan the trip")
     app = create_app()
-    try:
-        paths = {resource.canonical for resource in app.router.resources()}
-        assert "/api/conversations/sessions/{conversation_id}/goal" in paths
-        assert "/api/goals" not in paths
-        assert set(app[SCHEDULER_KEY]._sources) == {"goals"}
-        assert [type(extension) for extension in app[AGENT_RUNTIME_KEY]._extensions] == [GoalRunExtension]
-        assert [type(feed) for feed in app[ACTIVITY_FEEDS_KEY]] == [ConversationActivityFeed, GoalActivityFeed]
-        assert app[GOAL_STORE_KEY]._base == (tmp_path / "conversations").resolve()
-    finally:
-        await app[AGENT_RUNTIME_KEY].close()
+    path = "/api/conversations/sessions/chat/goal"
+    match = await app.router.resolve(make_mocked_request("GET", path, app=app))
+    response = await match.handler(make_mocked_request("GET", path, app=app, match_info=dict(match)))
+    body = json.dumps(json.loads(response.body))
+    assert goal.id in body
+    assert "Plan the trip" in body

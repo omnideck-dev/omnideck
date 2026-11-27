@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from agent_core.hooks import ContextHook
+from agent_core import ContextHook
 
 
 class _FakeHistory:

@@ -1,375 +1,405 @@
-"""Unit tests for the browser control-channel pure logic.
+"""The browser takeover WebSocket, driven against a fake browser.
 
-The WebSocket round-trip is covered end-to-end by the e2e suite; here we pin the
-translation/parsing/guard functions in isolation: the Origin check (CSWSH
-defense), the input-primitive -> CDP translation, and the message dataclasses.
+A human's pointer and keyboard primitives must reach the page as the CDP
+Input calls Chromium expects; frames must reach the client with the geometry
+it needs to map clicks back; and a cross-site page must not open the socket.
 """
 
-from types import SimpleNamespace
+from __future__ import annotations
 
+import asyncio
+import base64
+import struct
+from contextlib import asynccontextmanager
+
+import aiohttp
 import pytest
 
-from server._browser_control_routes import (
-    _FRAME_HEADER,
-    FrameMetadata,
-    HostFile,
-    InputEvent,
-    _ControlSession,
-    _dispatch_input,
-    _is_multiple,
-    _same_origin,
-    _virtual_key,
-)
+pytestmark = pytest.mark.unit
+
+FRAME_HEADER = struct.Struct(">iffff")
 
 
-class _FakeCDP:
-    """Records cdp.send(method, params) calls."""
+class FakeCDP:
+    """Records CDP calls; Input calls wait while the gate is closed."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[str, dict]] = []
+        self.calls: list[tuple[str, dict | None]] = []
+        self.handlers: dict[str, object] = {}
+        self.changed = asyncio.Event()
+        self.gate = asyncio.Event()
+        self.gate.set()
 
-    async def send(self, method: str, params: dict) -> None:
+    async def send(self, method: str, params: dict | None = None) -> dict:
+        if method.startswith("Input."):
+            await self.gate.wait()
         self.calls.append((method, params))
+        self.changed.set()
+        return {}
+
+    def on(self, event: str, handler) -> None:
+        self.handlers[event] = handler
+
+    async def detach(self) -> None:
+        pass
+
+    def inputs(self) -> list[tuple[str, dict]]:
+        return [call for call in self.calls if call[0].startswith("Input.")]
+
+    async def wait_for(self, predicate) -> None:
+        async with asyncio.timeout(2):
+            while not predicate():
+                self.changed.clear()
+                await self.changed.wait()
 
 
-def _req(origin: str | None, host: str = "localhost:8080") -> SimpleNamespace:
+class FakeTab:
+    def __init__(self, tab_id: int) -> None:
+        self.id = tab_id
+        self.url = "https://example.test/"
+        self.cdp = FakeCDP()
+        self.listeners: dict[str, object] = {}
+        self.evaluated = asyncio.Event()
+
+    async def title(self) -> str:
+        return "Example"
+
+    async def activate(self) -> None:
+        pass
+
+    async def devtools_session(self) -> FakeCDP:
+        return self.cdp
+
+    def subscribe(self, **listeners):
+        self.listeners.update({name: fn for name, fn in listeners.items() if fn is not None})
+        return lambda: None
+
+    async def evaluate(self, _script: str) -> str:
+        self.evaluated.set()
+        return ""
+
+
+class FakeBrowser:
+    def __init__(self) -> None:
+        self.tab = FakeTab(1)
+
+    def tabs(self) -> list[FakeTab]:
+        return [self.tab]
+
+    def get_tab(self, tab_id: int) -> FakeTab:
+        if tab_id != self.tab.id:
+            raise ValueError(tab_id)
+        return self.tab
+
+    def subscribe_to_new_tabs(self, _callback):
+        return lambda: None
+
+
+class FakeBrowserRuntime:
+    def __init__(self) -> None:
+        self.browser = FakeBrowser()
+
+    async def ensure_user_browser(self) -> FakeBrowser:
+        return self.browser
+
+    async def get_conversation_browser(self, _conversation_id: str) -> None:
+        return None
+
+    async def close(self) -> None:
+        pass
+
+
+@pytest.fixture
+async def server(start_server):
+    runtime = FakeBrowserRuntime()
+    client = await start_server(browser_runtime=runtime)
+    return client, runtime.browser.tab
+
+
+async def _json(ws, kind: str) -> dict:
+    async with asyncio.timeout(2):
+        while True:
+            message = await ws.receive()
+            if message.type is aiohttp.WSMsgType.TEXT and message.json()["type"] == kind:
+                return message.json()
+
+
+@asynccontextmanager
+async def _takeover(server):
+    client, tab = server
+    async with client.ws_connect("/api/browser/control?scope=user") as ws:
+        await ws.send_json({"type": "select", "tab_id": tab.id})
+        await _json(ws, "nav")
+        yield ws, tab
+
+
+async def _dispatched(server, *messages: dict, expected: int | None = None) -> list[tuple[str, dict]]:
+    """Input calls the page received for these messages, in order."""
+    count = len(messages) if expected is None else expected
+    async with _takeover(server) as (ws, tab):
+        for message in messages:
+            await ws.send_json(message)
+        await tab.cdp.wait_for(lambda: len(tab.cdp.inputs()) >= count)
+        return tab.cdp.inputs()
+
+
+async def _one(server, message: dict) -> tuple[str, dict]:
+    (call,) = await _dispatched(server, message)
+    return call
+
+
+# ── Origin check (cross-site WebSocket hijacking) ───────────────────
+
+
+async def _handshake(client, origin: str | None) -> int:
     headers = {"Origin": origin} if origin is not None else {}
-    return SimpleNamespace(headers=headers, host=host)
+    try:
+        async with client.ws_connect("/api/browser/control?scope=user", headers=headers):
+            return 101
+    except aiohttp.WSServerHandshakeError as exc:
+        return exc.status
 
 
-# ── _same_origin (CSWSH guard) ──────────────────────────────────────
+async def test_origin_check_compares_host_and_port_not_scheme(server):
+    client, _tab = server
+    host = client.make_url("").authority
+    assert await _handshake(client, None) == 101
+    assert await _handshake(client, f"http://{host}") == 101
+    assert await _handshake(client, f"https://{host}") == 101
+    assert await _handshake(client, "http://evil.com") == 403
+    assert await _handshake(client, f"http://{client.make_url('').host}:1") == 403
 
 
-@pytest.mark.unit
-def test_same_origin_missing_is_allowed():
-    # A non-browser client sends no Origin; allowed (it can't be CSWSH'd).
-    assert _same_origin(_req(None)) is True
+async def test_conversation_without_a_browser_reports_no_active_browser(server):
+    client, _tab = server
+    async with client.ws_connect("/api/browser/control?conversation_id=chat") as ws:
+        assert (await ws.receive_json()) == {"type": "error", "reason": "no_active_browser"}
 
 
-@pytest.mark.unit
-def test_same_origin_matching_host_is_allowed():
-    assert _same_origin(_req("http://localhost:8080")) is True
+async def test_selecting_a_gone_tab_reports_tab_gone(server):
+    client, _tab = server
+    async with client.ws_connect("/api/browser/control?scope=user") as ws:
+        await ws.send_json({"type": "select", "tab_id": 99})
+        assert await _json(ws, "tab_gone") == {"type": "tab_gone", "tab_id": 99}
 
 
-@pytest.mark.unit
-def test_same_origin_mismatched_host_is_rejected():
-    assert _same_origin(_req("http://evil.com")) is False
+# ── Input primitives → CDP ──────────────────────────────────────────
 
 
-@pytest.mark.unit
-def test_same_origin_compares_host_and_port_not_scheme():
-    # netloc (host:port) is compared, not scheme — https origin, same host:port.
-    assert _same_origin(_req("https://localhost:8080")) is True
-    assert _same_origin(_req("http://localhost:9999")) is False
-
-
-# ── _dispatch_input (primitive -> CDP) ──────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_mousedown():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="mousedown", x=10, y=20, button="left",
-                                          buttons=1, click_count=2, mods=2))
-    method, params = cdp.calls[0]
+async def test_mousedown(server):
+    method, params = await _one(server, {"type": "mousedown", "x": 10, "y": 20, "button": "left",
+                                         "buttons": 1, "clickCount": 2, "mods": 2})
     assert method == "Input.dispatchMouseEvent"
     assert params == {"type": "mousePressed", "x": 10, "y": 20, "button": "left",
                       "buttons": 1, "clickCount": 2, "modifiers": 2}
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_mousemove_has_zero_clickcount():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="mousemove", x=1, y=2, click_count=3))
-    _, params = cdp.calls[0]
+async def test_mousemove_has_zero_clickcount(server):
+    _, params = await _one(server, {"type": "mousemove", "x": 1, "y": 2, "clickCount": 3})
     assert params["type"] == "mouseMoved"
     assert params["clickCount"] == 0
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_wheel():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="wheel", x=5, y=6, dx=10, dy=-20, mods=8))
-    method, params = cdp.calls[0]
+async def test_wheel(server):
+    method, params = await _one(server, {"type": "wheel", "x": 5, "y": 6, "dx": 10, "dy": -20, "mods": 8})
     assert method == "Input.dispatchMouseEvent"
-    assert params == {"type": "mouseWheel", "x": 5, "y": 6,
-                      "deltaX": 10, "deltaY": -20, "modifiers": 8}
+    assert params == {"type": "mouseWheel", "x": 5, "y": 6, "deltaX": 10, "deltaY": -20, "modifiers": 8}
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_text_uses_insert_text():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="text", text="hi"))
-    assert cdp.calls[0] == ("Input.insertText", {"text": "hi"})
+@pytest.mark.parametrize("kind", ["text", "paste"])
+async def test_text_and_paste_use_insert_text(server, kind):
+    assert await _one(server, {"type": kind, "text": "hi"}) == ("Input.insertText", {"text": "hi"})
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_named_key_maps_virtual_key_code():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="keydown", key="Enter", code="Enter"))
-    method, params = cdp.calls[0]
+async def test_unknown_and_empty_primitives_are_ignored(server):
+    calls = await _dispatched(server, {"type": "bogus"}, {}, {"type": "text", "text": ""},
+                              {"type": "text", "text": "after"}, expected=1)
+    assert calls == [("Input.insertText", {"text": "after"})]
+
+
+async def test_named_key_maps_virtual_key_code_and_enter_carries_text(server):
+    method, params = await _one(server, {"type": "keydown", "key": "Enter", "code": "Enter"})
     assert method == "Input.dispatchKeyEvent"
     assert params["type"] == "keyDown"
     assert params["windowsVirtualKeyCode"] == 13
-    # Enter carries text, or it moves focus without inserting a newline.
     assert params["text"] == "\r"
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_printable_keydown_carries_its_own_text():
-    # One keystroke, one round trip: the keydown types the character itself
-    # rather than needing a second insertText that can arrive out of order.
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="keydown", key="a", code="KeyA"))
-    assert len(cdp.calls) == 1
-    _, params = cdp.calls[0]
+async def test_printable_keydown_carries_its_own_text(server):
+    _, params = await _one(server, {"type": "keydown", "key": "a", "code": "KeyA"})
     assert params["text"] == "a"
     assert params["unmodifiedText"] == "a"
-    # Pages read event.keyCode for shortcuts, so letters need a real code.
     assert params["windowsVirtualKeyCode"] == ord("A")
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_shifted_letter_reports_unshifted_text():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="keydown", key="A", code="KeyA", mods=8))
-    _, params = cdp.calls[0]
+async def test_shifted_letter_reports_unshifted_text(server):
+    _, params = await _one(server, {"type": "keydown", "key": "A", "code": "KeyA", "mods": 8})
     assert params["text"] == "A"
     assert params["unmodifiedText"] == "a"
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_modifier_chord_sends_raw_keydown_without_text():
-    # Ctrl+A must select all, not type an "a", so the keystroke carries no text.
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="keydown", key="a", code="KeyA", mods=2))
-    _, params = cdp.calls[0]
+async def test_modifier_chord_sends_raw_keydown_without_text(server):
+    _, params = await _one(server, {"type": "keydown", "key": "a", "code": "KeyA", "mods": 2})
     assert params["type"] == "rawKeyDown"
     assert "text" not in params
     assert params["windowsVirtualKeyCode"] == ord("A")
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_keyup_carries_key_code_but_no_text():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="keyup", key="a"))
-    _, params = cdp.calls[0]
+async def test_keyup_carries_key_code_but_no_text(server):
+    _, params = await _one(server, {"type": "keyup", "key": "a"})
     assert params["type"] == "keyUp"
     assert params["windowsVirtualKeyCode"] == ord("A")
     assert "text" not in params
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_paste_inserts_text():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="paste", text="hi"))
-    assert cdp.calls[0] == ("Input.insertText", {"text": "hi"})
+@pytest.mark.parametrize("key,code", [
+    ("7", ord("7")), ("Escape", 27), ("F5", 116), ("/", 191), ("Unrecognised", 0),
+])
+async def test_virtual_key_covers_digits_named_keys_and_punctuation(server, key, code):
+    _, params = await _one(server, {"type": "keyup", "key": key})
+    assert params["windowsVirtualKeyCode"] == code
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_dispatch_unknown_type_is_ignored():
-    cdp = _FakeCDP()
-    await _dispatch_input(cdp, InputEvent(type="bogus"))
-    assert cdp.calls == []
+async def test_coordinates_and_counts_are_coerced_from_the_wire(server):
+    _, params = await _one(server, {"type": "mousedown", "x": "12.5", "y": None,
+                                    "buttons": "3", "clickCount": 2.9, "mods": None})
+    assert (params["x"], params["y"]) == (12.5, 0.0)
+    assert params["buttons"] == 3
+    assert params["clickCount"] == 2
+    assert params["modifiers"] == 0
 
 
-# ── InputEvent / HostFile parsing ───────────────────────────────────
+@pytest.mark.parametrize("x,y", [("1); alert(1); (", "nope"), ("NaN", "Infinity")])
+async def test_unusable_coordinates_become_zero(server, x, y):
+    _, params = await _one(server, {"type": "mousedown", "x": x, "y": y})
+    assert (params["x"], params["y"]) == (0.0, 0.0)
 
 
-@pytest.mark.unit
-def test_input_event_from_message_maps_fields():
-    ev = InputEvent.from_message(
-        {"type": "mousedown", "x": 3, "y": 4, "button": "right",
-         "buttons": 2, "clickCount": 1, "mods": 4, "key": "k", "code": "KeyK"},
+async def test_missing_fields_use_defaults(server):
+    _, params = await _one(server, {"type": "mousedown"})
+    assert params == {"type": "mousePressed", "x": 0.0, "y": 0.0, "button": "left",
+                      "buttons": 0, "clickCount": 1, "modifiers": 0}
+
+
+# ── Input queue coalescing ──────────────────────────────────────────
+
+
+async def _queued(server, *messages: dict, expected: int) -> list[dict]:
+    """Input params after the pump was held while every message was read."""
+    async with _takeover(server) as (ws, tab):
+        await ws.send_json({"type": "mousedown", "x": 0})
+        await tab.cdp.wait_for(lambda: True)
+        tab.cdp.gate.clear()
+        await ws.send_json({"type": "keydown", "key": "Shift"})
+        await asyncio.sleep(0.05)
+        for message in messages:
+            await ws.send_json(message)
+        await ws.send_json({"type": "copy"})
+        await asyncio.wait_for(tab.evaluated.wait(), 2)
+        tab.cdp.gate.set()
+        await tab.cdp.wait_for(lambda: len(tab.cdp.inputs()) >= expected + 2)
+        return [params for _method, params in tab.cdp.inputs()[2:]]
+
+
+async def test_a_run_of_pointer_moves_collapses_to_the_newest(server):
+    moves = [{"type": "mousemove", "x": x, "y": 0} for x in (1, 2, 3)]
+    params = await _queued(server, *moves, expected=1)
+    assert [(p["type"], p["x"]) for p in params] == [("mouseMoved", 3)]
+
+
+async def test_collapsed_wheel_ticks_scroll_the_same_distance(server):
+    params = await _queued(server, {"type": "wheel", "dx": 1, "dy": 10}, {"type": "wheel", "dx": 2, "dy": 20}, expected=1)
+    assert [(p["deltaX"], p["deltaY"]) for p in params] == [(3, 30)]
+
+
+async def test_discrete_events_keep_their_order_and_split_move_runs(server):
+    params = await _queued(
+        server,
+        {"type": "mousemove", "x": 1}, {"type": "mousedown", "x": 1}, {"type": "mouseup", "x": 1},
+        {"type": "mousedown", "x": 1}, {"type": "mousemove", "x": 9},
+        expected=5,
     )
-    assert ev.type == "mousedown"
-    assert (ev.x, ev.y, ev.button, ev.buttons) == (3, 4, "right", 2)
-    assert ev.click_count == 1  # clickCount -> click_count
-    assert (ev.mods, ev.key, ev.code) == (4, "k", "KeyK")
-
-
-@pytest.mark.unit
-def test_input_event_coerces_numbers_from_the_wire():
-    # The values arrive as decoded JSON, so a coordinate could be any type. It
-    # must not reach CDP, or the cursor probe's script, as-is.
-    ev = InputEvent.from_message({
-        "type": "mousemove", "x": "12.5", "y": None,
-        "buttons": "3", "clickCount": 2.9, "mods": None,
-    })
-    assert ev.x == 12.5
-    assert ev.y == 0.0
-    assert ev.buttons == 3
-    assert ev.click_count == 2
-    assert ev.mods == 0
-
-
-@pytest.mark.unit
-def test_input_event_rejects_a_coordinate_that_is_not_a_number():
-    ev = InputEvent.from_message({"type": "mousemove", "x": "1); alert(1); (", "y": "nope"})
-    assert (ev.x, ev.y) == (0.0, 0.0)
-
-
-@pytest.mark.unit
-def test_input_event_rejects_non_finite_coordinates():
-    # NaN and the infinities survive float() and are neither usable coordinates
-    # nor safe to render into a script.
-    ev = InputEvent.from_message({"type": "mousemove", "x": "NaN", "y": "Infinity"})
-    assert (ev.x, ev.y) == (0.0, 0.0)
-
-
-@pytest.mark.unit
-def test_input_event_from_message_defaults():
-    ev = InputEvent.from_message({})
-    assert ev.type == ""
-    assert ev.button == "left"
-    assert ev.click_count == 1
-    assert (ev.x, ev.y, ev.dx, ev.dy, ev.mods) == (0.0, 0.0, 0, 0, 0)
-
-
-@pytest.mark.unit
-def test_host_file_from_message():
-    hf = HostFile.from_message({"name": "a.txt", "mime": "text/plain", "data": "QQ=="})
-    assert (hf.name, hf.mime, hf.data) == ("a.txt", "text/plain", "QQ==")
-
-
-@pytest.mark.unit
-def test_host_file_from_message_defaults():
-    hf = HostFile.from_message({"data": "QQ=="})
-    assert hf.name == "file"
-    assert hf.mime == "application/octet-stream"
-
-
-@pytest.mark.unit
-def test_host_file_from_message_none_without_data():
-    assert HostFile.from_message({"name": "a.txt"}) is None
-    assert HostFile.from_message({"data": ""}) is None
-
-
-# ── _virtual_key ────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-def test_virtual_key_covers_letters_digits_named_and_punctuation():
-    assert _virtual_key("a") == _virtual_key("A") == ord("A")
-    assert _virtual_key("7") == ord("7")
-    assert _virtual_key("Escape") == 27
-    assert _virtual_key("F5") == 116
-    assert _virtual_key("/") == 191
-    assert _virtual_key("Unrecognised") == 0
-
-
-# ── input queue coalescing ──────────────────────────────────────────
-
-
-def _session() -> _ControlSession:
-    """A session with no real socket: the queue logic touches neither."""
-    return _ControlSession(SimpleNamespace(), SimpleNamespace())
-
-
-@pytest.mark.unit
-def test_enqueue_collapses_a_run_of_pointer_moves():
-    # Only the newest position carries information, so a hover burst must not
-    # build a backlog the human then waits out.
-    session = _session()
-    for x in (1, 2, 3):
-        session.enqueue_input(InputEvent(type="mousemove", x=x, y=0))
-    assert len(session._input_q) == 1
-    assert session._input_q[0].x == 3
-
-
-@pytest.mark.unit
-def test_enqueue_sums_wheel_deltas_when_collapsing():
-    # Collapsing must still scroll the same distance.
-    session = _session()
-    session.enqueue_input(InputEvent(type="wheel", dx=1, dy=10))
-    session.enqueue_input(InputEvent(type="wheel", dx=2, dy=20))
-    assert len(session._input_q) == 1
-    assert (session._input_q[0].dx, session._input_q[0].dy) == (3, 30)
-
-
-@pytest.mark.unit
-def test_enqueue_keeps_discrete_events_and_their_order():
-    # A press must stay behind the move that positioned it, and two presses are
-    # two separate actions however fast they arrive.
-    session = _session()
-    session.enqueue_input(InputEvent(type="mousemove", x=5))
-    session.enqueue_input(InputEvent(type="mousedown", x=5))
-    session.enqueue_input(InputEvent(type="mouseup", x=5))
-    session.enqueue_input(InputEvent(type="mousedown", x=5))
-    assert [e.type for e in session._input_q] == [
-        "mousemove", "mousedown", "mouseup", "mousedown",
+    assert [(p["type"], p["x"]) for p in params] == [
+        ("mouseMoved", 1), ("mousePressed", 1), ("mouseReleased", 1), ("mousePressed", 1), ("mouseMoved", 9),
     ]
 
 
-@pytest.mark.unit
-def test_enqueue_does_not_merge_moves_across_a_press():
-    session = _session()
-    session.enqueue_input(InputEvent(type="mousemove", x=1))
-    session.enqueue_input(InputEvent(type="mousedown", x=1))
-    session.enqueue_input(InputEvent(type="mousemove", x=9))
-    assert [e.type for e in session._input_q] == ["mousemove", "mousedown", "mousemove"]
-    assert session._input_q[0].x == 1
-    assert session._input_q[2].x == 9
+# ── Frames ──────────────────────────────────────────────────────────
 
 
-# ── frame metadata + wire header ────────────────────────────────────
+async def _frame(server, params: dict) -> tuple[tuple, FakeCDP]:
+    async with _takeover(server) as (ws, tab):
+        tab.cdp.handlers["Page.screencastFrame"]({"data": base64.b64encode(b"jpeg").decode(), **params})
+        async with asyncio.timeout(2):
+            while (message := await ws.receive()).type is not aiohttp.WSMsgType.BINARY:
+                pass
+        header, image = message.data[:FRAME_HEADER.size], message.data[FRAME_HEADER.size:]
+        assert image == b"jpeg"
+        await tab.cdp.wait_for(lambda: any(m == "Page.screencastFrameAck" for m, _ in tab.cdp.calls))
+        return FRAME_HEADER.unpack(header), tab.cdp
 
 
-@pytest.mark.unit
-def test_frame_metadata_reads_geometry_from_params():
-    meta = FrameMetadata.from_params({"metadata": {
-        "deviceWidth": 1440, "deviceHeight": 900,
-        "pageScaleFactor": 2, "offsetTop": 56,
+async def test_frame_header_carries_tab_id_and_geometry_and_the_frame_is_acked(server):
+    header, cdp = await _frame(server, {"sessionId": 7, "metadata": {
+        "deviceWidth": 1440, "deviceHeight": 900, "pageScaleFactor": 2, "offsetTop": 56,
     }})
-    assert (meta.device_width, meta.device_height) == (1440.0, 900.0)
-    assert (meta.page_scale, meta.offset_top) == (2.0, 56.0)
+    assert header == (1, 1440.0, 900.0, 2.0, 56.0)
+    assert ("Page.screencastFrameAck", {"sessionId": 7}) in cdp.calls
 
 
-@pytest.mark.unit
-def test_frame_metadata_defaults_page_scale_to_one():
-    # A missing or zero scale must not divide client coordinates by nothing.
-    assert FrameMetadata.from_params({}).page_scale == 1.0
-    assert FrameMetadata.from_params({"metadata": {"pageScaleFactor": 0}}).page_scale == 1.0
+@pytest.mark.parametrize("metadata", [{}, {"pageScaleFactor": 0}])
+async def test_frame_page_scale_defaults_to_one(server, metadata):
+    header, _cdp = await _frame(server, {"sessionId": 1, "metadata": metadata})
+    assert header[3] == 1.0
 
 
-@pytest.mark.unit
-def test_frame_header_round_trips_tab_id_and_geometry():
-    packed = _FRAME_HEADER.pack(7, 1440.0, 900.0, 1.0, 0.0)
-    assert len(packed) == 20
-    assert _FRAME_HEADER.unpack(packed) == (7, 1440.0, 900.0, 1.0, 0.0)
+# ── Host file picker ────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-def test_frame_header_carries_negative_tab_id_for_an_unknown_tab():
-    tab_id, *_ = _FRAME_HEADER.unpack(_FRAME_HEADER.pack(-1, 0.0, 0.0, 1.0, 0.0))
-    assert tab_id == -1
+class Chooser:
+    def __init__(self, is_multiple) -> None:
+        if is_multiple is not None:
+            self.is_multiple = is_multiple
+        self.files = asyncio.Future()
+
+    async def set_files(self, payloads) -> None:
+        self.files.set_result(payloads)
 
 
-# ── _is_multiple (FileChooser property-vs-method) ───────────────────
+@pytest.mark.parametrize("is_multiple,expected", [
+    (True, True), (False, False), (lambda: True, True), (None, False),
+])
+async def test_page_file_dialog_during_takeover_asks_the_host(server, is_multiple, expected):
+    async with _takeover(server) as (ws, tab):
+        await ws.send_json({"type": "engage", "on": True})
+        await asyncio.sleep(0.05)
+        tab.listeners["on_file_chooser"](Chooser(is_multiple))
+        assert await _json(ws, "filechooser") == {"type": "filechooser", "multiple": expected}
 
 
-@pytest.mark.unit
-def test_is_multiple_property():
-    assert _is_multiple(SimpleNamespace(is_multiple=True)) is True
-    assert _is_multiple(SimpleNamespace(is_multiple=False)) is False
+async def test_host_files_fill_the_page_dialog_with_defaults_and_skip_empty_ones(server):
+    async with _takeover(server) as (ws, tab):
+        await ws.send_json({"type": "engage", "on": True})
+        await asyncio.sleep(0.05)
+        chooser = Chooser(False)
+        tab.listeners["on_file_chooser"](chooser)
+        await _json(ws, "filechooser")
+        await ws.send_json({"type": "file", "files": [
+            {"name": "a.txt", "mime": "text/plain", "data": "QQ=="},
+            {"data": "QQ=="},
+            {"name": "no-data.txt"},
+            {"data": ""},
+        ]})
+        payloads = await asyncio.wait_for(chooser.files, 2)
+    assert payloads == [
+        {"name": "a.txt", "mimeType": "text/plain", "buffer": b"A"},
+        {"name": "file", "mimeType": "application/octet-stream", "buffer": b"A"},
+    ]
 
 
-@pytest.mark.unit
-def test_is_multiple_method():
-    assert _is_multiple(SimpleNamespace(is_multiple=lambda: True)) is True
-
-
-@pytest.mark.unit
-def test_is_multiple_absent_defaults_false():
-    assert _is_multiple(SimpleNamespace()) is False
+async def test_file_dialog_is_left_to_the_agent_when_not_engaged(server):
+    async with _takeover(server) as (ws, tab):
+        assert "on_file_chooser" not in tab.listeners
+        await ws.send_json({"type": "engage", "on": False})
+        await asyncio.sleep(0.05)
+        assert "on_file_chooser" not in tab.listeners

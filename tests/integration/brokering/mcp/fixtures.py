@@ -8,6 +8,8 @@ from urllib.parse import urlencode
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from tests.integration.brokering.broker_process import running_broker
+
 
 @asynccontextmanager
 async def authorization_server():
@@ -135,3 +137,11 @@ async def authorization_server():
         state["origin"] = str(server.make_url("/")).rstrip("/")
         state["endpoint"] = state["origin"] + "/mcp"
         yield state
+
+
+def mcp_broker(tmp_path, endpoint, *, token="", grants=()):
+    """Run the real MCP broker process against ``endpoint``."""
+    return running_broker(
+        "brokers._mcp_broker", tmp_path, grants=grants,
+        env={"MCP_ENDPOINT": endpoint, "MCP_ACCESS_TOKEN": token},
+    )

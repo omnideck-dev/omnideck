@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from browser.core.browser import Browser
+from browser import Browser
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
 # ---------------------------------------------------------------------------

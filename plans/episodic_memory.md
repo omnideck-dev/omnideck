@@ -33,9 +33,9 @@ Add to `AppConfig`:
 episodic: EpisodicConfig = Field(default_factory=EpisodicConfig)
 ```
 
-### Step 2: Expose `_serialize_messages` — `agent_core/context/_strategy.py`
+### Step 2: Expose `_serialize_messages` — `agent_core/_context/_strategy.py`
 
-Rename `_serialize_messages` to `serialize_messages` (public). Add it to `agent_core/context/__init__.py` exports. The episodic indexer needs this to convert message history into text for summarization.
+Rename `_serialize_messages` to `serialize_messages` (public). Add it to `agent_core/_context/__init__.py` exports. The episodic indexer needs this to convert message history into text for summarization.
 
 Update all internal references (there should only be one call site within the compaction strategy itself).
 
@@ -77,7 +77,7 @@ New file. The background worker logic:
 
 - **`async def _summarize_conversation(conversation_id: str) -> str`**
   - First check for existing `SummaryRecord` entries via `list_summary_records(conversation_id)`. If any exist, use the latest `summary_text` — no LLM call needed.
-  - Otherwise, load the history via `load_conversation_history(conversation_id)`, serialize via `serialize_messages()`, and call the summary LLM using the same pattern as `_title_generation.py` (load config, get provider, call `provider.chat` with `_SUMMARIZE_PROMPT`). Use `_build_summarize_prompt()` from `agent_core/context/_strategy.py` (also needs to be made public — rename to `build_summarize_prompt`).
+  - Otherwise, load the history via `load_conversation_history(conversation_id)`, serialize via `serialize_messages()`, and call the summary LLM using the same pattern as `_title_generation.py` (load config, get provider, call `provider.chat` with `_SUMMARIZE_PROMPT`). Use `_build_summarize_prompt()` from `agent_core/_context/_strategy.py` (also needs to be made public — rename to `build_summarize_prompt`).
   - Wrap LLM call in try/except — on failure, fall back to the conversation title + first message as a basic summary.
 
 ### Step 5: Background runner — `tools/episodic/_runner.py`
@@ -134,7 +134,7 @@ Add to the same file as the index model:
 
 Re-export `search_conversations`, `EpisodicRecord`, `EpisodicRunner`, `load_index`, `remove_from_index`.
 
-### Step 8: App startup — `server/aiohttp_app.py`
+### Step 8: App startup — `server/_aiohttp_app.py`
 
 Add startup/cleanup hooks following the task runner pattern:
 
@@ -160,7 +160,7 @@ app.on_startup.append(_start_episodic_runner)
 app.on_cleanup.append(_stop_episodic_runner)
 ```
 
-### Step 9: Cleanup on conversation delete — `server/aiohttp_app.py`
+### Step 9: Cleanup on conversation delete — `server/_aiohttp_app.py`
 
 In `delete_conversation_handler`, after deleting the conversation, also remove it from the episodic index:
 
@@ -201,9 +201,9 @@ New test files:
 
 ## Files to modify
 - `config/__init__.py` — add `EpisodicConfig`, add to `AppConfig`
-- `agent_core/context/_strategy.py` — make `_serialize_messages` and `_build_summarize_prompt` public
-- `agent_core/context/__init__.py` — export `serialize_messages`, `build_summarize_prompt`
-- `server/aiohttp_app.py` — add episodic runner startup/cleanup hooks, cleanup on delete
+- `agent_core/_context/_strategy.py` — make `_serialize_messages` and `_build_summarize_prompt` public
+- `agent_core/_context/__init__.py` — export `serialize_messages`, `build_summarize_prompt`
+- `server/_aiohttp_app.py` — add episodic runner startup/cleanup hooks, cleanup on delete
 - `agents/computron/agent.py` — register `search_conversations` tool, update system prompt
 
 ## Verification

@@ -2,16 +2,17 @@ import json
 
 import pytest
 
-from migrations._016_connection_tool_categories import NAME, CLEANUP_NAME
-from migrations._runner import run_migrations, _migration_plan
-from packs._pack import Pack, PackedProfile, PackedSkill, import_pack
+from migrations import run_migrations
+from packs import Pack, PackedProfile, PackedSkill, import_pack
+from tests.unit.migrations.support import MIGRATION_NAMES, mark_applied
+
+NAME = "016_connection_tool_categories"
+CLEANUP_NAME = "016_connection_tool_categories_cleanup"
 
 
 @pytest.fixture(autouse=True)
 def migrated_app_history(tmp_path):
-    (tmp_path / ".migrations.json").write_text(json.dumps([
-        name for name, _fn in _migration_plan(tmp_path / "vault") if name not in (NAME, CLEANUP_NAME)
-    ]))
+    mark_applied(tmp_path, tuple(name for name in MIGRATION_NAMES if name not in (NAME, CLEANUP_NAME)))
 
 
 def _connection(state, iid, grants, *, kind="integration", credentials=True):

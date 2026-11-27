@@ -8,7 +8,7 @@ full page with a "[scope ... not found ...]" marker rather than an empty view.
 
 from __future__ import annotations
 
-from tools.browser import browse_page
+from tools import browse_page
 
 from .._helpers import find_ref
 

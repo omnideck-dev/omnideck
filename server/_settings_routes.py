@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from providers import reset_provider
 from server._goals import disable_goals, enable_goals
 from settings import SettingsUpdate, load_settings, save_settings
+from server._setup import mark_ready
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,6 @@ async def handle_update_settings(request: web.Request) -> web.Response:
         reset_provider()
 
     if not was_complete and saved.get("setup_complete"):
-        from setup import mark_ready
         mark_ready(request.app)
 
     return web.json_response(saved)

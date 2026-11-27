@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from migrations._008_scrub_browser_screenshots import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("008_scrub_browser_screenshots", state_dir)
 
 
 def _write_log(conv_dir: Path, events: list[dict]) -> None:

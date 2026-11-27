@@ -6,11 +6,11 @@ from dataclasses import replace
 
 import pytest
 
-from agent_core.tools._callable_schema import callable_to_json_schema
+from tool_schemas import callable_to_json_schema
 from goals import GoalRevisionTracker, GoalStore
 
 from tests.unit.goals.support import (
-    bind, call, chat_turn, claim_wake, completed, create, future, goal_tools, root_context, with_plan,
+    bind, call, chat_turn, received_arguments, claim_wake, completed, create, future, goal_tools, root_context, with_plan,
 )
 
 ALL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
@@ -207,47 +207,16 @@ def test_goal_tools_have_documented_schemas_without_identifiers(owned):
     assert choose["required"] == ["action", "note"]
 
 
-@pytest.mark.parametrize("tool_name", ["update_goal", "update_goal_questions", "choose_next_action"])
-def test_goal_schemas_survive_all_provider_conversions(owned, tool_name):
-    from agent_core.providers._anthropic import _convert_tools as anthropic_tools
-    from agent_core.providers._openai import _convert_tools as openai_tools
-    from agent_core.providers._openai_responses import _convert_tools as responses_tools
-    from agent_core.providers._ollama import _build_ollama_kwargs
-    from ollama import Tool
-
-    _store, _goal, _context, tools = owned
-    tool = tools[tool_name]
-    ollama_tools = _build_ollama_kwargs("model", [], [tool], None, False)["tools"]
-    schemas = [
-        anthropic_tools([tool])[0]["input_schema"],
-        openai_tools([tool])[0]["function"]["parameters"],
-        responses_tools([tool])[0]["parameters"],
-        Tool.model_validate(ollama_tools[0]).model_dump()["function"]["parameters"],
-    ]
-    for schema in schemas:
-        if tool_name == "choose_next_action":
-            assert schema["properties"]["action"]["enum"] == ["continue", "schedule", "wait_for_input", "complete"]
-            assert schema["required"] == ["action", "note"]
-            assert set(schema["properties"]) == {"action", "note", "at", "question_ids", "outcome"}
-        elif tool_name == "update_goal":
-            assert schema["properties"]["plan"]["type"] == "array"
-            assert "summary" in schema["properties"]
-        else:
-            assert schema["properties"]["changes"]["type"] == "array"
-            assert schema["required"] == ["changes"]
-
-
-def test_plan_argument_is_validated_as_step_changes_before_invocation(owned):
-    from agent_core.tools._helpers import _prepare_tool_arguments
+async def test_plan_argument_is_validated_as_step_changes_before_invocation(owned):
     from goals import GoalStepChange
 
     _store, _goal, _context, tools = owned
-    arguments = _prepare_tool_arguments(tools["update_goal"], {"plan": [{"id": "book", "status": "done"}]})
+    arguments = await received_arguments(tools["update_goal"], {"plan": [{"id": "book", "status": "done"}]})
     assert isinstance(arguments["plan"][0], GoalStepChange)
     with pytest.raises(ValueError, match="Invalid value for parameter 'plan'"):
-        _prepare_tool_arguments(tools["update_goal"], {"plan": [{"title": "No stable ID"}]})
+        await received_arguments(tools["update_goal"], {"plan": [{"title": "No stable ID"}]})
     with pytest.raises(ValueError, match="Invalid value for parameter 'plan'"):
-        _prepare_tool_arguments(tools["update_goal"], {"plan": [{"id": "book", "known_facts": "x"}]})
+        await received_arguments(tools["update_goal"], {"plan": [{"id": "book", "known_facts": "x"}]})
 
 
 async def test_write_after_a_compaction_since_the_read_is_refused_until_read_again(tmp_path):

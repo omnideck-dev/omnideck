@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from conversations._events_log import EventsLogWriter, _serialize_event
-from agent_core.events import (
+from conversations import EventsLogWriter, conversations_dir
+from events import (
     AgentEvent,
-    ContentPayload,
     ErrorPayload,
     IterationPayload,
     IterationToolCall,
-    ToolCallPayload,
     ToolResultPayload,
     TurnEndPayload,
     UserAttachment,
@@ -23,22 +20,18 @@ from agent_core.events import (
     NudgeRemovedPayload,
     UserMessagePayload,
 )
+from tools import TerminalOutputPayload
 
 
 @pytest.fixture()
-def _conv_dir(tmp_path: Path) -> Path:
-    conv_dir = tmp_path / "conversations"
-    with patch(
-        "conversations._events_log._get_conv_dir",
-        return_value=conv_dir / "test-conv",
-    ):
-        yield conv_dir / "test-conv"
+def _conv_dir() -> Path:
+    return conversations_dir() / "test-conv"
 
 
 pytestmark = [pytest.mark.unit]
 
 
-def test_serialize_event_flattens_envelope_and_payload():
+def test_serialize_event_flattens_envelope_and_payload(_conv_dir: Path):
     """Serialization lifts envelope fields and payload fields into one flat dict."""
     evt = AgentEvent(
         payload=UserMessagePayload(
@@ -51,11 +44,12 @@ def test_serialize_event_flattens_envelope_and_payload():
         depth=0,
     )
 
-    flat = _serialize_event(evt, "conv-1")
+    EventsLogWriter("test-conv").handle_event(evt)
+    (flat,) = [json.loads(line) for line in (_conv_dir / "events.jsonl").read_text().splitlines()]
 
     assert flat["id"].startswith("evt_")
     assert flat["type"] == "user_message"
-    assert flat["conversation_id"] == "conv-1"
+    assert flat["conversation_id"] == "test-conv"
     assert flat["agent_id"] == "root.agent.1"
     assert flat["agent_name"] == "COMPUTRON"
     assert flat["depth"] == 0
@@ -119,15 +113,15 @@ def test_writer_persists_user_visible_errors(_conv_dir: Path):
 
 
 def test_writer_skips_transient_event_types(_conv_dir: Path):
-    """Streaming content deltas, legacy tool_call notifications, and
-    turn_end signals are dispatcher-only and never hit disk."""
+    """Terminal output and turn_end signals are dispatcher-only and never
+    hit disk."""
     writer = EventsLogWriter("test-conv")
 
     # Persisted: one user_message, one iteration.
     writer.handle_event(AgentEvent(payload=UserMessagePayload(type="user_message", content="hi")))
-    # Transient: streaming delta + legacy tool_call notification + turn_end.
-    writer.handle_event(AgentEvent(payload=ContentPayload(type="content", content="streaming-bit", delta=True)))
-    writer.handle_event(AgentEvent(payload=ToolCallPayload(type="tool_call", name="shell")))
+    writer.handle_event(AgentEvent(payload=TerminalOutputPayload(
+        type="terminal_output", cmd_id="c-1", cmd="ls", status="running",
+    )))
     writer.handle_event(AgentEvent(payload=TurnEndPayload(type="turn_end")))
     # Persisted: iteration carries the rolled-up content + tool calls.
     writer.handle_event(AgentEvent(payload=IterationPayload(
@@ -172,5 +166,6 @@ def test_only_a_run_session_writes_the_conversation_log():
     root = Path(__file__).resolve().parents[3]
     files = subprocess.run(["git", "ls-files", "*.py"], cwd=root, capture_output=True, text=True, check=True)
     writers = [name for name in files.stdout.split()
-               if not name.startswith("tests/") and "EventsLogWriter(" in (root / name).read_text()]
+               if not name.startswith("tests/") and (root / name).exists()
+               and "EventsLogWriter(" in (root / name).read_text()]
     assert writers == ["agent_runtime/_session.py"]

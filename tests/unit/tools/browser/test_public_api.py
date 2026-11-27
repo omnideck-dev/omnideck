@@ -6,7 +6,7 @@ import inspect
 
 import pytest
 
-from tools.browser import (
+from tools import (
     browse_page,
     click,
     close_tab,

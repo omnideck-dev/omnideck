@@ -29,7 +29,7 @@ def blocking_routine(page: Page):
     # Routines have no HTTP create endpoint — seed via the running app's
     # tasks store. File-backed, so the next API read sees it.
     routine_id = container_exec(
-        "from tasks import get_store\n"
+        "from routines import get_store\n"
         "s = get_store()\n"
         f"g = s.create_routine({routine_description!r})\n"
         f"s.create_task(g.id, 'blocking task', 'noop', agent_profile={profile_id!r})\n"

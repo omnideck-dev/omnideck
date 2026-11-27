@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from urllib.parse import quote
 
-from tools.browser import browse_page, click, fill_field
+from tools import browse_page, click, fill_field
 
 from .._helpers import find_ref
 

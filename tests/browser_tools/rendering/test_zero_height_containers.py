@@ -8,7 +8,7 @@ before reaching any of the interactive elements, leaving browse_page empty.
 
 from __future__ import annotations
 
-from tools.browser import browse_page
+from tools import browse_page
 
 from .._helpers import find_ref
 

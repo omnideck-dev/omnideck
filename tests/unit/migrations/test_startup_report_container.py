@@ -12,15 +12,16 @@ def test_failed_root_startup_reports_migration_and_blocks_services():
 
         pytest.skip("requires a disposable root container with no mounted state")
     assert os.geteuid() == 0
-    from migrations._runner import _migration_plan
-    from migrations._startup_report import PREFIX
+    from tests.unit.migrations.support import MIGRATION_NAMES
+
+    prefix = "OMNIDECK_STARTUP "
 
     state = Path("/var/lib/omnideck")
     assert not (state / ".migrations.json").exists(), "requires fresh container state"
     creds = state / "vault" / "creds"
     creds.mkdir(parents=True, exist_ok=True)
     # Model an existing installation at the category migration barrier.
-    prior = [name for name, _ in _migration_plan(state / "vault") if not name.startswith("016_")]
+    prior = [name for name in MIGRATION_NAMES if not name.startswith("016_")]
     (state / ".migrations.json").write_text(json.dumps(prior))
     bad_record = creds / "test.meta"
     bad_record.write_text("private-invalid-record")
@@ -30,7 +31,7 @@ def test_failed_root_startup_reports_migration_and_blocks_services():
     result = subprocess.run(["/opt/entrypoint.sh"], capture_output=True, timeout=30)
     assert result.returncode != 0
     output = result.stdout + result.stderr
-    events = [json.loads(line[len(PREFIX):]) for line in result.stderr.decode().splitlines() if line.startswith(PREFIX)]
+    events = [json.loads(line[len(prefix):]) for line in result.stderr.decode().splitlines() if line.startswith(prefix)]
     assert all(event["phase"] == "migrations" for event in events)
     assert [event["status"] for event in events] == ["starting", "failed"]
     assert events[-1]["code"] == "MIGRATION_FAILED"
@@ -46,7 +47,7 @@ def test_failed_root_startup_reports_migration_and_blocks_services():
     bad_record.write_text(json.dumps({"version": 3, "id": "test", "kind": "integration", "agent_operation_grants": []}))
     result = subprocess.run(["python3.12", "-m", "migrations"], capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr.decode()
-    events = [json.loads(line[len(PREFIX):]) for line in result.stderr.decode().splitlines() if line.startswith(PREFIX)]
+    events = [json.loads(line[len(prefix):]) for line in result.stderr.decode().splitlines() if line.startswith(prefix)]
     assert all(event["phase"] == "migrations" for event in events)
     assert [event["status"] for event in events] == ["starting", "complete"]
     assert "016_connection_tool_categories" in json.loads((state / ".migrations.json").read_text())

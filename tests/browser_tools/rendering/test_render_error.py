@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.browser import browse_page, read_page
+from tools import browse_page, read_page
 
 
 async def test_render_error_returns_fallback(open_tab, servers):

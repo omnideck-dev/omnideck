@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.context import ConversationHistory
-from agent_core.control import ExecutionControl
-from agent_core.turn import ExecutionContext
-from goals import GoalQuestionChange, GoalRevisionTracker, GoalStep, GoalStore, make_goal_tools
-from goals._models import Goal, GoalChoice
+from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext, get_execution_context
+from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
+from conversations import ConversationHistory
+from events import ExecutionControl
+from goals import Goal, GoalChoice, GoalQuestionChange, GoalRevisionTracker, GoalStep, GoalStore, make_goal_tools
 
 
 def create(store: GoalStore, conversation: str = "chat", objective: str = "Plan the family reunion") -> Goal:
@@ -116,8 +118,58 @@ def bind(context: ExecutionContext):
     return context.bind("Agent", AgentCapabilities([]))
 
 
-async def call(tool, **arguments) -> str:
-    """Call a tool the way the agent loop does, validating JSON arguments first."""
-    from agent_core.tools._helpers import _prepare_tool_arguments
+class _ScriptedProvider:
+    def __init__(self, responses: list[ChatResponse]) -> None:
+        self._responses = responses
 
-    return await tool(**_prepare_tool_arguments(tool, arguments))
+    async def chat(self, **_kwargs: Any) -> ChatResponse:
+        return self._responses.pop(0)
+
+    async def chat_stream(self, **kwargs: Any):
+        yield await self.chat(**kwargs)
+
+
+async def run_tool(tool, arguments: dict) -> str:
+    """Run one model-requested call of *tool* through the agent loop and return the text the model reads."""
+    bound = get_execution_context() or root_context()
+    history = ConversationHistory(conversation_id=bound.conversation_id)
+    provider = _ScriptedProvider([
+        ChatResponse(
+            message=ChatMessage(content=None, tool_calls=[
+                ToolCall(id="call_1", function=ToolCallFunction(name=tool.__name__, arguments=arguments)),
+            ]),
+            done_reason="tool_calls",
+        ),
+        ChatResponse(message=ChatMessage(content="done"), done_reason="stop"),
+    ])
+    agent = Agent(name="Agent", description="", instruction="", provider="test", model="test", options={})
+    result = await AgentExecutor().execute(
+        history=history, agent=agent, capabilities=AgentCapabilities([tool]), provider=provider,
+        context=replace(bound, event_sink=history),
+    )
+    result.raise_for_status()
+    (tool_result,) = [event for event in history.recorded_events if event["type"] == "tool_result"]
+    return tool_result["content"]
+
+
+async def call(tool, **arguments) -> str:
+    """Call a tool the way the agent loop does; raise ValueError when the loop rejects its arguments."""
+    text = await run_tool(tool, arguments)
+    if text.startswith("Argument validation failed: "):
+        raise ValueError(text)
+    return text
+
+
+async def received_arguments(tool, arguments: dict) -> dict:
+    """Return the arguments the agent loop would pass to *tool* after validating the model's JSON."""
+    received: dict = {}
+
+    @functools.wraps(tool)
+    def recorder(**kwargs: Any) -> str:
+        received.update(kwargs)
+        return "ran"
+
+    text = await run_tool(recorder, arguments)
+    if text != "ran":
+        raise ValueError(text)
+    return received

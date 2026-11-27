@@ -7,11 +7,12 @@ import pytest
 
 from agent_runtime import AgentRunRequest
 from conversations import load_events_jsonl, load_loaded_skills, list_conversations
-from providers._fake import FakeProvider
-from agent_core.turn._models import _current_execution
+from agent_core import get_execution_context
 from routine_runner import TaskExecutor
-from tools.memory import remember
+from tools import remember
 from tests.e2e._protocol import call_tool, say, spawn
+
+from ._support import WrappedProvider, fake_provider
 
 
 async def _run(runtime, request):
@@ -19,17 +20,18 @@ async def _run(runtime, request):
     return await handle.wait()
 
 
-class ObservedFakeProvider(FakeProvider):
+class ObservedFakeProvider(WrappedProvider):
     """Observe ownership and model inputs without replacing provider behavior."""
 
-    def __init__(self, runtime):
+    def __init__(self, inner, runtime):
+        super().__init__(inner)
         self.runtime = runtime
         self.sessions = {}
         self.requests = []
         self.spawn_tools = {}
 
     async def chat_stream(self, **kwargs):
-        context = _current_execution.get()
+        context = get_execution_context()
         session = self.runtime._runs_by_id[context.run_id]
         self.sessions[context.run_id] = session
         owner = session.executions[context.execution_id]
@@ -62,7 +64,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
 
     async def proof(value: str) -> str:
         """Record a concrete tool invocation."""
-        tool_calls.append((_current_execution.get().execution_id, value))
+        tool_calls.append((get_execution_context().execution_id, value))
         return f"proof:{value}"
 
     h.skill("proof", proof)
@@ -81,8 +83,8 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         runtime = h.manager
     else:
         runtime = h.manager
-    provider = ObservedFakeProvider(runtime)
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    h.provider = provider
 
     if entry == "routine":
         output, _ = await executor.run(task_result, task)
@@ -131,8 +133,8 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monk
     h.profile("child", skills=["ownership"], allow_spawn=True)
     h.profile("leaf")
     runtime = h.manager
-    provider = ObservedFakeProvider(runtime)
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    h.provider = provider
     rejected = []
 
     async def use_parent_tool() -> str:
@@ -174,7 +176,7 @@ async def test_shared_runner_unregisters_ownership_after_interrupted_preparation
             raise RuntimeError("preparation failed")
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(runtime._runner._factory, "prepare", prepare)
+    monkeypatch.setattr(h.factory, "prepare", prepare)
     task = asyncio.create_task(
         _run(runtime, AgentRunRequest(
                 conversation_id="interrupted",
@@ -199,8 +201,8 @@ async def test_child_preparation_failure_leaves_no_unpaired_spawn_or_registered_
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
     runtime = h.manager
-    provider = ObservedFakeProvider(runtime)
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+    provider = ObservedFakeProvider(fake_provider(monkeypatch), runtime)
+    h.provider = provider
 
     await _run(runtime, AgentRunRequest(
         conversation_id="child-setup-failure", profile_id="parent", attachments=None,

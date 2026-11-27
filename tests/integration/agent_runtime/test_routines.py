@@ -6,12 +6,11 @@ import json
 import pytest
 
 from conversations import load_events_jsonl
-from agent_core.events import AgentEvent, FileOutputPayload, publish_event
-from agent_core.providers import ProviderError
+from events import AgentEvent, FileOutputPayload, publish_event
+from llm import ProviderError
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from tasks import RoutineWorkSource
-from tasks._file_store import FileTaskStore
+from routines import FileTaskStore, RoutineWorkSource
 
 from ._support import call, reply
 
@@ -24,7 +23,7 @@ async def wait_for_terminal(store, run_id):
 
 
 @pytest.mark.parametrize("fail_first", [False, True], ids=["dependency-success", "dependency-failure"])
-async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes(harness, fail_first):
+async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes(harness, tmp_path, fail_first):
     h = harness
     output = h.home / "routine.txt"
 
@@ -66,7 +65,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
         await scheduler.stop()
 
     # Reopen the store so assertions cover committed disk state.
-    store = FileTaskStore(h.store._base)
+    store = FileTaskStore(tmp_path / "routines")
     results = {r.task_id: r for r in store.get_task_results(run.id)}
     assert store.get_run(run.id).status == ("failed" if fail_first else "completed")
     first_result = results[first.id]

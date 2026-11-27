@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from conversations._folders import (
+from conversations import (
     create_folder,
     delete_folder,
     folder_exists,
@@ -19,9 +18,7 @@ from conversations._folders import (
 @pytest.fixture()
 def _folders_file(tmp_path: Path) -> Path:
     """Point the folder registry at a temp file."""
-    path = tmp_path / "conversations" / "_folders.json"
-    with patch("conversations._folders._folders_path", return_value=path):
-        yield path
+    return tmp_path / "conversations" / "_folders.json"
 
 
 @pytest.mark.unit

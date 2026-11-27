@@ -5,16 +5,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents import AgentProfile
+from agents import AgentProfile, save_agent_profile
 from agent_runtime import RunResult
-from agent_core.events import FileOutputPayload
-from agent_core.providers import TokenUsage
-from agent_core.turn import ExecutionResult, ToolLoopError
+from agent_core import ExecutionResult, ToolLoopError
+from events import FileOutputPayload
+from llm import TokenUsage
 from routine_runner import TaskExecutor
-from tasks._models import Routine, Run, Task, TaskResult
+from routines import Routine, Run, Task, TaskResult
 
 
-def prepared(monkeypatch):
+def prepared():
     store, runtime, handle = MagicMock(), MagicMock(), MagicMock()
     store.get_run.return_value = Run(id="workflow-run", routine_id="routine")
     store.get_routine.return_value = Routine(id="routine", description="Routine purpose")
@@ -26,12 +26,12 @@ def prepared(monkeypatch):
         "agent-run", "routines/routine/workflow-run/result", ExecutionResult("success", "completed"), TokenUsage(),
         (FileOutputPayload(type="file_output", filename="proof.txt", content_type="text/plain", path="/proof.txt"),), (),
     ))
-    monkeypatch.setattr("routine_runner._executor.get_agent_profile", lambda _: AgentProfile(id="profile", name="Profile", model="model"))
+    save_agent_profile(AgentProfile(id="profile", name="Profile", model="model"))
     return TaskExecutor(store, runtime), task_result, task, store, runtime, handle
 
 
-async def test_run_uses_shared_runtime_and_maps_result_and_files(monkeypatch):
-    executor, result, task, store, runtime, handle = prepared(monkeypatch)
+async def test_run_uses_shared_runtime_and_maps_result_and_files():
+    executor, result, task, store, runtime, handle = prepared()
     assert await executor.run(result, task) == ("completed", ["/proof.txt"])
     request = runtime.start.await_args.args[0]
     assert "Routine purpose" in request.message and "Do the task" in request.message
@@ -42,15 +42,15 @@ async def test_run_uses_shared_runtime_and_maps_result_and_files(monkeypatch):
     handle.cancel.assert_not_called()
 
 
-async def test_run_raises_typed_execution_failure(monkeypatch):
-    executor, result, task, store, runtime, handle = prepared(monkeypatch)
+async def test_run_raises_typed_execution_failure():
+    executor, result, task, store, runtime, handle = prepared()
     handle.wait.return_value = RunResult("agent-run", "conversation", ExecutionResult("error", error="provider failed"), TokenUsage(), (), ())
     with pytest.raises(ToolLoopError, match="provider failed"):
         await executor.run(result, task)
 
 
-async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_cleanup(monkeypatch):
-    executor, result, task, store, runtime, handle = prepared(monkeypatch)
+async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_cleanup():
+    executor, result, task, store, runtime, handle = prepared()
     started = asyncio.Event()
     completion = handle.wait.return_value
     calls = 0
@@ -73,8 +73,8 @@ async def test_routine_cancellation_explicitly_cancels_owned_run_and_awaits_clea
     assert calls == 2
 
 
-async def test_failed_run_metadata_write_cancels_owned_execution(monkeypatch):
-    executor, result, task, store, runtime, handle = prepared(monkeypatch)
+async def test_failed_run_metadata_write_cancels_owned_execution():
+    executor, result, task, store, runtime, handle = prepared()
     store.set_agent_run.side_effect = RuntimeError("store failed")
     with pytest.raises(RuntimeError, match="store failed"):
         await executor.run(result, task)
@@ -83,8 +83,9 @@ async def test_failed_run_metadata_write_cancels_owned_execution(monkeypatch):
 
 
 @pytest.mark.parametrize("profile", [None, "missing"])
-def test_profile_for_rejects_missing_configuration(monkeypatch, profile):
-    monkeypatch.setattr("routine_runner._executor.get_agent_profile", lambda _: None)
+async def test_run_rejects_missing_profile_configuration(profile):
+    executor, result, _task, _store, runtime, _handle = prepared()
     task = Task(routine_id="routine", description="Task", instruction="Work", agent_profile=profile)
     with pytest.raises(RuntimeError, match="no agent_profile" if profile is None else "not found"):
-        TaskExecutor(MagicMock(), MagicMock())._profile_for(task)
+        await executor.run(result, task)
+    runtime.start.assert_not_awaited()

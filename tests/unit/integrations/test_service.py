@@ -5,22 +5,20 @@ from pathlib import Path
 
 import pytest
 
-from brokering import broker_client, supervisor_client
-from integrations.service import IntegrationService
+from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationService
 
 
 @pytest.fixture(params=["list_connections", "invoke"])
-def service_call(request, monkeypatch):
+def service_call(request):
     """Exercise the same failure contract at both transport boundaries."""
     method = request.param
-    client = supervisor_client if method == "list_connections" else broker_client
 
     async def run(error):
         async def fail(*_args, **_kwargs):
             raise error
 
-        monkeypatch.setattr(client, "call", fail)
-        service = IntegrationService()
+        service = IntegrationService(call_broker=fail, call_supervisor=fail)
         if method == "list_connections":
             return await service.list_connections(app_sock_path="/tmp/app.sock")
         return await service.invoke(
@@ -37,7 +35,7 @@ def service_call(request, monkeypatch):
 ])
 async def test_service_wraps_transport_errors_with_original_cause(service_call, error_type) -> None:
     error = error_type("transport failed")
-    with pytest.raises(broker_client.IntegrationError, match="transport failed") as caught:
+    with pytest.raises(IntegrationError, match="transport failed") as caught:
         await service_call(error)
     assert caught.value.__cause__ is error
 
@@ -45,9 +43,9 @@ async def test_service_wraps_transport_errors_with_original_cause(service_call, 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error_type", [
     asyncio.CancelledError,
-    broker_client.IntegrationNotConnected,
-    broker_client.IntegrationAuthFailed,
-    broker_client.IntegrationPermissionDenied,
+    IntegrationNotConnected,
+    IntegrationAuthFailed,
+    IntegrationPermissionDenied,
 ])
 async def test_service_preserves_cancellation_and_domain_errors(service_call, error_type) -> None:
     error = error_type("unchanged")
@@ -57,7 +55,7 @@ async def test_service_preserves_cancellation_and_domain_errors(service_call, er
 
 
 @pytest.mark.asyncio
-async def test_invoke_passes_canonical_operation_to_broker_unchanged(monkeypatch) -> None:
+async def test_invoke_passes_canonical_operation_to_broker_unchanged() -> None:
     captured = {}
 
     async def _call(connection_id, verb, arguments, *, app_sock_path):
@@ -71,8 +69,7 @@ async def test_invoke_passes_canonical_operation_to_broker_unchanged(monkeypatch
         )
         return {"headers": []}
 
-    monkeypatch.setattr(broker_client, "call", _call)
-    result = await IntegrationService().invoke(
+    result = await IntegrationService(call_broker=_call).invoke(
         "gmail_work",
         "email.messages.search",
         {"folder": "INBOX", "query": "invoice"},
@@ -85,16 +82,15 @@ async def test_invoke_passes_canonical_operation_to_broker_unchanged(monkeypatch
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation_id", ["email.future", "search_messages"])
-async def test_unknown_operation_is_rejected_before_transport(monkeypatch, operation_id) -> None:
+async def test_unknown_operation_is_rejected_before_transport(operation_id) -> None:
     called = False
 
     async def _call(*args, **kwargs):
         nonlocal called
         called = True
 
-    monkeypatch.setattr(broker_client, "call", _call)
-    with pytest.raises(broker_client.IntegrationError, match="unknown integration operation"):
-        await IntegrationService().invoke(
+    with pytest.raises(IntegrationError, match="unknown integration operation"):
+        await IntegrationService(call_broker=_call).invoke(
             "gmail_work",
             operation_id,
             {},
@@ -104,7 +100,7 @@ async def test_unknown_operation_is_rejected_before_transport(monkeypatch, opera
 
 
 @pytest.mark.asyncio
-async def test_list_connections_requests_only_integrations(monkeypatch) -> None:
+async def test_list_connections_requests_only_integrations() -> None:
     connection = {
         "id": "gmail_work",
         "kind": "integration",
@@ -122,21 +118,19 @@ async def test_list_connections_requests_only_integrations(monkeypatch) -> None:
         assert args == {"kind": "integration"}
         return {"connections": [connection]}
 
-    monkeypatch.setattr(supervisor_client, "call", _call)
-    assert await IntegrationService().list_connections(
+    assert await IntegrationService(call_supervisor=_call).list_connections(
         app_sock_path="/tmp/app.sock",
     ) == [connection]
 
 
 @pytest.mark.asyncio
-async def test_list_connections_returns_a_snapshot(monkeypatch) -> None:
+async def test_list_connections_returns_a_snapshot() -> None:
     connections = [{"id": "gmail_work", "kind": "integration"}]
 
     async def _call(*_args, **_kwargs):
         return {"connections": connections}
 
-    monkeypatch.setattr(supervisor_client, "call", _call)
-    result = await IntegrationService().list_connections(app_sock_path="/tmp/app.sock")
+    result = await IntegrationService(call_supervisor=_call).list_connections(app_sock_path="/tmp/app.sock")
     assert result == connections
     assert result is not connections
 
@@ -146,19 +140,17 @@ async def test_list_connections_returns_a_snapshot(monkeypatch) -> None:
     None, [], {}, {"integrations": []}, {"connections": None},
     {"connections": {}}, {"connections": "bad"}, {"connections": [None]},
 ])
-async def test_list_connections_rejects_malformed_supervisor_data(monkeypatch, response) -> None:
+async def test_list_connections_rejects_malformed_supervisor_data(response) -> None:
     async def _call(*_args, **_kwargs):
         return response
 
-    monkeypatch.setattr(supervisor_client, "call", _call)
-    with pytest.raises(broker_client.IntegrationError, match="integration list response"):
-        await IntegrationService().list_connections(app_sock_path="/tmp/app.sock")
+    with pytest.raises(IntegrationError, match="integration list response"):
+        await IntegrationService(call_supervisor=_call).list_connections(app_sock_path="/tmp/app.sock")
 
 
 @pytest.mark.asyncio
-async def test_empty_connections_do_not_fall_back_to_legacy_data(monkeypatch) -> None:
+async def test_empty_connections_do_not_fall_back_to_legacy_data() -> None:
     async def _call(*_args, **_kwargs):
         return {"connections": [], "integrations": [{"id": "stale"}]}
 
-    monkeypatch.setattr(supervisor_client, "call", _call)
-    assert await IntegrationService().list_connections(app_sock_path="/tmp/app.sock") == []
+    assert await IntegrationService(call_supervisor=_call).list_connections(app_sock_path="/tmp/app.sock") == []

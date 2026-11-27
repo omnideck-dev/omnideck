@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from tools.browser import browse_page, execute_javascript, read_page
+from tools import browse_page, execute_javascript, read_page
 
 from .._helpers import find_ref
 

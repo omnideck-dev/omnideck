@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent_core.context import ContextStats
+from agent_core import ContextStats
 
 
 @pytest.mark.unit

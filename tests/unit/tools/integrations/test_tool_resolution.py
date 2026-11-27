@@ -2,12 +2,15 @@
 
 import pytest
 
-from brokering.operations import OPERATIONS_BY_GROUP
-from tools.integrations._tool_resolution import (
-    _BUILDERS,
-    connection_tools,
+from brokering import OPERATIONS_BY_GROUP
+from integrations import IntegrationConnection
+from tools import connection_tools
+
+_NATIVE_OPERATIONS = sorted(
+    operation
+    for group in ("email", "calendar", "drive", "contacts", "http")
+    for operation in OPERATIONS_BY_GROUP[group]
 )
-from integrations.connection_cache import IntegrationConnection
 
 
 def _integration(*operations: str, state: str = "running") -> IntegrationConnection:
@@ -25,7 +28,7 @@ def _names(tools) -> set[str]:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("operation_id", sorted(_BUILDERS))
+@pytest.mark.parametrize("operation_id", _NATIVE_OPERATIONS)
 def test_agent_tools_expose_the_bound_connection_not_a_routing_parameter(operation_id: str) -> None:
     tool = connection_tools(_integration(operation_id))[0]
     definition = tool.definition()["function"]

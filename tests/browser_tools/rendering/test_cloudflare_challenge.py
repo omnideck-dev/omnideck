@@ -8,7 +8,7 @@ page that merely embeds a Turnstile widget must be left alone.
 
 from __future__ import annotations
 
-from tools.browser import browse_page, read_page
+from tools import browse_page, read_page
 
 from .._helpers import find_ref
 

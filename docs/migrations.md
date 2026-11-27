@@ -41,7 +41,7 @@ Unknown historical names are retained. Imports and completion updates are atomic
 a process lock prevents concurrent runners. Corrupt history stops startup, never
 defaults to an empty history. Thus completed old migrations are not replayed.
 
-Vault transformation code stays in `brokering/migrations/`, but its function is
+Vault transformation code stays in `supervisor/_migrations/`, but its function is
 registered alongside app migrations in `migrations/_runner.py`. There is no
 supervisor migration hook or separate broker runner.
 

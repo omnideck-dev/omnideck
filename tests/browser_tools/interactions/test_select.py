@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools.browser import browse_page, select_option
+from tools import browse_page, select_option
 
 from .._helpers import find_ref
 

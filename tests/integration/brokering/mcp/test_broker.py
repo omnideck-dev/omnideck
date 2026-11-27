@@ -1,15 +1,12 @@
-"""Real SDK transport behind omnideck's grant-enforcing dispatcher."""
+"""The MCP broker process enforces grants in front of a real SDK server."""
 
-import pytest
 from mcp.server import MCPServer
 
-from brokering._rpc import RpcError
-from brokering.brokers.mcp_broker.client import MCPDispatcher
-from brokering.mcp_protocol import connect, discover
+from tests.integration.brokering.mcp.fixtures import mcp_broker
 from tests.integration.brokering.mcp.test_sdk_transport import serve_sdk
 
 
-async def test_discovery_grants_revocation_and_error_results():
+async def test_discovery_grants_revocation_and_error_results(tmp_path):
     server = MCPServer("grant fixture")
     calls = []
 
@@ -19,25 +16,22 @@ async def test_discovery_grants_revocation_and_error_results():
         calls.append(value)
         return value
 
-    async with serve_sdk(server) as endpoint:
-        async with connect(endpoint) as client:
-            operations = await discover(client)
-            assert [operation.id for operation in operations] == ["mcp.set_value"]
-            dispatcher = MCPDispatcher(client, operations)
-            with pytest.raises(RpcError, match="not enabled"):
-                await dispatcher.dispatch("mcp.set_value", {"value": "denied"})
-            assert calls == []
-            dispatcher.replace_operation_grants(frozenset({"mcp.set_value"}))
-            result = await dispatcher.dispatch("mcp.set_value", {"value": "selected"})
-            assert result["content"][0]["text"] == "selected"
-            assert calls == ["selected"]
-            dispatcher.replace_operation_grants(frozenset())
-            with pytest.raises(RpcError, match="not enabled"):
-                await dispatcher.dispatch("mcp.set_value", {"value": "revoked"})
-            assert calls == ["selected"]
+    async with serve_sdk(server) as endpoint, mcp_broker(tmp_path, endpoint) as broker:
+        denied = await broker.call("mcp.set_value", {"value": "denied"})
+        assert denied["error"]["code"] == "PERMISSION_DENIED"
+        assert "not enabled" in denied["error"]["message"]
+        assert calls == []
+        assert await broker.control({"grants": ["mcp.set_value"]}) == {"grants": ["mcp.set_value"]}
+        result = await broker.call("mcp.set_value", {"value": "selected"})
+        assert result["result"]["content"][0]["text"] == "selected"
+        assert calls == ["selected"]
+        await broker.control({"grants": []})
+        revoked = await broker.call("mcp.set_value", {"value": "revoked"})
+        assert revoked["error"]["code"] == "PERMISSION_DENIED"
+        assert calls == ["selected"]
 
 
-async def test_empty_catalog_connects_without_tools():
-    async with serve_sdk(MCPServer("empty")) as endpoint:
-        async with connect(endpoint) as client:
-            assert await discover(client) == ()
+async def test_empty_catalog_connects_without_tools(tmp_path):
+    async with serve_sdk(MCPServer("empty")) as endpoint, mcp_broker(tmp_path, endpoint, grants=["mcp.missing"]) as broker:
+        missing = await broker.call("mcp.missing")
+        assert missing["error"]["code"] == "NOT_FOUND"

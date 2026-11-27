@@ -1,5 +1,3 @@
-"""The agents package contains AI agent definitions."""
-
 from agents._agent_profiles import (
     AgentProfile,
     PROFILES_SUBDIR,
@@ -11,6 +9,7 @@ from agents._agent_profiles import (
     list_agent_profiles,
     save_agent_profile,
 )
+from agents._list_profiles_tool import list_agent_profiles as list_agent_profiles_tool
 
 __all__ = [
     "AgentProfile",
@@ -21,5 +20,6 @@ __all__ = [
     "get_agent_profile",
     "get_default_profile",
     "list_agent_profiles",
+    "list_agent_profiles_tool",
     "save_agent_profile",
 ]

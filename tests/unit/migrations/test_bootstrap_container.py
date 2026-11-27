@@ -12,12 +12,9 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
         import pytest
 
         pytest.skip("requires isolated root container and disposable /var/lib/omnideck")
-    from migrations.__main__ import bootstrap
-    from migrations._runner import _migration_plan
-    from brokering.supervisor._store import read_raw_meta, read_secrets, write_secrets
-    from brokering.supervisor._operation_metadata import bind_mcp_catalog
-    from brokering.connection_data import BrokerConnectionData
-    from brokering.discovery import parse_discovered_operations
+    from brokering import parse_discovered_operations
+    from migrations import bootstrap
+    from tests.unit.migrations.support import MIGRATION_NAMES
 
     assert os.geteuid() == 0
     app, broker = pwd.getpwnam("omnideck"), pwd.getpwnam("broker")
@@ -26,7 +23,7 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
     state, vault = tmp_path / "state", tmp_path / "state" / "vault"
     creds = vault / "creds"
     creds.mkdir(parents=True)
-    old_ids = [name for name, _ in _migration_plan(vault) if name[:3].isdigit() and int(name[:3]) <= 15]
+    old_ids = [name for name in MIGRATION_NAMES if name[:3].isdigit() and int(name[:3]) <= 15]
     (state / ".migrations.json").write_text(json.dumps(old_ids))
     (vault / ".migrations.json").write_text('["001_operation_grants"]')
     (creds / "work.meta").write_text(
@@ -53,16 +50,15 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
         "added_at": "2026-10-25T12:00:00Z", "updated_at": "2026-10-25T12:00:00Z",
         "agent_operation_grants": ["mcp.search"], "discovered_operations": tools,
     }))
-    credentials = bind_mcp_catalog(BrokerConnectionData({"access_token": "test-only-token"}), operations)
-    write_secrets(vault, "mcp_work", key, credentials)
+    (creds / "mcp_work.enc").write_bytes(b"encrypted mcp sentinel")
     mcp_before = {suffix: (creds / f"mcp_work.{suffix}").read_bytes() for suffix in ("meta", "enc")}
     (state / "skills").mkdir()
     skill = state / "skills" / "mail.json"
     skill.write_text('{"tool_categories":["email"]}')
     bootstrap(state, vault, **owner_args)
-    assert read_raw_meta(vault, "mcp_work")["discovered_operations"] == tools
-    assert read_raw_meta(vault, "mcp_work")["agent_operation_grants"] == ["mcp.search"]
-    assert read_secrets(vault, "mcp_work", key) == credentials
+    mcp_meta = json.loads((creds / "mcp_work.meta").read_text())
+    assert mcp_meta["discovered_operations"] == tools
+    assert mcp_meta["agent_operation_grants"] == ["mcp.search"]
     assert mcp_before == {suffix: (creds / f"mcp_work.{suffix}").read_bytes() for suffix in ("meta", "enc")}
     assert json.loads(skill.read_text())["tool_categories"] == ["integration:work"]
     assert not (state / "skills" / "assistant.json").exists()

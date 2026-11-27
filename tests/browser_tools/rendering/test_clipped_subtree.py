@@ -9,7 +9,7 @@ an off-screen container's whole subtree; the 'clipped' verdict makes it recurse
 
 from __future__ import annotations
 
-from tools.browser import browse_page
+from tools import browse_page
 
 from .._helpers import find_ref
 

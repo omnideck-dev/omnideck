@@ -7,7 +7,7 @@ de-duplication, and attaching an imported profile to its freshly created skills.
 
 import pytest
 
-from agents._agent_profiles import (
+from agents import (
     AgentProfile,
     get_agent_profile,
     list_agent_profiles,
@@ -22,19 +22,12 @@ from packs import (
     build_skill_pack,
     import_pack,
 )
-from skills._store import (
+from skills import (
     SkillRecord,
     get_skill_record,
     list_skill_records,
     save_skill_record,
 )
-
-
-@pytest.fixture(autouse=True)
-def _isolate(tmp_path, monkeypatch):
-    """Point both stores at temp directories per test."""
-    monkeypatch.setattr("agents._agent_profiles._profiles_dir", lambda: tmp_path / "agent_profiles")
-    monkeypatch.setattr("skills._store._skills_dir", lambda: tmp_path / "skills")
 
 
 def _profile(**overrides) -> AgentProfile:

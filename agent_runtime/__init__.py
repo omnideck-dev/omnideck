@@ -4,10 +4,14 @@ from ._runtime import (
     AgentRuntime, AgentRuntimeClosedError, AttachmentsWhileRunningError, RunConflictError, RunHandle,
 )
 from ._session import RunSession, InvalidRunCursorError
-from ._extensions import RunAdditions, RunExtension
-from ._models import AgentRunRequest, QueuedMessage, RunAttachment, RunPolicy, RunResult, RunSnapshot, SequencedEvent
+from ._extensions import RunExtension
+from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment, RunPolicy, RunResult, RunSnapshot, SequencedEvent
 from ._factory import AgentFactory, PreparedAgent
 from ._runner import AgentRunner
+from ._compaction import LLMCompactionStrategy
+from ._load_skill import load_skill
+from agent_core import ExecutionResult, get_execution_context
+from events import StopRequestedError
 
 __all__ = [
     "AgentRuntime",
@@ -29,4 +33,9 @@ __all__ = [
     "AgentFactory",
     "PreparedAgent",
     "AgentRunner",
+    "LLMCompactionStrategy",
+    "ExecutionResult",
+    "StopRequestedError",
+    "get_execution_context",
+    "load_skill",
 ]

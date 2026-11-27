@@ -16,7 +16,7 @@ from typing import Any
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from config import load_config
+from settings import load_config
 from settings import custom_apps_enabled, load_settings, save_settings
 
 logger = logging.getLogger(__name__)

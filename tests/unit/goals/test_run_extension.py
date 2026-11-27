@@ -9,25 +9,34 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent_core.context import APP_TEXT_PREFIX
-from agent_core.context._view import build_llm_view
-from agent_core.providers import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime
-from agent_runtime import _factory as factory_module
-from agent_runtime import _runner as runner_module
-from agents._agent_profiles import AgentProfile
+from events import APP_TEXT_PREFIX
+from agent_core import AgentExecutor, ExecutionResult
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from conversations import ConversationHistory
+from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRuntime
+from agents import AgentProfile, save_agent_profile
 from conversations import load_events_jsonl
 from goals import EDITED_TEXT, GoalRunExtension, GoalRunTrigger, GoalStep, GoalStore, outcome_divider, wakeup_text
-from goals._models import GoalDone, GoalError, GoalWait, GoalWake
+from goals import GoalDone, GoalError, GoalWait, GoalWake
 
 from tests.unit.goals.support import choose, claim_wake, completed, create, failed
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
 
+PROVIDER: dict[str, MagicMock] = {}
+
+
 @pytest.fixture(autouse=True)
-def _browser_runtime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def _profile_and_provider():
+    save_agent_profile(AgentProfile(id="profile-1", name="Test", provider="ollama", model="test-model",
+                                    system_prompt="test", skills=[]))
+    PROVIDER["current"] = MagicMock()
+    yield
+    PROVIDER.clear()
+
+
+def browser_runtime() -> MagicMock:
     runtime = MagicMock()
 
     @asynccontextmanager
@@ -36,13 +45,6 @@ def _browser_runtime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
     runtime.execution = execution
     runtime.close = AsyncMock()
-    monkeypatch.setattr("agent_runtime._runtime.BrowserRuntime", lambda: runtime)
-    monkeypatch.setattr(runner_module, "BrowserRuntime", lambda: runtime)
-    profile = AgentProfile(id="profile-1", name="Test", provider="ollama", model="test-model",
-                           system_prompt="test", skills=[])
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: profile)
-    monkeypatch.setattr(runner_module, "get_agent_profile", lambda _pid: profile)
-    monkeypatch.setattr(factory_module, "get_provider", lambda _provider: MagicMock())
     return runtime
 
 
@@ -59,7 +61,7 @@ class Script:
         self.calls: list[list[dict]] = []
         provider = MagicMock()
         provider.chat_stream = self.chat_stream
-        monkeypatch.setattr(factory_module, "get_provider", lambda _provider: provider)
+        PROVIDER["current"] = provider
 
     def add(self, *steps):
         self.steps.extend(steps)
@@ -77,7 +79,9 @@ class Script:
 
 
 def runtime_for(store, enabled=lambda: True) -> AgentRuntime:
-    return AgentRuntime(extensions=[GoalRunExtension(store, enabled=enabled)])
+    factory = AgentFactory(get_provider=lambda _provider: PROVIDER["current"])
+    runner = AgentRunner(factory=factory, browser_runtime=browser_runtime())
+    return AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=enabled)])
 
 
 async def chat(runtime: AgentRuntime, conversation_id: str, message: str = "How is it going?"):
@@ -106,7 +110,7 @@ async def tools_for_chat_turn(monkeypatch, store, conversation_id, enabled=lambd
         seen.append({tool.__name__ for tool in kwargs["capabilities"].tools})
         return ExecutionResult("success", output="Here is where things stand.")
 
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute)
+    monkeypatch.setattr(AgentExecutor, "execute", execute)
     runtime = runtime_for(store, enabled)
     try:
         assert (await chat(runtime, conversation_id)).status == "success"
@@ -137,7 +141,7 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(monkeypatch
         seen.append(("root", set(tools)))
         return ExecutionResult("success", output="Appointments arranged")
 
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute)
+    monkeypatch.setattr(AgentExecutor, "execute", execute)
     runtime = runtime_for(store)
     try:
         handle = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "profile-1"))
@@ -183,7 +187,7 @@ async def test_chat_turn_gets_no_goal_tools_while_goals_are_off(monkeypatch, sto
 async def test_wake_run_is_stopped_while_goals_are_off(monkeypatch, store):
     goal = store.create("runner-wake-off", "Arrange appointments")
     execute = AsyncMock(return_value=ExecutionResult("success"))
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute)
+    monkeypatch.setattr(AgentExecutor, "execute", execute)
     runtime = runtime_for(store, enabled=lambda: False)
     try:
         assert (await wake(runtime, store, goal)).status == "stopped"
@@ -221,7 +225,9 @@ async def test_wakeup_event_carries_model_text(monkeypatch, store):
         script.calls[0][0], {"role": "user", "content": f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."},
     ]
     assert "Make the moving list" not in str(script.calls[0])
-    assert build_llm_view(persisted)[0]["content"].startswith(APP_TEXT_PREFIX)
+    history = ConversationHistory(conversation_id=goal.conversation_id)
+    history.seed_events(persisted)
+    assert history.non_system_messages[0]["content"].startswith(APP_TEXT_PREFIX)
 
 
 async def test_edit_with_no_run_going_opens_the_next_run_before_the_typed_message(monkeypatch, store):
@@ -300,7 +306,7 @@ async def test_running_agent_write_after_a_user_edit_is_refused(monkeypatch, sto
             refused.append(await tools["update_goal"](summary="From the agent"))
         return ExecutionResult("success")
 
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute)
+    monkeypatch.setattr(AgentExecutor, "execute", execute)
     runtime = runtime_for(store)
     try:
         await chat(runtime, goal.conversation_id, "Keep going")
@@ -384,7 +390,7 @@ async def test_failed_run_gets_an_error_divider_and_goal_tools_publish_none(monk
             await tools["update_goal"](summary="Tried the parks office.")
         raise RuntimeError("Provider unavailable")
 
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute)
+    monkeypatch.setattr(AgentExecutor, "execute", execute)
     runtime = runtime_for(store)
     try:
         assert (await wake(runtime, store, goal)).status == "error"

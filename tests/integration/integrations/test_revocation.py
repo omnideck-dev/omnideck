@@ -1,23 +1,20 @@
 """HTTP grant edits update discovery and invalidate previously issued tools."""
 
-from importlib import import_module
-
 import pytest
 
-from brokering import broker_client
-from integrations.service import integration_service
-from tool_catalog._categories import tool_categories
+from brokering import IntegrationPermissionDenied
+from integrations import integration_service
+from tool_catalog import tool_categories
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
 
-async def test_revocation_removes_discovery_and_blocks_previously_usable_operation(integration_app, monkeypatch):
+async def test_revocation_removes_discovery_and_blocks_previously_usable_operation(integration_app):
     fake = FakeEmail()
     await fake.start()
     try:
         async with integration_app(make_fake_email_catalog(fake)) as h:
-            monkeypatch.setattr(import_module("tools.integrations.list_email_folders"), "load_config", lambda: h.config)
             response = await h.client.post(
                 "/api/integrations",
                 json={
@@ -46,7 +43,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             categories = await tool_categories(h.cache.snapshot())
             assert categories[category_id].tools == []
             assert (await tool_categories(run_snapshot))[category_id].tools
-            with pytest.raises(broker_client.IntegrationPermissionDenied):
+            with pytest.raises(IntegrationPermissionDenied):
                 await integration_service.invoke(
                     iid,
                     "email.mailboxes.list",

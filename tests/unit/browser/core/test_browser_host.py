@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-from browser.core.host import BrowserHost
+from browser import BrowserHost
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
 

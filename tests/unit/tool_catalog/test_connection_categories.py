@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 import pytest
 
 from agents import AgentProfile
-from agent_runtime._factory import AgentFactory
-from integrations.connection_cache import IntegrationConnection
-from brokering.discovery import parse_discovered_operations
-from skills._store import SkillRecord, save_skill_record
-from tool_catalog._categories import tool_categories
-from tools.integrations._tool_resolution import connection_tools
+from agent_runtime import AgentFactory
+from brokering import parse_discovered_operations
+from integrations import IntegrationConnection
+from skills import SkillRecord, save_skill_record
+from tool_catalog import tool_categories
+from tools import connection_tools
 
 
 def connection(id="work", **kwargs):
@@ -21,10 +21,9 @@ def connection(id="work", **kwargs):
 
 
 @pytest.mark.unit
-async def test_native_tools_are_bound_and_have_distinct_stable_names(monkeypatch):
+async def test_native_tools_are_bound_and_have_distinct_stable_names():
     invoke = AsyncMock(return_value={"headers": []})
-    monkeypatch.setattr("integrations.service.integration_service.invoke", invoke)
-    a, b = connection_tools(connection()), connection_tools(connection("personal"))
+    a, b = connection_tools(connection(), invoke=invoke), connection_tools(connection("personal"), invoke=invoke)
     assert a[0].__name__ != b[0].__name__
     assert a[0].__name__ == connection_tools(replace(connection(), label="Renamed"))[0].__name__
     assert "integration_id" not in a[0].definition()["function"]["parameters"]["properties"]
@@ -36,8 +35,7 @@ async def test_native_tools_are_bound_and_have_distinct_stable_names(monkeypatch
 
 
 @pytest.mark.unit
-async def test_only_approved_operations_and_exact_connection_are_selected(tmp_path, monkeypatch):
-    monkeypatch.setattr("skills._store._skills_dir", lambda: tmp_path)
+async def test_only_approved_operations_and_exact_connection_are_selected():
     save_skill_record(SkillRecord(id="mail", name="Mail", tool_categories=["integration:work"]))
     profile = AgentProfile(id="a", name="A", skills=["mail"], tool_categories=["integration:work"])
     snapshot = (connection(), connection("personal"))

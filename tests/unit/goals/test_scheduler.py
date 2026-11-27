@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
 from goals import GoalRunExtension, GoalStep
-from goals._scheduling import GoalWorkSource
-from goals._store import GoalStore
+from conversations import save_conversation_profile
+from goals import GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
 from tests.unit.goals.support import choose, create, failed, scheduled, with_plan
@@ -301,9 +301,8 @@ async def test_admission_failure_sets_error(store, monkeypatch):
         await runtime.close()
 
 
-async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(store: GoalStore, monkeypatch) -> None:
-    saved = {"goal-chat": "first-agent"}
-    monkeypatch.setattr("goals._scheduling.load_conversation_profile", lambda conversation_id: saved[conversation_id])
+async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(store: GoalStore) -> None:
+    save_conversation_profile("goal-chat", "first-agent")
     goal = with_plan(store, create(store, "goal-chat"))
     runner = GoalRunner()
     runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])
@@ -315,7 +314,7 @@ async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(store: GoalStor
         store.claim_for_turn(goal.id, "turn")
         choose(store, goal, "turn", action="continue")
         store.finish_run(goal.id, "turn", "run-turn", "success")
-        saved["goal-chat"] = "second-agent"
+        save_conversation_profile("goal-chat", "second-agent")
         await scheduler.tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
         assert [request.profile_id for request in runner.requests] == ["first-agent", "second-agent"]
@@ -329,8 +328,8 @@ class MissingProfileRunner(GoalRunner):
         raise ValueError(f"Agent profile '{request.profile_id}' not found")
 
 
-async def test_wake_run_with_a_deleted_profile_sets_error(store: GoalStore, monkeypatch) -> None:
-    monkeypatch.setattr("goals._scheduling.load_conversation_profile", lambda _conversation_id: "deleted-agent")
+async def test_wake_run_with_a_deleted_profile_sets_error(store: GoalStore) -> None:
+    save_conversation_profile("goal-chat", "deleted-agent")
     goal = with_plan(store, create(store, "goal-chat"))
     runner = MissingProfileRunner()
     runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=lambda: True)])

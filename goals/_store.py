@@ -18,7 +18,7 @@ from ._models import (
     AcceptedGoalAnswer, CompleteChoice, ContinueChoice, Goal, GoalAnswer, GoalAnswerSubmission, GoalCancelled,
     GoalChoice, GoalClaim, GoalDone, GoalError, GoalHistoryEntry, GoalQuestion, GoalQuestionChange, GoalStep,
     GoalStepChange, GoalWait, GoalWake, HistoryActor, ScheduleChoice, apply_step_changes, has_open_step, local_time,
-    utc_now, utc_timestamp,
+    utc_timestamp,
 )
 
 from ._files import GoalFiles
@@ -51,6 +51,10 @@ class GoalStateError(ValueError):
     """The requested action is unavailable in the goal's current state."""
 
 
+def _utc_clock() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 @dataclass
 class _Memory:
     open: dict[str, Goal] = field(default_factory=dict)
@@ -70,7 +74,8 @@ class GoalStore:
     _memories: ClassVar[dict[Path, _Memory]] = {}
     _locks_guard: ClassVar[RLock] = RLock()
 
-    def __init__(self, base_dir: Path) -> None:
+    def __init__(self, base_dir: Path, *, clock: Callable[[], datetime] = _utc_clock) -> None:
+        self._clock = clock
         self._observers: list[Callable[[Goal, builtins.list[GoalHistoryEntry]], None]] = []
         self._base = base_dir.resolve()
         with self._locks_guard:
@@ -121,6 +126,9 @@ class GoalStore:
             memory.open.pop(goal_id, None)
         memory.latest.pop(conversation_id, None)
 
+    def _now(self) -> str:
+        return self._clock().astimezone(timezone.utc).isoformat()
+
     def _notify(self, goal: Goal, entries: builtins.list[GoalHistoryEntry]) -> None:
         for observer in tuple(self._observers):
             try:
@@ -138,7 +146,7 @@ class GoalStore:
 
     def _save_metadata(self, goal: Goal) -> Goal:
         """Save run bookkeeping; observers see it with no history entries."""
-        goal.updated_at = utc_now()
+        goal.updated_at = self._now()
         saved = self._files.save_metadata(goal)
         self._remember(saved)
         self._notify(saved, [])
@@ -186,7 +194,11 @@ class GoalStore:
         with self._lock:
             if self.current(conversation_id.strip()) is not None:
                 raise GoalConflictError("This conversation already has an unfinished goal")
-            goal = Goal(conversation_id=conversation_id, objective=objective)
+            now = self._now()
+            goal = Goal(
+                conversation_id=conversation_id, objective=objective, next=GoalWake(at=now),
+                created_at=now, updated_at=now,
+            )
             return self._write(goal, actor="user")
 
     def _require(self, goal_id: str) -> Goal:
@@ -211,7 +223,7 @@ class GoalStore:
             held = goal.claim.id if goal.claim is not None and actor == "system" else None
             change(goal)
             goal.revision += 1
-            goal.updated_at = utc_now()
+            goal.updated_at = self._now()
             tag = claim_id if claim_id is not None else held
             return self._write(goal, actor=actor, claim_id=tag, reason=reason, noted=noted)
 
@@ -272,9 +284,9 @@ class GoalStore:
             if goal.claim is not None:
                 raise GoalStateError("The goal is already running")
             if goal.next.kind == "wake":
-                goal.next = GoalWake(id=goal.next.id, at=utc_now(), reason="run_now")
+                goal.next = GoalWake(id=goal.next.id, at=self._now(), reason="run_now")
             elif goal.next.kind == "error":
-                goal.next = GoalWake(at=utc_now(), reason="retry")
+                goal.next = GoalWake(at=self._now(), reason="retry")
             else:
                 raise GoalStateError("This goal is waiting for you. Send a message instead.")
         return self._mutate(goal_id, change, actor="user")
@@ -305,12 +317,12 @@ class GoalStore:
     def choose(self, goal_id: str, choice: GoalChoice, *, claim_id: str, expected_revision: int) -> Goal:
         """Save the agent's next action and its note for the user."""
         picked = choice.root
-        at = utc_now()
+        at = self._now()
         if isinstance(picked, ScheduleChoice):
             at = utc_timestamp(picked.at)
-            if datetime.fromisoformat(at) <= datetime.now(timezone.utc):
+            if datetime.fromisoformat(at) <= self._clock():
                 raise ValueError(
-                    f"The time must be in the future. It is now {local_time(datetime.now(timezone.utc))}. "
+                    f"The time must be in the future. It is now {local_time(self._clock())}. "
                     "Use continue to run again right away."
                 )
 
@@ -352,6 +364,7 @@ class GoalStore:
                         raise ValueError(f"New question '{item.id}' needs its text")
                     goal.questions.append(GoalQuestion(
                         id=item.id, question=item.question, status=item.status or "open", choices=item.choices or [],
+                        updated_at=self._now(),
                     ))
                     continue
                 given = item.model_dump(exclude_unset=True, exclude={"id"})
@@ -360,7 +373,7 @@ class GoalStore:
                     for name, value in given.items():
                         setattr(previous, name, value)
                     previous.revision += 1
-                    previous.updated_at = utc_now()
+                    previous.updated_at = self._now()
                 previous.reviewed_answer_count = len(previous.answers)
             if goal.next.kind == "wait":
                 open_ids = {question.id for question in goal.questions if question.status == "open"}
@@ -396,7 +409,7 @@ class GoalStore:
             def change(item: Goal) -> None:
                 for answer in accepted:
                     question = next(question for question in item.questions if question.id == answer.question_id)
-                    question.answers.append(GoalAnswer(**answer.model_dump(exclude={"question"})))
+                    question.answers.append(GoalAnswer(**answer.model_dump(exclude={"question"}), created_at=self._now()))
             self._mutate(submission.goal_id, change, actor="user")
             return accepted
 
@@ -419,7 +432,7 @@ class GoalStore:
 
     def due(self, now: datetime | str | None = None) -> builtins.list[Goal]:
         """Unpaused, unclaimed wakes whose time has come."""
-        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else utc_now())
+        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else self._now())
         with self._lock:
             return [goal.model_copy(deep=True) for goal in self._open().values()
                     if goal.next.kind == "wake" and not goal.paused and goal.claim is None
@@ -435,7 +448,7 @@ class GoalStore:
         """Take a due wake for a scheduled run. The wake stays in place while it runs."""
         if not claim_id:
             raise ValueError("Claim ID is required")
-        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else utc_now())
+        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else self._now())
         with self._lock:
             goal = self.get(goal_id)
             if (goal is None or goal.paused or goal.claim is not None or goal.next.kind != "wake"

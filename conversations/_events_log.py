@@ -18,7 +18,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
 from ._store import _get_conv_dir, is_root_user_message, notify_conversation_changed
 

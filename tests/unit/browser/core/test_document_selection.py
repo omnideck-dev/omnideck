@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 
-from browser.core.tab import Tab
-from browser.core.document import Document
-from browser.core.challenges import ChallengeInfo
-from browser.core.settling import SettleTimings
-from config import BrowserWaitConfig
+from browser import Document, Tab
+from settings import BrowserWaitConfig
+from tests.unit.browser.fake_devtools import FakeDevToolsContext
 
 
 class _FakeFrameElement:
@@ -37,6 +36,7 @@ class _FakeFrame:
         cross_origin: bool = False,
     ) -> None:
         self.url = url
+        self.page: Any = None
         self._detached = detached
         self._box = box
         self._child_count = child_count
@@ -76,15 +76,26 @@ class _FakePage:
         # detection measures the real window via evaluate() instead.
         self.viewport_size = None
         self._window = window or {"width": 1280, "height": 800}
+        self.challenge_probes: list[bool] = []
+        self.context = FakeDevToolsContext()
         self.main_frame = AsyncMock()
+        self.main_frame.page = self
         self.main_frame.evaluate.side_effect = self.evaluate
+        for frame in self.frames:
+            frame.page = self
         # Prepend main_frame to the frames list so page.frames includes it
         self.frames.insert(0, self.main_frame)
         self.url = "https://example.test"
 
     async def evaluate(self, script: str) -> Any:
-        # The only page-level evaluate() is the window-size measurement.
-        return dict(self._window)
+        if "innerWidth" in script:
+            return dict(self._window)
+        if "challenge-running" in script and self.challenge_probes:
+            return self.challenge_probes.pop(0)
+        return False
+
+    async def title(self) -> str:
+        return "Example"
 
     def is_closed(self) -> bool:
         return False
@@ -97,13 +108,15 @@ def _make_tab(page: _FakePage) -> Tab:
     return Tab(1, page)  # type: ignore[arg-type]
 
 
-@pytest.fixture(autouse=True)
-def _stub_native_evaluation(monkeypatch):
-    async def evaluate(frame, expression):
-        return await frame.evaluate(expression)
+def _record_dom_walks(monkeypatch: pytest.MonkeyPatch) -> list[Document]:
+    walked: list[Document] = []
 
-    monkeypatch.setattr("browser.core.tab.evaluate_frame", evaluate)
-    monkeypatch.setattr("browser.core.challenges.evaluate_frame", AsyncMock(return_value=False))
+    async def evaluate(document: Document, expression: str, arg: Any = None) -> Any:
+        walked.append(document)
+        return {"nodes": [], "viewport": {}}
+
+    monkeypatch.setattr(Document, "evaluate", evaluate)
+    return walked
 
 
 # ---- _detect_embedded_content_frame tests ----
@@ -302,14 +315,13 @@ async def test_render_reselects_loaded_frame_without_replacing_unchanged_root(
     root = await tab.document()
     settled: list[Document] = []
 
-    async def settle(document: Document, waits: BrowserWaitConfig) -> SettleTimings:
+    async def settle(document: Document, waits: BrowserWaitConfig) -> Any:
         settled.append(document)
         frame._child_count = 5 if has_loaded_content else 0
-        return SettleTimings()
+        return SimpleNamespace(error=None)
 
-    render = AsyncMock()
     monkeypatch.setattr(Document, "settle", settle)
-    monkeypatch.setattr("browser.core.rendering.render_document", render)
+    walked = _record_dom_walks(monkeypatch)
     await tab.render_document()
 
     current = await tab.document()
@@ -320,8 +332,7 @@ async def test_render_reselects_loaded_frame_without_replacing_unchanged_root(
     else:
         assert current is root
         assert settled == [root]
-    render.assert_awaited_once()
-    assert render.call_args.args[1] is current
+    assert walked == [current]
 
 
 @pytest.mark.unit
@@ -329,20 +340,20 @@ async def test_render_reselects_loaded_frame_without_replacing_unchanged_root(
 async def test_render_reselection_keeps_challenge_ahead_of_loaded_frame(monkeypatch: pytest.MonkeyPatch) -> None:
     frame = _FakeFrame(box={"x": 0, "y": 0, "width": 1200, "height": 700}, child_count=0)
     page = _FakePage(frames=[frame])
+    page.challenge_probes = [False, True, True]
     tab = _make_tab(page)
-    challenge = ChallengeInfo(vendor="cloudflare", banner="Verification required")
 
-    async def settle(document: Document, waits: BrowserWaitConfig) -> SettleTimings:
+    async def settle(document: Document, waits: BrowserWaitConfig) -> Any:
         frame._child_count = 5
-        return SettleTimings()
+        return SimpleNamespace(error=None)
 
     monkeypatch.setattr(Document, "settle", settle)
-    monkeypatch.setattr("browser.core.tab.detect_challenge", AsyncMock(side_effect=[None, challenge, challenge]))
-    render = AsyncMock()
-    monkeypatch.setattr("browser.core.rendering.render_document", render)
-    await tab.render_document()
+    walked = _record_dom_walks(monkeypatch)
+    rendered = await tab.render_document()
 
-    assert tab.challenge is challenge
+    assert tab.challenge is not None
+    assert tab.challenge.vendor == "cloudflare"
     assert (await tab.document())._frame is page.main_frame
-    render.assert_awaited_once()
-    assert render.call_args.kwargs["settle_timings"] is None
+    assert walked == []
+    assert rendered.content == tab.challenge.banner
+    assert rendered.settle_timings is None

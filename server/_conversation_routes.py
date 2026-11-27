@@ -19,6 +19,7 @@ Endpoints:
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 
 from aiohttp import web
 from aiohttp.web import Request, Response
@@ -48,6 +49,8 @@ from goals import GoalStore
 from server._goals import GOAL_STORE_KEY
 
 logger = logging.getLogger(__name__)
+
+TITLE_GENERATOR_KEY: web.AppKey[Callable[[str], Awaitable[str]]] = web.AppKey("title_generator")
 
 # The sidebar rename input caps at this many characters; the server enforces
 # the same bound so a crafted request can't store an oversized title.
@@ -232,7 +235,7 @@ async def generate_title_handler(request: Request) -> Response:
         return web.json_response({"title": existing})
 
     try:
-        title = await generate_conversation_title(first_message)
+        title = await request.app[TITLE_GENERATOR_KEY](first_message)
     except Exception:
         logger.exception("Failed to generate title for conversation %s", conversation_id)
         return web.json_response({"error": "Title generation failed"}, status=502)
@@ -370,12 +373,17 @@ async def delete_folder_handler(request: Request) -> Response:
     return web.Response(status=204)
 
 
-def register_conversation_routes(app: web.Application) -> None:
+def register_conversation_routes(
+    app: web.Application,
+    *,
+    generate_title: Callable[[str], Awaitable[str]] = generate_conversation_title,
+) -> None:
     """Register conversation session routes on the application.
 
     The collection route is registered before the per-id wildcard so the
     aiohttp matcher doesn't accidentally treat `sessions` as an id.
     """
+    app[TITLE_GENERATOR_KEY] = generate_title
     app.router.add_route("GET", "/api/conversations/sessions", list_conversations_handler)
     app.router.add_route("GET", "/api/conversations/archived", list_archived_handler)
     app.router.add_route("GET", "/api/conversations/folders", list_folders_handler)

@@ -2,21 +2,17 @@
 
 import asyncio
 
-from agent_core.events import agent_span
-from agent_runtime._factory import AgentFactory
+from agent_core import agent_span
+from agent_runtime import AgentFactory, load_skill
 from agents import AgentProfile
-from brokering import supervisor_client
-from skills._store import SkillRecord, save_skill_record
-from skills._tools import load_skill
+from brokering import call_supervisor
+from skills import SkillRecord, save_skill_record
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
 
-async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(
-    integration_app, monkeypatch, tmp_path,
-):
-    monkeypatch.setattr("skills._store._skills_dir", lambda: tmp_path / "skills")
+async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(integration_app):
     fake = FakeEmail()
     await fake.start()
     try:
@@ -80,7 +76,7 @@ async def test_background_poll_observes_supervisor_changes_without_http_or_agent
             connection_id = (await response.json())["id"]
             before = h.cache.snapshot()
             # Bypass the app routes: only periodic discovery can observe this.
-            await supervisor_client.call(
+            await call_supervisor(
                 "remove", {"id": connection_id}, app_sock_path=h.supervisor.app_sock_path,
             )
             async with asyncio.timeout(2):

@@ -33,9 +33,9 @@ from pathlib import Path
 from typing import Any
 
 from artifacts import record_artifact
-from config import load_config
-from conversations import _store as _conv_store
+from settings import load_config
 from conversations import (
+    conversations_dir,
     save_conversation_pinned,
     save_conversation_profile,
     save_conversation_title,
@@ -45,11 +45,11 @@ from migrations._welcome_constants import (
     WELCOME_CONVERSATION_ID,
     WELCOME_DASHBOARD_FILENAME,
 )
-from agent_core.events import (
+from events import (
     AgentCompletedPayload,
     AgentEvent,
-    AgentEventPayload,
     AgentStartedPayload,
+    EventPayload,
     FileOutputPayload,
     IterationPayload,
     IterationToolCall,
@@ -170,7 +170,7 @@ def _copy_artifacts(home: Path) -> dict[str, Path]:
 
 
 # A pending event: its payload plus the attribution the flat dict needs.
-_Spec = tuple[AgentEventPayload, str, str, str, int]
+_Spec = tuple[EventPayload, str, str, str, int]
 
 
 def _build_events(
@@ -193,10 +193,10 @@ def _build_events(
 
     specs: list[_Spec] = []
 
-    def root(payload: AgentEventPayload, eid: str) -> None:
+    def root(payload: EventPayload, eid: str) -> None:
         specs.append((payload, eid, _ROOT_AGENT_ID, _ROOT_AGENT_NAME, 0))
 
-    def child(payload: AgentEventPayload, eid: str) -> None:
+    def child(payload: EventPayload, eid: str) -> None:
         specs.append((payload, eid, _SUBAGENT_ID, _SUBAGENT_NAME, 1))
 
     # -- Agent starts; user asks for a tour --------------------------------
@@ -363,7 +363,7 @@ def _build_events(
 
 def _write_events_jsonl(conversation_id: str, events: list[dict[str, Any]]) -> None:
     """Write the event list as a newline-delimited JSON file."""
-    conv_dir = _conv_store._get_conversations_dir() / conversation_id
+    conv_dir = conversations_dir() / conversation_id
     conv_dir.mkdir(parents=True, exist_ok=True)
     path = conv_dir / "events.jsonl"
     lines = [json.dumps(e, default=str) for e in events]
@@ -411,7 +411,7 @@ def seed_welcome_conversation() -> str | None:
     Returns the conversation id if seeded, or None if it already exists —
     the existence check just avoids clobbering an already-seeded conversation.
     """
-    conv_dir = _conv_store._get_conversations_dir() / WELCOME_CONVERSATION_ID
+    conv_dir = conversations_dir() / WELCOME_CONVERSATION_ID
     if (conv_dir / "events.jsonl").exists():
         logger.info("Welcome conversation already exists — skipping seed")
         return None

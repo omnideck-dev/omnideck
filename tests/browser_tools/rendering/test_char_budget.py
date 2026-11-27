@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.browser import browse_page
+from tools import browse_page
 
 
 async def test_char_budget_truncates(open_tab, servers):

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from brokering.connection_data import BrokerConnectionData
+from brokering import BrokerConnectionData
 
 
 def test_auth_data_copies_fields_and_redacts_representation():

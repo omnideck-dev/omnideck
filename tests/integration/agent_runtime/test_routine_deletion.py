@@ -3,24 +3,22 @@
 import asyncio
 
 import pytest
-from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from agent_core.turn import get_execution_context
-from conversations import archive_conversation, load_events_jsonl
-from providers._fake import FakeProvider
-from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
+from agent_core import get_execution_context
+from conversations import archive_conversation, conversations_dir, delete_conversation, load_events_jsonl
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from tasks import RoutineService, RoutineWorkSource
+from routines import FileTaskStore, RoutineService, RoutineWorkSource
 from tests.e2e._protocol import call_tool, say, spawn
+
+from ._support import SAME_ORIGIN, app_for, fake_provider
 
 
 @pytest.mark.parametrize("target", ["routine", "run"])
 async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness, monkeypatch, target):
     h = harness
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: FakeProvider())
-    monkeypatch.setattr("server._task_routes.get_store", lambda: h.store)
+    h.provider = fake_provider(monkeypatch)
     entered, cleaning = asyncio.Queue(), asyncio.Queue()
     release_work, release_cleanup = asyncio.Event(), asyncio.Event()
     effects = set()
@@ -55,17 +53,14 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
     other = h.store.create_routine("unrelated", auto_run=False)
     h.store.create_task(other.id, "other", message, agent_profile="root")
     other_run = h.store.queue_run(other.id)
-    scheduler = Scheduler(limits={"routines": 6}, poll_interval=5, shutdown_timeout=0)
-    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager), h.config.routines, max_concurrent=6)
-    scheduler.register(runner)
-    service = RoutineService(h.store, runner)
-    app = web.Application()
-    app["routine_work_source"] = runner
-    app[ROUTINE_SERVICE_KEY] = service
-    register_task_routes(app)
+    h.config.scheduling.max_concurrent["routines"] = 6
+    scheduler = Scheduler(limits={"routines": 6, "goals": 1}, poll_interval=5, shutdown_timeout=0)
+    app = app_for(h, scheduler=scheduler)
     deletion = None
     duplicate = None
-    async with TestClient(TestServer(app)) as client:
+    async with TestClient(TestServer(app), headers=SAME_ORIGIN) as client:
+        runner = app["routine_work_source"]
+        service = RoutineService(h.store, runner)
         try:
             await scheduler.tick()
             contexts = [await asyncio.wait_for(entered.get(), 5) for _ in range(5)]
@@ -167,7 +162,7 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
 
 async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, monkeypatch):
     h = harness
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: FakeProvider())
+    h.provider = fake_provider(monkeypatch)
     entered, cleaning, release = (asyncio.Event() for _ in range(3))
 
     async def delayed_cleanup() -> str:
@@ -212,10 +207,10 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
 
 
 @pytest.mark.parametrize("target", ["routine", "run"])
-async def test_store_deletes_history_and_preserves_references_for_retry(harness, monkeypatch, target):
+async def test_store_deletes_history_and_preserves_references_for_retry(harness, monkeypatch, tmp_path, target):
     """The storage API cascades active/archived history without returning cleanup work."""
     h = harness
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: FakeProvider())
+    h.provider = fake_provider(monkeypatch)
     h.profile()
     routine = h.store.create_routine("persistent owner", auto_run=False)
     h.store.create_task(routine.id, "one", say("first history"), agent_profile="leaf")
@@ -231,34 +226,26 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
     affected = conversations if target == "routine" else conversations[:2]
     identifier = routine.id if target == "routine" else runs[0].id
 
-    from tasks import _file_store
-
-    delete_history = _file_store.delete_conversation
-
     def fail_second_history(conversation_id):
         assert all(h.store.get_run(run.id) is not None for run in runs)
         if conversation_id == affected[1]:
             raise OSError("history storage unavailable")
-        return delete_history(conversation_id)
+        return delete_conversation(conversation_id)
 
-    with monkeypatch.context() as patch:
-        patch.setattr(_file_store, "delete_conversation", fail_second_history)
-        with pytest.raises(OSError, match="history storage unavailable"):
-            getattr(h.store, f"delete_{target}")(identifier)
+    failing = FileTaskStore(tmp_path / "routines", delete_history=fail_second_history)
+    with pytest.raises(OSError, match="history storage unavailable"):
+        getattr(failing, f"delete_{target}")(identifier)
     assert h.store.get_routine(routine.id) is not None
     assert all(h.store.get_run(run.id) is not None for run in runs)
     assert load_events_jsonl(affected[1])
 
     # Reopening persistence proves the remaining cleanup references survived on
     # disk. Previously deleted history is harmless when the operation retries.
-    from tasks._file_store import FileTaskStore
-    from conversations._store import _get_conversations_dir
-
-    reopened = FileTaskStore(h.store._base)
+    reopened = FileTaskStore(tmp_path / "routines")
     assert getattr(reopened, f"delete_{target}")(identifier) is None
     for conversation in affected:
-        assert not (_get_conversations_dir() / conversation).exists()
-        assert not (_get_conversations_dir() / "_archived" / conversation).exists()
+        assert not (conversations_dir() / conversation).exists()
+        assert not (conversations_dir() / "_archived" / conversation).exists()
     if target == "run":
         assert reopened.get_routine(routine.id) is not None
         assert reopened.get_run(runs[1].id) is not None
@@ -271,14 +258,8 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
 @pytest.mark.parametrize("target", ["routine", "run"])
 async def test_http_deletion_service_is_available_without_a_started_scheduler(harness, monkeypatch, enabled, target):
     """Startup composes the service even when the background loop cannot start yet."""
-    from server._agent_runtime import AGENT_RUNTIME_KEY
-    from server.aiohttp_app import _configure_routines
-    from server._scheduling import SCHEDULER_KEY
-
     h = harness
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: FakeProvider())
-    monkeypatch.setattr("tasks.get_store", lambda: h.store)
-    monkeypatch.setattr("server.aiohttp_app.load_config", lambda: h.config)
+    h.provider = fake_provider(monkeypatch)
     h.config.routines.enabled = enabled
     h.profile()
     routine = h.store.create_routine("completed history", auto_run=False)
@@ -287,14 +268,11 @@ async def test_http_deletion_service_is_available_without_a_started_scheduler(ha
     await TaskExecutor(h.store, h.manager).run(h.store.get_task_results(run.id)[0], task)
     conversation = h.store.get_task_results(run.id)[0].conversation_id
     assert load_events_jsonl(conversation)
-    app = web.Application()
-    app[AGENT_RUNTIME_KEY] = h.manager
-    app[SCHEDULER_KEY] = Scheduler(limits=h.config.scheduling.max_concurrent, poll_interval=5, shutdown_timeout=0)
-    app.on_startup.append(_configure_routines)
-    register_task_routes(app)
-    async with TestClient(TestServer(app)) as client:
+    scheduler = Scheduler(limits=h.config.scheduling.max_concurrent, poll_interval=5, shutdown_timeout=0)
+    app = app_for(h, scheduler=scheduler)
+    async with TestClient(TestServer(app), headers=SAME_ORIGIN) as client:
         if enabled:
-            assert not app[SCHEDULER_KEY].running
+            assert not scheduler.running
             assert not (await (await client.get("/api/runner/status")).json())["running"]
         else:
             assert "routine_work_source" not in app

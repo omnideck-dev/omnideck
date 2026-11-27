@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING
 
-from brokering.catalog_types import IntegrationCatalogEntry
-from brokering.operations import OPERATIONS_BY_ID
+from brokering._catalog_types import IntegrationCatalogEntry
+from brokering._operations import OPERATIONS_BY_ID
 
 if TYPE_CHECKING:
-    from .catalog import CatalogEntry
+    from brokering._model_provider_catalog import ModelProviderCatalogEntry
+
+    CatalogEntry = IntegrationCatalogEntry | ModelProviderCatalogEntry
 
 
 def validate_host_path_bindings(

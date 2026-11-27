@@ -6,7 +6,8 @@ import asyncio
 import logging
 from contextlib import AsyncExitStack
 from functools import partial
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 from uuid import uuid4
 
 from rich.console import Console
@@ -14,23 +15,15 @@ from rich.panel import Panel
 from rich.text import Text
 
 from agents import AgentProfile, get_agent_profile
-from browser.runtime import BrowserRuntime
-from config import load_config
+from browser import BrowserRuntime
+from settings import load_config
 from conversations import save_conversation_profile
 from agent_core import AgentExecutor, default_hooks
-from agent_core.context import ContextManager, ConversationHistory
-from agent_core.control import StopRequestedError
-from agent_core.events import (
-    AgentEvent,
-    ErrorPayload,
-    SpawnRequestedPayload,
-    UserAttachment,
-    UserMessagePayload,
-    agent_span,
-    publish_event,
-)
-from agent_core.turn import ExecutionContext, ExecutionResult, ToolLoopError
-from tools.virtual_computer.receive_file import receive_attachment
+from agent_core import ContextManager, agent_span
+from conversations import ConversationHistory
+from events import AgentEvent, ErrorPayload, SpawnRequestedPayload, StopRequestedError, UserAttachment, UserMessagePayload, publish_event
+from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
+from tools import receive_attachment
 
 from ._compaction import LLMCompactionStrategy
 from ._factory import AgentFactory, persist_loaded_skills
@@ -48,10 +41,22 @@ class AgentRunner:
     """Execute one agent; the supplied session owns the surrounding run."""
 
     def __init__(
-        self, *, factory: AgentFactory | None = None, browser_runtime: BrowserRuntime | None = None,
+        self,
+        *,
+        factory: AgentFactory | None = None,
+        browser_runtime: BrowserRuntime | None = None,
+        hooks: Callable[..., list[Any]] = default_hooks,
+        compaction: Callable[[float], LLMCompactionStrategy] | None = None,
+        executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
+        self._executor = executor
         self._factory = factory if factory is not None else AgentFactory()
         self.browser_runtime = browser_runtime if browser_runtime is not None else BrowserRuntime()
+        self._hooks = hooks
+        self._compaction = compaction if compaction is not None else self._default_compaction
+
+    def _default_compaction(self, threshold: float) -> LLMCompactionStrategy:
+        return LLMCompactionStrategy(threshold=threshold, get_provider=self._factory.provider)
 
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
         """Translate accepted root input into the shared execution path."""
@@ -137,9 +142,9 @@ class AgentRunner:
                 context_limit=agent.context_window,
                 agent_name=agent.name,
                 compaction_threshold=agent.compaction_threshold,
-                strategies=[LLMCompactionStrategy(threshold=agent.compaction_threshold)],
+                strategies=[self._compaction(agent.compaction_threshold)],
             )
-            hooks = default_hooks(agent, ctx_manager=ctx_manager)
+            hooks = self._hooks(agent, ctx_manager=ctx_manager)
             hooks.append(ScratchpadHook())
             is_root = context.parent_execution_id is None
             if is_root:
@@ -161,7 +166,9 @@ class AgentRunner:
             ):
                 async with AsyncExitStack() as execution_resources:
                     await execution_resources.enter_async_context(self.browser_runtime.execution(
-                        execution=context,
+                        conversation_id=context.conversation_id,
+                        execution_id=context.execution_id,
+                        parent_execution_id=context.parent_execution_id,
                         execution_resources=execution_resources,
                         conversation_resources=session.conversation.resources,
                         agent_profile_id=profile.id,
@@ -182,7 +189,7 @@ class AgentRunner:
                             )
                         )
                     parallel = load_config().parallel
-                    result = await AgentExecutor().execute(
+                    result = await self._executor().execute(
                         history=history,
                         agent=agent,
                         capabilities=prepared.capabilities,

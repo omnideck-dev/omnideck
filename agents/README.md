@@ -39,4 +39,4 @@ A value of **0 means unlimited** — the loop runs until the model stops calling
 ### Key Types
 
 - `AgentProfile.max_iterations` — optional int, `None` = not set
-- `Agent.max_iterations` (`agents/types.py`) — int on the agent model, `0` = unlimited
+- `Agent.max_iterations` (`agents/_types.py`) — int on the agent model, `0` = unlimited

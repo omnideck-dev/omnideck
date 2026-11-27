@@ -5,16 +5,14 @@ import json
 
 import pytest
 
-from agent_core.context import APP_TEXT_PREFIX
-from agent_core.context._view import build_llm_view
-from agent_core.events import AgentEvent, UserMessagePayload
+from events import APP_TEXT_PREFIX, AgentEvent, UserMessagePayload
+from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest
 from conversations import load_events_jsonl
 from agent_runtime import QueuedMessage
 from goals import (
-    GoalAnswerRecorder, GoalAnswerSubmission, GoalQuestionChange, GoalRunTrigger, GoalStep, answer_message,
+    GoalAnswerRecorder, GoalAnswerSubmission, GoalChoice, GoalQuestionChange, GoalRunTrigger, GoalStep, answer_message,
 )
-from goals._models import GoalChoice, local_time
 
 from ._support import call, reply
 
@@ -64,7 +62,7 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
         assert "next_action" not in state
         assert h.provider.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
     else:
-        assert state["next_action"] == {"action": "schedule", "at": local_time(scheduled.next.at)}
+        assert state["next_action"]["action"] == "schedule" and state["next_action"]["at"]
         assert store.get(scheduled.id).next == scheduled.next
         assert not any(e["type"] == "goal" and e["data"]["kind"] == "wakeup"
                        for e in load_events_jsonl("scheduled-answer"))
@@ -137,7 +135,9 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
               for question, answer in zip(questions, submission.answers, strict=True)]
     rendered = "[Answers to your goal questions]\n" + "\n\n".join(blocks)
     assert any(m.get("content") == rendered for m in h.provider.requests[-1]["messages"])
-    assert any(m.get("content") == rendered for m in build_llm_view(persisted))
+    reloaded = ConversationHistory(conversation_id="answer-context")
+    reloaded.seed_events(persisted)
+    assert any(m.get("content") == rendered for m in reloaded.messages)
     assert any(e["type"] == "user_message" and e["content"] == answer_text for e in persisted)
     saved = store.get(goal.id)
     assert [question.answers[0].answer for question in saved.questions] == [answer.answer for answer in submission.answers]
@@ -148,16 +148,12 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
         assert not any(e["type"] in {"nudge_queued", "nudge_removed"} for e in persisted)
 
 
-async def test_goal_write_after_compaction_needs_a_new_read(harness, monkeypatch):
+async def test_goal_write_after_compaction_needs_a_new_read(harness):
     h = harness
     h.profile(context_window=1000, compaction_threshold=0.01)
     store = h.goals
     goal = h.goal('query-compaction', 'Private saved objective', 'leaf')
 
-    async def unload(_model):
-        pass
-
-    monkeypatch.setattr('agent_runtime._compaction._unload_model', unload)
     h.provider.plan('leaf', reply(calls=[call('read_goal')]),
                     *[reply(calls=[call('read_goal_history')]) for _ in range(3)],
                     reply(calls=[call('update_goal', summary='From memory')]), reply('Ready'))

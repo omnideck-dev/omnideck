@@ -7,8 +7,8 @@ import tempfile
 
 import pytest
 
-from tools.virtual_computer.read_ops import head, read_file, tail
-from tools.virtual_computer.file_ops import write_file
+from tools import read_file, write_file
+from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -37,13 +37,13 @@ def test_head_and_tail_defaults() -> None:
         target = str(Path(tmp_home) / "b.txt")
         lines = "".join(f"L{i}\n" for i in range(1, 11))
         write_file(target, lines)
-        h = head(target, n=3)
+        h = vc.head(target, n=3)
         assert h.success
         assert h.content is not None
         assert "L1\n" in h.content
         assert "L3\n" in h.content
         assert "L4" not in h.content
-        t = tail(target, n=2)
+        t = vc.tail(target, n=2)
         assert t.success
         assert t.content is not None
         assert "L9\n" in t.content

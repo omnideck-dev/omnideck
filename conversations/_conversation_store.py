@@ -9,7 +9,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from agent_core.context import ConversationHistory
+from ._history import ConversationHistory
 
 from ._browser_tabs import load_browser_tabs
 from ._events_log import load_events_jsonl

@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from config import load_config
+from settings import load_config
 
 from ._models import ConversationChange, ConversationSummary
 

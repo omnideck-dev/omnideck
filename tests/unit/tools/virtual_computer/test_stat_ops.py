@@ -7,8 +7,8 @@ import tempfile
 
 import pytest
 
-from tools.virtual_computer.stat_ops import exists, is_dir, is_file
-from tools.virtual_computer.file_ops import write_file, make_dirs
+from tools import write_file
+from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -17,7 +17,7 @@ def test_exists_file_and_dir() -> None:
         f = str(Path(tmp_home) / "c.txt")
         d = str(Path(tmp_home) / "pkg" / "sub")
         write_file(f, "x")
-        make_dirs(d)
-        assert exists(f).exists
-        assert is_file(f).is_file
-        assert is_dir(str(Path(tmp_home) / "pkg")).is_dir
+        vc.make_dirs(d)
+        assert vc.exists(f).exists
+        assert vc.is_file(f).is_file
+        assert vc.is_dir(str(Path(tmp_home) / "pkg")).is_dir

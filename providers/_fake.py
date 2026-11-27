@@ -58,17 +58,8 @@ import re
 from collections.abc import AsyncGenerator, Callable
 from typing import Any
 
-from agent_core.context import APP_TEXT_PREFIX
-from agent_core.providers import (
-    ChatDelta,
-    ChatMessage,
-    ChatResponse,
-    LLMConfig,
-    ModelInfo,
-    ProviderError,
-    ToolCall,
-    ToolCallFunction,
-)
+from events import APP_TEXT_PREFIX
+from llm import ChatDelta, ChatMessage, ChatResponse, LLMConfig, ModelInfo, ProviderError, ToolCall, ToolCallFunction
 
 # Models advertised by list_models(). Names are chosen so the setup wizard
 # and provider tests, which match on fragments like "kimi-k2.5" and

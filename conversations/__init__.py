@@ -3,6 +3,8 @@
 from ._browser_tabs import BrowserTabsWriter, load_browser_tabs
 from ._conversation_store import ConversationScope, ConversationStore
 from ._events_log import EventsLogWriter, load_events_jsonl
+from ._history import ConversationHistory
+from ._llm_view import pinned_message
 from ._folders import (
     create_folder,
     delete_folder,
@@ -39,6 +41,7 @@ from ._title_generation import generate_conversation_title
 __all__ = [
     "BrowserTabsWriter",
     "ConversationChange",
+    "ConversationHistory",
     "ConversationResumeState",
     "ConversationScope",
     "ConversationStore",
@@ -65,6 +68,7 @@ __all__ = [
     "load_events_jsonl",
     "load_loaded_skills",
     "load_terminal",
+    "pinned_message",
     "load_preview_state",
     "save_conversation_folder",
     "save_conversation_pinned",

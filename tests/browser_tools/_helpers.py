@@ -46,3 +46,22 @@ def find_ref(view: str, *, role: str | None = None, name: str | None = None) -> 
             continue
         return ref
     return None
+
+
+LONG_ARTICLE_SECTIONS = 80
+LONG_ARTICLE_MATCH_SECTION = 70
+
+
+def long_article_html() -> str:
+    """A page whose markdown spans several read_page chunks.
+
+    Only one section mentions a spectrograph, so a search has exactly one match.
+    """
+    sections = []
+    for number in range(1, LONG_ARTICLE_SECTIONS + 1):
+        paragraph = f"Observation log entry {number} records a quiet night of routine imaging. " * 12
+        if number == LONG_ARTICLE_MATCH_SECTION:
+            paragraph += "The spectrograph was recalibrated before dawn."
+        sections.append(f"<h2>Section {number}</h2><p>{paragraph}</p>")
+    body = "".join(sections)
+    return f"<!doctype html><html><head><title>Long log</title></head><body><h1>Long log</h1>{body}</body></html>"

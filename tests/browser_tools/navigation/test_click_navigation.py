@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from tools.browser import click
-from tools.browser import browse_page
+from tools import click
+from tools import browse_page
 
 from .._helpers import find_ref
 

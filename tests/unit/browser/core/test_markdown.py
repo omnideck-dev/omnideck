@@ -1,6 +1,6 @@
 """Each Markdown conversion owns its parser state."""
 
-from browser.core.markdown import html_to_markdown
+from browser import html_to_markdown
 
 
 def test_abbreviation_definitions_do_not_leak_between_documents():

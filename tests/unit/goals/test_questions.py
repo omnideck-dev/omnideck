@@ -1,11 +1,13 @@
 """Question lifecycle, answer races, and durable question history."""
 
+import asyncio
+import json
+
 import pytest
 
 from goals import GoalAnswerSubmission, GoalConflictError, GoalQuestionChange, GoalStateError, GoalStore
-from goals._context import goal_context
 
-from tests.unit.goals.support import ask, choose, claim_wake
+from tests.unit.goals.support import ask, bind, choose, claim_wake, goal_tools, root_context
 
 
 @pytest.fixture
@@ -46,7 +48,9 @@ def test_asking_does_not_wait_and_partial_answers_need_agent_review(owner):
     change(store, goal, GoalQuestionChange(id="insurance", status="resolved"))
     latest = store.get(goal.id)
     assert latest.next.question_ids == ["travel"]
-    assert [item["id"] for item in goal_context(latest)["questions"]] == ["travel"]
+    with bind(root_context()):
+        view = json.loads(asyncio.run(goal_tools(store, latest)["read_goal"]()))
+    assert [item["id"] for item in view["questions"]] == ["travel"]
 
 
 def test_revised_question_rejects_stale_and_cross_chat_answers_atomically(owner):

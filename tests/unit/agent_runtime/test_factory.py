@@ -1,9 +1,9 @@
-"""Tests for agent_runtime._factory."""
+"""Tests for building agents from profiles."""
 
 import pytest
 
 from agents import AgentProfile
-from agent_runtime._factory import AgentFactory
+from agent_runtime import AgentFactory
 
 
 def _make_profile(**overrides) -> AgentProfile:

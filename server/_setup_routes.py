@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -20,13 +21,12 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from agents import apply_llm_config_to_profiles
 from artifacts import list_artifacts, reconcile
 from conversations import conversation_exists
-from migrations._welcome_constants import (
-    WELCOME_CONVERSATION_ID,
-    WELCOME_DASHBOARD_FILENAME,
-)
+from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
+from llm import Provider
 from providers import get_provider
 from settings import load_settings, save_settings
-from setup import mark_ready
+from server._setup import mark_ready
+from server._provider_lookup import GET_PROVIDER_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ async def handle_complete(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     try:
-        get_provider(spec.provider)
+        request.app[GET_PROVIDER_KEY](spec.provider)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -154,7 +154,8 @@ async def handle_complete(request: web.Request) -> web.Response:
     })
 
 
-def register_setup_routes(app: web.Application) -> None:
+def register_setup_routes(app: web.Application, *, provider_for: Callable[[str], Provider] = get_provider) -> None:
     """Register setup API routes."""
+    app[GET_PROVIDER_KEY] = provider_for
     app.router.add_route("GET", "/api/setup/defaults", handle_defaults)
     app.router.add_route("POST", "/api/setup/complete", handle_complete)

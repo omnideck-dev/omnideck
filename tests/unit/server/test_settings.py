@@ -1,27 +1,20 @@
 """Tests for settings persistence and SettingsUpdate validation."""
 
 import json
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from settings import (
-    SettingsUpdate,
-    custom_apps_enabled,
-    custom_tools_enabled,
-    goals_enabled,
-    load_settings,
-    save_settings,
-)
+from settings import load_config
+
+from settings import SettingsUpdate, custom_apps_enabled, custom_tools_enabled, goals_enabled, load_settings, save_settings
 
 
 @pytest.fixture(autouse=True)
-def _isolate_settings(tmp_path, monkeypatch):
-    """Point settings at a temp directory."""
-    monkeypatch.setattr(
-        "settings._settings_path",
-        lambda: tmp_path / "settings.json",
-    )
+def _settings_file_is_in_the_temp_home(tmp_path):
+    """The app home is ``tmp_path``, so the settings file is ``tmp_path / "settings.json"``."""
+    assert Path(load_config().settings.home_dir) == tmp_path
 
 
 @pytest.mark.unit

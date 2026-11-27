@@ -2,12 +2,11 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from goals import GoalStep, GoalStore
-from goals._models import GoalChoice
-from goals._scheduling import GoalWorkSource
+from conversations import conversations_dir
+from goals import GoalChoice, GoalStep, GoalStore, GoalWorkSource
 from scheduling import Scheduler
 from routine_runner import TaskExecutor
-from tasks import RoutineWorkSource
+from routines import RoutineWorkSource
 
 from ._support import reply
 
@@ -63,7 +62,7 @@ async def test_broken_goal_file_with_goals_off_still_runs_a_routine(harness, tmp
     h = harness
     h.profile()
     goal = h.goal('broken', 'A goal whose file breaks', 'leaf')
-    (tmp_path / 'conversations' / 'broken' / 'goals' / goal.id / 'goal.json').write_text('{')
+    (conversations_dir() / 'broken' / 'goals' / goal.id / 'goal.json').write_text('{')
     store, scheduler, _routines = make_scheduler(h, tmp_path, enabled=lambda: False)
     routine = h.store.create_routine('Routine', auto_run=False)
     h.store.create_task(routine.id, 'Task', 'Run routine', agent_profile='leaf')
@@ -199,7 +198,7 @@ async def test_scheduler_shutdown_preserves_goal_claim_for_runtime_restart(harne
     await scheduler.stop()
     assert store.get(goal.id).claim is not None
     await h.manager.close()
-    restored = GoalStore(tmp_path / 'conversations')
+    restored = GoalStore(conversations_dir())
     assert restored.get(goal.id).claim is not None
     assert len(restored.recover_claims()) == 1
     recovered = restored.get(goal.id)

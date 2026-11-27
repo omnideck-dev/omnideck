@@ -26,7 +26,7 @@ def test_routine(page: Page):
             page.request.delete(f"/api/routines/{g['id']}", fail_on_status_code=False)
 
     routine_id = container_exec(
-        "from tasks import get_store\n"
+        "from routines import get_store\n"
         "s = get_store()\n"
         f"g = s.create_routine({ROUTINE_DESCRIPTION!r}, auto_run=False)\n"
         "s.create_task(g.id, 'lifecycle task', 'noop')\n"

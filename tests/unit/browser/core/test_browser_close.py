@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from browser.core.browser import Browser
+from browser import Browser, BrowserSessionPool
 
 
 class DummyContext:
@@ -102,20 +102,18 @@ async def test_close_swallows_driver_exception(caplog: pytest.LogCaptureFixture)
 @pytest.mark.asyncio
 async def test_close_browser_function_idempotent() -> None:
     """BrowserSessionPool.close should be safe without a running host."""
-    from browser.session_pool import BrowserSessionPool
-
-    pool = BrowserSessionPool()
+    pool = BrowserSessionPool(start_host=AsyncMock(side_effect=AssertionError("no host expected")))
     await pool.close()
 
-    # Set one then close twice
     host = MagicMock()
     host.close = AsyncMock()
-    pool._host = host
+    host.create_session = AsyncMock(return_value=MagicMock(close_session=AsyncMock()))
+    pool = BrowserSessionPool(start_host=AsyncMock(return_value=host))
+    await pool.get_or_create("session")
     await pool.close()
     host.close.assert_awaited_once()
-    assert pool._host is None
-    # second call: still fine
     await pool.close()
+    host.close.assert_awaited_once()
 
 
 @pytest.mark.unit

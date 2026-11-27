@@ -5,11 +5,12 @@ import logging
 
 import pytest
 
-from agent_core.events import AgentEvent, UserMessagePayload
-from agent_core.turn import ExecutionResult
+from events import AgentEvent, UserMessagePayload
+from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, QueuedMessage
 from goals import (
-    GoalAnswerRecorder, GoalAnswerSubmission, GoalConflictError, GoalQuestionChange, GoalRunExtension, GoalStore,
+    AcceptedGoalAnswer, GoalAnswerRecorder, GoalAnswerSubmission, GoalConflictError, GoalQuestionChange,
+    GoalRunExtension, GoalStore,
     answer_message,
 )
 
@@ -167,8 +168,6 @@ def test_save_answers_skips_answers_already_saved(tmp_path):
 
 
 def test_answer_message_keeps_typed_text_and_gives_the_model_each_question():
-    from goals._models import AcceptedGoalAnswer
-
     accepted = [
         AcceptedGoalAnswer(question_id="stubhub", question_revision=3, answer="Yes", question="Unsubscribe from StubHub?"),
         AcceptedGoalAnswer(question_id="wells_fargo", question_revision=1, answer="Only fraud alerts",

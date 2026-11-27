@@ -16,8 +16,8 @@ import asyncio
 import pytest
 from aiohttp import web
 
-from browser.core.document import Document
-from tools.browser import browse_page, click, fill_field, new_tab
+from browser import Document
+from tools import browse_page, click, fill_field, new_tab
 
 from .._helpers import find_ref
 

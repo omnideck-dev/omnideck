@@ -143,7 +143,7 @@ if [ "${DEV_MODE:-false}" = "true" ]; then
 
     (while true; do
         echo "Starting integrations supervisor..."
-        gosu broker python3.12 -m brokering.supervisor || true
+        gosu broker python3.12 -m supervisor || true
         sleep 1
     done) &
 
@@ -158,7 +158,7 @@ else
     trap 'kill -TERM "$SUPERVISOR_PID" "$APP_PID" 2>/dev/null || true; wait' EXIT
 
     echo "Starting integrations supervisor..."
-    gosu broker python3.12 -m brokering.supervisor &
+    gosu broker python3.12 -m supervisor &
     SUPERVISOR_PID=$!
 
     echo "Starting app server..."

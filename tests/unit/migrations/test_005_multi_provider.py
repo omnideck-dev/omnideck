@@ -5,11 +5,14 @@ import json
 import pytest
 
 from agents import PROFILES_SUBDIR
-from migrations._005_multi_provider import (
-    _LEGACY_COMPACTION_OPTIONS,
-    _OLLAMA_DEFAULT_URL,
-    migrate,
-)
+from tests.unit.migrations.support import run_migration
+
+_OLLAMA_DEFAULT_URL = "http://host.docker.internal:11434"
+_LEGACY_COMPACTION_OPTIONS = {"num_ctx": 32768, "num_predict": 8192, "temperature": 0.3, "top_k": 20}
+
+
+def migrate(state_dir):
+    run_migration("005_multi_provider", state_dir)
 
 
 @pytest.fixture()

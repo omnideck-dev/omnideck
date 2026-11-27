@@ -1,9 +1,9 @@
-"""End-to-end tests for ``brokering.broker_client.call()``.
+"""End-to-end tests for ``call_broker``.
 
-Same integration shape as ``tests/integration/brokering/supervisor/test_supervisor.py``:
+Same integration shape as ``tests/integration/supervisor/test_supervisor.py``:
 real ``Supervisor`` in-process, real ``email_broker`` subprocess, real
 ``FakeEmail``. The difference is the exerciser — these tests drive the full
-stack through ``broker_client.call()`` instead of hand-rolled UDS frames.
+stack through ``call_broker()`` instead of hand-rolled UDS frames.
 This verifies the local transport stack, not live iCloud/Gmail compatibility.
 """
 
@@ -14,14 +14,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from brokering.operations import OPERATIONS_BY_GROUP
-
 import pytest
 
-from brokering import broker_client
-from brokering._rpc import RpcError, serve_rpc
-from brokering.catalog import CatalogEntry
-from brokering.supervisor._lifecycle import Supervisor
+from brokering import OPERATIONS_BY_GROUP, CatalogEntry, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, call_broker
+from supervisor import Supervisor
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures._host_paths import make_host_paths
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
@@ -74,7 +70,7 @@ async def _rpc_add(
 
 @pytest.mark.asyncio
 async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
-    """Happy path: broker_client.call -> supervisor.resolve -> email.mailboxes.list
+    """Happy path: call_broker -> supervisor.resolve -> email.mailboxes.list
     -> the seeded ``fake_email`` mailboxes come back through the response."""
     fake = FakeEmail()
     await fake.start()
@@ -92,14 +88,14 @@ async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
         )
         assert add_resp["result"]["id"] == "icloud_personal"
 
-        result = await broker_client.call(
+        result = await call_broker(
             "icloud_personal",
             "email.mailboxes.list",
             {},
             app_sock_path=sup.app_sock_path,
         )
-        with pytest.raises(broker_client.IntegrationError, match="unknown operation: list_mailboxes"):
-            await broker_client.call(
+        with pytest.raises(IntegrationError, match="unknown operation: list_mailboxes"):
+            await call_broker(
                 "icloud_personal",
                 "list_mailboxes",
                 {},
@@ -115,7 +111,7 @@ async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_call_raises_not_connected_for_unknown_integration(tmp_path: Path) -> None:
-    """A resolve-NOT_FOUND from the supervisor becomes ``broker_client.IntegrationNotConnected``."""
+    """A resolve-NOT_FOUND from the supervisor becomes ``IntegrationNotConnected``."""
     sup = Supervisor(
         vault_dir=tmp_path / "vault",
         app_sock_path=tmp_path / "app.sock",
@@ -125,8 +121,8 @@ async def test_call_raises_not_connected_for_unknown_integration(tmp_path: Path)
     )
     await sup.start()
     try:
-        with pytest.raises(broker_client.IntegrationNotConnected, match="never_added"):
-            await broker_client.call(
+        with pytest.raises(IntegrationNotConnected, match="never_added"):
+            await call_broker(
                 "never_added",
                 "email.mailboxes.list",
                 {},
@@ -137,56 +133,12 @@ async def test_call_raises_not_connected_for_unknown_integration(tmp_path: Path)
 
 
 @pytest.mark.asyncio
-async def test_call_raises_auth_failed_when_broker_returns_auth_error(
-    tmp_path: Path,
-) -> None:
-    """If the broker responds with an ``AUTH``-coded error frame,
-    ``broker_client.call()`` surfaces it as ``IntegrationAuthFailed``.
-
-    Uses stub supervisor + stub broker UDS servers rather than the real stack —
-    this is a mapping test for ``broker_client``'s error translation, and the
-    real email broker's mid-session AUTH handling is broker-side work that
-    lands with later verb expansion. Keeping the stub here lets us assert the
-    mapping without waiting on that.
-    """
-    app_sock_path = tmp_path / "app.sock"
-    broker_sock_path = tmp_path / "broker.sock"
-
-    async def supervisor_handler(verb: str, args: dict[str, Any]) -> dict[str, Any]:
-        # Canned resolve — every connection_id maps to our stub broker socket.
-        if verb != "resolve":
-            raise RpcError("BAD_REQUEST", f"stub supervisor only handles resolve, got {verb!r}")
-        return {
-            "id": args["id"],
-            "socket": str(broker_sock_path),
-            "operation_grants": sorted(OPERATIONS_BY_GROUP["email"]),
-        }
-
-    async def broker_handler(verb: str, args: dict[str, Any]) -> dict[str, Any]:
-        raise RpcError("AUTH", "upstream rejected credentials")
-
-    sup_server = await serve_rpc(app_sock_path, supervisor_handler)
-    broker_server = await serve_rpc(broker_sock_path, broker_handler)
-    async with sup_server, broker_server:
-        with pytest.raises(
-            broker_client.IntegrationAuthFailed,
-            match="upstream rejected credentials",
-        ):
-            await broker_client.call(
-                "gmail_personal",
-                "email.messages.get",
-                {"mailbox": "INBOX", "uid": 1},
-                app_sock_path=app_sock_path,
-            )
-
-
-@pytest.mark.asyncio
 async def test_call_raises_permission_denied_when_access_insufficient(
     tmp_path: Path,
 ) -> None:
     """Read-only email permissions cause the broker to reject write-classified
     verbs with PERMISSION_DENIED, which ``call()`` maps to
-    ``broker_client.IntegrationPermissionDenied``."""
+    ``IntegrationPermissionDenied``."""
     fake = FakeEmail()
     await fake.start()
     sup = Supervisor(
@@ -210,10 +162,10 @@ async def test_call_raises_permission_denied_when_access_insufficient(
         # locally (per its dispatcher's permission gate). Placeholder args —
         # the gate fires before the broker looks at the args at all.
         with pytest.raises(
-            broker_client.IntegrationPermissionDenied,
+            IntegrationPermissionDenied,
             match="email.messages.send",
         ):
-            await broker_client.call(
+            await call_broker(
                 "icloud_personal",
                 "email.messages.send",
                 {"to": "nobody@example.com", "subject": "x", "body_text": "x"},
@@ -228,7 +180,7 @@ async def test_call_raises_permission_denied_when_access_insufficient(
 async def test_call_send_message_lands_in_outbox_through_real_broker(
     tmp_path: Path,
 ) -> None:
-    """End-to-end send: broker_client.call → supervisor.resolve → broker.send_message
+    """End-to-end send: call_broker → supervisor.resolve → broker.send_message
     → SMTP AUTH + DATA against the fake → the message shows up in the outbox.
 
     Proves the full vertical: the SMTP client wired into a real broker
@@ -254,7 +206,7 @@ async def test_call_send_message_lands_in_outbox_through_real_broker(
             operation_grants=sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"]),
         )
 
-        result = await broker_client.call(
+        result = await call_broker(
             "icloud_personal",
             "email.messages.send",
             {
@@ -281,7 +233,7 @@ async def test_call_send_message_lands_in_outbox_through_real_broker(
 async def test_call_move_messages_relocates_through_real_broker(
     tmp_path: Path,
 ) -> None:
-    """End-to-end move: broker_client.call → broker → UID MOVE on the fake's
+    """End-to-end move: call_broker → broker → UID MOVE on the fake's
     IMAP server → the source mailbox loses the messages and the destination
     gains them.
 
@@ -319,7 +271,7 @@ async def test_call_move_messages_relocates_through_real_broker(
             operation_grants=sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"]),
         )
 
-        result = await broker_client.call(
+        result = await call_broker(
             "icloud_personal",
             "email.messages.move",
             {

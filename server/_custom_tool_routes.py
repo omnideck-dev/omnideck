@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from tools.custom_tools.registry import delete_tool, list_tools
+from tools import delete_tool, list_tools
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from aiohttp.web_request import Request

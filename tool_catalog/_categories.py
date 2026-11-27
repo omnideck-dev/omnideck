@@ -15,10 +15,11 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from integrations.connection_cache import ConnectionSnapshot
-from brokering.operations import operation_for_id
+from settings import load_config
+from integrations import ConnectionSnapshot
+from brokering import operation_for_id
 from settings import custom_tools_enabled
-from tools.integrations import connection_tools
+from tools import connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -50,7 +51,7 @@ async def tool_categories(connections: ConnectionSnapshot = ()) -> dict[str, Too
     categories resolve current settings; integration categories use only the
     supplied snapshot. This function never performs discovery I/O.
     """
-    categories = dict(_static_tool_categories())
+    categories = dict(_static_tool_categories(load_config().features.desktop))
     if custom_tools_enabled():
         categories["custom_tools"] = _custom_tools_category()
 
@@ -84,47 +85,18 @@ async def tool_categories(connections: ConnectionSnapshot = ()) -> dict[str, Too
 
 
 @cache
-def _static_tool_categories() -> dict[str, ToolCategory]:
-    """The feature-gated static categories, built once from the active flags.
+def _static_tool_categories(desktop: bool) -> dict[str, ToolCategory]:
+    """The feature-gated static categories, built once per flag value.
 
     A category whose tools require a disabled feature is left out.
     Tool imports stay inside the flag branches on purpose — don't hoist them, or a
     disabled feature's module gets imported regardless.
     """
-    from config import load_config
-    from tasks import add_task, begin_routine, commit_routine, list_routines, list_tasks, trigger_routine
-    from tools.browser import (
-        browse_page,
-        click,
-        close_tab,
-        drag,
-        execute_javascript,
-        fill_field,
-        go_back,
-        goto,
-        inspect_page,
-        new_tab,
-        press_and_hold,
-        press_keys,
-        read_page,
-        save_page_content,
-        scroll_page,
-        select_option,
-    )
-    from tools.memory import forget, load_memory, remember
-    from tools.virtual_computer import (
-        apply_text_patch,
-        grep,
-        install_packages,
-        list_dir,
-        read_file,
-        replace_in_file,
-        run_bash_cmd,
-        write_file,
-    )
-    from tools.web import fetch_url
-
-    flags = load_config().features
+    from routines import add_task, begin_routine, commit_routine, list_routines, list_tasks, trigger_routine
+    from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, inspect_page, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
+    from tools import forget, load_memory, remember
+    from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, run_bash_cmd, write_file
+    from tools import fetch_url
 
     browser_tools: list[Callable[..., Any]] = [
         goto,
@@ -177,18 +149,8 @@ def _static_tool_categories() -> dict[str, ToolCategory]:
         ),
     }
 
-    if flags.desktop:
-        from tools.desktop import (
-            describe_screen,
-            desktop_shell,
-            keyboard_press,
-            keyboard_type,
-            mouse_click,
-            mouse_double_click,
-            mouse_drag,
-            read_screen,
-            scroll,
-        )
+    if desktop:
+        from tools import describe_screen, desktop_shell, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll
 
         desktop_tools: list[Callable[..., Any]] = [
             read_screen,
@@ -214,7 +176,7 @@ def _static_tool_categories() -> dict[str, ToolCategory]:
 @cache
 def _custom_tools_category() -> ToolCategory:
     """Build the settings-backed Custom Tools category lazily."""
-    from tools.custom_tools import create_custom_tool, lookup_custom_tools, run_custom_tool
+    from tools import create_custom_tool, lookup_custom_tools, run_custom_tool
 
     return ToolCategory(
         "custom_tools",

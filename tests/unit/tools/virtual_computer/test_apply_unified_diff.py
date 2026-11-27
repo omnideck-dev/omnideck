@@ -4,9 +4,8 @@ from pathlib import Path
 import tempfile
 import pytest
 
-from tools.virtual_computer.patching import apply_unified_diff
-from tools.virtual_computer.models import WriteFileResult
-from tools.virtual_computer.file_ops import write_file
+from tools import write_file
+from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -18,7 +17,7 @@ def test_apply_unified_diff_success() -> None:
             "--- %(p)s\n+++ %(p)s\n"
             "@@ -1,2 +1,2 @@\n-line1\n-line2\n+line1MOD\n+line2\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert results and results[0].success
         content = Path(target).read_text(encoding="utf-8")
         assert content.startswith("line1MOD")
@@ -32,7 +31,7 @@ def test_apply_unified_diff_missing_file() -> None:
             "--- %(p)s\n+++ %(p)s\n"
             "@@ -1,1 +1,1 @@\n-line\n+line2\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert results and not results[0].success and results[0].error == "Target file missing"
 
 
@@ -52,7 +51,7 @@ def test_apply_unified_diff_context_mismatch() -> None:
             "+BB\n"
             " C\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert results and not results[0].success
         assert "Context mismatch" in (results[0].error or "")
 
@@ -77,7 +76,7 @@ def test_apply_unified_diff_multi_file_success() -> None:
             "-two\n"
             "+TWO\n"
         ) % {"f1": f1, "f2": f2}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert len(results) == 2
         assert all(r.success for r in results)
         assert Path(f1).read_text(encoding="utf-8") == "ONE\n"
@@ -96,7 +95,7 @@ def test_apply_unified_diff_pure_deletion_not_supported() -> None:
             "@@ -1,1 +0,0 @@\n"
             "-data\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         # Implementation uses new path as target; /dev/null triggers unsupported
         assert results and not results[0].success
         assert "not supported" in (results[0].error or "")
@@ -113,7 +112,7 @@ def test_apply_unified_diff_addition_only_unsupported() -> None:
             "@@ -0,0 +1,1 @@\n"
             "+hello\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert results and not results[0].success
         # Either unsupported creation or missing target depending on interpretation.
         err = results[0].error or ""
@@ -139,6 +138,6 @@ def test_apply_unified_diff_sequential_hunks_same_file() -> None:
             "-a5\n"
             "+A5\n"
         ) % {"p": target}
-        results = apply_unified_diff(diff)
+        results = vc.apply_unified_diff(diff)
         assert results and results[0].success
         assert Path(target).read_text(encoding="utf-8") == "a1\nA2\na3\na4\nA5\n"

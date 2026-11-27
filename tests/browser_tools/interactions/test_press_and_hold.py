@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from tools.browser import press_and_hold
-from tools.browser import browse_page
+from tools import press_and_hold
+from tools import browse_page
 
 from .._helpers import find_ref
 

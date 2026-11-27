@@ -7,7 +7,7 @@ involves.
 
 ## How it works
 
-The aiohttp app (`server/aiohttp_app.py`) owns all the wiring. The gate is
+The aiohttp app (`server/_aiohttp_app.py`) owns all the wiring. The gate is
 an `asyncio.Event` stored as `app["ready"]`, and the app itself registers
 the startup hooks that create it and the per-subsystem background tasks
 that wait on it. Subsystem packages (`tasks/`, etc.) stay ignorant of the
@@ -44,10 +44,10 @@ step 2 sets the event immediately and subsystems start without waiting.
 
 ### Adding a new deferred subsystem
 
-Add a startup hook in `server/aiohttp_app.py` that spawns a background
+Add a startup hook in `server/_aiohttp_app.py` that spawns a background
 task and waits on `app["ready"]` before initializing the subsystem, plus
 a cleanup hook that cancels the init task. See `_start_deferred_subsystems` /
-`_stop_deferred_subsystems` in `server/aiohttp_app.py` for the reference
+`_stop_deferred_subsystems` in `server/_aiohttp_app.py` for the reference
 implementation.
 
 ## The setup module
@@ -63,12 +63,12 @@ The `setup` package re-exports two functions:
   Re-checks `is_ready()` before firing the event, so the signal only
   fires when *all* prerequisites are satisfied.
 
-Both are defined in `setup/_gate.py` and re-exported from
-`setup/__init__.py`.
+Both are defined in `server/_setup/_gate.py` and re-exported from
+`server/_setup/__init__.py`.
 
 ## Adding a new prerequisite
 
-1. Add a check in `is_ready()` (in `setup/_gate.py`):
+1. Add a check in `is_ready()` (in `server/_setup/_gate.py`):
 
    ```python
    def is_ready() -> bool:

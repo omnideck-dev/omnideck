@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from tools.browser import browse_page, click
+from tools import browse_page, click
 
 from .._helpers import find_ref
 

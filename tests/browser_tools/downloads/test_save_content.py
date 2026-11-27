@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from config import load_config
-from tools.browser import BrowserToolError
-from tools.browser import save_page_content
+from settings import load_config
+from browser import BrowserToolError
+from tools import save_page_content
 
 _EXPECTED_MARKDOWN = """\
 # The Hubble Telescope

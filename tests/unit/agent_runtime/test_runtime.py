@@ -7,10 +7,9 @@ from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock
 
 import pytest
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
 from agent_runtime import RunSession
-from integrations.connection_cache import IntegrationConnectionCache
-from integrations.service import IntegrationService
+from integrations import IntegrationConnectionCache
 
 from agent_runtime import (
     RunConflictError,
@@ -20,12 +19,7 @@ from agent_runtime import (
     InvalidRunCursorError,
     SequencedEvent,
 )
-from agent_core.events import (
-    AgentEvent,
-    ContentPayload,
-    ErrorPayload,
-    TurnEndPayload,
-)
+from events import AgentEvent, ErrorPayload, TurnEndPayload
 
 
 def _request(conversation_id: str = "conversation-1") -> AgentRunRequest:
@@ -38,9 +32,8 @@ def _request(conversation_id: str = "conversation-1") -> AgentRunRequest:
 
 
 def _content(event_id: str, text: str) -> AgentEvent:
-    return AgentEvent(
-        id=event_id,
-        payload=ContentPayload(type="content", content=text, delta=True),
+    return AgentEvent.model_validate(
+        {"id": event_id, "payload": {"type": "content", "content": text, "delta": True}},
     )
 
 
@@ -123,7 +116,7 @@ async def _collect_stream(stream) -> list[SequencedEvent]:
 
 
 async def test_run_admission_captures_snapshot_before_execution_and_next_run_sees_changes():
-    service = AsyncMock(spec=IntegrationService)
+    service = AsyncMock()
     service.list_connections.return_value = [{
         "id": "work", "slug": "gmail", "state": "running",
         "operation_grants": ["email.messages.search"],

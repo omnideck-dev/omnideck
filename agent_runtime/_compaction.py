@@ -2,25 +2,21 @@
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from rich.console import Console
 
-from agent_core.providers import ProviderError
+from llm import Provider, ProviderError
 from providers import get_provider
 from rich.panel import Panel
 from rich.text import Text
 
-from agent_core.events import (
-    AgentEvent,
-    CompactionPayload,
-    CompactionScope,
-    CompactionStats,
-    publish_event,
-)
+from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats, publish_event
 from settings import load_settings
 
-from agent_core.context import ContextStats, ConversationHistory, TriggerPoint, pinned_message
+from agent_core import ContextStats, TriggerPoint
+from conversations import ConversationHistory, pinned_message
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -228,7 +224,11 @@ class LLMCompactionStrategy:
         threshold: float = 0.75,
         keep_recent_groups: int = 2,
         summary_model: str | None = None,
+        get_provider: Callable[[str], Provider] = get_provider,
+        unload_model: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
+        self._get_provider = get_provider
+        self._unload_model = unload_model if unload_model is not None else _unload_model
         self._threshold = threshold
         self._keep_recent_groups = keep_recent_groups
         self._summary_model = summary_model
@@ -291,14 +291,14 @@ class LLMCompactionStrategy:
                 "LLMCompactionStrategy: compaction timed out after %ds",
                 _CALL_TIMEOUT,
             )
-            await _unload_model(resolved_model)
+            await self._unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
-            await _unload_model(resolved_model)
+            await self._unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"failed: {exc}"),
                 retryable=exc.retryable,
@@ -306,7 +306,7 @@ class LLMCompactionStrategy:
             ) from exc
         except Exception as exc:
             logger.exception("LLMCompactionStrategy: compaction failed")
-            await _unload_model(resolved_model)
+            await self._unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, "failed with an unexpected error"),
             ) from exc
@@ -355,7 +355,7 @@ class LLMCompactionStrategy:
         except Exception:  # pragma: no cover - defensive
             logger.exception("Failed to publish compaction event")
 
-        await _unload_model(model_name)
+        await self._unload_model(model_name)
 
     def _resolve_kept_bounds(
         self, history: ConversationHistory,
@@ -526,7 +526,7 @@ class LLMCompactionStrategy:
         resolved = self._resolve_model()
         assert resolved is not None
         provider_name, model, options = resolved
-        provider = get_provider(provider_name)
+        provider = self._get_provider(provider_name)
 
         user_content = ""
         if prior_summary:
@@ -563,7 +563,7 @@ class LLMCompactionStrategy:
         resolved = self._resolve_model()
         assert resolved is not None
         provider_name, model, options = resolved
-        provider = get_provider(provider_name)
+        provider = self._get_provider(provider_name)
 
         # Build the user content with numbered messages.
         # Truncate individual messages to keep the input focused.

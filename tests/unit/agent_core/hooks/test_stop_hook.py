@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core.events import reset_current_conversation, set_current_conversation
-from agent_core.hooks import StopHook
-from agent_core.turn import StopRequestedError
+from events import ExecutionControl, StopRequestedError
+from agent_core import StopHook
+from tests.unit.agent_core._execution_inputs import bound_sink
 
 
 async def test_after_model_stop_clears_tool_calls_without_publishing() -> None:
@@ -28,13 +28,11 @@ async def test_after_model_stop_clears_tool_calls_without_publishing() -> None:
 
     # Bind a spy conversation so any publish_event would be observable.
     conv = MagicMock()
-    token = set_current_conversation(conv)
-    try:
-        with patch("agent_core.hooks._stop_hook.check_stop", side_effect=StopRequestedError):
-            with pytest.raises(StopRequestedError):
-                await hook.after_model(response, history, 1, "TEST")
-    finally:
-        reset_current_conversation(token)
+    control = ExecutionControl()
+    control.stop()
+    with bound_sink(conv, control=control):
+        with pytest.raises(StopRequestedError):
+            await hook.after_model(response, history, 1, "TEST")
 
     assert response.message.tool_calls is None
     conv.add_event.assert_not_called()

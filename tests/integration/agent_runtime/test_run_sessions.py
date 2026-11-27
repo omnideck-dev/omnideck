@@ -6,18 +6,18 @@ import pytest
 
 from agent_runtime import AgentRunRequest
 from conversations import load_events_jsonl
-from providers._fake import FakeProvider
-from agent_core.events import AgentEvent, FileOutputPayload, publish_event
-from agent_core.providers import ChatResponse, TokenUsage
-from agent_core.turn import get_execution_context
+from events import AgentEvent, FileOutputPayload, publish_event
+from llm import ChatResponse, TokenUsage
+from agent_core import get_execution_context
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
+from ._support import WrappedProvider, fake_provider
 
-def use_fake(monkeypatch, provider=None):
-    provider = provider if provider is not None else FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
-    return provider
+
+def use_fake(h, monkeypatch, provider=None):
+    h.provider = provider if provider is not None else fake_provider(monkeypatch)
+    return h.provider
 
 
 def request(conversation, prompt, profile="leaf"):
@@ -26,7 +26,7 @@ def request(conversation, prompt, profile="leaf"):
 
 async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(harness, monkeypatch):
     h = harness
-    use_fake(monkeypatch)
+    use_fake(h, monkeypatch)
     reached, release = asyncio.Event(), asyncio.Event()
 
     async def pause() -> str:
@@ -61,14 +61,14 @@ async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(h
 async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, monkeypatch):
     h = harness
 
-    class MeteredFake(FakeProvider):
+    class MeteredFake(WrappedProvider):
         async def chat_stream(self, **kwargs):
             async for chunk in super().chat_stream(**kwargs):
                 if isinstance(chunk, ChatResponse):
                     chunk = chunk.model_copy(update={"usage": TokenUsage(prompt_tokens=10, completion_tokens=2)})
                 yield chunk
 
-    use_fake(monkeypatch, MeteredFake())
+    use_fake(h, monkeypatch, MeteredFake(fake_provider(monkeypatch)))
     path = h.home / "proof.txt"
 
     async def write_proof() -> str:
@@ -100,7 +100,7 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
 
 async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness, monkeypatch):
     h = harness
-    use_fake(monkeypatch)
+    use_fake(h, monkeypatch)
     entered = {name: asyncio.Event() for name in ("left", "right")}
     release = asyncio.Event()
 
@@ -130,7 +130,7 @@ async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness,
 
 async def test_routine_cancellation_stops_owned_agent_and_releases_session_resources(harness, monkeypatch):
     h = harness
-    use_fake(monkeypatch)
+    use_fake(h, monkeypatch)
     entered = asyncio.Event()
 
     async def pause() -> str:
@@ -169,10 +169,12 @@ async def test_cancellation_before_task_scheduling_does_not_leak_admission(harne
     h = harness
     h.profile()
 
-    def unexpected_provider(_):
-        raise AssertionError("Early cancellation must skip provider setup")
+    class UnexpectedProvider:
+        async def chat_stream(self, **_kwargs):
+            raise AssertionError("Early cancellation must never call the model")
+            yield
 
-    monkeypatch.setattr("agent_runtime._factory.get_provider", unexpected_provider)
+    h.provider = UnexpectedProvider()
     handle = await h.manager.start(request("early-cancel", say("never")))
     handle.cancel()
     result = await handle.wait()

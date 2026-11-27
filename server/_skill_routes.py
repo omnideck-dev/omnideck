@@ -12,16 +12,11 @@ import logging
 from uuid import uuid4
 
 from aiohttp import web
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
 from server._integration_selections import save_selection_record
 
-from skills._policy import grants_restricted_tool_category, is_reserved_skill_id
-from skills._store import (
-    SkillRecord,
-    delete_skill_record,
-    get_skill_record,
-    list_skill_records,
-    save_skill_record,
-)
+from skills import grants_restricted_tool_category, is_reserved_skill_id
+from skills import SkillRecord, delete_skill_record, get_skill_record, list_skill_records, save_skill_record
 
 logger = logging.getLogger(__name__)
 
@@ -99,8 +94,9 @@ async def handle_delete_skill(request: web.Request) -> web.Response:
     return web.Response(status=204)
 
 
-def register_skill_routes(app: web.Application) -> None:
+def register_skill_routes(app: web.Application, *, supervisor: SupervisorCall = supervisor_call) -> None:
     """Register the skill API routes."""
+    app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/skills", handle_list_skills)
     app.router.add_route("POST", "/api/skills", handle_create_skill)
     app.router.add_route("GET", "/api/skills/{id}", handle_get_skill)

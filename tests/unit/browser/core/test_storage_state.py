@@ -2,10 +2,36 @@
 
 import copy
 import math
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from browser.core._storage_state import prepare_storage_state
+from browser import BrowserHost
+
+
+async def prepare_storage_state(state):
+    context = MagicMock()
+    context.pages = []
+    context.set_extra_http_headers = AsyncMock()
+    context.add_init_script = AsyncMock()
+    browser = MagicMock()
+    browser.new_context = AsyncMock(return_value=context)
+    host = BrowserHost(
+        pw=MagicMock(),
+        browser=browser,
+        locale="en-US",
+        timezone_id="America/Chicago",
+        accept_downloads=True,
+        downloads_dir="",
+        geolocation=None,
+        permissions=[],
+        proxy=None,
+        headers={},
+        ua_string=None,
+        ua_metadata=None,
+    )
+    await host.create_session(storage_state=state)
+    return browser.new_context.await_args.kwargs["storage_state"]
 
 
 def state_with_records(records, **store_options):
@@ -39,13 +65,13 @@ def records(state):
 
 
 @pytest.mark.parametrize("key", [{}, None, True, False, math.nan, ["valid", {}]])
-def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key, caplog):
+async def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key, caplog):
     state = state_with_records(
         [{"value": {"id": key}}, {"value": {"id": "valid"}}],
         keyPath="id",
     )
     original = copy.deepcopy(state)
-    prepared = prepare_storage_state(state)
+    prepared = await prepare_storage_state(state)
     assert records(prepared) == [{"value": {"id": "valid"}}]
     assert len(records(state)) == len(records(original)) == 2
     assert prepared["cookies"] == state["cookies"]
@@ -55,16 +81,16 @@ def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key, caplo
 
 
 @pytest.mark.parametrize("key", [0, -1, "", "valid", math.inf, -math.inf, [], ["valid", 1, []]])
-def test_valid_keys_including_zero_empty_strings_and_infinity_survive(key):
+async def test_valid_keys_including_zero_empty_strings_and_infinity_survive(key):
     state = state_with_records([{"value": {"id": key}}], keyPath="id")
-    assert prepare_storage_state(state) == state
+    assert await prepare_storage_state(state) == state
 
 
-def test_encoded_empty_object_key_is_removed_but_valid_encoded_records_survive():
+async def test_encoded_empty_object_key_is_removed_but_valid_encoded_records_survive():
     invalid = {"valueEncoded": {"o": [{"k": "id", "v": {"o": [], "id": 2}}], "id": 1}}
     valid = {"valueEncoded": {"o": [{"k": "id", "v": "valid"}], "id": 1}}
     state = state_with_records([invalid, valid], keyPath="id")
-    prepared = prepare_storage_state(state)
+    prepared = await prepare_storage_state(state)
     assert records(prepared) == [valid]
     assert records(state) == [invalid, valid]
 
@@ -82,40 +108,40 @@ def test_encoded_empty_object_key_is_removed_but_valid_encoded_records_survive()
         {"a": ["x", 1], "id": 1},
     ],
 )
-def test_encoded_out_of_line_keys_survive(key):
+async def test_encoded_out_of_line_keys_survive(key):
     state = state_with_records([{"keyEncoded": key, "value": "payload"}])
-    assert prepare_storage_state(state) == state
+    assert await prepare_storage_state(state) == state
 
 
 @pytest.mark.parametrize("key", [{"v": "NaN"}, {"v": "null"}, {"bi": "1"}, {"o": [], "id": 1}])
-def test_invalid_encoded_out_of_line_keys_are_skipped(key):
+async def test_invalid_encoded_out_of_line_keys_are_skipped(key):
     state = state_with_records([{"keyEncoded": key, "value": "payload"}])
-    assert records(prepare_storage_state(state)) == []
+    assert records(await prepare_storage_state(state)) == []
 
 
-def test_compound_and_nested_key_paths():
+async def test_compound_and_nested_key_paths():
     valid = {"value": {"user": {"id": "abc"}, "version": 1}}
     invalid = {"value": {"user": {"id": {}}, "version": 1}}
     state = state_with_records([valid, invalid], keyPathArray=["user.id", "version"])
-    assert records(prepare_storage_state(state)) == [valid]
+    assert records(await prepare_storage_state(state)) == [valid]
 
 
-def test_empty_key_path_and_length_key_path():
+async def test_empty_key_path_and_length_key_path():
     for path, value in [("", "text"), ("length", "text"), ("items.length", {"items": [1, 2]})]:
         state = state_with_records([{"value": value}], keyPath=path)
-        assert prepare_storage_state(state) == state
+        assert await prepare_storage_state(state) == state
 
 
-def test_auto_increment_allows_missing_keys_but_not_invalid_keys():
+async def test_auto_increment_allows_missing_keys_but_not_invalid_keys():
     missing = {"value": {"payload": "hello"}}
     invalid = {"value": {"id": {}}}
     state = state_with_records([missing, invalid], keyPath="id", autoIncrement=True)
-    assert records(prepare_storage_state(state)) == [missing]
+    assert records(await prepare_storage_state(state)) == [missing]
     out_of_line = state_with_records([missing], autoIncrement=True)
-    assert prepare_storage_state(out_of_line) == out_of_line
+    assert await prepare_storage_state(out_of_line) == out_of_line
 
 
-def test_encoded_references_and_cycles():
+async def test_encoded_references_and_cycles():
     valid = {
         "valueEncoded": {
             "o": [
@@ -134,4 +160,4 @@ def test_encoded_references_and_cycles():
         }
     }
     state = state_with_records([valid, cyclic], keyPath="id")
-    assert records(prepare_storage_state(state)) == [valid]
+    assert records(await prepare_storage_state(state)) == [valid]

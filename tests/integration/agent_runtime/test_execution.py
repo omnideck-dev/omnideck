@@ -6,14 +6,16 @@ import json
 import pytest
 
 from agent_runtime import RunAttachment
-from agents._agent_profiles import save_agent_profile
+from agents import save_agent_profile
 from artifacts import list_artifacts
 from conversations import (
     load_browser_tabs, load_events_jsonl,
     load_loaded_skills, load_terminal,
 )
-from agent_core.events import AgentEvent, BrowserScreenshotPayload, FileOutputPayload, TerminalOutputPayload, publish_event
-from agent_core.providers import ProviderError
+from events import AgentEvent, FileOutputPayload, publish_event
+from browser import BrowserScreenshotPayload
+from llm import ProviderError
+from tools import TerminalOutputPayload
 from routine_runner import TaskExecutor
 
 from ._support import assert_lifecycle, call, payloads, reply

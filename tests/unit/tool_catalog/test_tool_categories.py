@@ -9,18 +9,17 @@ integration categories resolving (or staying empty) by connection state.
 
 import inspect
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 
-from config import FeaturesConfig
-from agent_runtime._factory import _base_tools
-from agent_runtime._spawn import make_spawn_tool
-from tool_catalog._categories import _custom_tools_category
-from tool_catalog._categories import _static_tool_categories, tool_categories
-from agent_core.tools._callable_schema import callable_to_json_schema
-from tools.integrations._tool_resolution import _BUILDERS
-from integrations.connection_cache import IntegrationConnection
+from tool_schemas import SchemaTool, callable_to_json_schema
+from agent_runtime import AgentFactory
+from agents import AgentProfile
+from brokering import OPERATIONS_BY_GROUP
+from settings import load_config
+from integrations import IntegrationConnection
+from settings import save_settings
+from tool_catalog import tool_categories
 
 _STATIC_IDS = {
     "coding",
@@ -33,28 +32,16 @@ _STATIC_IDS = {
 }
 
 
-
-def _features(**overrides) -> FeaturesConfig:
-    base = {
-        "desktop": True,
-    }
-    base.update(overrides)
-    return FeaturesConfig(**base)
-
-
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch):
-    """Default: all flags on, no integrations connected; static cache cleared per test."""
-    _set_flags(monkeypatch)
-    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: True)
-
-    yield
-    _static_tool_categories.cache_clear()
+    """Default: all flags on, no integrations connected."""
+    _set_flags(monkeypatch, desktop=True)
+    save_settings({"custom_tools_enabled": True})
 
 
-def _set_flags(monkeypatch, **overrides):
-    monkeypatch.setattr("config.load_config", lambda: SimpleNamespace(features=_features(**overrides)))
-    _static_tool_categories.cache_clear()
+def _set_flags(monkeypatch, *, desktop: bool):
+    monkeypatch.setenv("ENABLE_DESKTOP", "true" if desktop else "false")
+    load_config.cache_clear()
 
 
 def _connections(*operation_ids):
@@ -85,14 +72,18 @@ async def test_each_category_has_metadata():
 @pytest.mark.unit
 async def test_agent_tools_have_schema_ready_google_docstrings():
     """Require agent-visible descriptions and Google-style argument docs."""
-    async def invoke(*args):
-        raise AssertionError("Schema checks must not invoke children")
+    async def spawn_agent() -> str:
+        raise AssertionError("Schema checks must not spawn children")
 
-    exposed_tools = _base_tools(allow_spawn=True, allow_load_skills=True, spawn_agent=make_spawn_tool(invoke))
-    for category in (await tool_categories()).values():
-        exposed_tools.extend(category.tools)
-    exposed_tools.extend(_custom_tools_category().tools)
-    exposed_tools.extend(build(["example"]) for build in _BUILDERS.values())
+    every_operation = frozenset().union(*OPERATIONS_BY_GROUP.values())
+    connections = (IntegrationConnection(id="acct-1", slug="acct", operation_grants=every_operation),)
+    categories = await tool_categories(connections)
+    profile = AgentProfile(
+        id="all", name="All", tool_categories=list(categories), allow_spawn=True, allow_load_skills=True,
+    )
+    state = await AgentFactory().build_capabilities(profile, spawn_agent=spawn_agent, connections=connections)
+    exposed_tools = [tool for tool in state.tools if tool is not spawn_agent]
+    assert any(tool.__name__.startswith("search_email_") for tool in exposed_tools)
 
     errors: list[str] = []
     for tool in {tool.__name__: tool for tool in exposed_tools}.values():
@@ -109,7 +100,7 @@ async def test_agent_tools_have_schema_ready_google_docstrings():
         if not schema["description"]:
             errors.append(f"{tool.__name__}: missing summary")
         properties = schema["parameters"]["properties"]
-        if properties and "Args:" not in (inspect.getdoc(tool) or ""):
+        if properties and not isinstance(tool, SchemaTool) and "Args:" not in (inspect.getdoc(tool) or ""):
             errors.append(f"{tool.__name__}: parameters must use a Google-style Args: section")
         missing_args = [name for name, prop in properties.items() if not prop.get("description")]
         if missing_args:
@@ -133,12 +124,12 @@ async def test_desktop_off_drops_desktop_category(monkeypatch):
 
 
 @pytest.mark.unit
-async def test_custom_tools_follows_runtime_setting(monkeypatch):
+async def test_custom_tools_follows_runtime_setting():
     """Custom Tools availability changes immediately with its user setting."""
-    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: False)
+    save_settings({"custom_tools_enabled": False})
     assert "custom_tools" not in await tool_categories()
 
-    monkeypatch.setattr("tool_catalog._categories.custom_tools_enabled", lambda: True)
+    save_settings({"custom_tools_enabled": True})
     custom_tools = (await tool_categories())["custom_tools"]
     assert custom_tools.description == "The agent can create, look up, and run reusable tools."
 
@@ -171,4 +162,4 @@ async def test_connected_flag_tracks_integration_state():
 @pytest.mark.unit
 async def test_static_categories_built_once():
     # Cached for the process under fixed flags: same object each call.
-    assert _static_tool_categories() is _static_tool_categories()
+    assert (await tool_categories())["coding"] is (await tool_categories())["coding"]

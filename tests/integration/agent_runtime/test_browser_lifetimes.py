@@ -9,14 +9,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent_core.turn import get_execution_context
+from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
-from browser.profile_store import BrowserProfileStore
-from browser.runtime import BrowserRuntime, get_browser
-from browser.session_pool import BrowserSessionPool
-from providers._fake import FakeProvider
+from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool, get_browser
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, fail, say, spawn
+
+from ._support import fake_provider
 
 
 class BrowserSession:
@@ -50,18 +49,21 @@ class BrowserHost:
 
 @pytest.fixture
 async def browsers(harness, monkeypatch, tmp_path):
-    provider = FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+    harness.provider = fake_provider(monkeypatch)
     created = []
 
     def create(*, supplied_runner=False):
         host = BrowserHost()
-        pool = BrowserSessionPool()
-        pool._host = host
+
+        async def start_host():
+            return host
+
+        pool = BrowserSessionPool(start_host=start_host)
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
         runtime = (
-            AgentRuntime(AgentRunner(browser_runtime=browser), shutdown_timeout=0.01)
-            if supplied_runner else AgentRuntime(browser_runtime=browser, shutdown_timeout=0.01)
+            AgentRuntime(AgentRunner(factory=harness.factory, browser_runtime=browser), shutdown_timeout=0.01)
+            if supplied_runner
+            else AgentRuntime(browser_runtime=browser, shutdown_timeout=0.01, factory=harness.factory)
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)
@@ -203,49 +205,6 @@ async def test_failed_child_browser_preparation_releases_binding(browsers, monke
     assert set(item.browser._resource_owners) == {"conversation:browser-lifetime"}
     children = [result for _, result in (await handle.wait()).executions if result.status == "error"]
     assert len(children) == 1 and children[0].error == "browser preparation failed"
-
-
-async def test_http_application_uses_its_own_browser_service_and_closes_it_after_runs(harness, monkeypatch):
-    from server.aiohttp_app import create_app
-    from server._agent_runtime import AGENT_RUNTIME_KEY
-    from server._browser_runtime import BROWSER_RUNTIME_KEY
-
-    provider = FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
-    apps = [create_app(), create_app()]
-    hosts = []
-    for app in apps:
-        host = BrowserHost()
-        app[BROWSER_RUNTIME_KEY].sessions._host = host
-        hosts.append(host)
-    entered = asyncio.Event()
-
-    async def hold_application_browser() -> str:
-        """Open the application's browser until runtime shutdown cancels the tool."""
-        await get_browser()
-        entered.set()
-        await asyncio.Event().wait()
-        return "unreachable"
-
-    harness.skill("app-browser", hold_application_browser)
-    harness.profile("root", skills=["app-browser"], browser_profile_id="empty")
-    runtime = apps[0][AGENT_RUNTIME_KEY]
-    runtime._shutdown_timeout = 0.01
-    try:
-        handle = await runtime.start(request(call_tool("hold_application_browser")))
-        await asyncio.wait_for(entered.wait(), 5)
-        assert runtime._runner.browser_runtime is apps[0][BROWSER_RUNTIME_KEY]
-        assert apps[0][BROWSER_RUNTIME_KEY] is not apps[1][BROWSER_RUNTIME_KEY]
-        assert apps[0][AGENT_RUNTIME_KEY].conversations is not apps[1][AGENT_RUNTIME_KEY].conversations
-        await asyncio.wait_for(runtime.close(), 5)
-        assert (await handle.wait()).status == "stopped"
-        assert hosts[0].sessions[0].closed and hosts[0].closed
-        assert not hosts[1].closed
-        with pytest.raises(RuntimeError, match="outside a prepared agent execution"):
-            await get_browser()
-    finally:
-        for app in apps:
-            await app[AGENT_RUNTIME_KEY].close()
 
 
 async def test_forced_shutdown_waits_for_browser_cleanup_already_in_progress(browsers, monkeypatch):

@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-from brokering.catalog import CatalogEntry
-from brokering.catalog_types import IntegrationCatalogEntry
-from brokering.drivers import BrokerDriver
-from brokering.operations import OPERATIONS_BY_GROUP
+from brokering import OPERATIONS_BY_GROUP, BrokerDriver, IntegrationCatalogEntry
 from tests.integration.integrations.fixtures._host_paths import EMAIL_BROKER_HOST_PATHS
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 
 
-def make_fake_email_catalog(fake: FakeEmail) -> dict[str, CatalogEntry]:
+def make_fake_email_catalog(fake: FakeEmail) -> dict[str, IntegrationCatalogEntry]:
     driver = BrokerDriver(
         id="test.email",
-        command=("python", "-m", "brokering.brokers.email_broker"),
+        command=("python", "-m", "brokers._email_broker"),
         env_injection={"email": "EMAIL_USER", "password": "EMAIL_PASS"},
         host_paths=EMAIL_BROKER_HOST_PATHS,
     )

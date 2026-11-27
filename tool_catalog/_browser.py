@@ -8,13 +8,13 @@ from functools import cache
 from importlib.resources import files
 from typing import Any
 
-from agent_core.capabilities import AgentCapability
+from tool_schemas import AgentCapability
 from tool_catalog._categories import ToolCategory, tool_categories
 
 
 @cache
 def _definition() -> dict[str, Any]:
-    resource = files("tools.browser").joinpath("capability.json")
+    resource = files("tools._browser").joinpath("capability.json")
     value = json.loads(resource.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError("Invalid Browser capability definition")

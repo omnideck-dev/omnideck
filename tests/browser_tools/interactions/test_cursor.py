@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.browser import browse_page, click, execute_javascript
+from tools import browse_page, click, execute_javascript
 
 from .._helpers import find_ref
 

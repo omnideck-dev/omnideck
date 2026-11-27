@@ -1,8 +1,8 @@
 import pytest
 
-from browser.core.browser import Browser
-from browser.core.exceptions import BrowserToolError
-from config import load_config
+from browser import Browser
+from browser import BrowserToolError
+from settings import load_config
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
 _MAX_OPEN_TABS = load_config().tools.browser.max_open_tabs

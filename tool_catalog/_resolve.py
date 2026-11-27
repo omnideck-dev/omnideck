@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from agent_core.skills import Skill
+from tool_schemas import Skill
 from skills import SkillRecord, get_skill_record, is_restricted_tool_category, list_skill_records
 from tool_catalog._categories import ToolCategory, tool_categories
 

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from config import load_config
+from settings import load_config
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from aiohttp.web_request import Request
@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
+UI_DIST_KEY: web.AppKey[Path] = web.AppKey("ui_dist_dir", Path)
 
 
 def _custom_css_path() -> Path:
@@ -48,9 +49,9 @@ async def _ensure_custom_css_on_startup(_app: web.Application) -> None:
     _ensure_custom_css()
 
 
-async def index_handler(_request: Request) -> StreamResponse:
+async def index_handler(request: Request) -> StreamResponse:
     """Serve a revalidated SPA entry point so deployments load current assets."""
-    index_path = UI_DIST_DIR / "index.html"
+    index_path = request.app[UI_DIST_KEY] / "index.html"
     if not index_path.is_file():
         logger.warning("UI index not found: %s", index_path)
         return web.Response(
@@ -61,9 +62,9 @@ async def index_handler(_request: Request) -> StreamResponse:
     return web.FileResponse(index_path, headers={"Cache-Control": "no-cache"})
 
 
-async def manifest_handler(_request: Request) -> StreamResponse:
+async def manifest_handler(request: Request) -> StreamResponse:
     """Serve the PWA manifest, which the built dist/ root isn't otherwise routed."""
-    manifest_path = UI_DIST_DIR / "manifest.webmanifest"
+    manifest_path = request.app[UI_DIST_KEY] / "manifest.webmanifest"
     if not manifest_path.is_file():
         logger.warning("UI manifest not found: %s", manifest_path)
         return web.Response(
@@ -74,14 +75,15 @@ async def manifest_handler(_request: Request) -> StreamResponse:
     return web.FileResponse(manifest_path, headers={"Cache-Control": "no-cache"})
 
 
-def register_ui_routes(app: web.Application) -> None:
+def register_ui_routes(app: web.Application, *, dist_dir: Path = UI_DIST_DIR) -> None:
     """Register the SPA entry point and static asset directories."""
+    app[UI_DIST_KEY] = dist_dir
     app.router.add_route("GET", "/", index_handler)
     app.router.add_route("GET", "/custom.css", custom_css_handler)
     app.router.add_route("GET", "/manifest.webmanifest", manifest_handler)
     app.on_startup.append(_ensure_custom_css_on_startup)
-    if UI_DIST_DIR.exists():
-        app.router.add_static("/assets", UI_DIST_DIR / "assets", show_index=False)
+    if dist_dir.exists():
+        app.router.add_static("/assets", dist_dir / "assets", show_index=False)
     if STATIC_DIR.exists():
         app.router.add_static("/static", STATIC_DIR, show_index=False)
 

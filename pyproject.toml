@@ -85,62 +85,51 @@ root_packages = [
     "agents",
     "artifacts",
     "brokering",
+    "brokers",
     "browser",
-    "config",
     "conversations",
     "custom_apps",
+    "events",
+    "goals",
     "integrations",
+    "llm",
     "migrations",
     "packs",
     "providers",
     "routine_runner",
+    "routines",
+    "scheduling",
     "server",
-    "setup",
+    "settings",
     "skills",
-    "tasks",
+    "supervisor",
     "tool_catalog",
     "tool_schemas",
     "tools",
-    "utils",
 ]
 
-# Every top-level package must appear in exactly one row below. A test fails
-# when a package is missing, so a new package needs a deliberate place here.
-# import-linter only reads packages. The single-file modules main, settings and
-# logging_config sit outside these rows, and that test keeps the list short.
 [[tool.importlinter.contracts]]
 name = "App layers: a package may import rows below it, never rows above"
 type = "layers"
 layers = [
-    # HTTP adapter and the one composition root.
     "server",
-    # Startup and import/export jobs that touch many stores.
-    "packs",
-    "migrations",
-    # Starts agent runs for scheduled routine steps.
-    "routine_runner",
-    # Prepares and owns agent runs.
+    "goals | routine_runner",
     "agent_runtime",
-    # Turns category ids from skills and profiles into tool functions.
-    "tool_catalog",
-    # Skill records, routine storage, and the agent tools themselves.
-    "skills | tasks | tools",
-    # Stored things and the integration service.
-    "integrations | conversations | artifacts | custom_apps",
-    "providers",
-    "agents",
-    # Credential brokers and the browser engine.
-    "brokering | browser",
-    "setup",
-    # Reusable agent loop and static configuration.
-    "agent_core | config | utils",
-    "tool_schemas",
+    "packs | tool_catalog",
+    "migrations | routines",
+    "conversations | tools",
+    "agent_core | integrations | providers",
+    "brokers | supervisor",
+    "brokering | llm | skills",
+    "agents | artifacts | browser | tool_schemas",
+    "custom_apps | events | scheduling | settings",
 ]
-ignore_imports = [
-    # The supervisor process starts from here, so it is where integration
-    # presets and broker processes meet. Nothing else in brokering may do this.
-    "brokering.supervisor._default_catalog -> integrations.catalog",
-]
+
+[[tool.importlinter.contracts]]
+name = "Only agent_runtime may import agent_core"
+type = "protected"
+protected_modules = ["agent_core"]
+allowed_importers = ["agent_runtime"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -165,7 +154,7 @@ exclude = "^(tests|repls|container|migrations|desktop/tests)/|^artifacts/(broker
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["brokering.brokers.*"]
+module = ["brokers.*"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]
@@ -203,34 +192,38 @@ requires = ["setuptools>=65", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-# Explicitly include our flat-layout top-level packages
 include = [
-    "brokering*",
-    "integrations*",
-    "agent_runtime*",
     "agent_core*",
+    "agent_runtime*",
+    "agents*",
+    "artifacts*",
+    "brokering*",
+    "brokers*",
+    "browser*",
+    "conversations*",
+    "custom_apps*",
+    "events*",
+    "goals*",
+    "integrations*",
+    "llm*",
+    "migrations*",
+    "packs*",
     "providers*",
     "routine_runner*",
-    "skills*",
-    "agents*",
-    "browser*",
-    "config*",
-    "migrations*",
-    "custom_apps*",
-    "repls*",
-    "server*",
-    "tasks*",
-    "goals*",
+    "routines*",
     "scheduling*",
+    "server*",
+    "settings*",
+    "skills*",
+    "supervisor*",
     "tool_catalog*",
-    "tools*",
     "tool_schemas*",
-    "utils*",
+    "tools*",
 ]
 exclude = [
     "tests*",
 ]
 
 [tool.setuptools.package-data]
-"agent_core.skills" = ["default_skills/*.json"]
-"tools.browser" = ["capability.json"]
+"skills" = ["default_skills/*.json"]
+"tools._browser" = ["capability.json"]
