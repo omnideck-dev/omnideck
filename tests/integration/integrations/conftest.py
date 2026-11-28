@@ -1,7 +1,6 @@
 """Real HTTP routes, supervisor, vault, and broker processes on local transports."""
 
 from contextlib import asynccontextmanager
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -14,27 +13,23 @@ from conversations import ConversationFiles
 from routines import FileRoutineStore
 from skills import SkillStore
 from supervisor import Supervisor
-from settings import SettingsFile, load_config
+from settings import SettingsFile
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import VisionModel
 from server import create_app
 
-from tests.unit.server.support import HEADERS, StubProviders
+from tests.unit.server.support import HEADERS, StubProviders, app_config, fill_services
 
 from .fixtures._host_paths import make_host_paths
 
 
 @pytest.fixture
-def integration_app(tmp_path_factory, monkeypatch):
+def integration_app(tmp_path_factory):
     @asynccontextmanager
     async def start(catalog, *, google_endpoints=None):
         # Short paths keep Unix socket names below the platform's length limit.
         root = tmp_path_factory.mktemp("integrations")
-        # Deletion cleans saved assignments; keep app state inside this fixture.
-        monkeypatch.setenv("OMNIDECK_HOME_DIR", str(root / "home"))
-        load_config.cache_clear()
-        config = load_config()
-        monkeypatch.setattr(config.integrations, "sockets_dir", str(root / "s"))
+        config = app_config(root / "home", root / "vc")
         public_catalog = {key: entry for key, entry in catalog.items() if entry.kind == "integration"}
         supervisor_args = {}
         app_args = {}
@@ -64,13 +59,13 @@ def integration_app(tmp_path_factory, monkeypatch):
         routine_store = FileRoutineStore(home / "routines", delete_history=conversation_files.delete_conversation)
         settings = SettingsFile(home)
         providers = StubProviders()
-        app = create_app(
+        app = create_app(**fill_services(dict(
             integration_cache=cache,
             settings=settings,
             profiles=profiles,
             skills=skills,
             conversation_files=conversation_files,
-            artifacts=ArtifactStore(home / "artifacts", Path(config.virtual_computer.home_dir)),
+            artifacts=ArtifactStore(home / "artifacts", root / "vc"),
             routine_store=routine_store,
             providers=providers,
             integrations=integrations,
@@ -81,7 +76,7 @@ def integration_app(tmp_path_factory, monkeypatch):
             ollama_host=None,
             routine_notifier=None,
             **app_args,
-        )
+        )))
         try:
             async with TestClient(TestServer(app), headers=HEADERS) as client:
                 yield SimpleNamespace(
@@ -91,6 +86,5 @@ def integration_app(tmp_path_factory, monkeypatch):
                 )
         finally:
             await supervisor.stop()
-            load_config.cache_clear()
 
     return start

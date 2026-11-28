@@ -20,7 +20,7 @@ from tool_catalog import ToolCategory
 from conversations import ConversationFiles
 from goals import GoalStore
 from providers import FakeProvider
-from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
+from tests.unit.server.support import FakeIntegrationService, fill_services, supervisor_not_running
 from server import create_app
 from routines import FileRoutineStore
 
@@ -189,7 +189,7 @@ def app_for(h, **services):
     """The real application wired to the harness runtime and stores."""
     services.setdefault("agent_runtime", h.manager)
     services.setdefault("goal_store", h.goals)
-    return create_app(**{**h.stores(), **services})
+    return create_app(**fill_services({**h.stores(), **services}))
 
 
 SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}

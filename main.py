@@ -11,16 +11,21 @@ import aiohttp.web
 from dotenv import load_dotenv
 
 from logging_config import setup_logging
+from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from agents import AgentProfileStore
 from brokering import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION, IntegrationCatalogEntry
 from artifacts import ArtifactStore
-from conversations import ConversationFiles
-from integrations import IntegrationService
-from providers import ProviderRegistry
+from browser import BrowserProfileStore, BrowserRuntime
+from conversations import ConversationFiles, ConversationStore, generate_conversation_title
+from goals import GoalRunExtension, GoalStore
+from integrations import IntegrationConnectionCache, IntegrationService
+from providers import ProviderRegistry, VisionModel
 from routines import FileRoutineStore, TelegramNotifier
+from scheduling import Scheduler
 from server import create_app, supervisor_call
-from settings import NotificationsConfig, SettingsFile, load_config
+from settings import AppConfig, NotificationsConfig, SettingsFile, load_config
 from skills import SkillStore
+from tool_catalog import tool_categories
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +56,73 @@ def _routine_notifier(config: NotificationsConfig) -> TelegramNotifier | None:
     return notifier if notifier.enabled else None
 
 
+def _build_app(config: AppConfig, *, external_url: str | None) -> aiohttp.web.Application:
+    home = Path(config.settings.home_dir)
+    container_home = Path(config.virtual_computer.home_dir)
+    settings = SettingsFile(home)
+    profiles = AgentProfileStore(home / "agent_profiles")
+    skills = SkillStore(home / "skills")
+    conversation_files = ConversationFiles(home / "conversations")
+    artifacts = ArtifactStore(home / "artifacts", container_home)
+    routine_store = FileRoutineStore(
+        Path(config.routines.routines_dir or home / "routines"),
+        default_timezone=config.routines.timezone,
+        delete_history=conversation_files.delete_conversation,
+    )
+    goal_store = GoalStore(conversation_files.root)
+    providers = ProviderRegistry(
+        settings, sockets_dir=Path(config.integrations.sockets_dir), use_fake=_env_flag("MOCK_LLM"),
+    )
+    integrations = IntegrationService(Path(config.integrations.app_sock_path))
+    integration_cache = IntegrationConnectionCache(integrations)
+    browser_runtime = BrowserRuntime(BrowserProfileStore(home / "browser" / "profiles"))
+    vision = VisionModel(settings, providers.get)
+    categories = partial(
+        tool_categories, routines=routine_store, profiles=profiles,
+        custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
+    )
+    factory = AgentFactory(
+        profiles=profiles, skills=skills, tool_categories=categories, get_provider=providers.get, vision=vision,
+    )
+    runner = AgentRunner(
+        factory=factory, conversation_files=conversation_files, settings=settings, browser_runtime=browser_runtime,
+        container_home=container_home,
+        max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
+    )
+    agent_runtime = AgentRuntime(
+        runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files),
+        artifacts=artifacts, browser_runtime=browser_runtime, integration_cache=integration_cache,
+        extensions=[GoalRunExtension(goal_store, enabled=settings.goals_enabled)],
+    )
+    scheduling = config.scheduling
+    return create_app(
+        config=config,
+        settings=settings,
+        profiles=profiles,
+        skills=skills,
+        conversation_files=conversation_files,
+        artifacts=artifacts,
+        routine_store=routine_store,
+        goal_store=goal_store,
+        providers=providers,
+        integrations=integrations,
+        integration_cache=integration_cache,
+        integration_catalog=_integration_catalog(external_url),
+        browser_runtime=browser_runtime,
+        agent_runtime=agent_runtime,
+        scheduler=Scheduler(
+            limits=scheduling.max_concurrent, poll_interval=scheduling.poll_interval,
+            shutdown_timeout=scheduling.shutdown_timeout,
+        ),
+        tool_categories=categories,
+        generate_title=partial(generate_conversation_title, settings=settings, provider_for=providers.get),
+        supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),
+        routine_notifier=_routine_notifier(config.routines.notifications),
+        external_url=external_url,
+        ollama_host=os.environ.get("OLLAMA_HOST", "").strip() or None,
+    )
+
+
 def main() -> None:
     """Create and run the aiohttp application instance.
 
@@ -63,34 +135,7 @@ def main() -> None:
     setup_logging()
     os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
     external_url = os.environ.get("OMNIDECK_EXTERNAL_URL") or None
-    config = load_config()
-    home = Path(config.settings.home_dir)
-    settings = SettingsFile(home)
-    conversation_files = ConversationFiles(home / "conversations")
-    app = create_app(
-        config=config,
-        settings=settings,
-        profiles=AgentProfileStore(home / "agent_profiles"),
-        skills=SkillStore(home / "skills"),
-        conversation_files=conversation_files,
-        artifacts=ArtifactStore(home / "artifacts", Path(config.virtual_computer.home_dir)),
-        routine_store=FileRoutineStore(
-            Path(config.routines.routines_dir or home / "routines"),
-            default_timezone=config.routines.timezone,
-            delete_history=conversation_files.delete_conversation,
-        ),
-        providers=ProviderRegistry(
-            settings,
-            sockets_dir=Path(config.integrations.sockets_dir),
-            use_fake=_env_flag("MOCK_LLM"),
-        ),
-        integrations=IntegrationService(Path(config.integrations.app_sock_path)),
-        integration_catalog=_integration_catalog(external_url),
-        external_url=external_url,
-        ollama_host=os.environ.get("OLLAMA_HOST", "").strip() or None,
-        routine_notifier=_routine_notifier(config.routines.notifications),
-        supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),
-    )
+    app = _build_app(load_config(), external_url=external_url)
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover
         import asyncio

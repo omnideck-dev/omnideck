@@ -8,12 +8,12 @@ from collections.abc import Callable
 
 from aiohttp import web
 
-from goals import Goal, GoalAnswerRecorder, GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
+from goals import Goal, GoalAnswerRecorder, GoalStore, GoalWorkSource, stop_goal_runs
 from scheduling import Scheduler
 from server._activity_messages import ActivityMessage, GoalChangedMessage, GoalSnapshotMessage
 from server._agent_runtime import AGENT_RUNTIME_KEY
 from server._run_activity import ACTIVITY_FEEDS_KEY
-from server._stores import CONVERSATION_FILES_KEY, SETTINGS_KEY
+from server._stores import SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -55,13 +55,6 @@ class GoalActivityFeed:
 
 
 GOAL_FEED_KEY: web.AppKey[GoalActivityFeed] = web.AppKey("goal_feed", GoalActivityFeed)
-
-
-def create_goal_store(app: web.Application, store: GoalStore | None = None) -> GoalRunExtension:
-    """Install the goal store, saved with conversations unless one is given, and return its run extension."""
-    store = store if store is not None else GoalStore(app[CONVERSATION_FILES_KEY].root)
-    app[GOAL_STORE_KEY] = store
-    return GoalRunExtension(store, enabled=app[SETTINGS_KEY].goals_enabled)
 
 
 def setup_goals(app: web.Application, scheduler: Scheduler) -> None:

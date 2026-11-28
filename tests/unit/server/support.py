@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import json
-
+from functools import partial
 from pathlib import Path
 
+from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from brokering import IntegrationNotConnected
+from browser import BrowserProfileStore, BrowserRuntime
+from conversations import ConversationStore, generate_conversation_title
+from goals import GoalRunExtension, GoalStore
+from integrations import IntegrationConnectionCache
+from providers import VisionModel
+from scheduling import Scheduler
 from settings import AppConfig, HomeConfig, VirtualComputerConfig
+from tool_catalog import tool_categories
 
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 
@@ -20,6 +28,49 @@ def app_config(home: Path, container_home: Path, **sections) -> AppConfig:
         virtual_computer=VirtualComputerConfig(home_dir=str(container_home)),
         **sections,
     )
+
+
+def fill_services(services: dict) -> dict:
+    """Add each service ``create_app`` needs that ``services`` lacks, built from the given stores as the app builds it."""
+    config = services["config"]
+    settings = services["settings"]
+    providers = services["providers"]
+    conversation_files = services["conversation_files"]
+    integrations = services["integrations"]
+    services.setdefault("integration_cache", IntegrationConnectionCache(integrations))
+    services.setdefault("goal_store", GoalStore(conversation_files.root))
+    services.setdefault(
+        "browser_runtime", BrowserRuntime(BrowserProfileStore(Path(config.settings.home_dir) / "browser" / "profiles")),
+    )
+    vision = VisionModel(settings, providers.get)
+    services.setdefault("tool_categories", partial(
+        tool_categories, routines=services["routine_store"], profiles=services["profiles"],
+        custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
+    ))
+    services.setdefault(
+        "generate_title", partial(generate_conversation_title, settings=settings, provider_for=providers.get),
+    )
+    services.setdefault("scheduler", Scheduler(
+        limits=config.scheduling.max_concurrent, poll_interval=config.scheduling.poll_interval,
+        shutdown_timeout=config.scheduling.shutdown_timeout,
+    ))
+    if "agent_runtime" not in services:
+        factory = AgentFactory(
+            profiles=services["profiles"], skills=services["skills"], tool_categories=services["tool_categories"],
+            get_provider=providers.get, vision=vision,
+        )
+        runner = AgentRunner(
+            factory=factory, conversation_files=conversation_files, settings=settings,
+            browser_runtime=services["browser_runtime"], container_home=Path(config.virtual_computer.home_dir),
+            max_parallel_tools=1,
+        )
+        services["agent_runtime"] = AgentRuntime(
+            runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files),
+            artifacts=services["artifacts"], browser_runtime=services["browser_runtime"],
+            integration_cache=services["integration_cache"],
+            extensions=[GoalRunExtension(services["goal_store"], enabled=settings.goals_enabled)],
+        )
+    return services
 
 
 def _not_configured(name: str):

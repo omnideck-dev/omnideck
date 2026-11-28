@@ -30,14 +30,13 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 from functools import partial
 
-from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
+from agent_runtime import AgentRuntime
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from settings import AppConfig, RoutinesConfig, SettingsFile
-from conversations import ConversationFiles, ConversationStore, generate_conversation_title
+from conversations import ConversationFiles
 from skills import SkillStore
-from tool_catalog import tool_categories
-from providers import ProviderSource, VisionModel
+from providers import ProviderSource
 from server._provider_lookup import PROVIDERS_KEY
 from scheduling import Scheduler
 from server._brokering import SupervisorCall
@@ -56,7 +55,7 @@ from server._custom_tool_routes import register_custom_tool_routes
 from server._desktop_routes import register_desktop_routes
 from server._feature_routes import register_feature_routes
 from server._goal_routes import register_goal_routes
-from server._goals import create_goal_store, setup_goals, start_goals
+from server._goals import GOAL_STORE_KEY, setup_goals, start_goals
 from server._run_activity import ACTIVITY_FEEDS_KEY
 from server._oauth_setup import GOOGLE_AUTH_URI, GOOGLE_TOKEN_URI, MCPOAuthAdapter, OAuthAdapter, register_oauth_routes
 from server._integrations_routes import register_integrations_routes
@@ -70,7 +69,7 @@ from server._setup import is_ready as is_setup_ready
 from server._setup_routes import register_setup_routes
 from server._skill_routes import register_skill_routes
 from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
-from server._tool_category_routes import register_tool_category_routes
+from server._tool_category_routes import Categories as ToolCategories, register_tool_category_routes
 from server._ui_routes import UI_DIST_DIR, register_ui_routes
 from server._stores import (
     ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY, SKILLS_KEY,
@@ -126,11 +125,12 @@ def create_app(
     *,
     config: AppConfig,
     client_max_size: int = 50 * 1024**2,
-    agent_runtime: AgentRuntime | None = None,
-    browser_runtime: BrowserRuntime | None = None,
-    integration_cache: IntegrationConnectionCache | None = None,
-    goal_store: GoalStore | None = None,
-    scheduler: Scheduler | None = None,
+    agent_runtime: AgentRuntime,
+    browser_runtime: BrowserRuntime,
+    integration_cache: IntegrationConnectionCache,
+    goal_store: GoalStore,
+    scheduler: Scheduler,
+    tool_categories: ToolCategories,
     routine_store: RoutineStore,
     settings: SettingsFile,
     profiles: AgentProfileStore,
@@ -144,7 +144,7 @@ def create_app(
     ollama_host: str | None,
     routine_notifier: TelegramNotifier | None,
     supervisor: SupervisorCall,
-    generate_title: Callable[[str], Awaitable[str]] | None = None,
+    generate_title: Callable[[str], Awaitable[str]],
     mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
     google_auth_uri: str = GOOGLE_AUTH_URI,
     google_token_uri: str = GOOGLE_TOKEN_URI,
@@ -152,10 +152,9 @@ def create_app(
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
-    The config, the stores, the provider registry, the integration service, the
-    integration catalog, the supervisor client and the environment values are required. Every other service
-    argument left as ``None`` is built here, and every function argument
-    defaults to the real one.
+    Every service is required. The agent runtime must run on the given browser,
+    integration cache and goal store. Only the size limit, the sign-in adapter,
+    the Google addresses and the UI folder have defaults.
 
     Args:
         config: The application configuration.
@@ -165,6 +164,7 @@ def create_app(
         integration_cache: Discovers the connected integrations.
         goal_store: Holds every chat's goals.
         scheduler: Runs goal and routine work in the background.
+        tool_categories: Lists the tool categories for the connected integrations.
         routine_store: Holds routines, their tasks and their runs.
         settings: The user's settings file.
         profiles: The saved agent profiles.
@@ -187,21 +187,10 @@ def create_app(
     Returns:
         Configured aiohttp web.Application instance.
     """
-    from browser import BrowserProfileStore, BrowserRuntime
     from server._browser_runtime import BROWSER_RUNTIME_KEY
-    from integrations import IntegrationConnectionCache
     from server._integration_cache import INTEGRATION_CACHE_KEY
     from server._integration_selections import SELECTION_MUTATION_LOCK
 
-    vision = VisionModel(settings, providers.get)
-    if generate_title is None:
-        generate_title = partial(generate_conversation_title, settings=settings, provider_for=providers.get)
-    categories = partial(
-        tool_categories, routines=routine_store, profiles=profiles,
-        custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
-    )
-    if browser_runtime is None:
-        browser_runtime = BrowserRuntime(BrowserProfileStore(Path(config.settings.home_dir) / "browser" / "profiles"))
     app = web.Application(client_max_size=client_max_size, middlewares=[cors_and_error_middleware])
     app[SETTINGS_KEY] = settings
     app[PROFILES_KEY] = profiles
@@ -211,32 +200,11 @@ def create_app(
     app[ROUTINE_STORE_KEY] = routine_store
     app[PROVIDERS_KEY] = providers
     app[BROWSER_RUNTIME_KEY] = browser_runtime
-    if integration_cache is None:
-        integration_cache = IntegrationConnectionCache(integrations)
     app[INTEGRATION_CACHE_KEY] = integration_cache
     app[ACTIVITY_FEEDS_KEY] = [ConversationActivityFeed(conversation_files)]
-    goal_extension = create_goal_store(app, goal_store)
+    app[GOAL_STORE_KEY] = goal_store
     app[SELECTION_MUTATION_LOCK] = asyncio.Lock()
-    if agent_runtime is None:
-        factory = AgentFactory(
-            profiles=profiles, skills=skills, tool_categories=categories, get_provider=providers.get, vision=vision,
-        )
-        runner = AgentRunner(
-            factory=factory, conversation_files=conversation_files, settings=settings, browser_runtime=browser_runtime,
-            container_home=Path(config.virtual_computer.home_dir),
-            max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
-        )
-        agent_runtime = AgentRuntime(
-            runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts,
-            browser_runtime=browser_runtime, integration_cache=integration_cache, extensions=[goal_extension],
-        )
     app[AGENT_RUNTIME_KEY] = agent_runtime
-    if scheduler is None:
-        scheduling = config.scheduling
-        scheduler = Scheduler(
-            limits=scheduling.max_concurrent, poll_interval=scheduling.poll_interval,
-            shutdown_timeout=scheduling.shutdown_timeout,
-        )
     app[SCHEDULER_KEY] = scheduler
     setup_goals(app, app[SCHEDULER_KEY])
 
@@ -267,7 +235,7 @@ def create_app(
     register_pack_routes(app)
 
     # Tool-category catalog
-    register_tool_category_routes(app, categories=categories)
+    register_tool_category_routes(app, categories=tool_categories)
 
     # Application settings
     register_settings_routes(app)

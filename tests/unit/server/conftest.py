@@ -10,13 +10,14 @@ from agents import AgentProfileStore
 from brokering import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
-from integrations import IntegrationConnectionCache
 from routines import FileRoutineStore
 from server import create_app
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
 
-from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running
+from tests.unit.server.support import (
+    HEADERS, FakeIntegrationService, StubProviders, app_config, fill_services, supervisor_not_running,
+)
 
 
 @pytest.fixture
@@ -70,7 +71,6 @@ def start_server(aiohttp_client, config, settings, profiles, skills, conversatio
         dependencies.setdefault("ollama_host", None)
         dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
-        dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
@@ -81,7 +81,7 @@ def start_server(aiohttp_client, config, settings, profiles, skills, conversatio
         dependencies.setdefault("conversation_files", conversation_files)
         dependencies.setdefault("artifacts", artifacts)
         dependencies.setdefault("routine_store", routine_store)
-        return await aiohttp_client(create_app(**dependencies), headers=HEADERS)
+        return await aiohttp_client(create_app(**fill_services(dependencies)), headers=HEADERS)
 
     return start
 

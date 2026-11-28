@@ -10,11 +10,12 @@ from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from routines import FileRoutineStore
 from settings import SettingsFile
-from integrations import IntegrationConnectionCache
 from server import create_app
 from skills import SkillStore
 
-from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running
+from tests.unit.server.support import (
+    HEADERS, FakeIntegrationService, StubProviders, app_config, fill_services, supervisor_not_running,
+)
 
 
 @pytest.fixture
@@ -27,7 +28,6 @@ def start_server(aiohttp_client, tmp_path: Path):
         dependencies.setdefault("ollama_host", None)
         dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
-        dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
@@ -40,6 +40,6 @@ def start_server(aiohttp_client, tmp_path: Path):
         dependencies.setdefault("routine_store", FileRoutineStore(
             tmp_path / "routine_store", delete_history=conversation_files.delete_conversation,
         ))
-        return await aiohttp_client(create_app(**dependencies), headers=HEADERS)
+        return await aiohttp_client(create_app(**fill_services(dependencies)), headers=HEADERS)
 
     return start
