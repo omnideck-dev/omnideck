@@ -33,9 +33,9 @@ def _write_app(root: Path, slug: str = "example") -> Path:
 
 
 @pytest.fixture
-def apps_root(vc_home: Path) -> Path:
+def apps_root(vc_dir: Path) -> Path:
     """Apps are discovered only from the user's container home."""
-    root = vc_home / "apps"
+    root = vc_dir / "apps"
     root.mkdir()
     _write_app(root)
     return root

@@ -20,7 +20,7 @@ from tool_catalog import ToolCategory
 from conversations import ConversationFiles
 from goals import GoalStore
 from providers import FakeProvider
-from tests.unit.server.support import FakeIntegrationService
+from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import create_app
 from routines import FileRoutineStore
 
@@ -140,7 +140,8 @@ class Harness:
             settings=self.settings, profiles=self.profiles, skills=self.skills,
             conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
             providers=HarnessProviders(self), integrations=FakeIntegrationService(),
-            integration_catalog={}, external_url=None,
+            integration_catalog={}, external_url=None, config=self.config, ollama_host=None,
+            routine_notifier=None, supervisor=supervisor_not_running,
         )
 
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):

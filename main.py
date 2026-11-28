@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import partial
 from pathlib import Path
 
 import aiohttp.web
@@ -16,9 +17,9 @@ from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from integrations import IntegrationService
 from providers import ProviderRegistry
-from routines import FileRoutineStore
-from server import create_app
-from settings import SettingsFile, load_config
+from routines import FileRoutineStore, TelegramNotifier
+from server import create_app, supervisor_call
+from settings import NotificationsConfig, SettingsFile, load_config
 from skills import SkillStore
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,17 @@ def _integration_catalog(external_url: str | None) -> dict[str, IntegrationCatal
     return {entry.slug: entry for entry in entries}
 
 
+def _routine_notifier(config: NotificationsConfig) -> TelegramNotifier | None:
+    if not config.enabled:
+        return None
+    notifier = TelegramNotifier(
+        config,
+        token=os.environ.get("TELEGRAM_BOT_TOKEN", ""),
+        chat_id=os.environ.get("TELEGRAM_CHAT_ID", ""),
+    )
+    return notifier if notifier.enabled else None
+
+
 def main() -> None:
     """Create and run the aiohttp application instance.
 
@@ -56,6 +68,7 @@ def main() -> None:
     settings = SettingsFile(home)
     conversation_files = ConversationFiles(home / "conversations")
     app = create_app(
+        config=config,
         settings=settings,
         profiles=AgentProfileStore(home / "agent_profiles"),
         skills=SkillStore(home / "skills"),
@@ -74,6 +87,9 @@ def main() -> None:
         integrations=IntegrationService(Path(config.integrations.app_sock_path)),
         integration_catalog=_integration_catalog(external_url),
         external_url=external_url,
+        ollama_host=os.environ.get("OLLAMA_HOST", "").strip() or None,
+        routine_notifier=_routine_notifier(config.routines.notifications),
+        supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),
     )
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover

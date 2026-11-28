@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from aiohttp import web
 
-from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response
@@ -65,7 +65,7 @@ async def cancel(request: web.Request) -> web.Response:
 def register_oauth_routes(
     app: web.Application,
     *,
-    supervisor: SupervisorCall = supervisor_call,
+    supervisor: SupervisorCall,
     mcp_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
     catalog: IntegrationCatalog,
     external_url: str | None,

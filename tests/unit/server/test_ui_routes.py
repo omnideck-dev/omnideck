@@ -6,14 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from settings import load_config
-
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def custom_css() -> Path:
-    return Path(load_config().settings.home_dir) / "custom.css"
+def custom_css(tmp_path: Path) -> Path:
+    return tmp_path / "custom.css"
 
 
 async def test_starting_the_app_creates_a_blank_custom_css(start_server, custom_css: Path) -> None:

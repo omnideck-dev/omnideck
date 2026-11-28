@@ -5,9 +5,21 @@ from __future__ import annotations
 import asyncio
 import json
 
+from pathlib import Path
+
 from brokering import IntegrationNotConnected
+from settings import AppConfig, HomeConfig, VirtualComputerConfig
 
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
+
+
+def app_config(home: Path, container_home: Path, **sections) -> AppConfig:
+    """An application config with its state in ``home`` and the container home at ``container_home``."""
+    return AppConfig(
+        settings=HomeConfig(home_dir=str(home)),
+        virtual_computer=VirtualComputerConfig(home_dir=str(container_home)),
+        **sections,
+    )
 
 
 def _not_configured(name: str):

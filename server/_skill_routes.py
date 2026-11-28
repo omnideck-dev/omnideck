@@ -12,7 +12,7 @@ import logging
 from uuid import uuid4
 
 from aiohttp import web
-from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_selections import save_selection_record
 
 from skills import grants_restricted_tool_category, is_reserved_skill_id
@@ -95,7 +95,7 @@ async def handle_delete_skill(request: web.Request) -> web.Response:
     return web.Response(status=204)
 
 
-def register_skill_routes(app: web.Application, *, supervisor: SupervisorCall = supervisor_call) -> None:
+def register_skill_routes(app: web.Application, *, supervisor: SupervisorCall) -> None:
     """Register the skill API routes."""
     app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/skills", handle_list_skills)

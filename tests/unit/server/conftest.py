@@ -13,10 +13,10 @@ from conversations import ConversationFiles
 from integrations import IntegrationConnectionCache
 from routines import FileRoutineStore
 from server import create_app
-from settings import SettingsFile, load_config
+from settings import AppConfig, SettingsFile
 from skills import SkillStore
 
-from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, supervisor_not_running
+from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running
 
 
 @pytest.fixture
@@ -47,6 +47,11 @@ def vc_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def config(tmp_path: Path, vc_dir: Path) -> AppConfig:
+    return app_config(tmp_path, vc_dir)
+
+
+@pytest.fixture
 def artifacts(tmp_path: Path, vc_dir: Path) -> ArtifactStore:
     return ArtifactStore(tmp_path / "artifacts", vc_dir)
 
@@ -57,10 +62,13 @@ def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> File
 
 
 @pytest.fixture
-def start_server(aiohttp_client, settings, profiles, skills, conversation_files, artifacts, routine_store):
+def start_server(aiohttp_client, config, settings, profiles, skills, conversation_files, artifacts, routine_store):
     """Start ``create_app`` with test doubles and every store on the test's temp folder."""
 
     async def start(**dependencies):
+        dependencies.setdefault("config", config)
+        dependencies.setdefault("ollama_host", None)
+        dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
         dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})
@@ -77,9 +85,3 @@ def start_server(aiohttp_client, settings, profiles, skills, conversation_files,
 
     return start
 
-
-@pytest.fixture
-def vc_home(vc_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point the container home folder at the temp folder the artifacts store reads."""
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(vc_dir))
-    return vc_dir

@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from brokering import SupervisorError
 from llm import ProviderError
-from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY
 from settings import validate_base_url
 from server._stores import SETTINGS_KEY
@@ -434,7 +434,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
 def register_provider_routes(
     app: web.Application,
     *,
-    supervisor: SupervisorCall = supervisor_call,
+    supervisor: SupervisorCall,
 ) -> None:
     """Register provider API routes."""
     app[SUPERVISOR_CALL_KEY] = supervisor

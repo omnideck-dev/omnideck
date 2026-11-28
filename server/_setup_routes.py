@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -76,10 +75,12 @@ def _welcome_startup_payload(files: ConversationFiles, store: ArtifactStore) -> 
     }
 
 
-async def handle_defaults(_request: web.Request) -> web.Response:
+OLLAMA_HOST_KEY: web.AppKey[str | None] = web.AppKey("ollama_host")
+
+
+async def handle_defaults(request: web.Request) -> web.Response:
     """Return setup-time defaults derived from the server environment."""
-    ollama_host = os.environ.get("OLLAMA_HOST", "").strip()
-    return web.json_response({"ollama_host": ollama_host or None})
+    return web.json_response({"ollama_host": request.app[OLLAMA_HOST_KEY]})
 
 
 async def handle_complete(request: web.Request) -> web.Response:
@@ -147,7 +148,8 @@ async def handle_complete(request: web.Request) -> web.Response:
     })
 
 
-def register_setup_routes(app: web.Application) -> None:
+def register_setup_routes(app: web.Application, *, ollama_host: str | None) -> None:
     """Register setup API routes."""
+    app[OLLAMA_HOST_KEY] = ollama_host
     app.router.add_route("GET", "/api/setup/defaults", handle_defaults)
     app.router.add_route("POST", "/api/setup/complete", handle_complete)

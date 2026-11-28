@@ -9,21 +9,12 @@ from brokering import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from routines import FileRoutineStore
-from settings import SettingsFile, load_config
+from settings import SettingsFile
 from integrations import IntegrationConnectionCache
 from server import create_app
 from skills import SkillStore
 
-from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, supervisor_not_running
-
-
-@pytest.fixture(autouse=True)
-def home_dir(tmp_path, monkeypatch):
-    """Keep the app's configured state in a temp folder."""
-    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(tmp_path))
-    load_config.cache_clear()
-    yield tmp_path
-    load_config.cache_clear()
+from tests.unit.server.support import HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running
 
 
 @pytest.fixture
@@ -32,6 +23,9 @@ def start_server(aiohttp_client, tmp_path: Path):
 
     async def start(**dependencies):
         conversation_files = ConversationFiles(tmp_path / "conversations")
+        dependencies.setdefault("config", app_config(tmp_path, tmp_path / "vc"))
+        dependencies.setdefault("ollama_host", None)
+        dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
         dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
         dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})

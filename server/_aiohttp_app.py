@@ -26,21 +26,21 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from browser import BrowserRuntime
     from goals import GoalStore
     from integrations import IntegrationConnectionCache, IntegrationService
-    from routines import RoutineStore
+    from routines import RoutineStore, TelegramNotifier
 
 from functools import partial
 
 from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
-from settings import SettingsFile, load_config
+from settings import AppConfig, RoutinesConfig, SettingsFile
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
 from skills import SkillStore
 from tool_catalog import tool_categories
 from providers import ProviderSource, VisionModel
 from server._provider_lookup import PROVIDERS_KEY
 from scheduling import Scheduler
-from server._brokering import SupervisorCall, supervisor_call
+from server._brokering import SupervisorCall
 from server._integration_catalog import IntegrationCatalog
 from server._scheduling import SCHEDULER_KEY
 from server._agent_run_routes import register_agent_run_routes
@@ -124,6 +124,7 @@ async def cors_and_error_middleware(
 
 def create_app(
     *,
+    config: AppConfig,
     client_max_size: int = 50 * 1024**2,
     agent_runtime: AgentRuntime | None = None,
     browser_runtime: BrowserRuntime | None = None,
@@ -140,7 +141,9 @@ def create_app(
     integrations: IntegrationService,
     integration_catalog: IntegrationCatalog,
     external_url: str | None,
-    supervisor: SupervisorCall = supervisor_call,
+    ollama_host: str | None,
+    routine_notifier: TelegramNotifier | None,
+    supervisor: SupervisorCall,
     generate_title: Callable[[str], Awaitable[str]] | None = None,
     mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
     google_auth_uri: str = GOOGLE_AUTH_URI,
@@ -149,12 +152,13 @@ def create_app(
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
-    The stores, the provider registry, the integration service, the integration
-    catalog and the external address are required. Every other service
+    The config, the stores, the provider registry, the integration service, the
+    integration catalog, the supervisor client and the environment values are required. Every other service
     argument left as ``None`` is built here, and every function argument
     defaults to the real one.
 
     Args:
+        config: The application configuration.
         client_max_size: Maximum allowed request body size in bytes.
         agent_runtime: Runs agents for chats, goals and routines.
         browser_runtime: Owns the user's and the agents' browsers.
@@ -171,6 +175,8 @@ def create_app(
         integrations: Lists and invokes the user's connected integrations.
         integration_catalog: The integrations a user can connect.
         external_url: The address the user's browser reaches this app at, or None when there is none.
+        ollama_host: The Ollama address the setup wizard offers, or None when there is none.
+        routine_notifier: Sends routine run results to the user, or None when notifications are off.
         supervisor: Sends one request to the connection supervisor.
         generate_title: Turns a chat's first message into its title.
         mcp_oauth_adapter: Builds the sign-in adapter for an MCP server's settings.
@@ -187,7 +193,6 @@ def create_app(
     from server._integration_cache import INTEGRATION_CACHE_KEY
     from server._integration_selections import SELECTION_MUTATION_LOCK
 
-    config = load_config()
     vision = VisionModel(settings, providers.get)
     if generate_title is None:
         generate_title = partial(generate_conversation_title, settings=settings, provider_for=providers.get)
@@ -241,10 +246,10 @@ def create_app(
     register_memory_routes(app)
 
     # Feature flags
-    register_feature_routes(app)
+    register_feature_routes(app, desktop_enabled=config.features.desktop)
 
     # Experimental Custom Apps
-    register_custom_app_routes(app)
+    register_custom_app_routes(app, apps_root=Path(config.virtual_computer.home_dir) / "apps")
 
     # Models + agents + providers
     register_model_routes(app)
@@ -266,7 +271,7 @@ def create_app(
     register_settings_routes(app)
 
     # Setup wizard completion
-    register_setup_routes(app)
+    register_setup_routes(app, ollama_host=ollama_host)
 
     # Desktop API
     register_desktop_routes(app)
@@ -294,13 +299,16 @@ def create_app(
 
     # Container file serving — lets the frontend (and agent-authored HTML) reference
     # container files by their real path instead of base64-encoding them.
-    register_container_file_routes(app)
+    register_container_file_routes(app, home=Path(config.virtual_computer.home_dir))
 
     # UI routes
-    register_ui_routes(app, dist_dir=ui_dist_dir)
+    register_ui_routes(app, dist_dir=ui_dist_dir, custom_css=Path(config.settings.home_dir) / "custom.css")
 
     # Phase 1: Configure services. Data migrations already completed in bootstrap.
-    app.on_startup.append(_configure_routines)
+    app.on_startup.append(partial(
+        _configure_routines, routines=config.routines,
+        max_concurrent=config.scheduling.max_concurrent["routines"], notifier=routine_notifier,
+    ))
 
     # Phase 2: Readiness signals — each contributor hook calls
     # ``register_ready_contributor`` and signals its event when its
@@ -451,28 +459,20 @@ async def _start_deferred_subsystems(app: web.Application) -> None:
     app["_deferred_init"] = asyncio.create_task(_deferred(), name="deferred-init")
 
 
-async def _configure_routines(app: web.Application) -> None:
+async def _configure_routines(
+    app: web.Application, *, routines: RoutinesConfig, max_concurrent: int, notifier: TelegramNotifier | None,
+) -> None:
     """Compose routine services before requests; defer execution until readiness."""
     from routine_runner import TaskExecutor
-    from routines import RoutineService, RoutineWorkSource, TelegramNotifier
+    from routines import RoutineService, RoutineWorkSource
 
-    config = load_config()
     store = app[ROUTINE_STORE_KEY]
-    if not config.routines.enabled:
+    if not routines.enabled:
         app[ROUTINE_SERVICE_KEY] = RoutineService(store, runner=None)
         return
 
     executor = TaskExecutor(store, app[AGENT_RUNTIME_KEY], app[PROFILES_KEY])
-
-    notifier = None
-    if config.routines.notifications.enabled:
-        notifier = TelegramNotifier(config.routines.notifications)
-        if not notifier.enabled:
-            notifier = None
-
-    runner = RoutineWorkSource(
-        store, executor, config.routines, max_concurrent=config.scheduling.max_concurrent["routines"], notifier=notifier,
-    )
+    runner = RoutineWorkSource(store, executor, routines, max_concurrent=max_concurrent, notifier=notifier)
     app[SCHEDULER_KEY].register(runner)
     app["routine_work_source"] = runner
     app[ROUTINE_SERVICE_KEY] = RoutineService(store, runner)

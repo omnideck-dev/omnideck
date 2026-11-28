@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,15 +19,13 @@ _TELEGRAM_MSG_LIMIT = 4096
 class TelegramNotifier:
     """Sends messages and file attachments to Telegram via the Bot API.
 
-    Reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from environment variables.
-    If either is missing, the notifier disables itself with a warning.
+    If the bot token or the chat id is empty, the notifier disables itself with a warning.
     All public methods are fire-and-forget — errors are logged, never raised.
     """
 
-    def __init__(self, config: NotificationsConfig) -> None:
+    def __init__(self, config: NotificationsConfig, *, token: str, chat_id: str) -> None:
         self._config = config
-        token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-        self._chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+        self._chat_id = chat_id
         if not token or not self._chat_id:
             logger.warning(
                 "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set — "

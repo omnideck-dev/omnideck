@@ -11,7 +11,7 @@ from agents import AgentProfile
 from browser import EMPTY_BROWSER_PROFILE_ID
 from browser import BrowserProfileStore
 from server._browser_runtime import BROWSER_RUNTIME_KEY
-from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_selections import save_selection_record
 from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY
 from skills import strip_reserved_skills, grants_restricted_tool_category
@@ -196,7 +196,7 @@ async def handle_list_agents(request: web.Request) -> web.Response:
     )
 
 
-def register_profile_routes(app: web.Application, *, supervisor: SupervisorCall = supervisor_call) -> None:
+def register_profile_routes(app: web.Application, *, supervisor: SupervisorCall) -> None:
     """Register all profile API routes."""
     app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/agents", handle_list_agents)

@@ -77,6 +77,9 @@ def integration_app(tmp_path_factory, monkeypatch):
             supervisor=ask_supervisor,
             integration_catalog=public_catalog,
             external_url=None,
+            config=config,
+            ollama_host=None,
+            routine_notifier=None,
             **app_args,
         )
         try:

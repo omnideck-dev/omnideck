@@ -17,17 +17,15 @@ pytestmark = pytest.mark.unit
 COMPLETE = {"provider": "ollama", "main_model": "test-model"}
 
 
-async def test_setup_defaults_returns_ollama_host_from_environment(start_server, monkeypatch) -> None:
-    monkeypatch.setenv("OLLAMA_HOST", "  http://host-gateway:11434  ")
-    client = await start_server()
+async def test_setup_defaults_returns_the_given_ollama_host(start_server) -> None:
+    client = await start_server(ollama_host="http://host-gateway:11434")
     resp = await client.get("/api/setup/defaults")
     assert resp.status == 200
     assert (await resp.json())["ollama_host"] == "http://host-gateway:11434"
 
 
-async def test_setup_defaults_returns_null_without_ollama_host(start_server, monkeypatch) -> None:
-    monkeypatch.delenv("OLLAMA_HOST", raising=False)
-    client = await start_server()
+async def test_setup_defaults_returns_null_without_ollama_host(start_server) -> None:
+    client = await start_server(ollama_host=None)
     assert (await (await client.get("/api/setup/defaults")).json())["ollama_host"] is None
 
 

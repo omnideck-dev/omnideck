@@ -16,10 +16,10 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def jail(vc_home: Path) -> Path:
+def jail(vc_dir: Path) -> Path:
     """A home folder with a secret file beside it, outside the jail."""
-    (vc_home.parent / "secret.txt").write_text("keep")
-    return vc_home
+    (vc_dir.parent / "secret.txt").write_text("keep")
+    return vc_dir
 
 
 def _url(home: Path, path: str) -> str:
