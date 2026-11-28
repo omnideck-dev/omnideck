@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from agent_runtime import AgentRuntime, AgentRunRequest, RunAdditions, RunAttachment
+from agent_runtime import AgentRuntime, AgentRunRequest, ProfileUnavailableError, RunAdditions, RunAttachment
 from agents import AgentProfile
 from settings import load_config
 from events import (
@@ -20,10 +20,10 @@ from events import (
     StopRequestedError,
     publish_event,
 )
-from agent_core import ExecutionResult, ToolLoopError, agent_span
+from agent_core import ExecutionContext, ExecutionResult, ToolLoopError, agent_span
 from skills import SkillRecord
 from tool_schemas import Skill
-from tests.unit.agent_runtime.support import Stores, make_runner, make_runtime
+from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
 
 
 class _Browser:
@@ -55,7 +55,7 @@ def _runtime(stores: Stores, execute=_succeed, *, browser: _Browser | None = Non
         browser_runtime=browser if browser is not None else _Browser(),
         executor=_Executor,
     )
-    return make_runtime(runner, stores, extensions=extensions)
+    return make_runtime(runner, stores, resolve_profile=make_factory(stores).resolve_profile, extensions=extensions)
 
 
 def _content(content: str, thinking: str | None = None) -> AgentEvent:
@@ -134,25 +134,43 @@ async def test_manager_stop_before_concrete_runner_starts_skips_setup(stores) ->
     assert [record.event.payload.type for record in records] == ["turn_end"]
 
 
-async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
-    """Fallible setup runs after persistence is subscribed."""
-    conversation_id = "runner-setup-failure"
+async def test_start_rejects_a_missing_profile_without_a_run(stores) -> None:
     runtime = _runtime(stores)
     try:
+        with pytest.raises(ProfileUnavailableError, match="'missing' not found"):
+            await runtime.start(AgentRunRequest(
+                conversation_id="runner-missing-profile", message="hello", attachments=None, profile_id="missing",
+            ))
+        assert runtime.active_for_conversation("runner-missing-profile") is None
+    finally:
+        await runtime.close()
+    assert stores.files.load_events("runner-missing-profile") == []
+
+
+class _BrokenBrowser(_Browser):
+    @asynccontextmanager
+    async def execution(self, **kwargs):
+        raise RuntimeError("browser unavailable")
+        yield
+
+
+async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
+    conversation_id = "runner-setup-failure"
+    stores.profiles.save(_profile())
+    runtime = _runtime(stores, browser=_BrokenBrowser())
+    try:
         info = await runtime.start(AgentRunRequest(
-            conversation_id=conversation_id, message="hello", attachments=None, profile_id="missing",
+            conversation_id=conversation_id, message="hello", attachments=None, profile_id="profile-1",
         ))
         records = [record async for record in info.events(after_seq=0)]
     finally:
         await runtime.close()
     persisted = stores.files.load_events(conversation_id)
 
-    assert [record.event.payload.type for record in records] == [
-        "error",
-        "turn_end",
-    ]
-    assert [event["type"] for event in persisted] == ["error"]
-    assert records[0].event.id == persisted[0]["id"]
+    assert [record.event.payload.type for record in records][-2:] == ["error", "turn_end"]
+    assert [event["type"] for event in persisted].count("error") == 1
+    error = next(record for record in records if record.event.payload.type == "error")
+    assert error.event.id == next(event["id"] for event in persisted if event["type"] == "error")
 
 
 async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
@@ -173,10 +191,15 @@ async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
 async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
     """Runner delivery includes nested lifecycle without duplicate events."""
 
-    async def _fake_tool_loop(**_kwargs: Any) -> ExecutionResult:
+    async def _fake_tool_loop(*, context: ExecutionContext, **_kwargs: Any) -> ExecutionResult:
         publish_event(_content("one"))
         await asyncio.sleep(0)
-        async with agent_span("nested"):
+        nested = ExecutionContext(
+            execution_id=f"{context.execution_id}.nested", agent_name="nested",
+            conversation_id=context.conversation_id, run_id=context.run_id, event_sink=context.event_sink,
+            control=context.control, parent_execution_id=context.execution_id, ancestors=context.frames,
+        )
+        async with agent_span(nested):
             publish_event(_content("secret", thinking="hidden"))
         return ExecutionResult("success")
 
@@ -308,7 +331,7 @@ async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
             seen.append(("child", names))
             return ExecutionResult("success", output="child done")
         seen.append(("root", names))
-        with context.bind("TEST", kwargs["capabilities"]):
+        with context.bind(kwargs["capabilities"]):
             tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
             await tools["spawn_agent"]("Check dates", "profile-1", "HELPER")
         return ExecutionResult("success")
@@ -350,7 +373,7 @@ async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) 
 
     async def execute(**kwargs):
         capabilities = kwargs["capabilities"]
-        with kwargs["context"].bind("TEST", capabilities):
+        with kwargs["context"].bind(capabilities):
             tools = {tool.__name__: tool for tool in capabilities.tools}
             await tools["load_skill"]("Calendar")
         return ExecutionResult("success")

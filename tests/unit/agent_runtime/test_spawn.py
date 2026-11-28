@@ -42,7 +42,7 @@ async def _with_spawn_tool(stores: Stores, use) -> None:
     class _Executor:
         async def execute(self, **kwargs):
             context = kwargs["context"]
-            with context.bind("PARENT", kwargs["capabilities"]):
+            with context.bind(kwargs["capabilities"]):
                 tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
                 await use(tools["spawn_agent"])
             return ExecutionResult("success")

@@ -12,8 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core import AgentCapabilities, ExecutionContext
-from events import ExecutionControl
+from events import bind_scope
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 
@@ -102,14 +101,7 @@ def install_fake_desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
 @contextmanager
 def recorded_events() -> Iterator[MagicMock]:
     sink = MagicMock()
-    context = ExecutionContext(
-        execution_id="root",
-        conversation_id="conv",
-        run_id="run",
-        event_sink=sink,
-        control=ExecutionControl(),
-    )
-    with context.bind("agent", AgentCapabilities([])):
+    with bind_scope(sink, conversation_id="conv", frames=(("root", "agent"),)):
         yield sink
 
 

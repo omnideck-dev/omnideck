@@ -144,7 +144,7 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, m
         if context.parent_execution_id is not None:
             seen.append(("child", set(tools)))
             return ExecutionResult("success", output="Found available times")
-        with context.bind("TEST", kwargs["capabilities"]):
+        with context.bind(kwargs["capabilities"]):
             assert json.loads(await tools["read_goal"]())["objective"] == "Organize household appointments"
             assert await tools["update_goal"](summary="Confirmed clinic opening times") == "Saved."
             assert json.loads(await tools["read_goal"]())["summary"] == "Confirmed clinic opening times"
@@ -314,7 +314,7 @@ async def test_running_agent_write_after_a_user_edit_is_refused(tmp_path, monkey
 
     async def execute(self, **kwargs):
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        with kwargs["context"].bind("TEST", kwargs["capabilities"]):
+        with kwargs["context"].bind(kwargs["capabilities"]):
             await tools["read_goal"]()
             store.pause(goal.id)
             store.update(goal.id, store.get(goal.id).revision, summary="The user changed this.")
@@ -400,7 +400,7 @@ async def test_failed_run_gets_an_error_divider_and_goal_tools_publish_none(tmp_
 
     async def execute(self, **kwargs):
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        with kwargs["context"].bind("TEST", kwargs["capabilities"]):
+        with kwargs["context"].bind(kwargs["capabilities"]):
             await tools["read_goal"]()
             await tools["update_goal"](summary="Tried the parks office.")
         raise RuntimeError("Provider unavailable")

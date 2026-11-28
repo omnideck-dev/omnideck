@@ -220,7 +220,7 @@ def create_app(
             factory=factory, conversation_files=conversation_files, settings=settings, browser_runtime=browser_runtime,
         )
         agent_runtime = AgentRuntime(
-            runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+            runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts,
             browser_runtime=browser_runtime, integration_cache=integration_cache, extensions=[goal_extension],
         )
     app[AGENT_RUNTIME_KEY] = agent_runtime

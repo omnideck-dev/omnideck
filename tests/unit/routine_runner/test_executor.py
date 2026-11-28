@@ -36,7 +36,6 @@ async def test_run_uses_shared_runtime_and_maps_result_and_files(tmp_path):
     assert await executor.run(result, task) == ("completed", ["/proof.txt"])
     request = runtime.start.await_args.args[0]
     assert "Routine purpose" in request.message and "Do the task" in request.message
-    assert request.policy.agent_name == "TASK_AGENT"
     assert request.policy.conversation_lifetime == "run"
     assert not request.policy.restore_skills and not request.policy.persist_skills and not request.policy.include_memory
     store.set_agent_run.assert_called_once_with("result", conversation_id=request.conversation_id, agent_run_id="agent-run")

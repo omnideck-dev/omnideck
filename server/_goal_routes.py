@@ -256,11 +256,12 @@ async def reopen_goal_handler(request: web.Request) -> web.Response:
         raise GoalConflictError("This chat has a newer goal. Refresh before reopening.")
     if runtime.active_for_conversation(conversation_id) is not None:
         raise GoalStateError("Wait for the current response to finish before reopening.")
+    profile_id = payload.profile_id or _saved_profile(request, conversation_id)
+    runtime.resolve_profile(profile_id)
     store.reopen(goal.id)
     try:
         await runtime.start(AgentRunRequest(
-            conversation_id=conversation_id, message=payload.text, attachments=None,
-            profile_id=payload.profile_id or _saved_profile(request, conversation_id),
+            conversation_id=conversation_id, message=payload.text, attachments=None, profile_id=profile_id,
         ))
     except RunConflictError:
         raise GoalStateError("Another message is already being processed for this conversation.") from None

@@ -14,11 +14,14 @@ from conversations import BrowserTabsWriter, ConversationScope, ConversationStor
 from conversations import ConversationHistory
 from events import (
     AgentEvent, ExecutionControl, FileOutputPayload, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload,
-    TurnEndPayload, get_current_agent_name,
+    TurnEndPayload,
 )
 from llm import TokenUsage
 from agent_core import ExecutionContext, ExecutionResult, get_execution_context
 
+from agents import AgentProfile
+
+from ._factory import profile_agent_name
 from ._models import AgentRunRequest, RunAdditions, RunResult, RunSnapshot, SequencedEvent
 
 logger = logging.getLogger(__name__)
@@ -33,11 +36,12 @@ class RunSession:
 
     def __init__(
         self, request: AgentRunRequest, run_id: str, conversations: ConversationStore, artifacts: ArtifactStore,
-        *, integration_connections: ConnectionSnapshot = (),
+        *, profile: AgentProfile, integration_connections: ConnectionSnapshot = (),
         event_observers: set[Callable[[str, AgentEvent], None]] | None = None,
     ) -> None:
         self._event_observers = event_observers if event_observers is not None else set()
         self.integration_connections = integration_connections
+        self.profile = profile
         self.request = request
         self.run_id = run_id
         self.conversation_id = request.conversation_id
@@ -59,10 +63,10 @@ class RunSession:
         self._artifacts: list[FileOutputPayload] = []
         self._results: dict[str, ExecutionResult] = {}
         self.additions: list[RunAdditions] = []
-        self.root_agent_name = ""
         # Preserve the dotted identity contract used by persisted conversation readers.
         self.root_context = ExecutionContext(
             execution_id=f"root.agent.{uuid4().hex}",
+            agent_name=profile_agent_name(profile),
             conversation_id=self.conversation_id,
             run_id=run_id,
             event_sink=self,
@@ -151,18 +155,19 @@ class RunSession:
         if self.executions.get(parent.execution_id) is not parent or get_execution_context() is not parent:
             raise RuntimeError("Spawn tool is only valid inside its owning parent execution")
 
-    def create_child(self, parent: ExecutionContext) -> ExecutionContext:
+    def create_child(self, parent: ExecutionContext, agent_name: str) -> ExecutionContext:
         self.require_parent(parent)
         parent.control.check_stop()
 
         child = ExecutionContext(
             execution_id=f"{parent.execution_id}.agent.{uuid4().hex}",
+            agent_name=agent_name,
             conversation_id=self.conversation_id,
             run_id=self.run_id,
             event_sink=self,
             control=ExecutionControl(self.stop_event),
             parent_execution_id=parent.execution_id,
-            ancestors=(*parent.ancestors, (parent.execution_id, get_current_agent_name())),
+            ancestors=parent.frames,
         )
         self.executions[child.execution_id] = child
         return child

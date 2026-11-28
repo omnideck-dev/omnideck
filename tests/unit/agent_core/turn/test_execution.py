@@ -788,8 +788,11 @@ async def test_stop_after_final_delta_persists_full_answer(published_spy: MagicM
 
     history = ConversationHistory([{"role": "user", "content": "hi"}])
     provider = _StreamAll()
+    inputs = execution_inputs(provider, 1)
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(history=history, hooks=[StopHook()], agent=_make_agent(), **execution_inputs(provider, 1))
+        execution = await AgentExecutor().execute(
+            history=history, hooks=[StopHook(inputs["context"].control)], agent=_make_agent(), **inputs,
+        )
         execution.raise_for_status()
 
     stopped = [
@@ -879,7 +882,9 @@ async def test_nudge_during_final_response_is_delivered_before_execution_finishe
     provider = LateReplyProvider([_text_response("Waiting for insurance"), _text_response("I have your plan")])
     inputs = execution_inputs(provider)
     history = ConversationHistory([{"role": "user", "content": "Find a dentist"}])
-    result = await AgentExecutor().execute(history=history, agent=_make_agent(), hooks=[NudgeHook()], **inputs)
+    result = await AgentExecutor().execute(
+        history=history, agent=_make_agent(), hooks=[NudgeHook(inputs["context"].control, inputs["context"].publish)], **inputs,
+    )
     assert result.output == "I have your plan"
     assert provider._call_count == 2
     assert inputs["context"].control.nudges == []

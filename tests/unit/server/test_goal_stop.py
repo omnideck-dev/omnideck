@@ -8,6 +8,7 @@ import pytest
 
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from tests.fake_profiles import any_profile
 from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStore
 
@@ -32,7 +33,7 @@ async def app_client(tmp_path, start_server, settings, conversation_files, artif
     store = GoalStore(tmp_path / "goals")
     runner = StoppableRunner()
     runtime = AgentRuntime(
-        runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+        runner, resolve_profile=any_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts,
         extensions=[GoalRunExtension(store, enabled=settings.goals_enabled)],
     )
     client = await start_server(agent_runtime=runtime, goal_store=store)

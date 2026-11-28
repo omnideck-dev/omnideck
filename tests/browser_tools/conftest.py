@@ -33,8 +33,7 @@ from urllib.parse import urlencode
 import pytest
 from aiohttp import web
 
-from agent_core import AgentCapabilities, ExecutionContext
-from events import AgentEvent, ExecutionControl
+from events import bind_scope
 from browser import (
     EMPTY_BROWSER_PROFILE_ID,
     BrowserHost,
@@ -43,6 +42,8 @@ from browser import (
     BrowserSessionPool,
 )
 from tools import new_tab
+
+from tests.recording_sink import RecordingSink
 
 from ._helpers import long_article_html
 
@@ -144,25 +145,6 @@ def downloads_dir(tmp_path: Path) -> Path:
     return tmp_path / "downloads"
 
 
-class RecordingSink:
-    """An event sink that keeps every event the tools publish."""
-
-    def __init__(self) -> None:
-        self.events: list[AgentEvent] = []
-
-    def add_event(self, event: AgentEvent) -> None:
-        self.events.append(event)
-
-    def subscribe(self, handler: Callable[[AgentEvent], object]) -> None:
-        pass
-
-    def unsubscribe(self, handler: Callable[[AgentEvent], object]) -> None:
-        pass
-
-    def payloads(self, event_type: str) -> list:
-        return [event.payload for event in self.events if event.payload.type == event_type]
-
-
 @contextmanager
 def _entered_in_test_context(loop, manager: AbstractAsyncContextManager) -> Iterator[None]:
     """Enter an async context manager so the context variables it sets reach the test.
@@ -203,22 +185,15 @@ def _live_browser(
         BrowserProfileStore(tmp_path / "browser-profiles"),
         BrowserSessionPool(start_host=_start_host),
     )
-    execution = ExecutionContext(
-        execution_id="browser-tools",
-        conversation_id="browser-tools",
-        run_id="browser-tools",
-        event_sink=events,
-        control=ExecutionControl(),
-    )
     resources = AsyncExitStack()
     try:
-        with execution.bind("browser-tools", AgentCapabilities([])):
+        with bind_scope(events, conversation_id="browser-tools", frames=(("browser-tools", "browser-tools"),)):
             with _entered_in_test_context(
                 event_loop,
                 runtime.execution(
-                    conversation_id=execution.conversation_id,
-                    execution_id=execution.execution_id,
-                    parent_execution_id=execution.parent_execution_id,
+                    conversation_id="browser-tools",
+                    execution_id="browser-tools",
+                    parent_execution_id=None,
                     execution_resources=resources,
                     conversation_resources=resources,
                     agent_profile_id="browser-tools",

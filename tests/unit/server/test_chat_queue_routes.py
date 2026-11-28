@@ -9,6 +9,7 @@ import pytest
 from events import AgentEvent, UserMessagePayload
 from agent_core import ExecutionResult
 from agent_runtime import AgentRuntime
+from tests.fake_profiles import any_profile
 from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStore
 
@@ -40,7 +41,7 @@ async def queue_client(tmp_path, start_server, settings, conversation_files, art
     store = GoalStore(tmp_path / "goals")
     runner = WorkingRunner()
     runtime = AgentRuntime(
-        runner, conversations=ConversationStore(conversation_files), artifacts=artifacts,
+        runner, resolve_profile=any_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts,
         extensions=[GoalRunExtension(store, enabled=settings.goals_enabled)],
     )
     client = await start_server(agent_runtime=runtime, goal_store=store)

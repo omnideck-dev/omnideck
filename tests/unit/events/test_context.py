@@ -1,62 +1,42 @@
-"""Unit tests for context-bound event publishing utilities.
-
-These tests validate that:
-- publish_event is a no-op when no conversation is bound
-- publish_event writes to the active conversation
-- agent_span forms a hierarchy of context ids
-"""
+"""Publishing an event to the sink bound for the current scope."""
 
 from __future__ import annotations
 
-import pytest
-
-from events import AgentEvent, AgentStartedPayload, ContentPayload, UserMessagePayload, publish_event
-from conversations import ConversationHistory
-from agent_core import agent_span
-from tests.unit.agent_core._execution_inputs import make_context
+from events import AgentEvent, ContentPayload, bind_scope, get_conversation_id, get_current_agent_id, publish_event
+from tests.recording_sink import RecordingSink
 
 
-def _seed_root_agent(h: ConversationHistory, agent_id: str = "root.test.1") -> str:
-    h.add_event(AgentEvent(
-        payload=AgentStartedPayload(
-            type="agent_started", agent_id=agent_id,
-            agent_name="TEST", parent_agent_id=None,
-        ),
-        agent_id=agent_id, agent_name="TEST", depth=0,
-    ))
-    return agent_id
+def _content(text: str) -> AgentEvent:
+    return AgentEvent(payload=ContentPayload(type="content", content=text))
 
 
-@pytest.mark.unit
-def test_publish_event_noop_without_conversation() -> None:
-    """Calling publish_event without a conversation should not raise."""
-    # No conversation bound: should be a silent no-op.
-    publish_event(AgentEvent(payload=ContentPayload(type="content", content="hi")))
+def test_publish_event_attributes_the_current_agent() -> None:
+    sink = RecordingSink()
+    with bind_scope(sink, conversation_id="c1", frames=(("root.a.1", "A"),)):
+        publish_event(_content("hi"))
+    (event,) = sink.events
+    assert (event.agent_id, event.agent_name, event.depth) == ("root.a.1", "A", 0)
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_publish_event_writes_to_active_conversation() -> None:
-    """publish_event appends the event to the bound conversation's log
-    synchronously — no await/sleep needed before reading messages."""
-    h = ConversationHistory(conversation_id="c1")
-    async with agent_span("TEST", execution=make_context(h, execution_id="root.test.1")):
-        publish_event(AgentEvent(
-            payload=UserMessagePayload(type="user_message", content="hello"),
-        ))
-        msgs = list(h.messages)
-    assert any(
-        m.get("role") == "user" and m.get("content") == "hello"
-        for m in msgs
-    )
+def test_publish_event_attributes_a_nested_agent_by_its_depth() -> None:
+    sink = RecordingSink()
+    with bind_scope(sink, conversation_id="c1", frames=(("root.a.1", "A"), ("root.a.1.b.2", "B"))):
+        publish_event(_content("hi"))
+    (event,) = sink.events
+    assert (event.agent_id, event.agent_name, event.depth) == ("root.a.1.b.2", "B", 1)
 
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_child_context_ids_form_hierarchy() -> None:
-    """Child context ids should extend their parent ids deterministically."""
-    async with agent_span("root") as root_id:
-        async with agent_span("nested") as child_id:
-            assert child_id.startswith(root_id)
-            async with agent_span("deep") as grandchild_id:
-                assert grandchild_id.startswith(child_id)
+def test_scope_restores_the_outer_binding_when_it_ends() -> None:
+    outer, inner = RecordingSink(), RecordingSink()
+    with bind_scope(outer, conversation_id="outer", frames=(("root.a.1", "A"),)):
+        with bind_scope(inner, conversation_id="inner", frames=(("root.b.1", "B"),)):
+            publish_event(_content("inner"))
+        publish_event(_content("outer"))
+        assert (get_conversation_id(), get_current_agent_id()) == ("outer", "root.a.1")
+    assert [event.payload.content for event in inner.events] == ["inner"]
+    assert [event.payload.content for event in outer.events] == ["outer"]
+    assert get_conversation_id() is None
+
+
+def test_publish_event_is_dropped_when_no_sink_is_bound() -> None:
+    publish_event(_content("hi"))

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core import AgentCapabilities, agent_span
+from agent_core import AgentCapabilities
 from agents import AgentProfile
 from skills import SkillRecord
 from tool_catalog import ToolCategory
@@ -49,7 +49,7 @@ def _tool(state: AgentCapabilities, name: str):
 async def test_load_adds_tools(stores):
     stores.skills.save(SkillRecord(id="test_sk", name="test_sk", prompt="Use these.", tool_categories=["coding"]))
     state = await _capabilities(stores)
-    async with agent_span("TEST", agent_capabilities=state):
+    with bound_sink(MagicMock(), capabilities=state):
         result = await _tool(state, "load_skill")("test_sk")
     assert "new_tool" in {t.__name__ for t in state.tools}
     assert "test_sk" in state.loaded_skill_ids
@@ -60,7 +60,7 @@ async def test_load_adds_tools(stores):
 async def test_load_returns_confirmation(stores):
     stores.skills.save(SkillRecord(id="prompted", name="prompted", prompt="Follow this workflow.", tool_categories=[]))
     state = await _capabilities(stores)
-    async with agent_span("TEST", agent_capabilities=state):
+    with bound_sink(MagicMock(), capabilities=state):
         result = await _tool(state, "load_skill")("prompted")
     assert "Loaded" in result
     assert "system prompt" in result
@@ -71,7 +71,7 @@ async def test_already_loaded(stores):
     stores.skills.save(SkillRecord(id="once", name="once", tool_categories=["coding"]))
     state = await _capabilities(stores)
     load_skill = _tool(state, "load_skill")
-    async with agent_span("TEST", agent_capabilities=state):
+    with bound_sink(MagicMock(), capabilities=state):
         await load_skill("once")
         result = await load_skill("once")
     assert "already loaded" in result
@@ -81,7 +81,7 @@ async def test_already_loaded(stores):
 async def test_unknown_skill_lists_available(stores):
     stores.skills.save(SkillRecord(id="real", name="real", tool_categories=["coding"]))
     state = await _capabilities(stores)
-    async with agent_span("TEST", agent_capabilities=state):
+    with bound_sink(MagicMock(), capabilities=state):
         result = await _tool(state, "load_skill")("bogus")
     assert "Unknown skill 'bogus'" in result
     assert "Available: real" in result

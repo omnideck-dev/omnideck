@@ -12,6 +12,7 @@ import pytest
 
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime
+from tests.fake_profiles import any_profile
 from conversations import ConversationStore
 
 pytestmark = pytest.mark.unit
@@ -60,7 +61,7 @@ async def test_stop_without_a_conversation_id_returns_400(start_server, query) -
 
 async def test_stop_ends_the_conversation_run_the_runtime_owns(start_server, conversation_files, artifacts) -> None:
     runner = StoppableRunner()
-    runtime = AgentRuntime(runner, conversations=ConversationStore(conversation_files), artifacts=artifacts)
+    runtime = AgentRuntime(runner, resolve_profile=any_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts)
     client = await start_server(agent_runtime=runtime)
     handle = await runtime.start(AgentRunRequest("conversation-1", "hello", None, None))
     await runner.entered.wait()

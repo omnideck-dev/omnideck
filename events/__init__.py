@@ -1,4 +1,4 @@
-"""Agent events, their publishing, and the current chat, agent and run-control slots."""
+"""Agent events, their publishing, and the current chat and agent slots."""
 
 from ._payload import EventPayload, payload_class, payload_classes
 from ._models import (
@@ -29,27 +29,16 @@ from ._models import (
 from ._control import (
     ExecutionControl,
     StopRequestedError,
-    check_stop,
-    get_execution_control,
-    reset_execution_control,
-    set_execution_control,
 )
 from ._context import (
     AgentFrame,
     EventSink,
-    get_agent_stack,
+    bind_scope,
     get_conversation_id,
     get_current_agent_id,
-    get_current_agent_name,
-    get_current_conversation,
     get_current_depth,
     publish_event,
-    reset_agent_stack,
-    reset_conversation_id,
-    reset_current_conversation,
-    set_agent_stack,
-    set_conversation_id,
-    set_current_conversation,
+    publish_to,
 )
 
 __all__ = [
@@ -81,23 +70,12 @@ __all__ = [
     "TurnEndPayload",
     "UserAttachment",
     "UserMessagePayload",
-    "check_stop",
-    "get_agent_stack",
+    "bind_scope",
     "get_conversation_id",
     "get_current_agent_id",
-    "get_current_agent_name",
-    "get_current_conversation",
     "get_current_depth",
-    "get_execution_control",
     "payload_class",
     "payload_classes",
     "publish_event",
-    "reset_agent_stack",
-    "reset_conversation_id",
-    "reset_current_conversation",
-    "reset_execution_control",
-    "set_agent_stack",
-    "set_conversation_id",
-    "set_current_conversation",
-    "set_execution_control",
+    "publish_to",
 ]

@@ -9,20 +9,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from agent_core._agent_capabilities import AgentCapabilities, _active_agent_capabilities
-from events import (
-    AgentFrame,
-    EventSink,
-    ExecutionControl,
-    StopRequestedError,
-    reset_agent_stack,
-    reset_conversation_id,
-    reset_current_conversation,
-    reset_execution_control,
-    set_agent_stack,
-    set_conversation_id,
-    set_current_conversation,
-    set_execution_control,
-)
+from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, bind_scope, publish_to
 from llm import TokenUsage
 
 
@@ -48,6 +35,7 @@ class ExecutionContext:
     """
 
     execution_id: str
+    agent_name: str
     conversation_id: str
     run_id: str
     event_sink: EventSink
@@ -55,23 +43,25 @@ class ExecutionContext:
     parent_execution_id: str | None = None
     ancestors: tuple[AgentFrame, ...] = ()
 
+    @property
+    def frames(self) -> tuple[AgentFrame, ...]:
+        """The agent frames of this execution, outermost first, ending with this agent."""
+        return (*self.ancestors, (self.execution_id, self.agent_name))
+
+    def publish(self, event: AgentEvent) -> None:
+        """Send an event to this execution's sink, attributed to this agent."""
+        publish_to(self.event_sink, self.frames, event)
+
     @contextmanager
-    def bind(self, name: str, capabilities: AgentCapabilities) -> Iterator[None]:
-        conversation_token = set_conversation_id(self.conversation_id)
-        sink_token = set_current_conversation(self.event_sink)
-        stack_token = set_agent_stack((*self.ancestors, (self.execution_id, name)))
+    def bind(self, capabilities: AgentCapabilities) -> Iterator[None]:
         capabilities_token = _active_agent_capabilities.set(capabilities)
-        control_token = set_execution_control(self.control)
         execution_token = _current_execution.set(self)
         try:
-            yield
+            with bind_scope(self.event_sink, conversation_id=self.conversation_id, frames=self.frames):
+                yield
         finally:
             _current_execution.reset(execution_token)
-            reset_execution_control(control_token)
             _active_agent_capabilities.reset(capabilities_token)
-            reset_agent_stack(stack_token)
-            reset_current_conversation(sink_token)
-            reset_conversation_id(conversation_token)
 
 
 @dataclass(frozen=True)

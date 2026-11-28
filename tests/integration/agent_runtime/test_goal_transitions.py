@@ -70,7 +70,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     await h.manager.close()
     h.manager = AgentRuntime(
         AgentRunner(factory=h.factory, conversation_files=h.files, settings=h.settings),
-        conversations=ConversationStore(h.files), artifacts=h.artifacts,
+        resolve_profile=h.factory.resolve_profile, conversations=ConversationStore(h.files), artifacts=h.artifacts,
         extensions=[GoalRunExtension(store, enabled=lambda: True)],
     )
     cold = await h.manager.conversations.load_conversation_resume_state('transitions')

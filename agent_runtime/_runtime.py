@@ -10,11 +10,11 @@ from typing import Protocol
 from uuid import uuid4
 from integrations import IntegrationConnectionCache
 
+from agents import AgentProfile
 from artifacts import ArtifactStore
 from conversations import ConversationStore
 from browser import BrowserRuntime
-from agent_core import AgentCapabilities
-from events import AgentEvent, ErrorPayload, StopRequestedError, publish_event
+from events import AgentEvent, ErrorPayload, StopRequestedError
 from agent_core import ExecutionResult
 
 from ._extensions import RunExtension
@@ -94,6 +94,7 @@ class AgentRuntime:
         self,
         runner: _RunExecutor,
         *,
+        resolve_profile: Callable[[str | None], AgentProfile],
         conversations: ConversationStore,
         artifacts: ArtifactStore,
         browser_runtime: BrowserRuntime | None = None,
@@ -107,6 +108,7 @@ class AgentRuntime:
             if browser_runtime is not None and browser_runtime is not runner.browser_runtime:
                 raise ValueError("AgentRunner and AgentRuntime must share one browser runtime")
             browser_runtime = runner.browser_runtime
+        self._resolve_profile = resolve_profile
         self.conversations = conversations
         self._artifacts = artifacts
         self._browser = browser_runtime if browser_runtime is not None else BrowserRuntime()
@@ -120,6 +122,10 @@ class AgentRuntime:
         self._run_observers: set[Callable[[RunHandle], None]] = set()
         self._event_observers: set[Callable[[str, AgentEvent], None]] = set()
 
+    def resolve_profile(self, profile_id: str | None) -> AgentProfile:
+        """Return the profile a run would use, or raise ``ProfileUnavailableError``."""
+        return self._resolve_profile(profile_id)
+
     async def start(self, request: AgentRunRequest) -> RunHandle:
         if self._closed:
             raise AgentRuntimeClosedError("Agent runtime is closed")
@@ -127,10 +133,11 @@ class AgentRuntime:
             raise ValueError("conversation_id is required")
         if request.conversation_id in self._active_by_conversation:
             raise RunConflictError(f"Conversation '{request.conversation_id}' already has an active run")
+        profile = self._resolve_profile(request.profile_id)
         # Reserve before the first await so concurrent starts cannot both enter.
         session = RunSession(
             request, f"run_{uuid4().hex}", self.conversations, self._artifacts,
-            integration_connections=self._integration_cache.snapshot() if self._integration_cache else (),
+            profile=profile, integration_connections=self._integration_cache.snapshot() if self._integration_cache else (),
             event_observers=self._event_observers,
         )
         self._active_by_conversation[session.conversation_id] = session
@@ -250,9 +257,8 @@ class AgentRuntime:
                 logger.exception("Run extension failed at the end of run %s", session.run_id)
                 continue
             if publish:
-                with session.root_context.bind(session.root_agent_name, AgentCapabilities([])):
-                    for event in events:
-                        publish_event(event)
+                for event in events:
+                    session.root_context.publish(event)
 
     @staticmethod
     def _failure(session: RunSession, exc: Exception) -> ExecutionResult:

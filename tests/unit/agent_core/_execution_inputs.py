@@ -19,28 +19,10 @@ from events import AgentEvent, ExecutionControl, get_current_agent_id
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
 from providers import FakeProvider
+from tests.recording_sink import RecordingSink
 
 TEST_AGENT_ID = "test-agent"
 TEST_AGENT_NAME = "test-agent"
-
-
-class RecordingSink:
-    """An event sink that keeps every event it receives."""
-
-    def __init__(self) -> None:
-        self.events: list[AgentEvent] = []
-
-    def add_event(self, event: AgentEvent) -> None:
-        self.events.append(event)
-
-    def subscribe(self, handler: Callable[[AgentEvent], object]) -> None:
-        pass
-
-    def unsubscribe(self, handler: Callable[[AgentEvent], object]) -> None:
-        pass
-
-    def payloads(self, event_type: str) -> list[Any]:
-        return [event.payload for event in self.events if event.payload.type == event_type]
 
 
 class HistoryBridge(RecordingSink):
@@ -86,12 +68,13 @@ def make_context(
     sink: Any,
     *,
     execution_id: str = TEST_AGENT_ID,
+    agent_name: str = TEST_AGENT_NAME,
     control: ExecutionControl | None = None,
     ancestors: tuple[tuple[str, str | None], ...] = (),
     parent_execution_id: str | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
-        run_id="test", conversation_id="test", execution_id=execution_id,
+        run_id="test", conversation_id="test", execution_id=execution_id, agent_name=agent_name,
         ancestors=ancestors, parent_execution_id=parent_execution_id,
         event_sink=sink, control=control or ExecutionControl(),
     )
@@ -106,8 +89,8 @@ def bound_sink(
     name: str = TEST_AGENT_NAME,
 ) -> Iterator[ExecutionContext]:
     """Bind an event sink, capabilities, and control the way an execution owner does."""
-    context = make_context(sink, control=control)
-    with context.bind(name, capabilities or AgentCapabilities([])):
+    context = make_context(sink, control=control, agent_name=name)
+    with context.bind(capabilities or AgentCapabilities([])):
         yield context
 
 
@@ -122,6 +105,7 @@ def execution_inputs(provider, max_parallel_tools=1, *, capabilities: AgentCapab
         context=make_context(
             sink,
             execution_id=get_current_agent_id() or TEST_AGENT_ID,
+            agent_name=outer.agent_name if outer is not None else TEST_AGENT_NAME,
             ancestors=outer.ancestors if outer is not None else (),
             control=outer.control if outer is not None else None,
         ),
@@ -166,7 +150,7 @@ async def call_tool(tool: Callable[..., Any], arguments: dict[str, Any], *, name
     agent = Agent(name="tool-runner", description="", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
         history=history, agent=agent, capabilities=AgentCapabilities([tool]), provider=provider,
-        context=make_context(history, execution_id="tool-runner"),
+        context=make_context(history, execution_id="tool-runner", agent_name="tool-runner"),
     )
     result.raise_for_status()
     calls = recorder.payloads("tool_call")

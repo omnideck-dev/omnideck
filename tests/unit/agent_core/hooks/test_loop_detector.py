@@ -6,8 +6,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.unit.agent_core._execution_inputs import bound_sink
-
 from events import UserMessagePayload
 from agent_core import LoopDetector
 
@@ -18,16 +16,14 @@ class _FakeHistory:
 
 @pytest.fixture
 def published_spy():
-    """Capture publish_event calls so tests can inspect the emitted nudge."""
-    sink = MagicMock()
-    with bound_sink(sink):
-        yield sink.add_event
+    """Capture published events so tests can inspect the emitted nudge."""
+    return MagicMock()
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_no_action_for_different_calls(published_spy):
-    detector = LoopDetector(threshold=3)
+    detector = LoopDetector(published_spy, threshold=3)
     history = _FakeHistory()
     detector.after_tool("tool_a", {"x": 1}, {"result": "ok"})
     await detector.before_model(history, 2, "TEST")
@@ -41,7 +37,7 @@ async def test_no_action_for_different_calls(published_spy):
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_triggers_on_repeated_calls(published_spy):
-    detector = LoopDetector(threshold=3)
+    detector = LoopDetector(published_spy, threshold=3)
     history = _FakeHistory()
     for i in range(3):
         detector.after_tool("echo", {"x": 1}, {"result": "ok"})
@@ -55,7 +51,7 @@ async def test_triggers_on_repeated_calls(published_spy):
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_resets_after_trigger(published_spy):
-    detector = LoopDetector(threshold=3)
+    detector = LoopDetector(published_spy, threshold=3)
     history = _FakeHistory()
     for i in range(3):
         detector.after_tool("echo", {"x": 1}, {"result": "ok"})
@@ -71,7 +67,7 @@ async def test_resets_after_trigger(published_spy):
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_no_action_when_no_tools_called(published_spy):
-    detector = LoopDetector(threshold=3)
+    detector = LoopDetector(published_spy, threshold=3)
     history = _FakeHistory()
     await detector.before_model(history, 1, "TEST")
     assert published_spy.call_count == 0
@@ -79,6 +75,6 @@ async def test_no_action_when_no_tools_called(published_spy):
 
 @pytest.mark.unit
 def test_after_tool_returns_result_unchanged():
-    detector = LoopDetector(threshold=3)
+    detector = LoopDetector(published_spy, threshold=3)
     result = {"result": "hello"}
     assert detector.after_tool("t", {}, result) is result

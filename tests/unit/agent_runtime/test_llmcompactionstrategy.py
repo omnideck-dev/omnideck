@@ -11,31 +11,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agent_core import AgentCapabilities, ContextStats, ExecutionContext
-from events import AgentEvent, CompactionPayload, ExecutionControl
+from agent_core import ContextStats
+from events import CompactionPayload, bind_scope
 from llm import ChatMessage, ChatResponse, ProviderError
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
+from tests.recording_sink import RecordingSink
 
 ROOT = "root.helper.1"
 OPTIONS = {"num_ctx": 32768, "temperature": 0.3}
 
 
-class _Sink:
-    def __init__(self) -> None:
-        self.events: list[AgentEvent] = []
-
-    def add_event(self, event: AgentEvent) -> None:
-        self.events.append(event)
-
-    def subscribe(self, handler: Any) -> None:
-        pass
-
-    def unsubscribe(self, handler: Any) -> None:
-        pass
-
-    def compactions(self) -> list[CompactionPayload]:
-        return [event.payload for event in self.events if isinstance(event.payload, CompactionPayload)]
 
 
 class _Summarizer:
@@ -56,11 +42,8 @@ class _Summarizer:
 
 
 @contextmanager
-def _bound(sink: _Sink) -> Iterator[None]:
-    context = ExecutionContext(
-        execution_id=ROOT, conversation_id="c1", run_id="r1", event_sink=sink, control=ExecutionControl(),
-    )
-    with context.bind("Helper", AgentCapabilities([])):
+def _bound(sink: RecordingSink) -> Iterator[None]:
+    with bind_scope(sink, conversation_id="c1", frames=((ROOT, "Helper"),)):
         yield
 
 
@@ -122,8 +105,8 @@ async def _apply(
     summary_model: str | None = None,
     unload: AsyncMock | None = None,
     settings: SimpleNamespace | None = None,
-) -> tuple[_Sink, list[str]]:
-    sink = _Sink()
+) -> tuple[RecordingSink, list[str]]:
+    sink = RecordingSink()
     providers: list[str] = []
 
     def get_provider(name: str) -> Any:
@@ -174,7 +157,7 @@ async def test_compaction_summarizes_old_steps_with_the_configured_model():
     assert "Plan the reunion" not in text
     unload.assert_awaited_once_with("settings-model")
 
-    (payload,) = sink.compactions()
+    (payload,) = sink.payloads("compaction")
     assert payload.summary_text == "The user is planning a reunion."
     assert payload.kept_from_id == "i3"
     assert payload.kept_to_id == "i3"
@@ -187,7 +170,7 @@ async def test_compaction_payload_reports_what_was_compacted():
 
     sink, _ = await _apply(_one_task_history(), _Summarizer(summary))
 
-    stats = sink.compactions()[0].stats
+    stats = sink.payloads("compaction")[0].stats
     assert stats.scope.user_messages == 1
     assert stats.scope.iterations == 2
     assert stats.scope.tool_results == 1
@@ -209,7 +192,7 @@ async def test_constructor_model_overrides_the_setting():
     sink, _ = await _apply(_one_task_history(), summarizer, summary_model="override-model")
 
     assert summarizer.requests[0]["model"] == "override-model"
-    assert sink.compactions()[0].stats.model == "override-model"
+    assert sink.payloads("compaction")[0].stats.model == "override-model"
 
 
 @pytest.mark.unit
@@ -276,7 +259,7 @@ async def test_prior_summary_is_passed_once_and_not_counted_again():
     assert "Assistant: Kept step" in new_part
     assert "Assistant: Newer step" in new_part
     assert "Old step" not in text
-    (payload,) = sink.compactions()
+    (payload,) = sink.payloads("compaction")
     assert payload.kept_from_id == "i4"
     assert payload.stats.scope.iterations == 1
     assert payload.stats.scope.user_messages == 0
@@ -298,7 +281,7 @@ async def test_kept_bounds_and_scope_span_turns_and_profile_switches():
 
     sink, _ = await _apply(history, _Summarizer("Summary.", "Intent."), keep_recent_groups=2)
 
-    (payload,) = sink.compactions()
+    (payload,) = sink.payloads("compaction")
     assert payload.kept_from_id == "i2"
     assert payload.kept_to_id == "i3"
     assert payload.stats.scope.user_messages == 2
@@ -327,7 +310,7 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
     assert "Message 3" not in intent_text
     assert "A run started." not in intent_text
     assert summarizer.requests[1]["options"]["temperature"] == 0
-    assert sink.compactions()[0].user_intent_summary == "The user wants a reunion in the park."
+    assert sink.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
 
 
 def _default_unload_strategy() -> LLMCompactionStrategy:
@@ -337,7 +320,7 @@ def _default_unload_strategy() -> LLMCompactionStrategy:
 
 
 async def _apply_default_unload() -> None:
-    with _bound(_Sink()):
+    with _bound(RecordingSink()):
         await _default_unload_strategy().apply(
             _one_task_history(), ContextStats(context_used=20000, context_limit=30000),
         )

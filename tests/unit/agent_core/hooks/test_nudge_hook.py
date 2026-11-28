@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, List
+from typing import Any
 
 import pytest
 
-from events import AgentEvent, UserMessagePayload
-from conversations import ConversationHistory
+from events import ExecutionControl, UserMessagePayload
 from agent_core import NudgeHook
-from tests.unit.agent_core._execution_inputs import bound_sink
+from tests.recording_sink import RecordingSink
 
 
 class _FakeHistory:
@@ -23,49 +22,28 @@ class _FakeHistory:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_nudge_hook_publishes_user_message_event_when_nudges_present():
-    captured: List[AgentEvent] = []
+    control = ExecutionControl()
+    sink = RecordingSink()
+    hook = NudgeHook(control, sink.add_event)
+    control.nudge("first nudge")
+    control.nudge("second nudge")
 
-    async def _handler(evt: AgentEvent) -> None:
-        captured.append(evt)
+    await hook.before_model(_FakeHistory(), iteration=1, agent_name="Test")
 
-    hook = NudgeHook()
-    history = _FakeHistory()
-    # Use a real conversation as the publish target so nudge events fan out.
-    conv = ConversationHistory(conversation_id="c1")
-    conv.subscribe(_handler)
-
-    try:
-        with bound_sink(conv) as context:
-            context.control.nudge("first nudge")
-            context.control.nudge("second nudge")
-            await hook.before_model(history, iteration=1, agent_name="Test")
-    finally:
-        await conv.drain_observers()
-
-    nudge_events = [e.payload for e in captured if isinstance(e.payload, UserMessagePayload)]
-    assert len(nudge_events) == 2
+    nudge_events = [e.payload for e in sink.events if isinstance(e.payload, UserMessagePayload)]
     assert [event.content for event in nudge_events] == ["first nudge", "second nudge"]
     assert nudge_events[0].attachments == []
+    assert control.nudges == []
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_nudge_hook_emits_nothing_when_queue_empty():
-    captured: List[AgentEvent] = []
-
-    async def _handler(evt: AgentEvent) -> None:
-        captured.append(evt)
-
-    hook = NudgeHook()
+    sink = RecordingSink()
     history = _FakeHistory()
-    conv = ConversationHistory(conversation_id="c1")
-    conv.subscribe(_handler)
+    hook = NudgeHook(ExecutionControl(), sink.add_event)
 
-    try:
-        with bound_sink(conv):
-            await hook.before_model(history, iteration=1, agent_name="Test")
-    finally:
-        await conv.drain_observers()
+    await hook.before_model(history, iteration=1, agent_name="Test")
 
-    assert not any(isinstance(e.payload, UserMessagePayload) for e in captured)
+    assert sink.events == []
     assert history.messages == []

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from events import AgentEvent, ExecutionControl
+
 from agent_core._agent import Agent
 from agent_core._context import ContextManager
 
@@ -20,13 +24,15 @@ from ._stop_hook import StopHook
 def default_hooks(
     agent: Agent,
     *,
+    control: ExecutionControl,
+    publish: Callable[[AgentEvent], None],
     ctx_manager: ContextManager | None = None,
 ) -> list[Hook]:
-    """Return the standard set of hooks used by all agents."""
-    hooks: list[Hook] = [NudgeHook(), StopHook()]
+    """Return the standard set of hooks used by all agents, reading and publishing through one execution."""
+    hooks: list[Hook] = [NudgeHook(control, publish), StopHook(control)]
     if agent.max_iterations > 0:
-        hooks.append(BudgetGuard(agent.max_iterations))
-    hooks.append(LoopDetector())
+        hooks.append(BudgetGuard(agent.max_iterations, publish))
+    hooks.append(LoopDetector(publish))
     hooks.append(LoggingHook(agent))
     hooks.append(LoadedSkillHook())
     hooks.append(ToolResultCapHook(agent.context_window))

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 from pydantic import BaseModel
-from events import AgentEvent, StopRequestedError, ToolCallPayload, publish_event
+from events import AgentEvent, StopRequestedError, ToolCallPayload
 from tool_schemas import SchemaTool
 
 # Strings the LLM commonly sends for boolean values.
@@ -180,6 +180,7 @@ async def _execute_tool_call(
     tool_name: str,
     arguments: dict[str, Any],
     tools: list[Callable[..., Any]],
+    publish: Callable[[AgentEvent], None],
 ) -> str:
     """Resolve and execute a single tool call, returning the result as a string.
 
@@ -187,6 +188,7 @@ async def _execute_tool_call(
         tool_name: The name of the tool function to call.
         arguments: The arguments to pass to the tool function.
         tools: Available tool functions to match against.
+        publish: Receives the tool call event.
 
     Returns:
         Plain string result for the LLM to read.
@@ -216,7 +218,7 @@ async def _execute_tool_call(
                     else:
                         arguments[k.strip()] = v.strip("\"'")
 
-    publish_event(AgentEvent(payload=ToolCallPayload(
+    publish(AgentEvent(payload=ToolCallPayload(
         type="tool_call",
         name=str(tool_name),
         arguments=_summarize_arguments(arguments) if arguments else None,

@@ -6,9 +6,10 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
-from events import AgentEvent, UserMessagePayload, publish_event
+from events import AgentEvent, UserMessagePayload
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +17,9 @@ logger = logging.getLogger(__name__)
 class LoopDetector:
     """Detects when the model repeats the same tool-call signature N rounds in a row."""
 
-    def __init__(self, threshold: int = 10) -> None:
+    def __init__(self, publish: Callable[[AgentEvent], None], threshold: int = 10) -> None:
         """Initialize with the number of identical rounds that triggers a nudge."""
+        self._publish = publish
         self._threshold = threshold
         self._recent: list[str] = []
         self._current_round: list[tuple[str, dict[str, Any]]] = []
@@ -53,7 +55,7 @@ class LoopDetector:
                     self._threshold,
                 )
                 self._recent.clear()
-                publish_event(AgentEvent(payload=UserMessagePayload(
+                self._publish(AgentEvent(payload=UserMessagePayload(
                     type="user_message",
                     content=(
                         "You are repeating the same tool call without making progress. "

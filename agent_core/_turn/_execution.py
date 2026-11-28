@@ -20,9 +20,6 @@ from events import (
     IterationToolCall,
     StopRequestedError,
     ToolResultPayload,
-    check_stop,
-    get_execution_control,
-    publish_event,
 )
 from llm import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider, TokenUsage
 from agent_core._agent_capabilities import AgentCapabilities
@@ -34,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 def _publish_iteration(
+    publish: Callable[[AgentEvent], None],
     iteration_index: int,
     *,
     content: str | None,
@@ -42,7 +40,7 @@ def _publish_iteration(
     stopped: bool = False,
 ) -> None:
     """Publish an iteration event. Logs but never raises on failure."""
-    publish_event(
+    publish(
         AgentEvent(
             payload=IterationPayload(
                 type="iteration",
@@ -57,6 +55,7 @@ def _publish_iteration(
 
 
 def _persist_partial(
+    publish: Callable[[AgentEvent], None],
     content_parts: list[str],
     thinking_parts: list[str],
     iteration: int,
@@ -72,6 +71,7 @@ def _persist_partial(
     if partial_content is None and partial_thinking is None:
         return None
     _publish_iteration(
+        publish,
         iteration - 1,
         content=partial_content,
         thinking=partial_thinking,
@@ -177,6 +177,7 @@ async def _run_tool_with_hooks(
     tool_call: ToolCall,
     tools: list[Callable[..., Any]],
     phases: _HookPhases,
+    publish: Callable[[AgentEvent], None],
 ) -> None:
     """Execute a single tool call with before/after hooks.
 
@@ -195,12 +196,12 @@ async def _run_tool_with_hooks(
     if intercepted is not None:
         tool_result = intercepted
     else:
-        tool_result = await _execute_tool_call(tool_name, tool_arguments, tools)
+        tool_result = await _execute_tool_call(tool_name, tool_arguments, tools, publish)
 
     for after_tool in phases.after_tool:
         tool_result = after_tool(tool_name, tool_arguments, tool_result)
 
-    publish_event(
+    publish(
         AgentEvent(
             payload=ToolResultPayload(
                 type="tool_result",
@@ -228,9 +229,10 @@ class AgentExecutor:
     ) -> ExecutionResult:
         if max_parallel_tools < 1:
             raise ValueError("max_parallel_tools must be positive")
-        with context.bind(agent.name, capabilities):
+        with context.bind(capabilities):
             try:
                 return await _AgentRun(
+                    context=context,
                     history=history,
                     agent=agent,
                     capabilities=capabilities,
@@ -246,6 +248,7 @@ class _AgentRun:
     def __init__(
         self,
         *,
+        context: ExecutionContext,
         history: History,
         agent: Agent,
         capabilities: AgentCapabilities,
@@ -253,6 +256,8 @@ class _AgentRun:
         phases: _HookPhases,
         max_parallel_tools: int,
     ) -> None:
+        self._publish = context.publish
+        self._control = context.control
         self._history = history
         self._agent = agent
         self._capabilities = capabilities
@@ -295,7 +300,7 @@ class _AgentRun:
     async def _step(self) -> ExecutionResult | None:
         # Observe a stop that was requested before this iteration
         # began. No provider request or before-model setup should start.
-        check_stop()
+        self._control.check_stop()
         for before_model in self._phases.before_model:
             await before_model(self._history, self._iteration, self._agent.name)
 
@@ -305,8 +310,7 @@ class _AgentRun:
 
         tool_calls = self._publish_step(response, streamed_deltas)
         if not tool_calls:
-            control = get_execution_control()
-            if control is not None and control.nudges:
+            if self._control.nudges:
                 return None
             return ExecutionResult("success", self._final_content, response.done_reason, self._usage)
 
@@ -330,7 +334,7 @@ class _AgentRun:
                     self._streamed_content_parts.append(chunk.content)
                 if chunk.thinking:
                     self._streamed_thinking_parts.append(chunk.thinking)
-                publish_event(
+                self._publish(
                     AgentEvent(
                         payload=ContentPayload(
                             type="content",
@@ -342,7 +346,7 @@ class _AgentRun:
                 )
                 # Check for a stop after each token so a stop is
                 # noticed mid-stream.
-                check_stop()
+                self._control.check_stop()
             elif isinstance(chunk, ChatResponse):
                 response = chunk
 
@@ -366,7 +370,7 @@ class _AgentRun:
             if not tc.id:
                 tc.id = f"call_{uuid.uuid4().hex[:8]}"
         if not streamed_deltas:
-            publish_event(
+            self._publish(
                 AgentEvent(
                     payload=ContentPayload(
                         type="content",
@@ -376,6 +380,7 @@ class _AgentRun:
                 )
             )
         _publish_iteration(
+            self._publish,
             self._iteration - 1,
             content=content,
             thinking=thinking,
@@ -410,7 +415,7 @@ class _AgentRun:
 
         async def run_one(tool_call: ToolCall) -> None:
             async with semaphore:
-                await _run_tool_with_hooks(tool_call, self._capabilities.tools, self._phases)
+                await _run_tool_with_hooks(tool_call, self._capabilities.tools, self._phases, self._publish)
 
         # A stopped child can raise while its siblings are still
         # unwinding. Keep the parent scope (and its event observers)
@@ -423,6 +428,7 @@ class _AgentRun:
 
     def _keep_partial_output(self) -> None:
         partial = _persist_partial(
+            self._publish,
             self._streamed_content_parts,
             self._streamed_thinking_parts,
             self._iteration,
@@ -446,7 +452,7 @@ class _AgentRun:
             else "An error occurred while processing your message."
         )
         retryable = isinstance(exc, ProviderError) and exc.retryable
-        publish_event(
+        self._publish(
             AgentEvent(
                 payload=ErrorPayload(
                     type="error",

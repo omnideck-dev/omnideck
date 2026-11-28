@@ -11,6 +11,7 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext, get_execution_context
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentRuntime
+from tests.fake_profiles import any_profile
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
@@ -25,6 +26,7 @@ def make_runtime(runner: Any, root: Path, **kwargs: Any) -> AgentRuntime:
     """An AgentRuntime whose chats and artifacts live under *root*."""
     return AgentRuntime(
         runner,
+        resolve_profile=any_profile,
         conversations=ConversationStore(conversation_files(root)),
         artifacts=ArtifactStore(root / "artifacts", root / "vc"),
         **kwargs,
@@ -118,7 +120,7 @@ def failed(store: GoalStore, goal: Goal, message: str = "Rate limit reached (429
 
 def root_context(conversation: str = "chat", run_id: str = "run") -> ExecutionContext:
     return ExecutionContext(
-        execution_id="root.agent", conversation_id=conversation, run_id=run_id,
+        execution_id="root.agent", agent_name="Agent", conversation_id=conversation, run_id=run_id,
         event_sink=ConversationHistory(conversation_id=conversation), control=ExecutionControl(),
     )
 
@@ -132,7 +134,7 @@ def goal_tools(store: GoalStore, goal: Goal, claim_id: str | None = "claim", *, 
 
 
 def bind(context: ExecutionContext):
-    return context.bind("Agent", AgentCapabilities([]))
+    return context.bind(AgentCapabilities([]))
 
 
 class _ScriptedProvider:

@@ -90,7 +90,7 @@ async def harness(tmp_path, monkeypatch):
             factory=factory, conversation_files=files, settings=settings,
             browser_runtime=BrowserService(), compaction=compaction,
         ),
-        conversations=ConversationStore(files), artifacts=artifacts,
+        resolve_profile=factory.resolve_profile, conversations=ConversationStore(files), artifacts=artifacts,
         shutdown_timeout=0.1, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
     h = Harness(

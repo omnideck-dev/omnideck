@@ -7,6 +7,7 @@ import pytest
 
 from agent_core import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from tests.fake_profiles import any_profile
 from conversations import ConversationStore
 from goals import GoalStore
 
@@ -40,7 +41,7 @@ def runner():
 
 @pytest.fixture
 async def runtime(runner, conversation_files, artifacts):
-    runtime = AgentRuntime(runner, conversations=ConversationStore(conversation_files), artifacts=artifacts)
+    runtime = AgentRuntime(runner, resolve_profile=any_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts)
     yield runtime
     await runtime.close()
 

@@ -38,7 +38,7 @@ class TaskExecutor:
             conversation_id=conversation_id, message=instruction, attachments=None, profile_id=profile.id,
             policy=RunPolicy(
                 restore_skills=False, persist_skills=False, include_memory=False,
-                conversation_lifetime="run", agent_name="TASK_AGENT",
+                conversation_lifetime="run",
             ),
         ))
         try:

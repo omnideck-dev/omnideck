@@ -26,7 +26,7 @@ from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from tools import receive_attachment
 
 from ._compaction import LLMCompactionStrategy
-from ._factory import AgentFactory
+from ._factory import AgentFactory, profile_agent_name
 from ._models import AgentRunRequest, RunAttachment, RunPolicy
 from ._scratchpad_hook import ScratchpadHook
 from ._session import RunSession
@@ -66,7 +66,7 @@ class AgentRunner:
         """Translate accepted root input into the shared execution path."""
         try:
             session.root_context.control.check_stop()
-            profile = self._factory.resolve_profile(request.profile_id)
+            profile = session.profile
             _log_turn_start(profile)
             instruction = request.message
             attachments: list[UserAttachment] = []
@@ -80,7 +80,6 @@ class AgentRunner:
                 message=request.message,
                 instruction=instruction,
                 attachments=attachments,
-                name=request.policy.agent_name,
                 policy=request.policy,
             )
         except StopRequestedError:
@@ -106,7 +105,6 @@ class AgentRunner:
         context: ExecutionContext,
         profile: AgentProfile,
         message: str,
-        name: str | None = None,
         instruction: str | None = None,
         attachments: list[UserAttachment] | None = None,
         policy: RunPolicy = _CHILD_POLICY,
@@ -124,7 +122,7 @@ class AgentRunner:
             prepared = await self._factory.prepare(
                 profile,
                 spawn_agent=spawn_agent,
-                name=name,
+                name=context.agent_name,
                 restored_skill_ids=self._files.load_loaded_skills(session.conversation_id) if policy.restore_skills else (),
                 include_memory=policy.include_memory,
                 connections=session.integration_connections,
@@ -146,13 +144,13 @@ class AgentRunner:
                 context_limit=agent.context_window,
                 agent_name=agent.name,
                 compaction_threshold=agent.compaction_threshold,
+                publish=context.publish,
                 strategies=[self._compaction(agent.compaction_threshold)],
             )
-            hooks = self._hooks(agent, ctx_manager=ctx_manager)
+            hooks = self._hooks(agent, control=context.control, publish=context.publish, ctx_manager=ctx_manager)
             hooks.append(ScratchpadHook())
             is_root = context.parent_execution_id is None
             if is_root:
-                session.root_agent_name = agent.name
                 for additions in session.additions:
                     for skill in additions.skills:
                         prepared.capabilities.add(skill)
@@ -161,12 +159,11 @@ class AgentRunner:
                     AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id))
                 )
             async with agent_span(
-                agent.name,
+                context,
                 instruction=instruction if instruction is not None else message,
                 agent_capabilities=prepared.capabilities,
                 profile_name=profile.name,
                 correlation_id=correlation_id,
-                execution=context,
             ):
                 async with AsyncExitStack() as execution_resources:
                     await execution_resources.enter_async_context(self.browser_runtime.execution(
@@ -247,13 +244,12 @@ class AgentRunner:
             return f"Agent profile '{profile}' not found. Call list_agent_profiles() to see available profiles."
         if not agent_profile.enabled:
             return f"Agent profile '{profile}' is disabled and cannot be used by spawn_agent. Call list_agent_profiles() to see available profiles."
-        child = session.create_child(parent)
+        child = session.create_child(parent, agent_name or profile_agent_name(agent_profile))
         result = await self.execute(
             session=session,
             context=child,
             profile=agent_profile,
             message=instructions,
-            name=agent_name,
             correlation_id=uuid4().hex,
         )
         result.raise_for_status()

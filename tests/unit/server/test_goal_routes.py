@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp import web
 
+from agent_runtime import ProfileUnavailableError
 from agents import AgentProfile, AgentProfileStore
 from conversations import ConversationStore
 from goals import GoalStep, GoalStore
@@ -421,6 +422,18 @@ async def test_reopen_starts_a_run_with_the_text_and_keeps_plan_and_history(goal
     assert request.profile_id == "test"
     assert request.trigger is None
     assert store.due() == []
+
+
+async def test_reopen_with_an_unavailable_profile_keeps_the_goal_ended(goal_client):
+    client, store, runtime = goal_client
+    await assign(client)
+    done = completed(store, store.current("chat-1"))
+    runtime.resolve_profile.side_effect = ProfileUnavailableError("Agent profile 'test' not found")
+    response = await client.post(BASE + "/reopen", json={"text": "Also book a cleaning."})
+    assert response.status == 400
+    assert (await response.json())["error"] == "Agent profile 'test' not found"
+    assert store.get(done.id) == done
+    runtime.start.assert_not_awaited()
 
 
 async def test_reopen_refused_while_running(goal_client):

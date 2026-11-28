@@ -2,8 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent_core import AgentCapabilities, ExecutionContext
-from events import ExecutionControl
+from events import bind_scope
 from browser import EMPTY_BROWSER_PROFILE_ID, BrowserRuntime, BrowserSessionPool
 
 
@@ -13,15 +12,7 @@ def _execution(
     execution_id: str = "root",
     ancestors: tuple[tuple[str, str | None], ...] = (),
 ):
-    context = ExecutionContext(
-        execution_id=execution_id,
-        conversation_id=conversation_id,
-        run_id="run",
-        event_sink=MagicMock(),
-        control=ExecutionControl(),
-        ancestors=ancestors,
-    )
-    return context.bind("agent", AgentCapabilities([]))
+    return bind_scope(MagicMock(), conversation_id=conversation_id, frames=(*ancestors, (execution_id, "agent")))
 
 
 @pytest.fixture

@@ -122,9 +122,9 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         assert len(started) == len(completed) == (3 if delegated else 1)
         assert all(e["status"] == "success" for e in completed)
         output_event = next(e for e in events if e["type"] == "file_output")
-        assert output_event["agent_id"] == started["LEAF" if delegated else "TASK_AGENT"]["agent_id"]
+        assert output_event["agent_id"] == started["LEAF" if delegated else "RESEARCH AGENT"]["agent_id"]
         if delegated:
-            assert started["CHILD"]["parent_agent_id"] == started["TASK_AGENT"]["agent_id"]
+            assert started["CHILD"]["parent_agent_id"] == started["RESEARCH AGENT"]["agent_id"]
             assert started["LEAF"]["parent_agent_id"] == started["CHILD"]["agent_id"]
             spawns = [e for e in events if e["type"] == "spawn_requested"]
             assert {e["correlation_id"] for e in spawns} == {

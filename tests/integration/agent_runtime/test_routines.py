@@ -70,7 +70,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     assert first_result.conversation_id in h.exited_conversations
     first_events = h.files.load_events(first_result.conversation_id)
     assert first_events[-1]["type"] == "agent_completed"
-    assert len([e for e in first_events if e["type"] == "user_message" and e["agent_name"] == "TASK_AGENT"]) == 1
+    assert len([e for e in first_events if e["type"] == "user_message" and e["agent_name"] == "FIRST"]) == 1
     if fail_first:
         assert first_result.status == "failed"
         assert "unavailable" in first_result.error

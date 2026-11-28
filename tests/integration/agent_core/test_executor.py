@@ -46,6 +46,7 @@ def prepare(prompt, capabilities=None, *, identity="standalone"):
     history = ConversationHistory(system_message=agent.instruction, conversation_id=identity, agent_id=identity)
     context = ExecutionContext(
         execution_id=identity,
+        agent_name=agent.name,
         run_id=identity,
         conversation_id=identity,
         event_sink=history,
@@ -53,7 +54,7 @@ def prepare(prompt, capabilities=None, *, identity="standalone"):
     )
     # A caller supplies accepted input and lifecycle; the executor owns only
     # model/tool iterations. These are input events, not fabricated responses.
-    with context.bind(agent.name, capabilities):
+    with context.bind(capabilities):
         publish_event(
             AgentEvent(
                 payload=AgentStartedPayload(
@@ -135,7 +136,7 @@ async def test_nudge_uses_supplied_inbox_and_is_consumed_once():
     inputs = prepare(say("original"))
     inputs["context"].control.nudge(say("nudged"))
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[NudgeHook()])
+    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[NudgeHook(inputs["context"].control, inputs["context"].publish)])
     assert result.status == "success" and result.output == "nudged"
     assert inputs["context"].control.drain_nudges() == []
     assert any("nudged" in m.get("content", "") for m in provider.requests[0]["messages"])

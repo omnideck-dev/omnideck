@@ -9,13 +9,14 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
-from agents import AgentProfileStore
+from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
 from providers import VisionModel
 from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCategory
+from tests.fake_profiles import any_profile
 
 
 @dataclass
@@ -66,5 +67,10 @@ def make_runner(stores: Stores, **kwargs: Any) -> AgentRunner:
     )
 
 
-def make_runtime(runner: Any, stores: Stores, **kwargs: Any) -> AgentRuntime:
-    return AgentRuntime(runner, conversations=stores.conversations, artifacts=stores.artifacts, **kwargs)
+def make_runtime(
+    runner: Any, stores: Stores, *, resolve_profile: Callable[[str | None], AgentProfile] = any_profile, **kwargs: Any,
+) -> AgentRuntime:
+    return AgentRuntime(
+        runner, resolve_profile=resolve_profile, conversations=stores.conversations, artifacts=stores.artifacts,
+        **kwargs,
+    )

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
-from events import AgentEvent, UserMessagePayload, publish_event
+from events import AgentEvent, UserMessagePayload
 
 logger = logging.getLogger(__name__)
 
@@ -13,9 +14,10 @@ logger = logging.getLogger(__name__)
 class BudgetGuard:
     """Publishes a user-shaped nudge when the iteration budget is exceeded."""
 
-    def __init__(self, max_iterations: int) -> None:
+    def __init__(self, max_iterations: int, publish: Callable[[AgentEvent], None]) -> None:
         """Initialize with the maximum number of iterations allowed."""
         self._max = max_iterations
+        self._publish = publish
         self._exhausted = False
 
     async def before_model(self, history: Any, iteration: int, agent_name: str) -> None:
@@ -29,7 +31,7 @@ class BudgetGuard:
                 agent_name,
                 self._max,
             )
-            publish_event(AgentEvent(payload=UserMessagePayload(
+            self._publish(AgentEvent(payload=UserMessagePayload(
                 type="user_message",
                 content=(
                     f"Tool call budget exhausted ({self._max} iterations). "

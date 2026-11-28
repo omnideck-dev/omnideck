@@ -24,6 +24,15 @@ from ._load_skill import make_load_skill_tool
 logger = logging.getLogger(__name__)
 
 
+class ProfileUnavailableError(ValueError):
+    """A run asked for an agent profile that is missing or cannot run."""
+
+
+def profile_agent_name(profile: AgentProfile) -> str:
+    """The name an agent run from this profile goes by."""
+    return profile.name.upper()
+
+
 @dataclass(frozen=True)
 class PreparedAgent:
     """Fresh execution inputs; mutable capabilities are never shared across agents."""
@@ -59,12 +68,12 @@ class AgentFactory:
 
     def resolve_profile(self, profile_id: str | None) -> AgentProfile:
         if not profile_id:
-            raise RuntimeError("profile_id is required")
+            raise ProfileUnavailableError("profile_id is required")
         profile = self.profiles.get(profile_id)
         if profile is None:
-            raise RuntimeError(f"Agent profile '{profile_id}' not found")
-        if not profile.model:
-            raise ValueError("No model configured. Select a model in the agent profile settings.")
+            raise ProfileUnavailableError(f"Agent profile '{profile_id}' not found")
+        if not profile.provider or not profile.model:
+            raise ProfileUnavailableError("No model configured. Select a model in the agent profile settings.")
         return profile
 
     async def prepare(
@@ -202,7 +211,7 @@ class AgentFactory:
         options = {k: v for k, v in raw_options.items() if v is not None}
 
         return Agent(
-            name=name or profile.name.upper(),
+            name=name or profile_agent_name(profile),
             description=profile.description,
             instruction=profile.system_prompt,
             provider=profile.provider,

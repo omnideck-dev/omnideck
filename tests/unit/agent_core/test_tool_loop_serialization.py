@@ -17,7 +17,6 @@ import pytest
 from tests.unit.agent_core._execution_inputs import execution_inputs
 
 from conversations import ConversationHistory
-from agent_core import agent_span
 from agent_core import AgentCapabilities
 from llm import ChatMessage, ChatResponse, TokenUsage
 from agent_core import AgentExecutor
@@ -90,9 +89,10 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([apply_text_patch])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch])),
+    )
+    execution.raise_for_status()
 
     messages = history.messages
     tool_msg = next(msg for msg in reversed(messages) if msg.get("role") == "tool")
@@ -125,9 +125,10 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([apply_text_patch])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch])),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -150,9 +151,10 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([explode])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([explode])),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -174,9 +176,10 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([run_bash_cmd])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([run_bash_cmd])),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -202,9 +205,10 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
         name="Test", description="d", instruction="x",
         provider="ollama", model="dummy", options={},
     )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([])),
+    )
+    execution.raise_for_status()
 
     assistant_msg = next(m for m in history.messages if m["role"] == "assistant")
     assert assistant_msg["thinking"] == "deep thought"

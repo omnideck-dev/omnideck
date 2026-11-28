@@ -8,27 +8,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from agent_core import AgentCapabilities, ContextStats, ExecutionContext
-from events import AgentEvent, CompactionPayload, ExecutionControl
+from agent_core import ContextStats
+from events import CompactionPayload, bind_scope
 from llm import ChatMessage, ChatResponse
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
+from tests.recording_sink import RecordingSink
 
 ROOT = "root.helper.1"
-
-
-class _Sink:
-    def __init__(self) -> None:
-        self.events: list[AgentEvent] = []
-
-    def add_event(self, event: AgentEvent) -> None:
-        self.events.append(event)
-
-    def subscribe(self, handler: Any) -> None:
-        pass
-
-    def unsubscribe(self, handler: Any) -> None:
-        pass
 
 
 class _Summarizer:
@@ -74,15 +61,12 @@ async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summariz
         _step("last", content="Done"),
     ])
     summarizer = _Summarizer()
-    sink = _Sink()
+    sink = RecordingSink()
     strategy = LLMCompactionStrategy(
         threshold=0.5, keep_recent_groups=1, get_provider=lambda _: summarizer, unload_model=AsyncMock(),
         settings=SimpleNamespace(load=lambda: settings),
     )
-    context = ExecutionContext(
-        execution_id=ROOT, conversation_id="c1", run_id="r1", event_sink=sink, control=ExecutionControl(),
-    )
-    with context.bind("Helper", AgentCapabilities([])):
+    with bind_scope(sink, conversation_id="c1", frames=((ROOT, "Helper"),)):
         await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
     (payload,) = [event.payload for event in sink.events if isinstance(event.payload, CompactionPayload)]
     return summarizer, payload

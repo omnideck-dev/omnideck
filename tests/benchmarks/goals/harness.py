@@ -207,8 +207,9 @@ class Episode:
                 episode.world.answers_delivered += 1
                 episode.note('answer_during_run')
 
-        def hooks(agent, *, ctx_manager=None):
-            return [*default_hooks(agent, ctx_manager=ctx_manager), BenchmarkEvents(ctx_manager)]
+        def hooks(agent, *, control, publish, ctx_manager=None):
+            return [*default_hooks(agent, control=control, publish=publish, ctx_manager=ctx_manager),
+                    BenchmarkEvents(ctx_manager)]
 
         self.hooks = hooks
         self.compaction = compaction
@@ -260,7 +261,8 @@ class Episode:
     def new_runtime(self):
         runner = AgentRunner(factory=self.factory, conversation_files=self.files, settings=self.user_settings,
                              browser_runtime=NoBrowser(), hooks=self.hooks, compaction=self.compaction)
-        self.runtime = AgentRuntime(runner, conversations=ConversationStore(self.files), artifacts=self.artifacts,
+        self.runtime = AgentRuntime(runner, resolve_profile=self.factory.resolve_profile,
+                                    conversations=ConversationStore(self.files), artifacts=self.artifacts,
                                     shutdown_timeout=0.1,
                                     extensions=[GoalRunExtension(self.store, enabled=lambda: True)])
         self.runtime.observe_events(GoalAnswerRecorder(self.store).handle_event)

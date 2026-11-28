@@ -151,9 +151,7 @@ import asyncio
 
 import pytest
 
-from events import AgentEvent, UserMessagePayload, publish_event
-from agent_core import agent_span
-from tests.unit.agent_core._execution_inputs import make_context
+from events import AgentEvent, UserMessagePayload, bind_scope, publish_event
 
 
 def _seed_root_agent(h: ConversationHistory, agent_id: str = "root.computron.1") -> str:
@@ -212,7 +210,8 @@ async def test_publish_event_writes_to_conversation_synchronously():
     and hallucinate without ever reading the user prompt.
     """
     h = ConversationHistory(conversation_id="c1")
-    async with agent_span("COMPUTRON", execution=make_context(h, execution_id="root.computron.1")):
+    agent_id = _seed_root_agent(h)
+    with bind_scope(h, conversation_id="c1", frames=((agent_id, "COMPUTRON"),)):
         publish_event(AgentEvent(payload=UserMessagePayload(
             type="user_message", content="run echo X in bash",
         )))

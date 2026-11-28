@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -66,28 +65,3 @@ class ExecutionControl:
         self.accepting_nudges = False
         self.model_texts.clear()
         return self.drain_nudges()
-
-
-_current_control: ContextVar[ExecutionControl | None] = ContextVar("execution_control", default=None)
-
-
-def check_stop() -> None:
-    """Raise ``StopRequestedError`` when the current execution was asked to stop."""
-    control = _current_control.get()
-    if control is not None:
-        control.check_stop()
-
-
-def get_execution_control() -> ExecutionControl | None:
-    """Return the control supplied to the current execution scope."""
-    return _current_control.get()
-
-
-def set_execution_control(control: ExecutionControl | None) -> Token[ExecutionControl | None]:
-    """Bind the control for the current execution scope. Returns the reset token."""
-    return _current_control.set(control)
-
-
-def reset_execution_control(token: Token[ExecutionControl | None]) -> None:
-    """Restore the control bound before ``set_execution_control``."""
-    _current_control.reset(token)

@@ -7,21 +7,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core import AgentCapabilities, ExecutionContext
-from events import ExecutionControl
+from events import bind_scope
 from tools import recall_from_scratchpad, save_to_scratchpad
 
 
 @contextmanager
 def _conversation(conversation_id: str = "test-conv"):
-    context = ExecutionContext(
-        execution_id="root",
-        conversation_id=conversation_id,
-        run_id="run",
-        event_sink=MagicMock(),
-        control=ExecutionControl(),
-    )
-    with context.bind("agent", AgentCapabilities([])):
+    with bind_scope(MagicMock(), conversation_id=conversation_id, frames=(("root", "agent"),)):
         yield
 
 

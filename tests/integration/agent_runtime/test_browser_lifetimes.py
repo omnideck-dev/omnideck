@@ -66,7 +66,7 @@ async def browsers(harness, monkeypatch, tmp_path):
             browser_runtime=browser,
         )
         runtime = AgentRuntime(
-            runner, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
+            runner, resolve_profile=harness.factory.resolve_profile, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
             browser_runtime=None if supplied_runner else browser, shutdown_timeout=0.01,
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())

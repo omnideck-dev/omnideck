@@ -1,12 +1,13 @@
 """Context manager orchestrator tying history and strategies together."""
 
 import logging
+from collections.abc import Callable
 from typing import Generic, TypeVar
 
 from rich.console import Console
 from rich.text import Text
 
-from events import AgentEvent, ContextUsagePayload, publish_event
+from events import AgentEvent, ContextUsagePayload
 from agent_core._agent_capabilities import AgentCapabilities
 
 from ._estimator import estimate_tokens
@@ -34,6 +35,7 @@ class ContextManager(Generic[HistoryT]):
             read at every stats lookup so dynamically loaded skills are
             included in the estimate.
         context_limit: Maximum context window size in tokens.
+        publish: Receives each context usage event.
         strategies: Context management strategies to apply.
         agent_name: Optional label used in log output.
         compaction_threshold: Fill ratio at which compaction fires, surfaced
@@ -46,11 +48,14 @@ class ContextManager(Generic[HistoryT]):
         history: HistoryT,
         agent_capabilities: AgentCapabilities,
         context_limit: int,
+        *,
+        publish: Callable[[AgentEvent], None],
         strategies: list[ContextStrategy[HistoryT]] | None = None,
         agent_name: str = "",
         compaction_threshold: float = 0.75,
     ) -> None:
         self._history = history
+        self._publish = publish
         self._agent_capabilities = agent_capabilities
         self._context_limit = context_limit
         self._agent_name = agent_name
@@ -72,7 +77,7 @@ class ContextManager(Generic[HistoryT]):
         stats = self.stats
         if logger.isEnabledFor(logging.DEBUG):
             _log_context_bar(stats, self._agent_name)
-        publish_event(AgentEvent(payload=ContextUsagePayload(
+        self._publish(AgentEvent(payload=ContextUsagePayload(
             type="context_usage",
             context_used=stats.context_used,
             context_limit=stats.context_limit,

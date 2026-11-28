@@ -11,6 +11,7 @@ from ._hooks import (
     LoopDetector,
     NudgeHook,
     StopHook,
+    Hook,
     ToolResultCapHook,
     default_hooks,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "ExecutionContext",
     "ExecutionResult",
     "History",
+    "Hook",
     "LoadedSkillHook",
     "LoggingHook",
     "LoopDetector",
