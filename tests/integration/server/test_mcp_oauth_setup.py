@@ -10,7 +10,7 @@ from mcp.server import MCPServer
 
 from brokering import call_broker, call_supervisor
 from supervisor import Supervisor
-from brokering import SLACK_MCP_SCOPES, build_integration_catalog
+from brokering import CUSTOM_MCP, SLACK_MCP
 
 from tests.integration.brokering.mcp.fixtures import authorization_server
 from tests.integration.brokering.mcp.test_sdk_transport import serve_sdk
@@ -22,9 +22,8 @@ PUBLIC = {"Host": "localhost:9000"}
 SECRETS = ("fixture-access", "fixture-refresh")
 
 
-@pytest.fixture(autouse=True)
-def external_url(monkeypatch):
-    monkeypatch.setenv("OMNIDECK_EXTERNAL_URL", "http://localhost:9000")
+CATALOG = {"slack": SLACK_MCP, "mcp": CUSTOM_MCP}
+EXTERNAL_URL = "http://localhost:9000"
 
 
 @pytest.fixture
@@ -40,11 +39,10 @@ def app(start_server, tmp_path_factory):
     async def start():
         # Short paths keep Unix socket names below the platform's length limit.
         root = tmp_path_factory.mktemp("mcp")
-        catalog = build_integration_catalog()
         supervisor = Supervisor(
             vault_dir=root / "vault", app_sock_path=root / "app.sock", sockets_dir=root / "s",
             host_paths={},
-            catalog={"mcp": catalog["mcp"]},
+            catalog={"mcp": CUSTOM_MCP},
         )
 
         async def ask(verb, args):
@@ -52,7 +50,7 @@ def app(start_server, tmp_path_factory):
 
         await supervisor.start()
         try:
-            client = await start_server(supervisor=ask, integration_catalog=lambda: catalog)
+            client = await start_server(supervisor=ask, integration_catalog=CATALOG, external_url=EXTERNAL_URL)
             yield SimpleNamespace(client=client, supervisor=supervisor, ask=ask)
         finally:
             await supervisor.stop()
@@ -100,7 +98,7 @@ async def test_browser_callback_setup_then_reconnect(app, oauth, registration):
         # Slack's shape: an organization-registered client, a pinned issuer and the full scope set.
         oauth["preregistered"] = True
         oauth["auth_methods"] = ["client_secret_post"]
-        settings.update(client_id="preregistered-fixture", issuer=oauth["origin"], scopes=" ".join(SLACK_MCP_SCOPES))
+        settings.update(client_id="preregistered-fixture", issuer=oauth["origin"], scopes=" ".join(SLACK_MCP.mcp_preset.scopes))
     async with app() as h:
         attempt = await start(h.client, **settings)
         assert parse_qs(urlsplit(attempt["authorize_url"]).query)["code_challenge_method"] == ["S256"]
@@ -143,8 +141,7 @@ async def test_browser_callback_setup_then_reconnect(app, oauth, registration):
 @pytest.mark.parametrize("outcome_name", ["denied", "cancelled"])
 async def test_denied_or_cancelled_consent_never_commits(start_server, oauth, outcome_name):
     supervisor = FakeSupervisor()
-    catalog = build_integration_catalog()
-    client = await start_server(supervisor=supervisor, integration_catalog=lambda: catalog)
+    client = await start_server(supervisor=supervisor, integration_catalog=CATALOG, external_url=EXTERNAL_URL)
     attempt = await start(client, endpoint=oauth["endpoint"])
     if outcome_name == "cancelled":
         cancelled = await client.delete(f"{MCP}/oauth/status/{attempt['state']}")
@@ -162,8 +159,7 @@ async def test_denied_or_cancelled_consent_never_commits(start_server, oauth, ou
     assert supervisor.calls == []
 
 
-async def test_local_mcp_server_without_oauth_connects_without_a_browser(app, monkeypatch):
-    monkeypatch.delenv("OMNIDECK_ENABLE_TEST_INTEGRATIONS", raising=False)
+async def test_local_mcp_server_without_oauth_connects_without_a_browser(app):
     server = MCPServer("Local unauthenticated fixture")
 
     @server.tool()
@@ -212,8 +208,7 @@ def oversized_catalog() -> MCPServer:
 ])
 async def test_discovery_limit_reaches_setup_status_without_commit(start_server, build, code, detail):
     supervisor = FakeSupervisor()
-    catalog = build_integration_catalog()
-    client = await start_server(supervisor=supervisor, integration_catalog=lambda: catalog)
+    client = await start_server(supervisor=supervisor, integration_catalog=CATALOG, external_url=EXTERNAL_URL)
     async with serve_sdk(build()) as endpoint:
         attempt = await start(client, endpoint=endpoint)
         status = await outcome(client, attempt)
@@ -231,9 +226,8 @@ async def test_unknown_setup_error_is_sanitized(start_server):
         return SimpleNamespace(prepare=prepare)
 
     supervisor = FakeSupervisor()
-    catalog = build_integration_catalog()
     client = await start_server(
-        supervisor=supervisor, mcp_oauth_adapter=failing_adapter, integration_catalog=lambda: catalog,
+        supervisor=supervisor, mcp_oauth_adapter=failing_adapter, integration_catalog=CATALOG, external_url=EXTERNAL_URL,
     )
     attempt = await start(client, endpoint="https://provider.example/mcp")
     status = await outcome(client, attempt)

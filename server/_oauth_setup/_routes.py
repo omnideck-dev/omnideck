@@ -1,14 +1,12 @@
 """HTTP translation and application lifetime for the shared OAuth coordinator."""
 
 import html
-import os
 import secrets
 from collections.abc import Callable
 
 from aiohttp import web
 
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall, supervisor_call
-from brokering import integration_catalog
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response
@@ -69,7 +67,8 @@ def register_oauth_routes(
     *,
     supervisor: SupervisorCall = supervisor_call,
     mcp_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
-    catalog: IntegrationCatalog = integration_catalog,
+    catalog: IntegrationCatalog,
+    external_url: str | None,
     google_auth_uri: str = GOOGLE_AUTH_URI,
     google_token_uri: str = GOOGLE_TOKEN_URI,
 ) -> None:
@@ -86,8 +85,8 @@ def register_oauth_routes(
     # Preserve existing API URLs and registered callback addresses. Both route
     # families use the same coordinator and the same status/cancel handlers.
     prefixes = ["/api/integrations/oauth"]
-    if origin := os.environ.get("OMNIDECK_EXTERNAL_URL"):
-        app[MCP_REDIRECT_KEY] = callback_uri(origin)
+    if external_url:
+        app[MCP_REDIRECT_KEY] = callback_uri(external_url)
         app.router.add_get("/api/integrations/mcp/connection-settings", connection_settings)
         app.router.add_post("/api/integrations/mcp/oauth/start", start_mcp)
         app.router.add_get(MCP_CALLBACK_PATH, callback, allow_head=False)

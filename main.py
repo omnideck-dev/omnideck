@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from logging_config import setup_logging
 from agents import AgentProfileStore
+from brokering import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION, IntegrationCatalogEntry
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from integrations import IntegrationService
@@ -25,6 +26,19 @@ logger = logging.getLogger(__name__)
 PORT = int(os.getenv("PORT", "8080"))
 
 
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _integration_catalog(external_url: str | None) -> dict[str, IntegrationCatalogEntry]:
+    entries = list(STANDARD_INTEGRATIONS)
+    if _env_flag("OMNIDECK_ENABLE_TEST_INTEGRATIONS"):
+        entries.append(TEST_INTEGRATION)
+    if external_url:
+        entries += [SLACK_MCP, CUSTOM_MCP]
+    return {entry.slug: entry for entry in entries}
+
+
 def main() -> None:
     """Create and run the aiohttp application instance.
 
@@ -35,6 +49,8 @@ def main() -> None:
     # Initialize environment and logging only when actually running the server.
     load_dotenv()
     setup_logging()
+    os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    external_url = os.environ.get("OMNIDECK_EXTERNAL_URL") or None
     config = load_config()
     home = Path(config.settings.home_dir)
     settings = SettingsFile(home)
@@ -53,9 +69,11 @@ def main() -> None:
         providers=ProviderRegistry(
             settings,
             sockets_dir=Path(config.integrations.sockets_dir),
-            use_fake=os.environ.get("MOCK_LLM", "").lower() in ("1", "true", "yes", "on"),
+            use_fake=_env_flag("MOCK_LLM"),
         ),
         integrations=IntegrationService(Path(config.integrations.app_sock_path)),
+        integration_catalog=_integration_catalog(external_url),
+        external_url=external_url,
     )
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover

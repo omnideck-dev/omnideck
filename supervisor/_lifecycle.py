@@ -46,7 +46,7 @@ class Supervisor:
 
     All paths are configurable so tests can point at ``tmp_path`` without env
     wrangling. ``catalog`` is required — production callers pass the project's
-    ``DEFAULT_CATALOG`` explicitly; tests pass an injected catalog with broker
+    full catalog explicitly; tests pass an injected catalog with broker
     specs pointed at fake upstream ports. Not making this implicit keeps a
     forgotten argument from silently using the production catalog in tests.
     """

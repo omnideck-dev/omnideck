@@ -16,7 +16,7 @@ from aiohttp.test_utils import TestServer
 
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationPermissionDenied, call_broker, call_supervisor
 from supervisor import Supervisor
-from brokering import integration_catalog
+from brokering import STANDARD_INTEGRATIONS
 from tests.integration.supervisor.support import broker_pid
 
 READ = "https://www.googleapis.com/auth/gmail.readonly"
@@ -123,8 +123,9 @@ async def authorize(client, *, reconnect=False):
             await asyncio.sleep(.01)
 
 
-async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(integration_app, oauth_provider):
-    async with integration_app(integration_catalog(), google_endpoints=oauth_provider["endpoints"]) as h:
+async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(integration_app, oauth_provider, monkeypatch):
+    monkeypatch.setenv("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
         status = await authorize(h.client)
         assert status["status"] == "success", status
         record_socket = (await connections(h.supervisor))[0]["socket"]
@@ -176,7 +177,7 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
 async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_credentials(integration_app, oauth_provider):
     # One-second tokens expire before the agent's next call.
     oauth_provider["expires_in"] = 1
-    async with integration_app(integration_catalog(), google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
@@ -192,7 +193,7 @@ async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_
 
 async def test_rejected_runtime_refresh_recovers_through_reconnect(integration_app, oauth_provider):
     oauth_provider["expires_in"] = 1
-    async with integration_app(integration_catalog(), google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
@@ -211,7 +212,7 @@ async def test_oauth_failure_leaves_no_registered_or_persisted_connection(
     failure,
 ):
     oauth_provider[failure] = True
-    async with integration_app(integration_catalog(), google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
         status = await authorize(h.client)
         assert status["status"] == ("denied" if failure == "deny" else "error")
         if failure == "reject_exchange":
@@ -222,7 +223,7 @@ async def test_oauth_failure_leaves_no_registered_or_persisted_connection(
 
 async def test_cancel_during_real_token_exchange_prevents_late_registration(integration_app, oauth_provider):
     oauth_provider["pause_exchange"] = True
-    async with integration_app(integration_catalog(), google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
         response = await h.client.post(
             "/api/integrations/oauth/start",
             json={

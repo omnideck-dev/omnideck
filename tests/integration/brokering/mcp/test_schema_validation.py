@@ -11,8 +11,7 @@ from tests.integration.brokering.mcp.fixtures import authorization_server
 from tests.integration.brokering.mcp.test_oauth_lifecycle import discovered
 
 
-async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect_and_restart(tmp_path, monkeypatch):
-    monkeypatch.setenv("OMNIDECK_ENABLE_TEST_INTEGRATIONS", "1")
+async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect_and_restart(tmp_path):
     async with authorization_server() as state:
         state["mcp"] = True
         supervisor = Supervisor(

@@ -6,7 +6,7 @@ import re
 
 from aiohttp import web
 
-from brokering import SLACK_MCP_ENDPOINT, SLACK_MCP_ISSUER, SLACK_MCP_SCOPES, slack_app_manifest
+from brokering import slack_app_manifest
 from server._brokering import SUPERVISOR_CALL_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
@@ -33,21 +33,19 @@ async def start(request: web.Request) -> web.Response:
         allowed = {"slug", "label", "endpoint", "client_id", "issuer", "scopes", "reconnect_id"}
         if set(body) - allowed or any(not isinstance(value, str) or len(value) > 4096 for value in body.values()):
             raise ValueError("Invalid connection settings.")
-        entry = request.app[INTEGRATION_CATALOG_KEY]().get(body.get("slug", ""))
+        entry = request.app[INTEGRATION_CATALOG_KEY].get(body.get("slug", ""))
         if entry is None or entry.driver_id != "remote.mcp":
             raise ValueError("Choose an MCP integration.")
         if not body.get("label", "").strip():
             raise ValueError("Connection name is required.")
-        if entry.slug == "slack":
-            # An organization supplies its public client ID. Endpoint, issuer
-            # and scope policy remain pinned; no shared development identity.
+        if preset := entry.mcp_preset:
             if set(body) - {"slug", "label", "client_id", "reconnect_id"}:
-                raise ValueError("Slack sign-in settings cannot be overridden.")
+                raise ValueError(f"{entry.title} sign-in settings cannot be overridden.")
             client_id = body.get("client_id", "").strip()
-            if not re.fullmatch(r"[0-9]+\.[0-9]+", client_id):
-                return error_response("BAD_REQUEST", "Enter the Client ID from your internal Slack app’s Basic Information page.")
-            body.update(endpoint=SLACK_MCP_ENDPOINT, issuer=SLACK_MCP_ISSUER,
-                        client_id=client_id, scopes=" ".join(SLACK_MCP_SCOPES))
+            if not re.fullmatch(preset.client_id_pattern, client_id):
+                return error_response("BAD_REQUEST", preset.client_id_help)
+            body.update(endpoint=preset.endpoint, issuer=preset.issuer,
+                        client_id=client_id, scopes=" ".join(preset.scopes))
         elif not body.get("endpoint"):
             raise ValueError("Server URL is required.")
         if body.get("reconnect_id"):

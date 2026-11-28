@@ -1,7 +1,6 @@
 """Google protocol adapter; setup lifetime and persistence belong to the coordinator."""
 
 import asyncio
-import os
 import secrets
 from dataclasses import dataclass
 from datetime import UTC
@@ -12,8 +11,6 @@ from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 from brokering import BrokerConnectionData
 from .._models import BrowserAuthorization, PreparedConnection, SetupError
 
-# Google's expanded scope URIs differ from requested shorthand aliases.
-os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 

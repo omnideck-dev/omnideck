@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from brokering import build_integration_catalog
+from brokering import CUSTOM_MCP
 
 from tests.unit.server.support import FakeSupervisor
 
@@ -36,15 +36,12 @@ class Adapter:
 
 
 @pytest.fixture
-def server(start_server, monkeypatch):
-    monkeypatch.setenv("OMNIDECK_EXTERNAL_URL", "http://localhost:9000")
-
+def server(start_server):
     async def start(adapter=None):
         adapter = adapter or Adapter()
-        catalog = build_integration_catalog()
         client = await start_server(
             supervisor=FakeSupervisor(add={"id": "saved"}), mcp_oauth_adapter=adapter,
-            integration_catalog=lambda: catalog,
+            integration_catalog={"mcp": CUSTOM_MCP}, external_url="http://localhost:9000",
         )
         response = await client.post(f"{MCP}/oauth/start", json={
             "slug": "mcp", "label": "Remote", "endpoint": "https://provider.example/mcp",

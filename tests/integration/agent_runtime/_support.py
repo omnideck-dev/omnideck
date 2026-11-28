@@ -140,6 +140,7 @@ class Harness:
             settings=self.settings, profiles=self.profiles, skills=self.skills,
             conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
             providers=HarnessProviders(self), integrations=FakeIntegrationService(),
+            integration_catalog={}, external_url=None,
         )
 
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):

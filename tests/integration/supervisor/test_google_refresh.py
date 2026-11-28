@@ -9,7 +9,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from brokering import SupervisorError
-from brokering import build_integration_catalog
+from brokering import STANDARD_INTEGRATIONS
 from tests.integration.supervisor.support import ask, broker_pid, running
 
 SCOPE = "https://www.googleapis.com/auth/gmail.modify"
@@ -32,7 +32,7 @@ async def token_server(responses):
 
 @asynccontextmanager
 async def google_supervisor(tmp_path, endpoint):
-    catalog = {"google_workspace": build_integration_catalog()["google_workspace"]}
+    catalog = {entry.slug: entry for entry in STANDARD_INTEGRATIONS if entry.slug == "google_workspace"}
     async with running(tmp_path, catalog, google_token_endpoints=frozenset({endpoint})) as sup:
         yield sup
 

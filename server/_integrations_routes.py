@@ -15,7 +15,6 @@ from typing import Any
 
 from aiohttp import web
 
-from brokering import integration_catalog
 from brokering import model_provider_catalog
 from brokering import operation_descriptors
 from brokering import SupervisorError
@@ -96,7 +95,7 @@ async def handle_list_integrations(request: web.Request) -> web.Response:
 async def handle_integration_catalog(request: web.Request) -> web.Response:
     """Return the safe, authoritative native integration catalog projection."""
     entries = []
-    for entry in request.app[INTEGRATION_CATALOG_KEY]().values():
+    for entry in request.app[INTEGRATION_CATALOG_KEY].values():
         operation_ids = entry.operations | frozenset().union(*entry.scope_operations.values())
         public_entry = {
             "id": entry.slug,
@@ -341,7 +340,7 @@ def register_integrations_routes(
     app: web.Application,
     *,
     supervisor: SupervisorCall = supervisor_call,
-    catalog: IntegrationCatalog = integration_catalog,
+    catalog: IntegrationCatalog,
 ) -> None:
     """Register ``/api/integrations`` CRUD routes on the application."""
     app[SUPERVISOR_CALL_KEY] = supervisor

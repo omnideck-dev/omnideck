@@ -37,7 +37,6 @@ from settings import SettingsFile, load_config
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
 from skills import SkillStore
 from tool_catalog import tool_categories
-from brokering import integration_catalog as default_integration_catalog
 from providers import ProviderSource, VisionModel
 from server._provider_lookup import PROVIDERS_KEY
 from scheduling import Scheduler
@@ -139,17 +138,19 @@ def create_app(
     artifacts: ArtifactStore,
     providers: ProviderSource,
     integrations: IntegrationService,
+    integration_catalog: IntegrationCatalog,
+    external_url: str | None,
     supervisor: SupervisorCall = supervisor_call,
     generate_title: Callable[[str], Awaitable[str]] | None = None,
     mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
-    integration_catalog: IntegrationCatalog = default_integration_catalog,
     google_auth_uri: str = GOOGLE_AUTH_URI,
     google_token_uri: str = GOOGLE_TOKEN_URI,
     ui_dist_dir: Path = UI_DIST_DIR,
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
-    The stores, the provider registry and the integration service are required. Every other service
+    The stores, the provider registry, the integration service, the integration
+    catalog and the external address are required. Every other service
     argument left as ``None`` is built here, and every function argument
     defaults to the real one.
 
@@ -168,10 +169,11 @@ def create_app(
         artifacts: The index of files agents sent.
         providers: Hands out configured LLM provider clients by name.
         integrations: Lists and invokes the user's connected integrations.
+        integration_catalog: The integrations a user can connect.
+        external_url: The address the user's browser reaches this app at, or None when there is none.
         supervisor: Sends one request to the connection supervisor.
         generate_title: Turns a chat's first message into its title.
         mcp_oauth_adapter: Builds the sign-in adapter for an MCP server's settings.
-        integration_catalog: Lists the integrations a user can connect.
         google_auth_uri: Google's address where the user grants access.
         google_token_uri: Google's address that trades a sign-in code for tokens.
         ui_dist_dir: Folder holding the built browser application.
@@ -287,7 +289,7 @@ def create_app(
     register_integrations_routes(app, supervisor=supervisor, catalog=integration_catalog)
     register_oauth_routes(
         app, supervisor=supervisor, mcp_adapter=mcp_oauth_adapter, catalog=integration_catalog,
-        google_auth_uri=google_auth_uri, google_token_uri=google_token_uri,
+        external_url=external_url, google_auth_uri=google_auth_uri, google_token_uri=google_token_uri,
     )
 
     # Container file serving — lets the frontend (and agent-authored HTML) reference

@@ -75,7 +75,8 @@ def integration_app(tmp_path_factory, monkeypatch):
             providers=providers,
             integrations=integrations,
             supervisor=ask_supervisor,
-            integration_catalog=lambda: public_catalog,
+            integration_catalog=public_catalog,
+            external_url=None,
             **app_args,
         )
         try:

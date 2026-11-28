@@ -29,8 +29,16 @@ import signal
 import sys
 from pathlib import Path
 
-from brokering import PROCESS_UMASK, disable_core_dumps
-from supervisor._default_catalog import DEFAULT_CATALOG
+from brokering import (
+    CUSTOM_MCP,
+    PROCESS_UMASK,
+    SLACK_MCP,
+    STANDARD_INTEGRATIONS,
+    TEST_INTEGRATION,
+    CatalogEntry,
+    disable_core_dumps,
+    model_provider_catalog,
+)
 from supervisor._lifecycle import Supervisor
 from supervisor._types import HostPath
 
@@ -69,6 +77,15 @@ def _build_host_paths() -> dict[str, HostPath]:
     }
 
 
+def _build_catalog() -> dict[str, CatalogEntry]:
+    entries = list(STANDARD_INTEGRATIONS)
+    if os.environ.get("OMNIDECK_ENABLE_TEST_INTEGRATIONS", "").strip().lower() in {"1", "true", "yes", "on"}:
+        entries.append(TEST_INTEGRATION)
+    if os.environ.get("OMNIDECK_EXTERNAL_URL"):
+        entries += [SLACK_MCP, CUSTOM_MCP]
+    return {**{entry.slug: entry for entry in entries}, **model_provider_catalog()}
+
+
 async def _run() -> int:
     vault_dir = Path(os.environ.get("SUPERVISOR_VAULT_DIR", _DEFAULT_VAULT_DIR))
     app_sock_path = Path(os.environ.get("SUPERVISOR_APP_SOCK", _DEFAULT_APP_SOCK))
@@ -79,7 +96,7 @@ async def _run() -> int:
         app_sock_path=app_sock_path,
         sockets_dir=sockets_dir,
         host_paths=_build_host_paths(),
-        catalog=DEFAULT_CATALOG,
+        catalog=_build_catalog(),
     )
     await sup.start()
 

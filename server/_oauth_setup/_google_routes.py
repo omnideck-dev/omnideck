@@ -59,7 +59,7 @@ async def start(request: web.Request) -> web.Response:
         slug = _require_str(body, "slug")
     except _StringRequired as exc:
         return error_response("BAD_REQUEST", str(exc))
-    catalog_entry = request.app[INTEGRATION_CATALOG_KEY]().get(slug)
+    catalog_entry = request.app[INTEGRATION_CATALOG_KEY].get(slug)
     if catalog_entry is None or not catalog_entry.scope_operations:
         return error_response(
             "BAD_REQUEST",

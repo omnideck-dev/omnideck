@@ -7,10 +7,10 @@ Importing this package does not initialize the supervisor or load catalogs.
 """
 
 from ._broker_client import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, IntegrationWriteDenied, call_broker
-from ._integration_catalog import MCP_DRIVER, SLACK_MCP_ENDPOINT, SLACK_MCP_ISSUER, SLACK_MCP_SCOPES, build_integration_catalog, integration_catalog, slack_app_manifest
+from ._integration_catalog import CUSTOM_MCP, MCP_DRIVER, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION, slack_app_manifest
 from ._model_provider_catalog import ModelProviderCatalogEntry, model_provider_catalog
 from ._catalog import CatalogEntry
-from ._catalog_types import IntegrationCatalogEntry, OperationDisplayGroup
+from ._catalog_types import IntegrationCatalogEntry, MCPPreset, OperationDisplayGroup
 from ._connection_data import BrokerConnectionData
 from ._discovery import DiscoveredOperation, mcp_operation_id, parse_discovered_operations
 from ._drivers import BrokerDriver, HostPathBinding
@@ -37,6 +37,7 @@ __all__ = [
     "BrokerDriver",
     "BrokerSessionSlot",
     "CLEAN_SHUTDOWN",
+    "CUSTOM_MCP",
     "CatalogEntry",
     "CredentialRejected",
     "DiscoveredOperation",
@@ -48,6 +49,7 @@ __all__ = [
     "IntegrationPermissionDenied",
     "IntegrationWriteDenied",
     "MCPFailure",
+    "MCPPreset",
     "MCPRequestError",
     "MCP_DRIVER",
     "ModelProviderCatalogEntry",
@@ -59,15 +61,14 @@ __all__ = [
     "PROCESS_UMASK",
     "PersistentOAuthProvider",
     "RpcError",
-    "SLACK_MCP_ENDPOINT",
-    "SLACK_MCP_ISSUER",
-    "SLACK_MCP_SCOPES",
+    "SLACK_MCP",
+    "STANDARD_INTEGRATIONS",
     "SOCKET_MODE",
     "SupervisorError",
+    "TEST_INTEGRATION",
     "TOOL_CALL_SECONDS",
     "UNKNOWN_OUTCOME",
     "VAULT_FILE_MODE",
-    "build_integration_catalog",
     "call_broker",
     "call_supervisor",
     "capture_connection_fields",
@@ -76,7 +77,6 @@ __all__ = [
     "disable_core_dumps",
     "discover",
     "env_required",
-    "integration_catalog",
     "mcp_error_boundary",
     "mcp_http_client",
     "mcp_operation_id",

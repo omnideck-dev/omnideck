@@ -1,6 +1,6 @@
 # Integrations — Follow-Up Work
 
-> Consolidated plan for what's deferred from `integrations-v1`. The shipped surface is documented in [`docs/integrations.md`](../docs/integrations.md); this file is for what's *next*.
+> Consolidated plan for what's deferred from `integrations-v1`. This file is for what's *next*.
 
 The v1 PR shipped:
 

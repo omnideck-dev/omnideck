@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from agents import AgentProfileStore
+from brokering import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from integrations import IntegrationConnectionCache
@@ -62,6 +63,8 @@ def start_server(aiohttp_client, settings, profiles, skills, conversation_files,
     async def start(**dependencies):
         dependencies.setdefault("integrations", FakeIntegrationService())
         dependencies.setdefault("integration_cache", IntegrationConnectionCache(dependencies["integrations"]))
+        dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})
+        dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
         dependencies.setdefault("providers", StubProviders())
         dependencies.setdefault("settings", settings)

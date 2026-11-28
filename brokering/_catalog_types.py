@@ -18,6 +18,17 @@ class OperationDisplayGroup:
 
 
 @dataclass(frozen=True)
+class MCPPreset:
+    """Sign-in settings an MCP integration pins so a user supplies only a client ID."""
+
+    endpoint: str
+    issuer: str
+    scopes: tuple[str, ...]
+    client_id_pattern: str
+    client_id_help: str
+
+
+@dataclass(frozen=True)
 class IntegrationCatalogEntry:
     """An installable integration preset backed by a broker driver."""
 
@@ -30,6 +41,7 @@ class IntegrationCatalogEntry:
     operations: frozenset[str] = frozenset()
     scope_operations: dict[str, frozenset[str]] = field(default_factory=dict)
     operation_groups: tuple[OperationDisplayGroup, ...] = ()
+    mcp_preset: MCPPreset | None = None
     kind: Literal["integration"] = "integration"
 
     @property

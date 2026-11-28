@@ -6,7 +6,7 @@ import pytest
 
 from brokering import BrokerDriver, CatalogEntry, HostPathBinding, IntegrationCatalogEntry, OperationDisplayGroup, model_provider_catalog
 from supervisor import HostPath, Supervisor
-from brokering import build_integration_catalog
+from brokering import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION
 
 
 def downloads(tmp_path: Path) -> dict[str, HostPath]:
@@ -25,12 +25,9 @@ def supervisor(tmp_path: Path, catalog: dict[str, CatalogEntry], host_paths: dic
     )
 
 
-@pytest.mark.parametrize("include_test_integrations", [False, True])
-async def test_default_catalog_starts(tmp_path: Path, include_test_integrations: bool) -> None:
-    catalog = {
-        **build_integration_catalog(include_test_integrations=include_test_integrations),
-        **model_provider_catalog(),
-    }
+async def test_full_catalog_starts(tmp_path: Path) -> None:
+    entries = (*STANDARD_INTEGRATIONS, TEST_INTEGRATION, SLACK_MCP, CUSTOM_MCP)
+    catalog = {**{entry.slug: entry for entry in entries}, **model_provider_catalog()}
     sup = supervisor(tmp_path, catalog, downloads(tmp_path))
     await sup.start()
     await sup.stop()

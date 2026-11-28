@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from brokering import SLACK_MCP_SCOPES, build_integration_catalog
+from brokering import CUSTOM_MCP, MCP_DRIVER, SLACK_MCP, IntegrationCatalogEntry, MCPPreset
 
 from tests.unit.server.support import FakeSupervisor
 
@@ -35,21 +35,17 @@ class Adapters:
         return SimpleNamespace(prepare=prepare)
 
 
-@pytest.fixture(autouse=True)
-def external_url(monkeypatch):
-    monkeypatch.setenv("OMNIDECK_EXTERNAL_URL", "http://localhost:9000")
-    # Even a leftover preview env var must not select a shared registration.
-    monkeypatch.setenv("OMNIDECK_SLACK_CLIENT_ID", "old-shared-registration")
+SLACK_MCP_SCOPES = SLACK_MCP.mcp_preset.scopes
 
 
 @pytest.fixture
 def server(start_server):
-    async def start(supervisor=None, adapters=None):
-        catalog = build_integration_catalog()
+    async def start(supervisor=None, adapters=None, external_url="http://localhost:9000"):
         return await start_server(
             supervisor=supervisor or FakeSupervisor(),
             mcp_oauth_adapter=adapters or Adapters(),
-            integration_catalog=lambda: catalog,
+            integration_catalog={"slack": SLACK_MCP, "mcp": CUSTOM_MCP},
+            external_url=external_url,
         )
     return start
 
@@ -74,6 +70,27 @@ async def test_slack_setup_uses_organization_client_id(server):
     assert manifest["settings"]["is_mcp_enabled"] is True
     assert "client_secret" not in str(settings)
     assert "client_id" not in settings
+
+
+async def test_setup_pins_the_preset_of_the_given_entry(start_server):
+    preset = MCPPreset(
+        endpoint="https://mcp.example.com/mcp", issuer="https://mcp.example.com", scopes=("read", "write"),
+        client_id_pattern=r"ex-[0-9]+", client_id_help="Enter your Example client ID.",
+    )
+    entry = IntegrationCatalogEntry("example", "Example", "", "Custom", MCP_DRIVER, mcp_preset=preset)
+    adapters = Adapters()
+    http = await start_server(
+        supervisor=FakeSupervisor(), mcp_oauth_adapter=adapters,
+        integration_catalog={"example": entry}, external_url="http://llm1:9094",
+    )
+    rejected = await http.post(f"{MCP}/oauth/start", json={"slug": "example", "label": "Work", "client_id": "123.456"})
+    assert (await rejected.json())["error"]["message"] == "Enter your Example client ID."
+    response = await http.post(f"{MCP}/oauth/start", json={"slug": "example", "label": "Work", "client_id": "ex-7"})
+    assert response.status == 200
+    assert adapters.settings == [{
+        "slug": "example", "label": "Work", "client_id": "ex-7",
+        "endpoint": "https://mcp.example.com/mcp", "issuer": "https://mcp.example.com", "scopes": "read write",
+    }]
 
 
 def test_slack_scope_policy_covers_the_reviewed_mcp_catalog():
@@ -147,11 +164,10 @@ async def test_reconnect_settings_failure_is_not_a_silent_reset(server):
 
 
 @pytest.mark.parametrize("origin", ["http://llm1:9094", "https://llm1.example.ts.net"])
-async def test_configured_remote_callback_completes_setup_and_rejects_wrong_host_and_replay(server, monkeypatch, origin):
-    monkeypatch.setenv("OMNIDECK_EXTERNAL_URL", origin)
+async def test_configured_remote_callback_completes_setup_and_rejects_wrong_host_and_replay(server, origin):
     redirect_uri = origin + "/api/integrations/mcp/oauth/callback"
     supervisor = FakeSupervisor(add={"id": "saved"})
-    http = await server(supervisor=supervisor)
+    http = await server(supervisor=supervisor, external_url=origin)
     # A proxy's forwarded headers or an arbitrary Host cannot select the redirect.
     headers = {"Host": "other.example", "X-Forwarded-Host": "other.example", "X-Forwarded-Proto": "http"}
     settings = await (await http.get(f"{MCP}/connection-settings", headers=headers)).json()

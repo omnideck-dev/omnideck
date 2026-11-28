@@ -6,12 +6,11 @@ credentials belong to the supervisor, not to this catalog.
 
 from __future__ import annotations
 
-import os
-
 from brokering._drivers import BrokerDriver, HostPathBinding
 from brokering._operations import OPERATIONS_BY_GROUP
 
 from brokering._catalog_types import IntegrationCatalogEntry, OperationDisplayGroup
+from ._slack import SLACK_MCP_PRESET
 
 MCP_DRIVER = BrokerDriver(
     id="remote.mcp",
@@ -118,7 +117,7 @@ _HTTP = IntegrationCatalogEntry(
     operations=OPERATIONS_BY_GROUP["http"],
 )
 
-_TEST = IntegrationCatalogEntry(
+TEST_INTEGRATION = IntegrationCatalogEntry(
     slug="test",
     title="Test Integration",
     description="Deterministic local integration for development and testing",
@@ -171,48 +170,26 @@ _GOOGLE_WORKSPACE = IntegrationCatalogEntry(
 )
 
 
-_STANDARD_CATALOG_ENTRIES: tuple[IntegrationCatalogEntry, ...] = (
+STANDARD_INTEGRATIONS: tuple[IntegrationCatalogEntry, ...] = (
     _ICLOUD,
     _GMAIL,
     _GOOGLE_WORKSPACE,
     _HTTP,
 )
 
-_MCP_ENTRIES = (
-    IntegrationCatalogEntry(slug="slack", title="Slack", description="Search and work with your Slack workspace",
-                            category="Communication", driver=MCP_DRIVER),
-    IntegrationCatalogEntry(slug="mcp", title="MCP server", description="Connect tools from a remote service",
-                            category="Custom", driver=MCP_DRIVER),
+SLACK_MCP = IntegrationCatalogEntry(
+    slug="slack",
+    title="Slack",
+    description="Search and work with your Slack workspace",
+    category="Communication",
+    driver=MCP_DRIVER,
+    mcp_preset=SLACK_MCP_PRESET,
 )
 
-TEST_INTEGRATIONS_ENV = "OMNIDECK_ENABLE_TEST_INTEGRATIONS"
-
-
-def test_integrations_enabled() -> bool:
-    """Whether development-only integration catalog entries are enabled."""
-    return os.environ.get(TEST_INTEGRATIONS_ENV, "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
-
-
-def build_integration_catalog(*, include_test_integrations: bool | None = None) -> dict[str, IntegrationCatalogEntry]:
-    """Build the process catalog, optionally including deterministic test entries."""
-    include_test = test_integrations_enabled() if include_test_integrations is None else include_test_integrations
-    entries = _STANDARD_CATALOG_ENTRIES + ((_TEST,) if include_test else ())
-    # Do not offer consent until the runtime supplies its trusted host callback
-    # address. Container-internal ports and arbitrary request Host headers are
-    # not a safe substitute for the published desktop address.
-    if os.environ.get("OMNIDECK_EXTERNAL_URL"):
-        entries += _MCP_ENTRIES
-    return {entry.slug: entry for entry in entries}
-
-
-_DEFAULT_INTEGRATIONS = build_integration_catalog()
-
-
-def integration_catalog() -> dict[str, IntegrationCatalogEntry]:
-    """Return tool presets enabled for this process."""
-    return dict(_DEFAULT_INTEGRATIONS)
+CUSTOM_MCP = IntegrationCatalogEntry(
+    slug="mcp",
+    title="MCP server",
+    description="Connect tools from a remote service",
+    category="Custom",
+    driver=MCP_DRIVER,
+)
