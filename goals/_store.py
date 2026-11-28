@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
-from typing import ClassVar
 
 from pydantic import ValidationError
 
@@ -65,21 +64,17 @@ class _Memory:
 class GoalStore:
     """Persist goals as readable files inside their chats' folders.
 
-    Active chats' goals are also kept in memory, shared by every store on the
-    same folder: unfinished goals, which chat each goal belongs to, and each
-    chat's newest goal. The scheduler and live updates read memory, not files.
+    Active chats' goals are also kept in memory: unfinished goals, which chat
+    each goal belongs to, and each chat's newest goal. The scheduler and live
+    updates read memory, not files.
     """
-
-    _locks: ClassVar[dict[Path, RLock]] = {}
-    _memories: ClassVar[dict[Path, _Memory]] = {}
-    _locks_guard: ClassVar[RLock] = RLock()
 
     def __init__(self, base_dir: Path, *, clock: Callable[[], datetime] = _utc_clock) -> None:
         self._clock = clock
         self._observers: list[Callable[[Goal, builtins.list[GoalHistoryEntry]], None]] = []
         self._base = base_dir.resolve()
-        with self._locks_guard:
-            self._lock = self._locks.setdefault(self._base, RLock())
+        self._lock = RLock()
+        self._memory_cache: _Memory | None = None
         with self._lock:
             self._files = GoalFiles(self._base)
 
@@ -94,13 +89,13 @@ class GoalStore:
             memory = _Memory()
             for goal in self._files.active():
                 self._index(memory, goal)
-            self._memories[self._base] = memory
+            self._memory_cache = memory
 
     def _memory(self) -> _Memory:
         with self._lock:
-            if self._base not in self._memories:
+            if self._memory_cache is None:
                 self.load()
-            return self._memories[self._base]
+            return self._memory_cache
 
     def _open(self) -> dict[str, Goal]:
         return self._memory().open
