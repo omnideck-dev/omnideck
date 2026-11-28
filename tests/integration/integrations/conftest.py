@@ -7,7 +7,6 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from agents import AgentProfileStore
-from artifacts import ArtifactStore
 from brokering import call_supervisor
 from conversations import ConversationFiles
 from routines import FileRoutineStore
@@ -16,9 +15,9 @@ from supervisor import Supervisor
 from settings import SettingsFile
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import VisionModel
-from server import create_app
+from server import build_app
 
-from tests.unit.server.support import HEADERS, StubProviders, app_config, fill_services
+from tests.unit.server.support import HEADERS, StubProviders, app_config
 
 from .fixtures._host_paths import make_host_paths
 
@@ -59,24 +58,23 @@ def integration_app(tmp_path_factory):
         routine_store = FileRoutineStore(home / "routines", delete_history=conversation_files.delete_conversation)
         settings = SettingsFile(home)
         providers = StubProviders()
-        app = create_app(**fill_services(dict(
+        app = build_app(
+            config,
             integration_cache=cache,
             settings=settings,
             profiles=profiles,
             skills=skills,
             conversation_files=conversation_files,
-            artifacts=ArtifactStore(home / "artifacts", root / "vc"),
             routine_store=routine_store,
             providers=providers,
             integrations=integrations,
             supervisor=ask_supervisor,
             integration_catalog=public_catalog,
             external_url=None,
-            config=config,
             ollama_host=None,
             routine_notifier=None,
             **app_args,
-        )))
+        )
         try:
             async with TestClient(TestServer(app), headers=HEADERS) as client:
                 yield SimpleNamespace(

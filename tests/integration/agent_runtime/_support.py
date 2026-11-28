@@ -20,8 +20,8 @@ from tool_catalog import ToolCategory
 from conversations import ConversationFiles
 from goals import GoalStore
 from providers import FakeProvider
-from tests.unit.server.support import FakeIntegrationService, fill_services, supervisor_not_running
-from server import create_app
+from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
+from server import build_app
 from routines import FileRoutineStore
 
 
@@ -140,7 +140,7 @@ class Harness:
             settings=self.settings, profiles=self.profiles, skills=self.skills,
             conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
             providers=HarnessProviders(self), integrations=FakeIntegrationService(),
-            integration_catalog={}, external_url=None, config=self.config, ollama_host=None,
+            integration_catalog={}, external_url=None, ollama_host=None,
             routine_notifier=None, supervisor=supervisor_not_running,
         )
 
@@ -189,7 +189,7 @@ def app_for(h, **services):
     """The real application wired to the harness runtime and stores."""
     services.setdefault("agent_runtime", h.manager)
     services.setdefault("goal_store", h.goals)
-    return create_app(**fill_services({**h.stores(), **services}))
+    return build_app(h.config, **{**h.stores(), **services})
 
 
 SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}

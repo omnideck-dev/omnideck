@@ -11,12 +11,12 @@ from brokering import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from routines import FileRoutineStore
-from server import create_app
+from server import build_app
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
 
 from tests.unit.server.support import (
-    HEADERS, FakeIntegrationService, StubProviders, app_config, fill_services, supervisor_not_running,
+    HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running,
 )
 
 
@@ -64,10 +64,9 @@ def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> File
 
 @pytest.fixture
 def start_server(aiohttp_client, config, settings, profiles, skills, conversation_files, artifacts, routine_store):
-    """Start ``create_app`` with test doubles and every store on the test's temp folder."""
+    """Start the app with test doubles and every store on the test's temp folder."""
 
-    async def start(**dependencies):
-        dependencies.setdefault("config", config)
+    async def start(config=config, **dependencies):
         dependencies.setdefault("ollama_host", None)
         dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
@@ -81,7 +80,7 @@ def start_server(aiohttp_client, config, settings, profiles, skills, conversatio
         dependencies.setdefault("conversation_files", conversation_files)
         dependencies.setdefault("artifacts", artifacts)
         dependencies.setdefault("routine_store", routine_store)
-        return await aiohttp_client(create_app(**fill_services(dependencies)), headers=HEADERS)
+        return await aiohttp_client(build_app(config, **dependencies), headers=HEADERS)
 
     return start
 
