@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -72,7 +73,7 @@ async def no_tool_categories(_connections):
     return {}
 
 
-def runtime_for(tmp_path, store, enabled=lambda: True) -> AgentRuntime:
+def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRuntime:
     factory = AgentFactory(
         profiles=AgentProfileStore(tmp_path / "agent_profiles"),
         skills=SkillStore(tmp_path / "skills"),
@@ -83,6 +84,7 @@ def runtime_for(tmp_path, store, enabled=lambda: True) -> AgentRuntime:
     runner = AgentRunner(
         factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),
         browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1,
+        executor=AgentExecutor if execute is None else lambda: SimpleNamespace(execute=execute),
     )
     return make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)])
 
@@ -106,15 +108,14 @@ def goal_events(tmp_path, conversation_id: str) -> list[dict]:
     return [event for event in conversation_files(tmp_path).load_events(conversation_id) if event["type"] == "goal"]
 
 
-async def tools_for_chat_turn(tmp_path, monkeypatch, store, conversation_id, enabled=lambda: True) -> set[str]:
+async def tools_for_chat_turn(tmp_path, store, conversation_id, enabled=lambda: True) -> set[str]:
     seen: list[set[str]] = []
 
-    async def execute(self, **kwargs):
+    async def execute(**kwargs):
         seen.append({tool.__name__ for tool in kwargs["capabilities"].tools})
         return ExecutionResult("success", output="Here is where things stand.")
 
-    monkeypatch.setattr(AgentExecutor, "execute", execute)
-    runtime = runtime_for(tmp_path, store, enabled)
+    runtime = runtime_for(tmp_path, store, enabled, execute=execute)
     try:
         assert (await chat(runtime, conversation_id)).status == "success"
     finally:
@@ -122,11 +123,11 @@ async def tools_for_chat_turn(tmp_path, monkeypatch, store, conversation_id, ena
     return seen[0]
 
 
-async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, monkeypatch, store):
+async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, store):
     goal = store.create("runner-goal-tools", "Organize household appointments")
     seen = []
 
-    async def execute(self, **kwargs):
+    async def execute(**kwargs):
         context = kwargs["context"]
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
         if context.parent_execution_id is not None:
@@ -144,8 +145,7 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, m
         seen.append(("root", set(tools)))
         return ExecutionResult("success", output="Appointments arranged")
 
-    monkeypatch.setattr(AgentExecutor, "execute", execute)
-    runtime = runtime_for(tmp_path, store)
+    runtime = runtime_for(tmp_path, store, execute=execute)
     try:
         handle = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "profile-1"))
         assert (await handle.wait()).status == "success"
@@ -159,39 +159,38 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, m
         await runtime.close()
 
 
-async def test_chat_turn_on_paused_goal_gets_all_goal_tools(tmp_path, monkeypatch, store):
+async def test_chat_turn_on_paused_goal_gets_all_goal_tools(tmp_path, store):
     goal = store.create("runner-paused-goal", "Arrange appointments")
     store.pause(goal.id)
-    assert GOAL_TOOLS <= await tools_for_chat_turn(tmp_path, monkeypatch, store, goal.conversation_id)
+    assert GOAL_TOOLS <= await tools_for_chat_turn(tmp_path, store, goal.conversation_id)
     saved = store.get(goal.id)
     assert saved.paused and saved.next == goal.next and saved.claim is None
 
 
-async def test_chat_turn_on_error_goal_gets_all_goal_tools(tmp_path, monkeypatch, store):
+async def test_chat_turn_on_error_goal_gets_all_goal_tools(tmp_path, store):
     goal = failed(store, store.create("runner-error-goal", "Arrange appointments"))
-    assert GOAL_TOOLS <= await tools_for_chat_turn(tmp_path, monkeypatch, store, goal.conversation_id)
+    assert GOAL_TOOLS <= await tools_for_chat_turn(tmp_path, store, goal.conversation_id)
     assert store.get(goal.id).next == goal.next
 
 
-async def test_chat_turn_on_done_goal_gets_only_read_tools(tmp_path, monkeypatch, store):
+async def test_chat_turn_on_done_goal_gets_only_read_tools(tmp_path, store):
     done = completed(store, store.create("runner-done-goal", "Arrange appointments"))
-    tools = await tools_for_chat_turn(tmp_path, monkeypatch, store, done.conversation_id)
+    tools = await tools_for_chat_turn(tmp_path, store, done.conversation_id)
     assert tools & GOAL_TOOLS == {"read_goal", "read_goal_history"}
     assert store.get(done.id).next == done.next
 
 
-async def test_chat_turn_gets_no_goal_tools_while_goals_are_off(tmp_path, monkeypatch, store):
+async def test_chat_turn_gets_no_goal_tools_while_goals_are_off(tmp_path, store):
     goal = store.create("runner-goals-off", "Arrange appointments")
-    tools = await tools_for_chat_turn(tmp_path, monkeypatch, store, goal.conversation_id, enabled=lambda: False)
+    tools = await tools_for_chat_turn(tmp_path, store, goal.conversation_id, enabled=lambda: False)
     assert not tools & GOAL_TOOLS
     assert store.get(goal.id) == goal
 
 
-async def test_wake_run_is_stopped_while_goals_are_off(tmp_path, monkeypatch, store):
+async def test_wake_run_is_stopped_while_goals_are_off(tmp_path, store):
     goal = store.create("runner-wake-off", "Arrange appointments")
     execute = AsyncMock(return_value=ExecutionResult("success"))
-    monkeypatch.setattr(AgentExecutor, "execute", execute)
-    runtime = runtime_for(tmp_path, store, enabled=lambda: False)
+    runtime = runtime_for(tmp_path, store, enabled=lambda: False, execute=execute)
     try:
         assert (await wake(runtime, store, goal)).status == "stopped"
         execute.assert_not_awaited()

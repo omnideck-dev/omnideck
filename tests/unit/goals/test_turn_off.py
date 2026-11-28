@@ -105,10 +105,10 @@ async def test_turn_off_reads_no_goal_files(setup, monkeypatch):
     assert (await handle.wait()).status == "stopped"
 
 
-async def test_turn_off_stops_a_run_when_an_ended_goal_file_is_unreadable(setup, caplog):
+async def test_turn_off_stops_a_run_when_an_ended_goal_file_is_unreadable(setup, caplog, tmp_path):
     store, runtime, runner, enabled = setup
     ended = completed(store, create(store, "old"))
-    broken = store._base / "old" / "goals" / ended.id / "goal.json"
+    broken = tmp_path / "goals" / "old" / "goals" / ended.id / "goal.json"
     broken.write_text("{")
     goal = create(store)
     handle = await runtime.start(AgentRunRequest("chat", "Hi", None, "assistant"))

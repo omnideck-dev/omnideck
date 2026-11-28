@@ -69,7 +69,7 @@ def test_revised_question_rejects_stale_and_cross_chat_answers_atomically(owner)
     assert any(entry["data"].get("question") == "Which insurance plan?" for entry in store.read_history(goal.id)["entries"])
 
 
-def test_uncertain_answer_can_be_reviewed_and_withdrawn_question_keeps_history(owner):
+def test_uncertain_answer_can_be_reviewed_and_withdrawn_question_keeps_history(owner, tmp_path):
     store, goal = owner
     change(store, goal, insurance())
     submit(store, goal, [{"question_id": "insurance", "question_revision": 1, "answer": "Not sure"}])
@@ -77,7 +77,7 @@ def test_uncertain_answer_can_be_reviewed_and_withdrawn_question_keeps_history(o
     assert goal.questions[0].reviewed_answer_count == 1
     choose(store, goal, action="wait_for_input", question_ids=["insurance"])
     goal = change(store, goal, GoalQuestionChange(id="insurance", status="withdrawn"))
-    restored = GoalStore(store._base).get(goal.id)
+    restored = GoalStore(tmp_path).get(goal.id)
     assert [(item.id, item.status) for item in restored.questions] == [("insurance", "withdrawn")]
     assert restored.next.question_ids == []
     assert store.question(goal.id, "insurance").status == "withdrawn"

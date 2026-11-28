@@ -206,7 +206,7 @@ async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Pa
     await runner.entered.wait()
     await runtime.close()
     assert store.get(goal.id).claim is not None
-    restarted = GoalStore(store._base)
+    restarted = GoalStore(tmp_path / "goals")
     recovered = restarted.recover_claims()
     assert len(recovered) == 1
     assert recovered[0].next.id == goal.next.id

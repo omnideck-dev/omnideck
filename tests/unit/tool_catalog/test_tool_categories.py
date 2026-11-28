@@ -37,6 +37,8 @@ _STATIC_IDS = {
 def _isolate(monkeypatch):
     """Default: all flags on, no integrations connected."""
     _set_flags(monkeypatch, desktop=True)
+    yield
+    load_config.cache_clear()
 
 
 def _set_flags(monkeypatch, *, desktop: bool):

@@ -26,14 +26,14 @@ def test_constructor_initializes_file_store_without_creating_goals(tmp_path):
     assert list(path.iterdir()) == []
 
 
-def test_new_goal_is_saved_with_a_planned_wake_due_now(store):
+def test_new_goal_is_saved_with_a_planned_wake_due_now(store, tmp_path):
     goal = create(store)
-    saved = json.loads((store._base / "chat" / "goals" / goal.id / "goal.json").read_text())
+    saved = json.loads((tmp_path / "session-goals" / "chat" / "goals" / goal.id / "goal.json").read_text())
     assert saved["next"]["kind"] == "wake"
     assert saved["next"]["reason"] == "planned"
     assert saved["paused"] is False and saved["claim"] is None and saved["note"] == ""
     assert not {"status", "status_reason", "next_action", "resume_at", "wake_id", "known_facts"} & saved.keys()
-    fresh = GoalStore(store._base)
+    fresh = GoalStore(tmp_path / "session-goals")
     assert fresh.current("chat") == goal
     assert fresh.due() == [goal]
     with pytest.raises(GoalConflictError):
@@ -136,12 +136,12 @@ def test_ended_goal_refuses_edits_and_resume(store):
         store.pause(goal.id)
 
 
-def test_deleting_a_conversation_removes_only_its_goals(store):
+def test_deleting_a_conversation_removes_only_its_goals(store, tmp_path):
     goal = create(store)
     store.cancel(goal.id)
     create(store)
     unrelated = create(store, "other")
-    found = store.delete_conversation("chat", lambda: shutil.rmtree(store._base / "chat") is None)
+    found = store.delete_conversation("chat", lambda: shutil.rmtree(tmp_path / "session-goals" / "chat") is None)
     assert found
     assert store.history("chat") == []
     assert store.list() == [unrelated]
@@ -164,11 +164,11 @@ def test_due_and_wakes_list_only_unpaused_unclaimed_wakes(store):
     assert not {paused.id, asking.id, broken.id, done.id} & {goal.id for goal in store.due(future(days=2))}
 
 
-def test_due_does_not_read_ended_goals(store, monkeypatch):
+def test_due_does_not_read_ended_goals(store, monkeypatch, tmp_path):
     for index in range(5):
         completed(store, create(store, f"done-{index}"))
     open_goal = create(store, "open")
-    fresh = GoalStore(store._base)
+    fresh = GoalStore(tmp_path / "session-goals")
     reads: list[Path] = []
     original = Path.read_text
 

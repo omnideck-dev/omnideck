@@ -191,10 +191,10 @@ def test_wake_change_raises_revision(store):
     assert chosen.revision == goal.revision + 1
 
 
-def test_recover_claims_marks_held_wake_interrupted(store):
+def test_recover_claims_marks_held_wake_interrupted(store, tmp_path):
     goal = create(store)
     claim_wake(store, goal)
-    restarted = GoalStore(store._base)
+    restarted = GoalStore(tmp_path / "session-goals")
     recovered = restarted.recover_claims()
     assert [item.id for item in recovered] == [goal.id]
     current = restarted.get(goal.id)
@@ -206,21 +206,21 @@ def test_recover_claims_marks_held_wake_interrupted(store):
     assert restarted.recover_claims() == []
 
 
-def test_recover_claims_keeps_the_agent_choice_of_an_interrupted_run(store):
+def test_recover_claims_keeps_the_agent_choice_of_an_interrupted_run(store, tmp_path):
     goal = with_plan(store, create(store))
     claim_wake(store, goal)
     chosen = choose(store, goal, action="schedule", at=future())
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     current = store.get(goal.id)
     assert current.next == chosen.next
     assert current.claim is None
     assert current.revision == chosen.revision
 
 
-def test_recover_claims_leaves_chat_turn_goal_unchanged(store):
+def test_recover_claims_leaves_chat_turn_goal_unchanged(store, tmp_path):
     goal = waiting(store, create(store))
     chat_turn(store, goal)
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     current = store.get(goal.id)
     assert current.claim is None
     assert current.next == goal.next

@@ -105,10 +105,10 @@ def test_chat_turn_that_changes_nothing_adds_no_entry(store):
     assert store.get(goal.id).history_count == count
 
 
-def test_interrupted_wake_is_recorded_by_the_app_in_the_run_group(store):
+def test_interrupted_wake_is_recorded_by_the_app_in_the_run_group(store, tmp_path):
     goal = create(store)
     claim_wake(store, goal)
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     entry = newest(store, goal)
     assert entry["summary"] == "The run was interrupted. It will run again."
     assert entry["actor"] == "system" and entry["claim_id"] == "claim"

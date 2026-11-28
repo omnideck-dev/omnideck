@@ -8,7 +8,17 @@ from unittest.mock import MagicMock
 import pytest
 
 from events import bind_scope
+from settings import load_config
 from tools import recall_from_scratchpad, save_to_scratchpad
+
+
+@pytest.fixture(autouse=True)
+def _home_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The scratchpad tools find their folder through the configured home folder."""
+    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(tmp_path))
+    load_config.cache_clear()
+    yield
+    load_config.cache_clear()
 
 
 @contextmanager

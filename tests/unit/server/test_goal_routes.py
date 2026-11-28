@@ -219,13 +219,13 @@ async def test_invalid_assignment_does_not_create_conversation_or_wake(goal_clie
     assert store.list() == []
 
 
-async def test_edit_and_pause_on_a_goal_whose_file_is_gone_return_404(goal_client):
+async def test_edit_and_pause_on_a_goal_whose_file_is_gone_return_404(goal_client, conversation_files):
     import shutil
 
     client, store, _ = goal_client
     await assign(client)
     goal = store.current("chat-1")
-    shutil.rmtree(store._base / "chat-1" / "goals" / goal.id)
+    shutil.rmtree(conversation_files.root / "chat-1" / "goals" / goal.id)
     response = await client.patch(BASE, json={"expected_revision": goal.revision, "objective": "Changed"})
     assert response.status == 404
     assert (await client.post(BASE + "/pause", json={})).status == 404
