@@ -86,15 +86,18 @@ class GoalStore:
     def load(self) -> None:
         """Read every active chat's goals once to fill memory."""
         with self._lock:
-            memory = _Memory()
-            for goal in self._files.active():
-                self._index(memory, goal)
-            self._memory_cache = memory
+            self._memory_cache = self._read_memory()
+
+    def _read_memory(self) -> _Memory:
+        memory = _Memory()
+        for goal in self._files.active():
+            self._index(memory, goal)
+        return memory
 
     def _memory(self) -> _Memory:
         with self._lock:
             if self._memory_cache is None:
-                self.load()
+                self._memory_cache = self._read_memory()
             return self._memory_cache
 
     def _open(self) -> dict[str, Goal]:
