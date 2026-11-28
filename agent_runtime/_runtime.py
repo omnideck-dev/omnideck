@@ -36,7 +36,9 @@ class AttachmentsWhileRunningError(ValueError):
     """Files cannot be queued for an agent that is already working."""
 
 
-class _RunExecutor(Protocol):
+class RunExecutor(Protocol):
+    """Runs the root agent of one accepted request inside its session."""
+
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult: ...
 
 
@@ -92,26 +94,20 @@ class AgentRuntime:
 
     def __init__(
         self,
-        runner: _RunExecutor,
+        runner: RunExecutor,
         *,
         resolve_profile: Callable[[str | None], AgentProfile],
         conversations: ConversationStore,
         artifacts: ArtifactStore,
-        browser_runtime: BrowserRuntime | None = None,
+        browser_runtime: BrowserRuntime,
         integration_cache: IntegrationConnectionCache | None = None,
         shutdown_timeout: float = 5.0,
         extensions: Sequence[RunExtension] = (),
     ) -> None:
-        from ._runner import AgentRunner
-
-        if isinstance(runner, AgentRunner):
-            if browser_runtime is not None and browser_runtime is not runner.browser_runtime:
-                raise ValueError("AgentRunner and AgentRuntime must share one browser runtime")
-            browser_runtime = runner.browser_runtime
         self._resolve_profile = resolve_profile
         self.conversations = conversations
         self._artifacts = artifacts
-        self._browser = browser_runtime if browser_runtime is not None else BrowserRuntime()
+        self._browser = browser_runtime
         self._runner = runner
         self._extensions = tuple(extensions)
         self._shutdown_timeout = shutdown_timeout

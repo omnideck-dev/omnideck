@@ -98,9 +98,9 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     assert len([e for e in all_persisted if e["type"] == "agent_completed"]) == 2
 
 
+@pytest.mark.parametrize("harness", [2], indirect=True)
 async def test_parallel_children_overlap_without_crossing_state_or_results(harness):
     h = harness
-    h.config.parallel.enabled = True
     h.profile("root", allow_spawn=True)
     entered = {name: asyncio.Event() for name in ("left", "right")}
     release = {name: asyncio.Event() for name in entered}

@@ -1,7 +1,7 @@
 """Channel-neutral application runtime and agent composition."""
 
 from ._runtime import (
-    AgentRuntime, AgentRuntimeClosedError, AttachmentsWhileRunningError, RunConflictError, RunHandle,
+    AgentRuntime, AgentRuntimeClosedError, AttachmentsWhileRunningError, RunConflictError, RunExecutor, RunHandle,
 )
 from ._session import RunSession, InvalidRunCursorError
 from ._extensions import RunExtension
@@ -18,6 +18,7 @@ __all__ = [
     "AttachmentsWhileRunningError",
     "QueuedMessage",
     "RunConflictError",
+    "RunExecutor",
     "RunHandle",
     "RunSession",
     "InvalidRunCursorError",

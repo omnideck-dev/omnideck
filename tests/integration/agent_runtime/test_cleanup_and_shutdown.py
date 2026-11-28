@@ -52,12 +52,11 @@ def _assert_released(runtime, handle):
         assert not history._async_obs_tasks
 
 
+@pytest.mark.parametrize("harness", [2], indirect=True)
 @pytest.mark.parametrize("control", ["stop", "cancel"])
 async def test_parallel_children_finish_before_parent_and_terminal_event(harness, control):
     """A delayed sibling must retain its live and persistence observers on stop."""
     h = harness
-    h.config.parallel.enabled = True
-    h.config.parallel.max_concurrent = 2
     entered = {name: asyncio.Event() for name in ("left", "right")}
     release, right_cleaning, right_finished, left_finished = (asyncio.Event() for _ in range(4))
 

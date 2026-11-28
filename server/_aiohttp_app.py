@@ -187,7 +187,7 @@ def create_app(
     Returns:
         Configured aiohttp web.Application instance.
     """
-    from browser import BrowserRuntime
+    from browser import BrowserProfileStore, BrowserRuntime
     from server._browser_runtime import BROWSER_RUNTIME_KEY
     from integrations import IntegrationConnectionCache
     from server._integration_cache import INTEGRATION_CACHE_KEY
@@ -201,7 +201,7 @@ def create_app(
         custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
     )
     if browser_runtime is None:
-        browser_runtime = BrowserRuntime()
+        browser_runtime = BrowserRuntime(BrowserProfileStore(Path(config.settings.home_dir) / "browser" / "profiles"))
     app = web.Application(client_max_size=client_max_size, middlewares=[cors_and_error_middleware])
     app[SETTINGS_KEY] = settings
     app[PROFILES_KEY] = profiles
@@ -223,6 +223,8 @@ def create_app(
         )
         runner = AgentRunner(
             factory=factory, conversation_files=conversation_files, settings=settings, browser_runtime=browser_runtime,
+            container_home=Path(config.virtual_computer.home_dir),
+            max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
         )
         agent_runtime = AgentRuntime(
             runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files), artifacts=artifacts,

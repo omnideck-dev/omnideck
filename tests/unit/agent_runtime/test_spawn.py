@@ -4,7 +4,6 @@ Focused on input-validation paths that don't require a running LLM —
 specifically the disabled-profile refusal.
 """
 
-from contextlib import asynccontextmanager
 
 import pytest
 
@@ -14,14 +13,6 @@ from agent_runtime import AgentRunRequest
 from agents import AgentProfile
 from tests.unit.agent_runtime.support import Stores, make_runner, make_runtime
 
-
-class _Browser:
-    @asynccontextmanager
-    async def execution(self, **_kwargs):
-        yield
-
-    async def close(self):
-        pass
 
 
 async def _spawn(stores: Stores, profile: str) -> str:
@@ -47,7 +38,7 @@ async def _with_spawn_tool(stores: Stores, use) -> None:
                 await use(tools["spawn_agent"])
             return ExecutionResult("success")
 
-    runner = make_runner(stores, browser_runtime=_Browser(), executor=_Executor)
+    runner = make_runner(stores, executor=_Executor)
     runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.start(AgentRunRequest(

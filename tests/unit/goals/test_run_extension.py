@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
@@ -21,6 +20,7 @@ from skills import SkillStore
 from goals import EDITED_TEXT, GoalRunExtension, GoalRunTrigger, GoalStep, GoalStore, outcome_divider, wakeup_text
 from goals import GoalDone, GoalError, GoalWait, GoalWake
 
+from tests.no_browser import NoBrowser
 from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, create, failed, make_runtime
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
@@ -36,18 +36,6 @@ def _profile_and_provider(tmp_path):
     PROVIDER["current"] = MagicMock()
     yield
     PROVIDER.clear()
-
-
-def browser_runtime() -> MagicMock:
-    runtime = MagicMock()
-
-    @asynccontextmanager
-    async def execution(**_kwargs):
-        yield
-
-    runtime.execution = execution
-    runtime.close = AsyncMock()
-    return runtime
 
 
 @pytest.fixture
@@ -94,7 +82,7 @@ def runtime_for(tmp_path, store, enabled=lambda: True) -> AgentRuntime:
     )
     runner = AgentRunner(
         factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),
-        browser_runtime=browser_runtime(),
+        browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1,
     )
     return make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)])
 

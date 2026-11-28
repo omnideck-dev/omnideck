@@ -11,7 +11,6 @@ import pytest
 
 from agent_runtime import AgentRuntime, AgentRunRequest, ProfileUnavailableError, RunAdditions, RunAttachment
 from agents import AgentProfile
-from settings import load_config
 from events import (
     AgentCompletedPayload,
     AgentEvent,
@@ -50,12 +49,12 @@ def _runtime(stores: Stores, execute=_succeed, *, browser: _Browser | None = Non
         async def execute(self, **kwargs: Any) -> ExecutionResult:
             return await execute(**kwargs)
 
-    runner = make_runner(
-        stores,
-        browser_runtime=browser if browser is not None else _Browser(),
-        executor=_Executor,
+    browser = browser if browser is not None else _Browser()
+    runner = make_runner(stores, browser_runtime=browser, executor=_Executor)
+    return make_runtime(
+        runner, stores, resolve_profile=make_factory(stores).resolve_profile, browser_runtime=browser,
+        extensions=extensions,
     )
-    return make_runtime(runner, stores, resolve_profile=make_factory(stores).resolve_profile, extensions=extensions)
 
 
 def _content(content: str, thinking: str | None = None) -> AgentEvent:
@@ -96,9 +95,8 @@ def _saved_profile(stores: Stores) -> None:
     stores.profiles.save(_profile())
 
 
-async def test_attachments_produce_model_text_and_structured_metadata(tmp_path, stores) -> None:
+async def test_attachments_produce_model_text_and_structured_metadata(stores) -> None:
     """Attachment setup retains both model paths and user-facing metadata."""
-    load_config().virtual_computer.home_dir = str(tmp_path / "home")
     attachments = [
         RunAttachment(base64_encoded="aaaa", content_type="image/png", filename="a.png"),
         RunAttachment(base64_encoded="bbbb", content_type="text/csv", filename=None),
@@ -112,7 +110,7 @@ async def test_attachments_produce_model_text_and_structured_metadata(tmp_path, 
 
     started = next(event.payload for event in seen if isinstance(event.payload, AgentStartedPayload))
     message = next(event.payload for event in seen if event.payload.type == "user_message")
-    uploads = tmp_path / "home" / "uploads"
+    uploads = stores.artifacts.files_root / "uploads"
     assert message.content == "hello"
     assert [item.filename for item in message.attachments] == ["a.png", "unnamed"]
     assert message.attachments[0].path == str(uploads / "a.png")

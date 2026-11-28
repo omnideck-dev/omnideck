@@ -12,6 +12,7 @@ from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentRuntime
 from tests.fake_profiles import any_profile
+from tests.no_browser import NoBrowser
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
@@ -24,6 +25,7 @@ def conversation_files(root: Path) -> ConversationFiles:
 
 def make_runtime(runner: Any, root: Path, **kwargs: Any) -> AgentRuntime:
     """An AgentRuntime whose chats and artifacts live under *root*."""
+    kwargs.setdefault("browser_runtime", NoBrowser())
     return AgentRuntime(
         runner,
         resolve_profile=any_profile,

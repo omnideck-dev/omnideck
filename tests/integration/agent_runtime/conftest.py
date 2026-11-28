@@ -20,19 +20,26 @@ from providers import VisionModel
 from routines import FileRoutineStore
 from skills import SkillStore
 
+from tests.unit.server.support import app_config
+
 from ._support import Harness, ScriptedProvider
 
 
 @pytest_asyncio.fixture
-async def harness(tmp_path, monkeypatch):
+async def harness(request, tmp_path, monkeypatch):
+    """The harness runs one tool at a time unless a test parametrizes it with a parallel tool limit."""
+    async with _open_harness(tmp_path, monkeypatch, max_parallel_tools=getattr(request, "param", 1)) as h:
+        yield h
+
+
+@asynccontextmanager
+async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     state = tmp_path / "state"
-    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(state))
-    load_config.cache_clear()
-    config = load_config()
-    config.virtual_computer.home_dir = str(tmp_path / "home")
-    config.parallel.enabled = False
     home = tmp_path / "home"
     home.mkdir()
+    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(state))
+    load_config.cache_clear()
+    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(home))
     settings = SettingsFile(state)
     settings.save({
         "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
@@ -85,18 +92,20 @@ async def harness(tmp_path, monkeypatch):
         async def close(self):
             pass
 
+    browser = BrowserService()
     manager = AgentRuntime(
         AgentRunner(
             factory=factory, conversation_files=files, settings=settings,
-            browser_runtime=BrowserService(), compaction=compaction,
+            browser_runtime=browser, container_home=home, max_parallel_tools=max_parallel_tools, compaction=compaction,
         ),
         resolve_profile=factory.resolve_profile, conversations=ConversationStore(files), artifacts=artifacts,
+        browser_runtime=browser,
         shutdown_timeout=0.1, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
     h = Harness(
         manager, provider, home,
         FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation),
-        config, goals, factory, settings, profiles, skills, files, artifacts, categories_by_id,
+        app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, categories_by_id,
     )
     try:
         yield h

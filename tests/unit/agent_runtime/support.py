@@ -17,6 +17,7 @@ from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCategory
 from tests.fake_profiles import any_profile
+from tests.no_browser import NoBrowser
 
 
 @dataclass
@@ -59,6 +60,9 @@ def make_factory(stores: Stores, categories: dict[str, ToolCategory] | None = No
 
 
 def make_runner(stores: Stores, **kwargs: Any) -> AgentRunner:
+    kwargs.setdefault("browser_runtime", NoBrowser())
+    kwargs.setdefault("container_home", stores.artifacts.files_root)
+    kwargs.setdefault("max_parallel_tools", 1)
     return AgentRunner(
         factory=make_factory(stores),
         conversation_files=stores.files,
@@ -70,6 +74,7 @@ def make_runner(stores: Stores, **kwargs: Any) -> AgentRunner:
 def make_runtime(
     runner: Any, stores: Stores, *, resolve_profile: Callable[[str | None], AgentProfile] = any_profile, **kwargs: Any,
 ) -> AgentRuntime:
+    kwargs.setdefault("browser_runtime", NoBrowser())
     return AgentRuntime(
         runner, resolve_profile=resolve_profile, conversations=stores.conversations, artifacts=stores.artifacts,
         **kwargs,

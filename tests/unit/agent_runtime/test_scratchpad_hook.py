@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -13,14 +12,6 @@ from agent_runtime import AgentRunRequest
 from agents import AgentProfile
 from tests.unit.agent_runtime.support import Stores, make_runner, make_runtime
 
-
-class _Browser:
-    @asynccontextmanager
-    async def execution(self, **_kwargs: Any):
-        yield
-
-    async def close(self) -> None:
-        pass
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +32,6 @@ async def _after_tool(stores: Stores, tool_name: str, arguments: dict[str, Any],
 
     runner = make_runner(
         stores,
-        browser_runtime=_Browser(),
         hooks=lambda *_args, **_kwargs: [],
         executor=_Executor,
     )

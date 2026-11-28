@@ -9,6 +9,8 @@ from agent_runtime import AgentRunner, AgentRuntime
 from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStateError, GoalStep, GoalWorkSource
 
+from tests.no_browser import NoBrowser
+
 from ._support import call, reply
 
 
@@ -68,9 +70,14 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     warm = await h.manager.conversations.load_conversation_resume_state('transitions')
     assert warm.events == persisted
     await h.manager.close()
+    browser = NoBrowser()
     h.manager = AgentRuntime(
-        AgentRunner(factory=h.factory, conversation_files=h.files, settings=h.settings),
+        AgentRunner(
+            factory=h.factory, conversation_files=h.files, settings=h.settings, browser_runtime=browser,
+            container_home=h.home, max_parallel_tools=1,
+        ),
         resolve_profile=h.factory.resolve_profile, conversations=ConversationStore(h.files), artifacts=h.artifacts,
+        browser_runtime=browser,
         extensions=[GoalRunExtension(store, enabled=lambda: True)],
     )
     cold = await h.manager.conversations.load_conversation_resume_state('transitions')

@@ -53,7 +53,7 @@ async def browsers(harness, monkeypatch, tmp_path):
     harness.provider = fake_provider()
     created = []
 
-    def create(*, supplied_runner=False):
+    def create():
         host = BrowserHost()
 
         async def start_host():
@@ -63,11 +63,11 @@ async def browsers(harness, monkeypatch, tmp_path):
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
         runner = AgentRunner(
             factory=harness.factory, conversation_files=harness.files, settings=harness.settings,
-            browser_runtime=browser,
+            browser_runtime=browser, container_home=harness.home, max_parallel_tools=1,
         )
         runtime = AgentRuntime(
             runner, resolve_profile=harness.factory.resolve_profile, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
-            browser_runtime=None if supplied_runner else browser, shutdown_timeout=0.01,
+            browser_runtime=browser, shutdown_timeout=0.01,
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)
@@ -127,9 +127,8 @@ async def test_headless_runtime_keeps_root_browser_between_turns_and_closes_desc
     assert item.browser._agent_bindings == {} and item.browser._resource_owners == {}
 
 
-@pytest.mark.parametrize("supplied_runner", [False, True])
-async def test_independent_runtimes_with_same_conversation_id_do_not_share_browsers(browsers, supplied_runner):
-    left, right = browsers(supplied_runner=supplied_runner), browsers(supplied_runner=supplied_runner)
+async def test_independent_runtimes_with_same_conversation_id_do_not_share_browsers(browsers):
+    left, right = browsers(), browsers()
     for item in (left, right):
         handle = await item.runtime.start(request(call_tool("touch_browser") + say("opened")))
         assert (await handle.wait()).status == "success"

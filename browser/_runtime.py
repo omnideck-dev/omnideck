@@ -8,7 +8,6 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Any
 
 from browser._core import Browser
@@ -20,7 +19,6 @@ from browser._profile_store import (
 )
 from browser._profiles import BrowserProfile, BrowserProfileSite
 from browser._session_pool import BrowserSessionPool, BrowserStorageStateLoader
-from settings import load_config
 from events import get_conversation_id, get_current_agent_id, get_current_depth
 
 logger = logging.getLogger(__name__)
@@ -46,12 +44,10 @@ class BrowserRuntime:
 
     def __init__(
         self,
-        profiles: BrowserProfileStore | None = None,
+        profiles: BrowserProfileStore,
         sessions: BrowserSessionPool | None = None,
     ) -> None:
-        self.profiles = profiles if profiles is not None else BrowserProfileStore(
-            Path(load_config().settings.home_dir) / "browser" / "profiles"
-        )
+        self.profiles = profiles
         self.sessions = sessions if sessions is not None else BrowserSessionPool()
         self._resource_owners: dict[str, AsyncExitStack] = {}
         self._agent_bindings: dict[str, AgentBrowserBinding] = {}

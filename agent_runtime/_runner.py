@@ -7,6 +7,7 @@ import logging
 from contextlib import AsyncExitStack
 from functools import partial
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from rich.text import Text
 
 from agents import AgentProfile
 from browser import BrowserRuntime
-from settings import SettingsReader, load_config
+from settings import SettingsReader
 from conversations import ConversationFiles
 from agent_core import AgentExecutor, default_hooks
 from agent_core import ContextManager, agent_span
@@ -46,7 +47,9 @@ class AgentRunner:
         factory: AgentFactory,
         conversation_files: ConversationFiles,
         settings: SettingsReader,
-        browser_runtime: BrowserRuntime | None = None,
+        browser_runtime: BrowserRuntime,
+        container_home: Path,
+        max_parallel_tools: int,
         hooks: Callable[..., list[Any]] = default_hooks,
         compaction: Callable[[float], LLMCompactionStrategy] | None = None,
         executor: Callable[[], AgentExecutor] = AgentExecutor,
@@ -55,7 +58,9 @@ class AgentRunner:
         self._factory = factory
         self._files = conversation_files
         self._settings = settings
-        self.browser_runtime = browser_runtime if browser_runtime is not None else BrowserRuntime()
+        self._browser = browser_runtime
+        self._container_home = container_home
+        self._max_parallel_tools = max_parallel_tools
         self._hooks = hooks
         self._compaction = compaction if compaction is not None else self._default_compaction
 
@@ -71,7 +76,9 @@ class AgentRunner:
             instruction = request.message
             attachments: list[UserAttachment] = []
             if request.attachments:
-                instruction, attachments = _augment_message_with_attachments(request.message, request.attachments)
+                instruction, attachments = _augment_message_with_attachments(
+                    request.message, request.attachments, self._container_home,
+                )
             self._files.save_conversation_profile(request.conversation_id, profile.id)
             return await self.execute(
                 session=session,
@@ -166,7 +173,7 @@ class AgentRunner:
                 correlation_id=correlation_id,
             ):
                 async with AsyncExitStack() as execution_resources:
-                    await execution_resources.enter_async_context(self.browser_runtime.execution(
+                    await execution_resources.enter_async_context(self._browser.execution(
                         conversation_id=context.conversation_id,
                         execution_id=context.execution_id,
                         parent_execution_id=context.parent_execution_id,
@@ -189,14 +196,13 @@ class AgentRunner:
                                 model_text=session.request.model_text if is_root else None,
                             )
                         )
-                    parallel = load_config().parallel
                     result = await self._executor().execute(
                         history=history,
                         agent=agent,
                         capabilities=prepared.capabilities,
                         provider=prepared.provider,
                         context=context,
-                        max_parallel_tools=parallel.max_concurrent if parallel.enabled else 1,
+                        max_parallel_tools=self._max_parallel_tools,
                         hooks=hooks,
                     )
                     result.raise_for_status()
@@ -259,6 +265,7 @@ class AgentRunner:
 def _augment_message_with_attachments(
     message: str,
     run_attachments: Sequence[RunAttachment],
+    container_home: Path,
 ) -> tuple[str, list[UserAttachment]]:
     """Write attachments and return model text plus structured event metadata."""
     file_lines = []
@@ -268,6 +275,7 @@ def _augment_message_with_attachments(
             base64_encoded=item.base64_encoded,
             content_type=item.content_type,
             filename=item.filename,
+            home_dir=container_home,
         )
         name = item.filename or "unnamed"
         file_lines.append(f"  - {name} ({item.content_type}) -> {container_path}")

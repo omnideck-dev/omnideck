@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 import time
-from contextlib import ExitStack, asynccontextmanager
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -25,6 +25,7 @@ from scheduling import Scheduler
 from providers import ProviderRegistry, VisionModel
 from skills import SkillRecord, SkillStore
 from tool_catalog import ToolCategory
+from tests.no_browser import NoBrowser
 
 from .world import Clock, World
 
@@ -84,15 +85,6 @@ class RecordedProvider:
             raise
 
 
-class NoBrowser:
-    @asynccontextmanager
-    async def execution(self, **kwargs):
-        yield
-
-    async def close(self):
-        pass
-
-
 async def no_unload(_model):
     pass
 
@@ -143,7 +135,6 @@ class Episode:
         self.stack.callback(load_config.cache_clear)
         config = load_config()
         config.virtual_computer.home_dir = str(self.output / 'home')
-        config.parallel.enabled = False
         home = Path(config.virtual_computer.home_dir)
         home.mkdir()
         state = self.output / 'state'
@@ -259,9 +250,11 @@ class Episode:
         self.new_runtime()
 
     def new_runtime(self):
+        browser = NoBrowser()
         runner = AgentRunner(factory=self.factory, conversation_files=self.files, settings=self.user_settings,
-                             browser_runtime=NoBrowser(), hooks=self.hooks, compaction=self.compaction)
-        self.runtime = AgentRuntime(runner, resolve_profile=self.factory.resolve_profile,
+                             browser_runtime=browser, container_home=self.artifacts.files_root, max_parallel_tools=1,
+                             hooks=self.hooks, compaction=self.compaction)
+        self.runtime = AgentRuntime(runner, resolve_profile=self.factory.resolve_profile, browser_runtime=browser,
                                     conversations=ConversationStore(self.files), artifacts=self.artifacts,
                                     shutdown_timeout=0.1,
                                     extensions=[GoalRunExtension(self.store, enabled=lambda: True)])
