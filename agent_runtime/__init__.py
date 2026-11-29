@@ -6,11 +6,10 @@ from ._runtime import (
 from ._session import RunSession, InvalidRunCursorError
 from ._extensions import RunExtension
 from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment, RunPolicy, RunResult, RunSnapshot, SequencedEvent
-from ._factory import AgentFactory, PreparedAgent, ProfileUnavailableError
+from ._factory import AgentFactory, ProfileUnavailableError
 from ._runner import AgentRunner
 from ._compaction import LLMCompactionStrategy
 from agent_core import ExecutionResult
-from events import StopRequestedError
 
 __all__ = [
     "AgentRuntime",
@@ -31,10 +30,8 @@ __all__ = [
     "RunSnapshot",
     "SequencedEvent",
     "AgentFactory",
-    "PreparedAgent",
     "ProfileUnavailableError",
     "AgentRunner",
     "LLMCompactionStrategy",
     "ExecutionResult",
-    "StopRequestedError",
 ]
