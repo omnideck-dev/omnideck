@@ -9,16 +9,13 @@ checks the page reacts to what was entered.
 
 from __future__ import annotations
 
-from tools import click, fill_field
-from tools import select_option
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_browse_page_lists_every_form_control(open_tab, servers):
+async def test_browse_page_lists_every_form_control(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/forms/signup.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     assert find_ref(view, role="textbox", name="Full name") is not None
     assert find_ref(view, role="textbox", name="Email address") is not None
@@ -29,9 +26,9 @@ async def test_browse_page_lists_every_form_control(open_tab, servers):
     assert find_ref(view, role="button", name="Create account") is not None
 
 
-async def test_complete_and_submit_signup(open_tab, servers):
+async def test_complete_and_submit_signup(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/forms/signup.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # Refs stay stable while the form structure is unchanged, so resolve them
     # once from the initial snapshot and drive the whole flow.
@@ -48,22 +45,22 @@ async def test_complete_and_submit_signup(open_tab, servers):
     )
 
     # Each interaction is verified by the value/state it leaves in the snapshot.
-    view = await fill_field(name_ref, "Jane Doe", tab=tab)
+    view = await browser_tools.fill_field(name_ref, "Jane Doe", tab=tab)
     assert "Full name = Jane Doe" in view
-    view = await fill_field(email_ref, "jane@example.com", tab=tab)
+    view = await browser_tools.fill_field(email_ref, "jane@example.com", tab=tab)
     assert "Email address = jane@example.com" in view
-    view = await fill_field(password_ref, "hunter2!", tab=tab)
+    view = await browser_tools.fill_field(password_ref, "hunter2!", tab=tab)
     assert "Password = hunter2!" in view
 
-    view = await select_option(country_ref, "United States", tab=tab)
+    view = await browser_tools.select_option(country_ref, "United States", tab=tab)
     assert "Country = United States" in view
 
-    view = await click(newsletter_ref, tab=tab)
+    view = await browser_tools.click(newsletter_ref, tab=tab)
     assert "Subscribe to the newsletter (checked)" in view
-    view = await click(terms_ref, tab=tab)
+    view = await browser_tools.click(terms_ref, tab=tab)
     assert "I accept the terms of service (checked)" in view
 
-    view = await click(submit_ref, tab=tab)
+    view = await browser_tools.click(submit_ref, tab=tab)
     # The page consumed every field: the confirmation echoes the email, the
     # selected country value, and the newsletter checkbox state.
     assert "Account created for jane@example.com (us), newsletter=true" in view

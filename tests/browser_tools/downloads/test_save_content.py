@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settings import load_config
 from browser import BrowserToolError
-from tools import save_page_content
 
 _EXPECTED_MARKDOWN = """\
 # The Hubble Telescope
@@ -21,13 +19,11 @@ It carries cameras and spectrographs. See the [mission overview](</article/artic
   * Cosmic Origins Spectrograph"""
 
 
-async def test_save_page_content_writes_markdown(open_tab, servers, tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(home))
+async def test_save_page_content_writes_markdown(browser_tools, open_tab, servers, tmp_path):
+    home = tmp_path
 
     tab = await open_tab(f"{servers.primary}/article/article.html")
-    result = await save_page_content("article.md", tab=tab)
+    result = await browser_tools.save_page_content("article.md", tab=tab)
 
     saved = home / "article.md"
     assert saved.exists()
@@ -36,9 +32,8 @@ async def test_save_page_content_writes_markdown(open_tab, servers, tmp_path, mo
     assert result == f"[Saved: article.md | {saved} | {saved.stat().st_size} bytes]"
 
 
-async def test_save_page_content_rejects_paths(open_tab, servers, tmp_path, monkeypatch):
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(tmp_path))
+async def test_save_page_content_rejects_paths(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/article/article.html")
 
     with pytest.raises(BrowserToolError):
-        await save_page_content("sub/dir/page.md", tab=tab)
+        await browser_tools.save_page_content("sub/dir/page.md", tab=tab)

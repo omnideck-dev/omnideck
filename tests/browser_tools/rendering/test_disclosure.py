@@ -7,15 +7,13 @@ clicking it expands the details so the previously hidden body becomes reachable.
 
 from __future__ import annotations
 
-from tools import click
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_closed_summary_is_interactive_and_collapsed(open_tab, servers):
+async def test_closed_summary_is_interactive_and_collapsed(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/disclosure/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # The summary is a clickable button, marked collapsed; the body is hidden.
     assert find_ref(view, role="button", name="Expandable summary") is not None
@@ -23,15 +21,15 @@ async def test_closed_summary_is_interactive_and_collapsed(open_tab, servers):
     assert "Hidden body text" not in view
 
 
-async def test_clicking_summary_expands_body(open_tab, servers):
+async def test_clicking_summary_expands_body(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/disclosure/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     ref = find_ref(view, role="button", name="Expandable summary")
     assert ref is not None
-    await click(ref, tab=tab)
+    await browser_tools.click(ref, tab=tab)
 
-    after = await browse_page(tab=tab)
+    after = await browser_tools.browse_page(tab=tab)
     # The details is now open: its body is reachable and the toggle reads expanded.
     assert "Hidden body text" in after
     assert "(expanded)" in after

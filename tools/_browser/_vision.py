@@ -9,24 +9,36 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-from collections.abc import Awaitable, Callable
 
 from playwright.async_api import Error as PlaywrightError
 
 from browser import Document
 from browser import BrowserToolError
-from tools._browser._tool_context import get_document
-from providers import VisionModel
+from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
 
 _SCREENSHOT_TOOL_NAME = "inspect_page"
 
 
-def make_inspect_page_tool(vision_model: VisionModel) -> Callable[..., Awaitable[str]]:
-    """Build the model-facing tool that answers questions about a page screenshot."""
+async def _ref_screenshot(document: Document, ref: str | None) -> bytes:
+    if ref is None:
+        msg = "ref cannot be None when mode='ref'."
+        raise BrowserToolError(msg, tool=_SCREENSHOT_TOOL_NAME)
+    clean_ref = ref.strip()
+    if not clean_ref:
+        msg = "ref must be non-empty when mode='ref'."
+        raise BrowserToolError(msg, tool=_SCREENSHOT_TOOL_NAME)
+
+    resolution = await document.resolve_ref(clean_ref, tool_name=_SCREENSHOT_TOOL_NAME)
+    return await document.screenshot(resolution)
+
+
+class VisionTools(BrowserEvents):
+    """The tool that asks the vision model about a page screenshot."""
 
     async def inspect_page(
+        self,
         prompt: str,
         *,
         mode: str = "full_page",
@@ -69,7 +81,7 @@ def make_inspect_page_tool(vision_model: VisionModel) -> Callable[..., Awaitable
             msg = "mode must be one of {'full_page', 'viewport', 'ref'}."
             raise BrowserToolError(msg, tool=_SCREENSHOT_TOOL_NAME)
 
-        _browser, resolved_tab, document = await get_document(
+        _browser, resolved_tab, document = await self.get_document(
             _SCREENSHOT_TOOL_NAME,
             tab=tab,
         )
@@ -97,7 +109,7 @@ def make_inspect_page_tool(vision_model: VisionModel) -> Callable[..., Awaitable
         from llm import ProviderError
 
         try:
-            vision = await vision_model.generate(clean_prompt, encoded_image)
+            vision = await self._vision.generate(clean_prompt, encoded_image)
         except ValueError as exc:
             raise BrowserToolError(str(exc), tool=_SCREENSHOT_TOOL_NAME) from exc
         except ProviderError as exc:
@@ -123,23 +135,3 @@ def make_inspect_page_tool(vision_model: VisionModel) -> Callable[..., Awaitable
         )
 
         return answer
-
-    return inspect_page
-
-
-async def _ref_screenshot(document: Document, ref: str | None) -> bytes:
-    if ref is None:
-        msg = "ref cannot be None when mode='ref'."
-        raise BrowserToolError(msg, tool=_SCREENSHOT_TOOL_NAME)
-    clean_ref = ref.strip()
-    if not clean_ref:
-        msg = "ref must be non-empty when mode='ref'."
-        raise BrowserToolError(msg, tool=_SCREENSHOT_TOOL_NAME)
-
-    resolution = await document.resolve_ref(clean_ref, tool_name=_SCREENSHOT_TOOL_NAME)
-    return await document.screenshot(resolution)
-
-
-__all__ = [
-    "make_inspect_page_tool",
-]

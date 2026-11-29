@@ -8,20 +8,18 @@ refs to pass to drag().
 
 from __future__ import annotations
 
-from tools import drag
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_drag_source_to_target(open_tab, servers):
+async def test_drag_source_to_target(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/drag-drop/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     src = find_ref(view, role="button", name="Drag source")
     dst = find_ref(view, role="button", name="Drop target")
     assert src is not None
     assert dst is not None
 
-    result = await drag(src, dst, tab=tab)
+    result = await browser_tools.drag(src, dst, tab=tab)
     assert "Dropped on target" in result

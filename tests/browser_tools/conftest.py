@@ -41,11 +41,12 @@ from browser import (
     BrowserRuntime,
     BrowserSessionPool,
 )
-from tools import new_tab
 
 from tests.recording_sink import RecordingSink
 
-from ._helpers import long_article_html
+from tools import BrowserTools
+
+from ._helpers import browser_tools_for, long_article_html
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -207,10 +208,16 @@ def _live_browser(
 
 
 @pytest.fixture
-def open_tab(_live_browser: None) -> Callable[[str], Awaitable[str]]:
+def browser_tools(tmp_path: Path) -> BrowserTools:
+    """The real browser tools, saving pages into the test's folder."""
+    return browser_tools_for(tmp_path)
+
+
+@pytest.fixture
+def open_tab(browser_tools, _live_browser: None) -> Callable[[str], Awaitable[str]]:
     """Open a tab through the public tool and return its reported ID."""
 
     async def _open(url: str) -> str:
-        return _tab_id_from_output(await new_tab(url))
+        return _tab_id_from_output(await browser_tools.new_tab(url))
 
     return _open

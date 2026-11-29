@@ -9,7 +9,7 @@ from playwright.async_api import Error as PlaywrightError
 from browser import BrowserToolError
 from browser import format_page_header
 from browser import html_to_markdown
-from tools._browser._tool_context import get_document
+from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
 
@@ -186,90 +186,91 @@ def _search(content: str, query: str, bounds: list[tuple[int, int]]) -> tuple[st
     return f"{header}\n\n{rendered}", capped
 
 
-async def read_page(
-    chunk: int = 1,
-    query: str | None = None,
-    *,
-    tab: str,
-) -> str:
-    """Read the current page as markdown.
+class ReadTools(BrowserEvents):
+    """The tool that reads a page as markdown."""
 
-    Returns the page converted to markdown in full — nothing is selected away,
-    so no content is silently dropped.  A long page is split into fixed-size
-    chunks, and the result opens with the chunk you are on and how many exist.
+    async def read_page(
+        self,
+        chunk: int = 1,
+        query: str | None = None,
+        *,
+        tab: str,
+    ) -> str:
+        """Read the current page as markdown.
 
-    On a multi-chunk page, start with ``query``.  Chunk 1 is usually the top of
-    the page, which is navigation, language links, and other boilerplate, not
-    the content you came for.  ``query`` searches the whole page and jumps you
-    straight to the matching passages, each labeled with the chunk it sits in;
-    read ``chunk=N`` afterwards only if you need more of the surroundings than
-    the passage showed.  Read from chunk 1 sequentially when the page is a
-    single chunk, or when you are surveying a page you know nothing about and
-    can't yet name what to search for.
+        Returns the page converted to markdown in full — nothing is selected away,
+        so no content is silently dropped.  A long page is split into fixed-size
+        chunks, and the result opens with the chunk you are on and how many exist.
 
-    Use this tool when you need to READ text: articles, docs, search results.
-    To find clickable elements instead, use ``browse_page()``.  To grep or
-    post-process a very large page offline, use ``save_page_content()``.
+        On a multi-chunk page, start with ``query``.  Chunk 1 is usually the top of
+        the page, which is navigation, language links, and other boilerplate, not
+        the content you came for.  ``query`` searches the whole page and jumps you
+        straight to the matching passages, each labeled with the chunk it sits in;
+        read ``chunk=N`` afterwards only if you need more of the surroundings than
+        the passage showed.  Read from chunk 1 sequentially when the page is a
+        single chunk, or when you are surveying a page you know nothing about and
+        can't yet name what to search for.
 
-    Args:
-        chunk: Which chunk to return (1-indexed, default 1).  Ignored when
-            ``query`` is given.
-        query: Words to search for (case-insensitive).  A passage matches when
-            it contains all the words, in any order, so a natural phrase works
-            without guessing the exact wording.  Returns the matching passages
-            rather than a chunk.  Example: ``read_page(query="refund policy")``
-            to jump to refunds on a long page without reading all of it.
-        tab: Stable tab ID to read — the ID shown in the document
-            header (e.g. ``tab="3"``).
+        Use this tool when you need to READ text: articles, docs, search results.
+        To find clickable elements instead, use ``browse_page()``.  To grep or
+        post-process a very large page offline, use ``save_page_content()``.
 
-    Returns:
-        The page header line, a chunk or search status line, and the markdown.
+        Args:
+            chunk: Which chunk to return (1-indexed, default 1).  Ignored when
+                ``query`` is given.
+            query: Words to search for (case-insensitive).  A passage matches when
+                it contains all the words, in any order, so a natural phrase works
+                without guessing the exact wording.  Returns the matching passages
+                rather than a chunk.  Example: ``read_page(query="refund policy")``
+                to jump to refunds on a long page without reading all of it.
+            tab: Stable tab ID to read — the ID shown in the document
+                header (e.g. ``tab="3"``).
 
-    Raises:
-        BrowserToolError: If there is no open page, or ``chunk`` is past the
-            end of the page.
-    """
-    if chunk < 1:
-        raise BrowserToolError("chunk must be 1 or greater", tool="read_page")
+        Returns:
+            The page header line, a chunk or search status line, and the markdown.
 
-    _browser, resolved_tab, document = await get_document("read_page", tab=tab)
-    header = format_page_header(
-        title=await resolved_tab.title(),
-        url=resolved_tab.url,
-        tab_id=resolved_tab.id,
-    )
+        Raises:
+            BrowserToolError: If there is no open page, or ``chunk`` is past the
+                end of the page.
+        """
+        if chunk < 1:
+            raise BrowserToolError("chunk must be 1 or greater", tool="read_page")
 
-    # A blocked document has no readable text in the browser; return only the banner
-    # (which routes the agent to fetch_url) and skip the read entirely.
-    if resolved_tab.challenge:
-        return f"{header}\n\n{resolved_tab.challenge.banner}"
+        _browser, resolved_tab, document = await self.get_document("read_page", tab=tab)
+        header = format_page_header(
+            title=await resolved_tab.title(),
+            url=resolved_tab.url,
+            tab_id=resolved_tab.id,
+        )
 
-    try:
-        raw_html: str = await document.content()
-    except PlaywrightError as exc:
-        logger.exception("Failed to read page content")
-        raise BrowserToolError("Failed to read page content", tool="read_page") from exc
+        # A blocked document has no readable text in the browser; return only the banner
+        # (which routes the agent to fetch_url) and skip the read entirely.
+        if resolved_tab.challenge:
+            return f"{header}\n\n{resolved_tab.challenge.banner}"
 
-    full_content = html_to_markdown(raw_html).strip()
-    bounds = _chunk_bounds(full_content)
+        try:
+            raw_html: str = await document.content()
+        except PlaywrightError as exc:
+            logger.exception("Failed to read page content")
+            raise BrowserToolError("Failed to read page content", tool="read_page") from exc
 
-    if query:
-        content, _ = _search(full_content, query, bounds)
-        if not content:
-            content = (
-                f'[Search "{query}" — no matches on this page ({len(full_content):,} chars, {len(bounds)} chunks).]'
-            )
-    else:
-        if chunk > len(bounds):
-            raise BrowserToolError(
-                f"chunk {chunk} is past the end of the page, which has {len(bounds)}",
-                tool="read_page",
-            )
-        start, end = bounds[chunk - 1]
-        status = _status_line(chunk, len(bounds), len(full_content))
-        content = f"{status}\n\n{full_content[start:end]}"
+        full_content = html_to_markdown(raw_html).strip()
+        bounds = _chunk_bounds(full_content)
 
-    return f"{header}\n\n{content}"
+        if query:
+            content, _ = _search(full_content, query, bounds)
+            if not content:
+                content = (
+                    f'[Search "{query}" — no matches on this page ({len(full_content):,} chars, {len(bounds)} chunks).]'
+                )
+        else:
+            if chunk > len(bounds):
+                raise BrowserToolError(
+                    f"chunk {chunk} is past the end of the page, which has {len(bounds)}",
+                    tool="read_page",
+                )
+            start, end = bounds[chunk - 1]
+            status = _status_line(chunk, len(bounds), len(full_content))
+            content = f"{status}\n\n{full_content[start:end]}"
 
-
-__all__ = ["read_page"]
+        return f"{header}\n\n{content}"

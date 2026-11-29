@@ -6,14 +6,13 @@ interactive children) rather than being dropped.
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import page_body
 
 
-async def test_fieldset_ol_dl_render(open_tab, servers):
+async def test_fieldset_ol_dl_render(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/containers/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     assert view.startswith(
         f"[Page: Containers | {servers.primary}/containers/page.html |  | tab=1]\n"

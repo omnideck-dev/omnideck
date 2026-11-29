@@ -8,9 +8,9 @@ import pytest
 
 from llm import ProviderError
 from browser import BrowserToolError
-from tools import make_inspect_page_tool
 
-from tests.unit.tools.vision_support import VisionProvider, vision_model
+from tests.unit.tools.browser.support.tools import make_browser_tools
+from tests.unit.tools.vision_support import VisionProvider
 
 
 @pytest.fixture
@@ -19,8 +19,8 @@ def vision() -> VisionProvider:
 
 
 @pytest.fixture
-def inspect_page(tmp_path, vision):
-    return make_inspect_page_tool(vision_model(tmp_path, vision))
+def inspect_page(fake_browser, tmp_path, vision):
+    return make_browser_tools(fake_browser, tmp_path, vision=vision).inspect_page
 
 
 def _encoded(data: bytes) -> str:

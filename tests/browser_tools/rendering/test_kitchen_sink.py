@@ -7,18 +7,17 @@ shows up here.
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def _view(open_tab, servers) -> str:
+async def _view(browser_tools, open_tab, servers) -> str:
     tab = await open_tab(f"{servers.primary}/kitchen-sink/page.html")
-    return await browse_page(full_page=True, tab=tab)
+    return await browser_tools.browse_page(full_page=True, tab=tab)
 
 
-async def test_interactive_roles(open_tab, servers):
-    view = await _view(open_tab, servers)
+async def test_interactive_roles(browser_tools, open_tab, servers):
+    view = await _view(browser_tools, open_tab, servers)
     assert find_ref(view, role="link", name="A link") is not None
     assert find_ref(view, role="button", name="A button") is not None
     assert find_ref(view, role="textbox", name="Text input") is not None
@@ -34,8 +33,8 @@ async def test_interactive_roles(open_tab, servers):
     assert find_ref(view, role="tab", name="A tab") is not None
 
 
-async def test_role_values_and_states(open_tab, servers):
-    view = await _view(open_tab, servers)
+async def test_role_values_and_states(browser_tools, open_tab, servers):
+    view = await _view(browser_tools, open_tab, servers)
     # value + range extents (pixel width is runtime-dependent, so match the prefix)
     assert "[slider] Range input = 5 (range 0-10," in view
     assert "[combobox] A select = One" in view
@@ -46,8 +45,8 @@ async def test_role_values_and_states(open_tab, servers):
     assert "An expanded button (expanded)" in view
 
 
-async def test_headings_images_and_containers(open_tab, servers):
-    view = await _view(open_tab, servers)
+async def test_headings_images_and_containers(browser_tools, open_tab, servers):
+    view = await _view(browser_tools, open_tab, servers)
     assert "[h1] Kitchen sink" in view
     assert "[h2] Controls" in view
     assert "[img] A diagram" in view
@@ -58,8 +57,8 @@ async def test_headings_images_and_containers(open_tab, servers):
     assert "Item two" in view
 
 
-async def test_hidden_elements_excluded(open_tab, servers):
-    view = await _view(open_tab, servers)
+async def test_hidden_elements_excluded(browser_tools, open_tab, servers):
+    view = await _view(browser_tools, open_tab, servers)
     assert "Hidden by display" not in view       # display:none -> skip subtree
     assert "Hidden by visibility" not in view     # visibility:hidden -> skip self
     assert "Hidden by opacity" not in view        # opacity:0 -> skip self

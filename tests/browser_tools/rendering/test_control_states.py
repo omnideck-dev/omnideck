@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_states_and_types(open_tab, servers):
+async def test_states_and_types(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/control-states/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # aria/native state annotations
     assert "Checked radio (checked)" in view

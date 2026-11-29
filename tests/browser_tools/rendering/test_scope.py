@@ -8,14 +8,13 @@ full page with a "[scope ... not found ...]" marker rather than an empty view.
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_scope_narrows_to_section(open_tab, servers):
+async def test_scope_narrows_to_section(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/scope/page.html")
-    view = await browse_page(scope="Section B", tab=tab)
+    view = await browser_tools.browse_page(scope="Section B", tab=tab)
 
     # Only Section B's control survives — not Alpha (earlier section) or
     # Charlie (the next section, which ends the scope).
@@ -24,9 +23,9 @@ async def test_scope_narrows_to_section(open_tab, servers):
     assert find_ref(view, role="button", name="Charlie button") is None
 
 
-async def test_scope_not_found_shows_full_page(open_tab, servers):
+async def test_scope_not_found_shows_full_page(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/scope/page.html")
-    view = await browse_page(scope="Nonexistent", tab=tab)
+    view = await browser_tools.browse_page(scope="Nonexistent", tab=tab)
 
     # No matching heading -> full page, flagged, so the agent isn't left blind.
     assert "not found, showing full page" in view

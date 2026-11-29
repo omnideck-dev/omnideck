@@ -7,14 +7,13 @@ content is an image is promoted and named from the image's alt.
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_wrapper_with_interactive_child_not_double_emitted(open_tab, servers):
+async def test_wrapper_with_interactive_child_not_double_emitted(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/nested-clickable/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # The inner button is surfaced...
     assert find_ref(view, role="button", name="Inner real button") is not None
@@ -23,8 +22,8 @@ async def test_wrapper_with_interactive_child_not_double_emitted(open_tab, serve
     assert hits == 1
 
 
-async def test_image_only_clickable_is_promoted(open_tab, servers):
+async def test_image_only_clickable_is_promoted(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/nested-clickable/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
     # cursor:pointer with only an image -> button, named from the image's alt.
     assert find_ref(view, role="button", name="Image button") is not None

@@ -22,40 +22,9 @@ Public API:
 
 from browser import BrowserToolError
 
-from ._browse import browse_page
-from ._interactions import (
-    click,
-    drag,
-    fill_field,
-    press_and_hold,
-    press_keys,
-    scroll_page,
-)
-from ._navigation import close_tab, go_back, goto, new_tab
-from ._read import read_page
-from ._save import save_page_content
-from ._scripting import execute_javascript
-from ._select import select_option
-from ._vision import (
-    make_inspect_page_tool,
-)
+from ._tools import BrowserTools
 
 __all__ = [
+    "BrowserTools",
     "BrowserToolError",
-    "browse_page",
-    "click",
-    "close_tab",
-    "drag",
-    "execute_javascript",
-    "fill_field",
-    "go_back",
-    "goto",
-    "make_inspect_page_tool",
-    "new_tab",
-    "press_and_hold",
-    "press_keys",
-    "read_page",
-    "save_page_content",
-    "scroll_page",
-    "select_option",
 ]

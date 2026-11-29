@@ -9,15 +9,14 @@ an off-screen container's whole subtree; the 'clipped' verdict makes it recurse
 
 from __future__ import annotations
 
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_dropdown_in_zero_size_anchor_is_surfaced(open_tab, servers):
+async def test_dropdown_in_zero_size_anchor_is_surfaced(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/dropdown-menu/page.html")
     # Default (viewport) mode, so vpPos/clipped actually runs — not full_page.
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     assert find_ref(view, role="button", name="Open menu") is not None
     # These live inside the zero-size anchor; only the 'clipped' recursion reaches them.

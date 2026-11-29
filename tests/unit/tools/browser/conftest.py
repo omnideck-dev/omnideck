@@ -8,8 +8,10 @@ from typing import Any
 
 import pytest
 
-import browser as browser_domain
 from browser import ActionResult, BrowserToolError, RenderedDocument, ScrollOutcome
+from tools import BrowserTools
+
+from tests.unit.tools.browser.support.tools import make_browser_tools
 
 
 @dataclass
@@ -180,15 +182,15 @@ class FakeBrowser:
 
 
 @pytest.fixture
-def fake_browser(monkeypatch: pytest.MonkeyPatch) -> FakeBrowser:
-    """Bind the browser tools to a fresh browser double."""
-    browser = FakeBrowser()
+def fake_browser() -> FakeBrowser:
+    """A fresh browser double."""
+    return FakeBrowser()
 
-    async def _get_browser() -> FakeBrowser:
-        return browser
 
-    monkeypatch.setattr(browser_domain, "get_browser", _get_browser)
-    return browser
+@pytest.fixture
+def browser_tools(fake_browser: FakeBrowser, tmp_path) -> BrowserTools:
+    """The browser tools bound to the browser double."""
+    return make_browser_tools(fake_browser, tmp_path)
 
 
 @pytest.fixture

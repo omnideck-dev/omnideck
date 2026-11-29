@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from tools import browse_page
 
 
-async def test_char_budget_truncates(open_tab, servers):
+async def test_char_budget_truncates(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/char-budget/page.html")
-    view = await browse_page(full_page=True, tab=tab)
+    view = await browser_tools.browse_page(full_page=True, tab=tab)
 
     # The 500-button page blows past the budget: the output is capped and
     # flagged truncated (the viewport line ends "px | truncated]"), and the

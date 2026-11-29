@@ -11,7 +11,7 @@ from aiohttp import web
 from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
-from browser import BrowserProfileStore, BrowserRuntime
+from browser import BrowserProfileStore, BrowserRuntime, get_browser
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
 from events import get_conversation_id, publish_event
 from goals import GoalRunExtension, GoalStore
@@ -129,7 +129,8 @@ def build_app(
     vision = VisionModel(settings, providers.get)
     desktop = Desktop(config.desktop, publish=publish_event, vision=vision)
     catalog = ToolCatalog(
-        container_home=container_home, fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
+        container_home=container_home, current_browser=get_browser, browser_config=config.tools.browser,
+        fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
         conversation_id=get_conversation_id, publish=publish_event, vision=vision, memory=memory,
         custom_tools=custom_tools, routines=routine_store, profiles=profiles,
         custom_tools_enabled=settings.custom_tools_enabled, desktop=desktop if config.features.desktop else None, invoke=integrations.invoke,

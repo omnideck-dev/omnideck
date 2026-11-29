@@ -8,15 +8,13 @@ ref to the div and rejects it (it's not an input/textarea/contenteditable).
 
 from __future__ import annotations
 
-from tools import fill_field
-from tools import browse_page
 
 from .._helpers import find_ref
 
 
-async def test_combobox_container_exposes_inner_input(open_tab, servers):
+async def test_combobox_container_exposes_inner_input(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/combobox/search.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # The inner input is exposed as a textbox with its own ref...
     assert find_ref(view, role="textbox", name="Search the catalog") is not None
@@ -24,11 +22,11 @@ async def test_combobox_container_exposes_inner_input(open_tab, servers):
     assert find_ref(view, role="combobox") is None
 
 
-async def test_fill_field_types_into_combobox_input(open_tab, servers):
+async def test_fill_field_types_into_combobox_input(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/combobox/search.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     ref = find_ref(view, role="textbox", name="Search the catalog")
     assert ref is not None
-    result = await fill_field(ref, "Dune", tab=tab)
+    result = await browser_tools.fill_field(ref, "Dune", tab=tab)
     assert "Search the catalog = Dune" in result

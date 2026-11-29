@@ -13,7 +13,8 @@ from events import get_conversation_id, get_current_agent_id, publish_event
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
-from settings import SettingsFile
+from browser import get_browser
+from settings import BrowserToolsConfig, SettingsFile
 from conversations import ConversationFiles, ConversationStore
 from goals import GoalRunExtension, GoalStore
 from providers import VisionModel
@@ -57,7 +58,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
-        container_home=home, fetch_dir=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
+        container_home=home, current_browser=get_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
         memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), routines=routines, profiles=profiles,
         custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
     )

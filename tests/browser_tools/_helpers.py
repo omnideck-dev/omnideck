@@ -10,6 +10,13 @@ page changes).
 from __future__ import annotations
 
 import re
+from pathlib import Path
+
+from browser import get_browser
+from events import publish_event
+from providers import VisionModel
+from settings import BrowserToolsConfig, SettingsFile
+from tools import BrowserTools
 
 _LINE = re.compile(r"\[(\d+)\]\s+\[([a-z]+)\]\s*(.*)")
 
@@ -65,3 +72,12 @@ def long_article_html() -> str:
         sections.append(f"<h2>Section {number}</h2><p>{paragraph}</p>")
     body = "".join(sections)
     return f"<!doctype html><html><head><title>Long log</title></head><body><h1>Long log</h1>{body}</body></html>"
+
+
+def browser_tools_for(home: Path, config: BrowserToolsConfig | None = None) -> BrowserTools:
+    """The real browser tools for the bound agent's browser, saving into ``home``."""
+    return BrowserTools(
+        current_browser=get_browser, publish=publish_event,
+        vision=VisionModel(SettingsFile(home), lambda _name: None), home_dir=home,
+        config=config or BrowserToolsConfig(),
+    )

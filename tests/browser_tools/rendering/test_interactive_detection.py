@@ -15,14 +15,13 @@ from __future__ import annotations
 
 from textwrap import dedent
 
-from tools import browse_page
 
 from .._helpers import page_body
 
 
-async def test_interactive_detection_view(open_tab, servers):
+async def test_interactive_detection_view(browser_tools, open_tab, servers):
     tab = await open_tab(f"{servers.primary}/interactive-detection/page.html")
-    view = await browse_page(tab=tab)
+    view = await browser_tools.browse_page(tab=tab)
 
     # What each line pins:
     #   1. A role="note" span is not actionable, so the sentence stays whole. It

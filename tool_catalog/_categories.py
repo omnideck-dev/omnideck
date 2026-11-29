@@ -20,8 +20,12 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
+from browser import Browser
+from settings import BrowserToolsConfig
 from tools import (
-    CustomToolRegistry, CustomTools, Desktop, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools, make_fetch_url_tool,
+    BrowserTools, CustomToolRegistry, CustomTools, Desktop, MemoryStore, Publish, Scratchpad, VirtualComputer, apply_text_patch,
+    connection_tools, datetime_tool, grep, install_packages, list_dir, make_fetch_url_tool, read_file, replace_in_file,
+    write_file,
 )
 
 @dataclass(frozen=True)
@@ -52,11 +56,13 @@ class ToolCatalog:
 
     Args:
         container_home: The virtual computer's home folder.
+        current_browser: Returns the browser of the agent the current tool call belongs to.
+        browser_config: The browser tools' scroll limits.
         fetch_dir: Where the fetch tool saves fetched pages and files.
         conversations_dir: The folder holding every conversation's folder.
         conversation_id: Returns the id of the conversation the current tool call belongs to.
         publish: Sends the tools' events to the user.
-        vision: The vision model the image, page and screen inspection tools ask.
+        vision: The vision model the image and page inspection tools ask.
         memory: Where the memory tools keep memories.
         custom_tools: Where the custom tool tools save custom tools.
         routines: Where the routine planning tools save routines.
@@ -70,6 +76,8 @@ class ToolCatalog:
         self,
         *,
         container_home: Path,
+        current_browser: Callable[[], Awaitable[Browser]],
+        browser_config: BrowserToolsConfig,
         fetch_dir: Path,
         conversations_dir: Path,
         conversation_id: Callable[[], str | None],
@@ -86,7 +94,10 @@ class ToolCatalog:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
         self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
         self._fetch_url = make_fetch_url_tool(fetch_dir)
-        self._vision = vision
+        self._browser = BrowserTools(
+            current_browser=current_browser, publish=publish, vision=vision, home_dir=container_home,
+            config=browser_config,
+        )
         self._memory = memory
         self._custom_tools = CustomTools(custom_tools, publish=publish)
         self._custom_tools_enabled = custom_tools_enabled
@@ -97,8 +108,6 @@ class ToolCatalog:
     @property
     def base_tools(self) -> list[Callable[..., Any]]:
         """The tools every agent gets whatever its profile grants."""
-        from tools import datetime_tool
-
         return [
             self._scratchpad.save_to_scratchpad,
             self._scratchpad.recall_from_scratchpad,
@@ -117,7 +126,7 @@ class ToolCatalog:
         Args:
             connections: The integration connections a run may use.
         """
-        categories = dict(_static_tool_categories(self._computer, self._memory, self._fetch_url, self._vision))
+        categories = dict(_static_tool_categories(self._computer, self._browser, self._memory, self._fetch_url))
         categories["planning"] = ToolCategory(
             "planning",
             "Routine Planning",
@@ -156,30 +165,9 @@ class ToolCatalog:
 
 
 def _static_tool_categories(
-    computer: VirtualComputer, memory: MemoryStore, fetch_url: Callable[[str], Awaitable[str]], vision: VisionModel,
+    computer: VirtualComputer, browser: BrowserTools, memory: MemoryStore, fetch_url: Callable[[str], Awaitable[str]],
 ) -> dict[str, ToolCategory]:
     """The categories whose tools never change while the app runs."""
-    from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
-    from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, write_file
-
-    browser_tools: list[Callable[..., Any]] = [
-        goto,
-        new_tab,
-        close_tab,
-        browse_page,
-        read_page,
-        click,
-        press_and_hold,
-        fill_field,
-        press_keys,
-        select_option,
-        scroll_page,
-        go_back,
-        drag,
-        make_inspect_page_tool(vision),
-        execute_javascript,
-        save_page_content,
-    ]
     categories: dict[str, ToolCategory] = {
         "coding": ToolCategory(
             "coding",
@@ -191,7 +179,7 @@ def _static_tool_categories(
             "browser",
             "Web Browsing",
             "Drive a live browser — navigate, read, click, fill forms.",
-            browser_tools,
+            browser.tools,
         ),
         "webfetch": ToolCategory(
             "webfetch",

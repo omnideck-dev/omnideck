@@ -15,8 +15,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from browser import format_javascript_result
-from tools._browser._tool_context import get_document
-from tools._browser._events import emit_screenshot
+from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -43,141 +42,6 @@ def _as_evaluatable(code: str) -> str:
     if re.search(r"\breturn\b", stripped):
         return f"() => {{ {code} }}"
     return code
-
-
-async def execute_javascript(
-    code: str,
-    timeout_ms: int = 10000,
-    *,
-    tab: str,
-) -> str:
-    """Execute JavaScript in the page context.  Advanced — prefer structured tools.
-
-    Only use when ``click()``, ``fill_field()``, ``browse_page()`` cannot
-    accomplish the task.  Useful for removing popups, extracting custom data
-    structures, or checking page state.
-
-    ``console.log()`` output is captured in the ``console_output`` field.
-    Return a JSON-serializable value for structured data — a bare
-    ``return expr;``, a plain expression (``document.title``), or a function
-    (``() => {...}``) all work.
-
-    Args:
-        code: JavaScript to run — an expression, statements using ``return``,
-            or a ``() => {...}`` function.
-        timeout_ms: Maximum wait time in milliseconds (default 10000).
-        tab: Stable tab ID to act on — the ID shown in the document
-            header (e.g. ``tab="3"``).
-
-    Returns:
-        Formatted string with success/error status, result, and console output.
-
-    Raises:
-        BrowserToolError: If browser is not initialized or page is not available.
-    """
-    _browser, resolved_tab, document = await get_document(
-        "execute_javascript",
-        tab=tab,
-    )
-
-    async with resolved_tab.capture_console() as console_lines:
-        code_preview = code.strip().replace("\n", " ")
-        if len(code_preview) > _CODE_PREVIEW_LEN:
-            code_preview = code_preview[:_CODE_PREVIEW_LEN] + "…"
-
-        t0 = time.perf_counter()
-        try:
-            result_value = await asyncio.wait_for(
-                document.evaluate(_as_evaluatable(code)),
-                timeout=timeout_ms / 1000,
-            )
-            elapsed_ms = (time.perf_counter() - t0) * 1000
-
-            await emit_screenshot(resolved_tab)
-
-            _print_js_panel(
-                success=True,
-                code_preview=code_preview,
-                url=resolved_tab.url,
-                elapsed_ms=elapsed_ms,
-                result=result_value,
-                console_lines=console_lines,
-            )
-
-            return format_javascript_result(
-                success=True,
-                result=result_value,
-                console_output=console_lines or None,
-            )
-
-        except TimeoutError:
-            elapsed_ms = (time.perf_counter() - t0) * 1000
-            error_msg = f"JavaScript execution timed out after {timeout_ms}ms"
-            _print_js_panel(
-                success=False,
-                code_preview=code_preview,
-                url=resolved_tab.url,
-                elapsed_ms=elapsed_ms,
-                error=error_msg,
-                console_lines=console_lines,
-            )
-            return format_javascript_result(
-                success=False,
-                console_output=console_lines or None,
-                error=error_msg,
-            )
-
-        except PlaywrightTimeoutError as e:
-            elapsed_ms = (time.perf_counter() - t0) * 1000
-            error_msg = f"JavaScript execution timed out after {timeout_ms}ms: {e}"
-            _print_js_panel(
-                success=False,
-                code_preview=code_preview,
-                url=resolved_tab.url,
-                elapsed_ms=elapsed_ms,
-                error=error_msg,
-                console_lines=console_lines,
-            )
-            return format_javascript_result(
-                success=False,
-                console_output=console_lines or None,
-                error=error_msg,
-            )
-
-        except PlaywrightError as e:
-            elapsed_ms = (time.perf_counter() - t0) * 1000
-            error_msg = f"JavaScript execution failed: {e}"
-            _print_js_panel(
-                success=False,
-                code_preview=code_preview,
-                url=resolved_tab.url,
-                elapsed_ms=elapsed_ms,
-                error=error_msg,
-                console_lines=console_lines,
-            )
-            return format_javascript_result(
-                success=False,
-                console_output=console_lines or None,
-                error=error_msg,
-            )
-
-        except Exception as e:
-            elapsed_ms = (time.perf_counter() - t0) * 1000
-            error_msg = f"Unexpected error during JavaScript execution: {e}"
-            logger.exception("Unexpected error executing JavaScript")
-            _print_js_panel(
-                success=False,
-                code_preview=code_preview,
-                url=resolved_tab.url,
-                elapsed_ms=elapsed_ms,
-                error=error_msg,
-                console_lines=console_lines,
-            )
-            return format_javascript_result(
-                success=False,
-                console_output=console_lines or None,
-                error=error_msg,
-            )
 
 
 def _print_js_panel(
@@ -228,4 +92,140 @@ def _print_js_panel(
     )
 
 
-__all__ = ["execute_javascript"]
+class ScriptingTools(BrowserEvents):
+    """The tool that runs JavaScript on a page."""
+
+    async def execute_javascript(
+        self,
+        code: str,
+        timeout_ms: int = 10000,
+        *,
+        tab: str,
+    ) -> str:
+        """Execute JavaScript in the page context.  Advanced — prefer structured tools.
+
+        Only use when ``click()``, ``fill_field()``, ``browse_page()`` cannot
+        accomplish the task.  Useful for removing popups, extracting custom data
+        structures, or checking page state.
+
+        ``console.log()`` output is captured in the ``console_output`` field.
+        Return a JSON-serializable value for structured data — a bare
+        ``return expr;``, a plain expression (``document.title``), or a function
+        (``() => {...}``) all work.
+
+        Args:
+            code: JavaScript to run — an expression, statements using ``return``,
+                or a ``() => {...}`` function.
+            timeout_ms: Maximum wait time in milliseconds (default 10000).
+            tab: Stable tab ID to act on — the ID shown in the document
+                header (e.g. ``tab="3"``).
+
+        Returns:
+            Formatted string with success/error status, result, and console output.
+
+        Raises:
+            BrowserToolError: If browser is not initialized or page is not available.
+        """
+        _browser, resolved_tab, document = await self.get_document(
+            "execute_javascript",
+            tab=tab,
+        )
+
+        async with resolved_tab.capture_console() as console_lines:
+            code_preview = code.strip().replace("\n", " ")
+            if len(code_preview) > _CODE_PREVIEW_LEN:
+                code_preview = code_preview[:_CODE_PREVIEW_LEN] + "…"
+
+            t0 = time.perf_counter()
+            try:
+                result_value = await asyncio.wait_for(
+                    document.evaluate(_as_evaluatable(code)),
+                    timeout=timeout_ms / 1000,
+                )
+                elapsed_ms = (time.perf_counter() - t0) * 1000
+
+                await self.emit_screenshot(resolved_tab)
+
+                _print_js_panel(
+                    success=True,
+                    code_preview=code_preview,
+                    url=resolved_tab.url,
+                    elapsed_ms=elapsed_ms,
+                    result=result_value,
+                    console_lines=console_lines,
+                )
+
+                return format_javascript_result(
+                    success=True,
+                    result=result_value,
+                    console_output=console_lines or None,
+                )
+
+            except TimeoutError:
+                elapsed_ms = (time.perf_counter() - t0) * 1000
+                error_msg = f"JavaScript execution timed out after {timeout_ms}ms"
+                _print_js_panel(
+                    success=False,
+                    code_preview=code_preview,
+                    url=resolved_tab.url,
+                    elapsed_ms=elapsed_ms,
+                    error=error_msg,
+                    console_lines=console_lines,
+                )
+                return format_javascript_result(
+                    success=False,
+                    console_output=console_lines or None,
+                    error=error_msg,
+                )
+
+            except PlaywrightTimeoutError as e:
+                elapsed_ms = (time.perf_counter() - t0) * 1000
+                error_msg = f"JavaScript execution timed out after {timeout_ms}ms: {e}"
+                _print_js_panel(
+                    success=False,
+                    code_preview=code_preview,
+                    url=resolved_tab.url,
+                    elapsed_ms=elapsed_ms,
+                    error=error_msg,
+                    console_lines=console_lines,
+                )
+                return format_javascript_result(
+                    success=False,
+                    console_output=console_lines or None,
+                    error=error_msg,
+                )
+
+            except PlaywrightError as e:
+                elapsed_ms = (time.perf_counter() - t0) * 1000
+                error_msg = f"JavaScript execution failed: {e}"
+                _print_js_panel(
+                    success=False,
+                    code_preview=code_preview,
+                    url=resolved_tab.url,
+                    elapsed_ms=elapsed_ms,
+                    error=error_msg,
+                    console_lines=console_lines,
+                )
+                return format_javascript_result(
+                    success=False,
+                    console_output=console_lines or None,
+                    error=error_msg,
+                )
+
+            except Exception as e:
+                elapsed_ms = (time.perf_counter() - t0) * 1000
+                error_msg = f"Unexpected error during JavaScript execution: {e}"
+                logger.exception("Unexpected error executing JavaScript")
+                _print_js_panel(
+                    success=False,
+                    code_preview=code_preview,
+                    url=resolved_tab.url,
+                    elapsed_ms=elapsed_ms,
+                    error=error_msg,
+                    console_lines=console_lines,
+                )
+                return format_javascript_result(
+                    success=False,
+                    console_output=console_lines or None,
+                    error=error_msg,
+                )
