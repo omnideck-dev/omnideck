@@ -1,6 +1,7 @@
 .header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr);
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    column-gap: var(--sp-1);
     align-items: center;
     min-height: 48px;
     padding: 0 var(--sp-1);
@@ -23,11 +24,20 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
+    max-width: 100%;
+    min-width: 0;
     min-height: 44px;
     padding: 0 var(--sp-2) 0 var(--sp-1);
     color: var(--accent);
     font-size: var(--font-size-ui);
     cursor: pointer;
+}
+
+.backLabel {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .titles {
