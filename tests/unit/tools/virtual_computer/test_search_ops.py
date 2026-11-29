@@ -10,14 +10,13 @@ import tempfile
 import pytest
 
 from tools import grep, write_file
-from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
 async def test_grep_literal_and_regex_and_globs() -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         src = str(Path(tmp_home) / "src")
-        vc.make_dirs(src)
+        Path(src).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(src) / "a.txt"), "hello world\nHello again\n")
         write_file(str(Path(src) / "b.md"), "hello md\n")
         # literal, case-insensitive default
@@ -54,7 +53,7 @@ async def test_grep_anchors() -> None:
 async def test_grep_exclude_globs() -> None:
     with tempfile.TemporaryDirectory() as tmp_home:
         src = str(Path(tmp_home) / "src")
-        vc.make_dirs(src)
+        Path(src).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(src) / "a.txt"), "hello world\n")
         write_file(str(Path(src) / "b.md"), "hello md\n")
         # Include both files, but exclude markdown; expect only .txt match
@@ -68,10 +67,10 @@ async def test_grep_default_excludes() -> None:
     """Test that default excludes are always applied."""
     with tempfile.TemporaryDirectory() as tmp_home:
         # Create files in directories that should be excluded by default
-        vc.make_dirs(str(Path(tmp_home) / ".git" / "objects"))
-        vc.make_dirs(str(Path(tmp_home) / "node_modules" / "package"))
-        vc.make_dirs(str(Path(tmp_home) / "__pycache__"))
-        vc.make_dirs(str(Path(tmp_home) / "src"))
+        Path(str(Path(tmp_home) / ".git" / "objects")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "node_modules" / "package")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "__pycache__")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "src")).mkdir(parents=True, exist_ok=True)
 
         write_file(str(Path(tmp_home) / ".git" / "config"), "test content\n")
         write_file(str(Path(tmp_home) / ".git" / "objects" / "abc123"), "test content\n")
@@ -97,7 +96,7 @@ async def test_grep_result_fields_success_case() -> None:
     """Test that all GrepResult fields are populated correctly in success case."""
     with tempfile.TemporaryDirectory() as tmp_home:
         src = str(Path(tmp_home) / "src")
-        vc.make_dirs(src)
+        Path(src).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(src) / "test1.py"), "import os\nfrom sys import path\n# comment\n")
         write_file(str(Path(src) / "test2.py"), "import json\nprint('hello')\n")
 
@@ -193,8 +192,8 @@ async def test_grep_searched_files_count_with_excludes() -> None:
     """Test that searched_files count is accurate when files are excluded."""
     with tempfile.TemporaryDirectory() as tmp_home:
         # Create files in both included and excluded directories
-        vc.make_dirs(str(Path(tmp_home) / "src"))
-        vc.make_dirs(str(Path(tmp_home) / "__pycache__"))  # Should be excluded by default
+        Path(str(Path(tmp_home) / "src")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "__pycache__")).mkdir(parents=True, exist_ok=True)  # Should be excluded by default
 
         write_file(str(Path(tmp_home) / "src" / "main.py"), "test content\n")
         write_file(str(Path(tmp_home) / "src" / "utils.py"), "test content\n")
@@ -246,9 +245,9 @@ if __name__ == "__main__":
 async def test_grep_double_star_glob_include_and_exclude() -> None:
     """Verify that the pattern 'src/**/*.js' works for include and exclude globs."""
     with tempfile.TemporaryDirectory() as tmp_home:
-        vc.make_dirs(str(Path(tmp_home) / "src"))
-        vc.make_dirs(str(Path(tmp_home) / "src" / "utils"))
-        vc.make_dirs(str(Path(tmp_home) / "src" / "utils" / "deeper"))
+        Path(str(Path(tmp_home) / "src")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "src" / "utils")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "src" / "utils" / "deeper")).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(tmp_home) / "src" / "app.js"), "console.log('top');\n")
         write_file(str(Path(tmp_home) / "src" / "utils" / "helper.js"), "console.log('nested1');\n")
         write_file(str(Path(tmp_home) / "src" / "utils" / "deeper" / "more.js"), "console.log('nested2');\n")
@@ -276,8 +275,8 @@ async def test_grep_double_star_glob_include_and_exclude() -> None:
 async def test_glob_single_star_does_not_cross_dirs() -> None:
     """Verify that a single '*' does not match across directory separators."""
     with tempfile.TemporaryDirectory() as tmp_home:
-        vc.make_dirs(str(Path(tmp_home) / "src"))
-        vc.make_dirs(str(Path(tmp_home) / "src" / "nested"))
+        Path(str(Path(tmp_home) / "src")).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(tmp_home) / "src" / "nested")).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(tmp_home) / "src" / "app.py"), "hit\n")
         write_file(str(Path(tmp_home) / "src" / "nested" / "mod.py"), "hit nested\n")
 
@@ -294,7 +293,7 @@ async def test_glob_single_star_does_not_cross_dirs() -> None:
 async def test_glob_py_patterns_root_vs_any_depth() -> None:
     """Verify that *.py matches only workspace root, and **/*.py matches any depth."""
     with tempfile.TemporaryDirectory() as tmp_home:
-        vc.make_dirs(str(Path(tmp_home) / "src" / "inner"))
+        Path(str(Path(tmp_home) / "src" / "inner")).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(tmp_home) / "root.py"), "print('root hit')\n")
         write_file(str(Path(tmp_home) / "src" / "inner" / "file.py"), "print('nested hit')\n")
 
@@ -318,7 +317,7 @@ async def test_glob_py_patterns_root_vs_any_depth() -> None:
 async def test_glob_py_patterns_exclude_root_vs_any_depth() -> None:
     """Complementary test: exclude root-only vs any-depth .py files."""
     with tempfile.TemporaryDirectory() as tmp_home:
-        vc.make_dirs(str(Path(tmp_home) / "src" / "inner"))
+        Path(str(Path(tmp_home) / "src" / "inner")).mkdir(parents=True, exist_ok=True)
         write_file(str(Path(tmp_home) / "root.py"), "print('root hit')\n")
         write_file(str(Path(tmp_home) / "src" / "inner" / "file.py"), "print('nested hit')\n")
         write_file(str(Path(tmp_home) / "readme.md"), "root doc\n")

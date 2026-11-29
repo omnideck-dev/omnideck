@@ -14,19 +14,6 @@ logger = logging.getLogger(__name__)
 # --- Generic helpers -----------------------------------------------------------------
 
 
-def read_text_lines(path: Path) -> list[str]:  # pragma: no cover - simple
-    """Read a text file into a list of lines.
-
-    Args:
-        path: Absolute filesystem path to read.
-
-    Returns:
-        list[str]: Lines read using UTF-8 with replacement for decode errors.
-    """
-    with path.open("r", encoding="utf-8", errors="replace") as f:
-        return f.readlines()
-
-
 def write_text_lines(path: Path, lines: list[str]) -> None:  # pragma: no cover - simple
     """Atomically write a list of lines to a file.
 

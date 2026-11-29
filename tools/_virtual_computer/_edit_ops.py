@@ -1,4 +1,4 @@
-"""Edit operations for files: replace literal strings and insert text by anchor.
+"""Edit operations for files: replace literal strings.
 
 UTF-8 only, atomic writes.
 """
@@ -6,18 +6,12 @@ UTF-8 only, atomic writes.
 from __future__ import annotations
 
 import logging
-import re
 from pathlib import Path
-from typing import Final
 
 from ._fs_internal import is_binary_file, write_text_lines
-from ._models import InsertTextResult, ReplaceInFileResult
+from ._models import ReplaceInFileResult
 
 logger = logging.getLogger(__name__)
-
-
-_WHERE_VALUES: Final[set[str]] = {"after", "before", "replace"}
-_OCCURRENCE_VALUES: Final[set[str]] = {"first", "all"}
 
 
 def replace_in_file(
@@ -71,102 +65,4 @@ def replace_in_file(
             file_path=path,
             replacements=0,
             error="replace failed",
-        )
-
-
-def insert_text(
-    path: str,
-    anchor: str,
-    text: str,
-    *,
-    where: str = "after",
-    occurrences: str = "first",
-) -> InsertTextResult:
-    """Insert text relative to a literal anchor string within a file.
-
-    Args:
-        path: File path.
-        anchor: Literal string to locate the insertion point.
-        text: Text to insert or replace with.
-        where: One of ``{"after","before","replace"}``. Default "after".
-        occurrences: One of ``{"first","all"}``. Default "first".
-
-    Returns:
-        InsertTextResult: Success, relative path, and count of occurrences changed.
-    """
-    if where not in _WHERE_VALUES:
-        return InsertTextResult(
-            success=False,
-            file_path=path,
-            occurrences=0,
-            where=where,
-            error="invalid where",
-        )
-    if occurrences not in _OCCURRENCE_VALUES:
-        return InsertTextResult(
-            success=False,
-            file_path=path,
-            occurrences=0,
-            where=where,
-            error="invalid occurrences",
-        )
-
-    try:
-        abs_path = Path(path)
-        if not abs_path.exists() or not abs_path.is_file():
-            return InsertTextResult(
-                success=False,
-                file_path=path,
-                occurrences=0,
-                where=where,
-                error="file not found",
-            )
-        if is_binary_file(abs_path):
-            return InsertTextResult(
-                success=False,
-                file_path=path,
-                occurrences=0,
-                where=where,
-                error="binary file not supported",
-            )
-
-        text_src = abs_path.read_text(encoding="utf-8", errors="replace")
-        patt = re.compile(re.escape(anchor))
-
-        def repl(m: re.Match[str]) -> str:
-            if where == "after":
-                return m.group(0) + text
-            if where == "before":
-                return text + m.group(0)
-            return text
-
-        if occurrences == "first":
-            new_text, count = patt.subn(repl, text_src, count=1)
-        else:
-            new_text, count = patt.subn(repl, text_src)
-
-        if count == 0:
-            return InsertTextResult(
-                success=False,
-                file_path=path,
-                occurrences=0,
-                where=where,
-                error="anchor not found",
-            )
-
-        write_text_lines(abs_path, new_text.splitlines(keepends=True))
-        return InsertTextResult(
-            success=True,
-            file_path=path,
-            occurrences=count,
-            where=where,
-        )
-    except OSError:  # pragma: no cover - defensive
-        logger.exception("insert_text failed for %s", path)
-        return InsertTextResult(
-            success=False,
-            file_path=path,
-            occurrences=0,
-            where=where,
-            error="insert failed",
         )

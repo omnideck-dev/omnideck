@@ -16,16 +16,10 @@ __all__ = [
     "FileReadResult",
     "GrepMatch",
     "GrepResult",
-    "InsertTextResult",
-    "MakeDirsResult",
-    "MoveCopyResult",
-    "PathExistsResult",
     "ReadFileError",
     "ReadResult",
     "ReadTextResult",
-    "RemovePathResult",
     "ReplaceInFileResult",
-    "TextPatch",
     "WriteFileResult",
 ]
 
@@ -42,66 +36,6 @@ class WriteFileResult(BaseModel):
     success: bool
     file_path: str
     error: str | None = None
-
-
-class MakeDirsResult(BaseModel):
-    """Result model for directory creation operations.
-
-    Attributes:
-        success: Whether the directory creation was successful.
-        dir_path: Path to the directory that was created.
-        error: Error message if the operation failed, None otherwise.
-    """
-
-    success: bool
-    dir_path: str
-    error: str | None = None
-
-
-class RemovePathResult(BaseModel):
-    """Result model for file and directory removal operations.
-
-    Attributes:
-        success: Whether the removal operation was successful.
-        path: Path that was removed.
-        error: Error message if the operation failed, None otherwise.
-    """
-
-    success: bool
-    path: str
-    error: str | None = None
-
-
-class MoveCopyResult(BaseModel):
-    """Result model for file and directory move/copy operations.
-
-    Attributes:
-        success: Whether the move/copy operation was successful.
-        src: Source path of the operation.
-        dst: Destination path of the operation.
-        error: Error message if the operation failed, None otherwise.
-    """
-
-    success: bool
-    src: str
-    dst: str
-    error: str | None = None
-
-
-class PathExistsResult(BaseModel):
-    """Result model for path existence checks.
-
-    Attributes:
-        exists: Whether the path exists.
-        is_file: Whether the path is a file.
-        is_dir: Whether the path is a directory.
-        path: The path that was checked.
-    """
-
-    exists: bool
-    is_file: bool
-    is_dir: bool
-    path: str
 
 
 class ReadFileError(Exception):
@@ -153,18 +87,6 @@ class DirectoryReadResult(BaseModel):
 
 
 ReadResult = FileReadResult | DirectoryReadResult
-
-
-class TextPatch(BaseModel):
-    """Represents a text patch operation for file editing.
-
-    Attributes:
-        old_text: Exact text to find (must match uniquely in the file).
-        new_text: Replacement text.
-    """
-
-    old_text: str
-    new_text: str
 
 
 class ApplyPatchResult(BaseModel):
@@ -259,22 +181,4 @@ class ReplaceInFileResult(BaseModel):
     success: bool
     file_path: str
     replacements: int
-    error: str | None = None
-
-
-class InsertTextResult(BaseModel):
-    """Result model for inserting text at specific locations in files.
-
-    Attributes:
-        success: Whether the text insertion was successful.
-        file_path: Path to the file where text was inserted.
-        occurrences: Number of insertion points where text was added.
-        where: Description of where the text was inserted.
-        error: Error message if the operation failed, None otherwise.
-    """
-
-    success: bool
-    file_path: str
-    occurrences: int
-    where: str
     error: str | None = None

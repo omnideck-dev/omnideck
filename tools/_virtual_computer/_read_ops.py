@@ -1,4 +1,4 @@
-"""Read operations: read range, head, tail.
+"""Read operations: read a line range.
 
 Simple, UTF-8 only helpers designed for LLM ergonomics.
 Content is returned with embedded line numbers (like ``cat -n``) so the model
@@ -116,66 +116,3 @@ def read_file(path: str, start: int | None = None, end: int | None = None) -> Re
         return ReadTextResult(success=False, file_path=path, content=None, error="read failed")
 
 
-def head(path: str, n: int = 200) -> ReadTextResult:
-    """Read the first n lines of a UTF-8 text file.
-
-    Args:
-        path: File path (relative or absolute).
-        n: Number of lines to return. Defaults to 200.
-
-    Returns:
-        ReadTextResult: Content of the first n lines with range metadata.
-    """
-    return read_file(path, start=1, end=max(1, n))
-
-
-def tail(path: str, n: int = 200) -> ReadTextResult:
-    """Read the last n lines of a UTF-8 text file.
-
-    Args:
-        path: File path (relative or absolute).
-        n: Number of lines to return. Defaults to 200.
-
-    Returns:
-        ReadTextResult: Content of the last n lines with range metadata.
-    """
-    try:
-        abs_path = Path(path)
-        if not abs_path.exists() or not abs_path.is_file():
-            return ReadTextResult(
-                success=False,
-                file_path=path,
-                content=None,
-                error="file not found",
-            )
-        if is_binary_file(abs_path):
-            return ReadTextResult(
-                success=False,
-                file_path=path,
-                content=None,
-                error="binary file not supported",
-            )
-        # Rolling buffer of last n lines (keep raw + line number)
-        buf: list[tuple[int, str]] = []
-        total = 0
-        for line in _read_text_iter(abs_path):
-            total += 1
-            buf.append((total, line))
-            if len(buf) > max(1, n):
-                buf.pop(0)
-        effective_n = max(1, n)
-        tail_items = buf[-effective_n:]
-        content = "".join(_numbered_line(lineno, text) for lineno, text in tail_items)
-        start_line = max(1, total - effective_n + 1) if total > 0 else 1
-        end_line = total if total > 0 else 1
-        return ReadTextResult(
-            success=True,
-            file_path=path,
-            content=content,
-            start=start_line,
-            end=end_line,
-            total_lines=total,
-        )
-    except Exception:  # pragma: no cover - defensive
-        logger.exception("Failed to tail file %s", path)
-        return ReadTextResult(success=False, file_path=path, content=None, error="tail failed")

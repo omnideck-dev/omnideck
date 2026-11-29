@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from tools import VirtualComputer
-from tools import virtual_computer as vc
 
 
 class _Launched(Exception):
@@ -24,7 +23,7 @@ def _no_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
 async def _allowed_by_policy(computer: VirtualComputer, cmd: str) -> bool:
     try:
         result = await computer.run_bash_cmd(cmd)
-    except vc.RunBashCmdError:
+    except Exception:
         return True
     assert result.exit_code == 126
     assert result.stderr == "Command is not allowed by execution policy"

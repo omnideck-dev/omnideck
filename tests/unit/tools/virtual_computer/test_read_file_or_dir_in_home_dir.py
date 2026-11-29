@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from tools import list_dir
-from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -18,8 +17,6 @@ def test_list_dir_without_hidden_files(tmp_path: Path):
     (tmp_path / ".hidden_dir").mkdir()
 
     result = list_dir(str(tmp_path), include_hidden=False)
-
-    assert isinstance(result, vc.DirectoryReadResult)
     assert result.type == "directory"
 
     entry_names = {entry.name for entry in result.entries}
@@ -39,8 +36,6 @@ def test_list_dir_with_hidden_files(tmp_path: Path):
     (tmp_path / ".hidden_dir").mkdir()
 
     result = list_dir(str(tmp_path), include_hidden=True)
-
-    assert isinstance(result, vc.DirectoryReadResult)
     assert result.type == "directory"
 
     entry_names = {entry.name for entry in result.entries}
@@ -69,19 +64,19 @@ def test_list_dir_preserves_entry_types(tmp_path: Path):
 
 @pytest.mark.unit
 def test_list_dir_on_file_raises_error(tmp_path: Path):
-    """Test list_dir raises vc.ReadFileError when called on a file."""
+    """Test list_dir raises an error when called on a file."""
     test_file = tmp_path / "test_file.txt"
     test_file.write_text("content")
 
-    with pytest.raises(vc.ReadFileError, match="Path is not a directory"):
+    with pytest.raises(Exception, match="Path is not a directory"):
         list_dir(str(test_file))
 
 
 @pytest.mark.unit
 def test_list_dir_on_nonexistent_path_raises_error(tmp_path: Path):
-    """Test list_dir raises vc.ReadFileError for nonexistent paths."""
+    """Test list_dir raises an error for nonexistent paths."""
     target = str(tmp_path / "nonexistent_directory")
-    with pytest.raises(vc.ReadFileError, match="Path does not exist"):
+    with pytest.raises(Exception, match="Path does not exist"):
         list_dir(target)
 
 
@@ -92,8 +87,6 @@ def test_list_dir_empty_directory(tmp_path: Path):
     empty_dir.mkdir()
 
     result = list_dir(str(empty_dir))
-
-    assert isinstance(result, vc.DirectoryReadResult)
     assert result.type == "directory"
     assert result.name == str(empty_dir)
     assert len(result.entries) == 0

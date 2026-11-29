@@ -8,7 +8,6 @@ import tempfile
 import pytest
 
 from tools import read_file, write_file
-from tools import virtual_computer as vc
 
 
 @pytest.mark.unit
@@ -29,23 +28,3 @@ def test_read_file_full_and_range() -> None:
         assert r.content is not None
         assert "two\n" in r.content
         assert r.content.startswith("     2\t")
-
-
-@pytest.mark.unit
-def test_head_and_tail_defaults() -> None:
-    with tempfile.TemporaryDirectory() as tmp_home:
-        target = str(Path(tmp_home) / "b.txt")
-        lines = "".join(f"L{i}\n" for i in range(1, 11))
-        write_file(target, lines)
-        h = vc.head(target, n=3)
-        assert h.success
-        assert h.content is not None
-        assert "L1\n" in h.content
-        assert "L3\n" in h.content
-        assert "L4" not in h.content
-        t = vc.tail(target, n=2)
-        assert t.success
-        assert t.content is not None
-        assert "L9\n" in t.content
-        assert "L10\n" in t.content
-        assert "L8" not in t.content
