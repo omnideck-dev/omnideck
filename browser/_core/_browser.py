@@ -25,7 +25,7 @@ from browser._core._challenges import detect_challenge
 from browser._core._downloads import DownloadInfo
 from browser._core._exceptions import BrowserToolError
 from browser._core._tab import Tab
-from settings import load_config
+from settings import BrowserToolsConfig
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,8 @@ class Browser:
         pw: Playwright | None = None,
         downloads_dir: str = "",
         on_close: Callable[[], Awaitable[None]] | None = None,
+        *,
+        config: BrowserToolsConfig,
     ) -> None:
         """Initialize the browser wrapper.
 
@@ -71,11 +73,13 @@ class Browser:
             pw: The Playwright driver instance used to launch the browser.
             downloads_dir: Directory where captured downloads are stored.
             on_close: Called after the context closes, for a browser that owns its host.
+            config: The tab limit, waits and human input timings.
         """
         self._context: BrowserContext = context
         self._extra_headers: dict[str, str] = extra_headers or {}
         self._pw: Playwright | None = pw
         self._on_close = on_close
+        self._config = config
         self._closed: bool = False
         self._tabs_by_id: dict[int, Tab] = {}
         self._tabs_by_page: dict[Page, Tab] = {}
@@ -121,7 +125,7 @@ class Browser:
             self._attach_download_listener(page)
             return
         self._next_tab_id += 1
-        tab = Tab(self._next_tab_id, page)
+        tab = Tab(self._next_tab_id, page, config=self._config)
         self._tabs_by_id[tab.id] = tab
         self._tabs_by_page[page] = tab
         self._attach_download_listener(page)
@@ -219,7 +223,7 @@ class Browser:
         Raises:
             BrowserToolError: If the open-tab limit is already reached.
         """
-        limit = load_config().tools.browser.max_open_tabs
+        limit = self._config.max_open_tabs
         open_count = len(self.tabs())
         if open_count >= limit:
             raise BrowserToolError(
@@ -733,7 +737,7 @@ class Browser:
             # already changed.
             await asyncio.sleep(0.05)
             if not nav_started.is_set():
-                grace_ms = load_config().tools.browser.waits.post_action_nav_grace_ms
+                grace_ms = self._config.waits.post_action_nav_grace_ms
                 if grace_ms > 0:
                     try:
                         await asyncio.wait_for(nav_started.wait(), timeout=grace_ms / 1000)

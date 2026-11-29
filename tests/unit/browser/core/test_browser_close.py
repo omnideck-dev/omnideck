@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from browser import Browser, BrowserSessionPool
+from settings import BrowserToolsConfig
 
 
 class DummyContext:
@@ -72,7 +73,7 @@ async def test_close_swallows_context_exception(caplog: pytest.LogCaptureFixture
     """Browser.close should suppress context close errors and still attempt driver stop."""
     ctx = DummyContext(fail_once=True)
     pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw)  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
     with caplog.at_level(logging.WARNING):
         await browser.close()
     # Warning logged
@@ -90,7 +91,7 @@ async def test_close_swallows_driver_exception(caplog: pytest.LogCaptureFixture)
     """Browser.close should suppress driver stop errors."""
     ctx = DummyContext()
     pw = DummyPW(fail=True)
-    browser = Browser(context=ctx, extra_headers={}, pw=pw)  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
     with caplog.at_level(logging.WARNING):
         await browser.close()
     assert any("Suppressed exception while stopping Playwright driver" in m for m in caplog.text.splitlines())
@@ -122,7 +123,7 @@ async def test_close_timeout(caplog: pytest.LogCaptureFixture) -> None:
     """Browser.close should not hang when context.close() blocks indefinitely."""
     ctx = DummyContext(hang=True)
     pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw)  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
     # Shorten timeouts so the test is fast.
     browser._CONTEXT_CLOSE_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
 
@@ -142,7 +143,7 @@ async def test_close_page_timeout(caplog: pytest.LogCaptureFixture) -> None:
     ctx = DummyContext()
     ctx.pages = [hanging_page]  # type: ignore[assignment]
     pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw)  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
     browser._PAGE_CLOSE_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
 
     with caplog.at_level(logging.WARNING):
@@ -160,7 +161,7 @@ async def test_close_driver_timeout(caplog: pytest.LogCaptureFixture) -> None:
     """Browser.close should not hang when pw.stop() blocks."""
     ctx = DummyContext()
     pw = DummyPW(hang=True)
-    browser = Browser(context=ctx, extra_headers={}, pw=pw)  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
     browser._PW_STOP_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
 
     with caplog.at_level(logging.WARNING):

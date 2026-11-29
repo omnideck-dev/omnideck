@@ -9,6 +9,7 @@ from playwright.async_api import Error as PlaywrightError
 
 from browser import Browser, Tab
 from tests.unit.browser.fake_devtools import FakeDevToolsContext
+from settings import BrowserToolsConfig
 
 
 class _FakeMainFrame:
@@ -68,14 +69,14 @@ class _FakeBrowserContext:
 
 
 async def _challenge_after_selection(page: _FakePage):
-    tab = Tab(1, page)  # type: ignore[arg-type]
+    tab = Tab(1, page, config=BrowserToolsConfig())  # type: ignore[arg-type]
     await tab.document()
     return tab.challenge
 
 
 async def _challenge_after_navigation(headers: dict[str, str]):
     page = _FakePage(interstitial=False, url="https://site.test/start", headers=headers)
-    browser = Browser(_FakeBrowserContext(page))  # type: ignore[arg-type]
+    browser = Browser(_FakeBrowserContext(page), config=BrowserToolsConfig())  # type: ignore[arg-type]
     tab = browser.get_tab(1)
     await browser.navigate("https://site.test/next", tab=tab)
     return tab.challenge

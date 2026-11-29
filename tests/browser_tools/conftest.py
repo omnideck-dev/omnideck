@@ -46,6 +46,7 @@ from tests.recording_sink import RecordingSink
 from tools import BrowserTools
 
 from ._helpers import browser_tools_for, long_article_html
+from settings import BrowserToolsConfig
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -174,7 +175,7 @@ def browser_runtime(event_loop, downloads_dir: Path, tmp_path: Path) -> Iterator
     """A real BrowserRuntime whose Chromium host is headed and downloads into the test's folder."""
 
     async def _start_host() -> BrowserHost:
-        return await BrowserHost.start(headless=False, downloads_path=str(downloads_dir))
+        return await BrowserHost.start(config=BrowserToolsConfig(), headless=False, downloads_path=str(downloads_dir))
 
     runtime = BrowserRuntime(
         BrowserProfileStore(tmp_path / "browser-profiles"),

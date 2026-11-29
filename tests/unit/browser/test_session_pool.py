@@ -7,6 +7,7 @@ import pytest
 
 from browser import Browser, BrowserSessionPool
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
+from settings import BrowserToolsConfig
 
 
 class _FakePage:
@@ -53,6 +54,7 @@ def _browser(context: _FakeContext | None = None) -> Browser:
     return Browser(
         context=context or _FakeContext(),
         extra_headers={"Accept-Language": "en"},
+        config=BrowserToolsConfig(),
     )
 
 

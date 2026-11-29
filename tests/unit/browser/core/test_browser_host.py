@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from browser import BrowserHost
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
+from settings import BrowserToolsConfig
 
 
 class _Context(EventEmitterStub):
@@ -34,6 +35,7 @@ def _host(context: _Context) -> tuple[BrowserHost, MagicMock, MagicMock]:
         headers={"Accept-Language": "en-US,en;q=0.9"},
         ua_string=None,
         ua_metadata=None,
+        config=BrowserToolsConfig(),
     )
     return host, playwright, browser
 

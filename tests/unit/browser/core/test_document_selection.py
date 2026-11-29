@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from browser import Document, Tab
-from settings import BrowserWaitConfig
+from settings import BrowserToolsConfig, BrowserWaitConfig
 from tests.unit.browser.fake_devtools import FakeDevToolsContext
 
 
@@ -105,7 +105,7 @@ class _FakePage:
 
 
 def _make_tab(page: _FakePage) -> Tab:
-    return Tab(1, page)  # type: ignore[arg-type]
+    return Tab(1, page, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
 
 def _record_dom_walks(monkeypatch: pytest.MonkeyPatch) -> list[Document]:
@@ -253,7 +253,7 @@ async def test_invalidate_document() -> None:
     page = _FakePage()
     other_page = _FakePage()
     tab = _make_tab(page)
-    other_tab = Tab(2, other_page)  # type: ignore[arg-type]
+    other_tab = Tab(2, other_page, config=BrowserToolsConfig())  # type: ignore[arg-type]
     frame = _FakeFrame()
     other_frame = _FakeFrame()
     tab._set_content_frame(frame)  # type: ignore[arg-type]

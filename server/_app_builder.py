@@ -122,7 +122,8 @@ def build_app(
         browser_runtime = BrowserRuntime(
             BrowserProfileStore(home / "browser" / "profiles"),
             BrowserSessionPool(partial(
-                BrowserHost.start, headless=config.tools.browser.headless, downloads_path=str(container_home / "downloads"),
+                BrowserHost.start, config=config.tools.browser, headless=config.tools.browser.headless,
+                downloads_path=str(container_home / "downloads"),
             )),
         )
     if memory is None:

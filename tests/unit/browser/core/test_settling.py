@@ -7,7 +7,7 @@ from playwright.async_api import Frame, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from browser import Document
-from settings import BrowserWaitConfig
+from settings import BrowserHumanConfig, BrowserWaitConfig
 from tests.unit.browser.fake_devtools import FakeDevToolsContext
 
 
@@ -16,7 +16,7 @@ def _document(evaluate: AsyncMock, *, load_error: Exception | None = None) -> tu
     frame.wait_for_load_state = AsyncMock(side_effect=load_error)
     devtools = FakeDevToolsContext(evaluate)
     frame.page.context = devtools
-    return Document(frame=frame, page=MagicMock(spec=Page)), frame, devtools
+    return Document(frame=frame, page=MagicMock(spec=Page), human=BrowserHumanConfig()), frame, devtools
 
 
 async def test_settling_evaluates_all_phases_in_the_selected_frame():

@@ -18,7 +18,7 @@ from browser._core._input import ScrollOutcome, human_scroll
 
 if TYPE_CHECKING:
     from browser._core._settling import SettleTimings
-    from settings import BrowserWaitConfig
+    from settings import BrowserHumanConfig, BrowserWaitConfig
 
 
 logger = logging.getLogger(__name__)
@@ -52,10 +52,12 @@ class Document:
         *,
         frame: PlaywrightFrame,
         page: Page,
+        human: BrowserHumanConfig,
     ) -> None:
         """Bind the selected DOM frame to its owning physical-input page."""
         self._frame = frame
         self._page = page
+        self._human = human
 
     async def evaluate(
         self,
@@ -131,7 +133,7 @@ class Document:
         """Click an element using physical pointer input."""
         from browser._core._input import human_click
 
-        await human_click(self._page, self._locator_for(element), frame=self._frame)
+        await human_click(self._page, self._locator_for(element), frame=self._frame, human=self._human)
 
     async def press_and_hold(self, element: ResolvedElement, *, duration_ms: int) -> None:
         """Hold physical pointer input on an element for a duration."""
@@ -142,6 +144,7 @@ class Document:
             self._locator_for(element),
             duration_ms=duration_ms,
             frame=self._frame,
+            human=self._human,
         )
 
     async def drag(self, source: ResolvedElement, target: ResolvedElement) -> None:
@@ -154,6 +157,7 @@ class Document:
             target_locator=self._locator_for(target),
             source_frame=self._frame,
             target_frame=self._frame,
+            human=self._human,
         )
 
     async def type_text(
@@ -171,6 +175,7 @@ class Document:
             self._locator_for(element),
             text,
             clear_existing=clear_existing,
+            human=self._human,
         )
 
     async def fill_field(self, element: ResolvedElement, value: str) -> None:
@@ -272,7 +277,7 @@ class Document:
         """Type text into the currently focused control."""
         from browser._core._input import human_type_text
 
-        await human_type_text(self._page, text)
+        await human_type_text(self._page, text, human=self._human)
 
     async def press_keys(self, keys: list[str]) -> None:
         """Press keyboard keys or modifier chords in order."""
@@ -282,25 +287,25 @@ class Document:
 
     async def scroll(self, direction: str, amount: int | None = None) -> ScrollOutcome:
         """Scroll this document using its DOM and owning physical pointer."""
-        return await human_scroll(self._frame, self._page, direction=direction, amount=amount)
+        return await human_scroll(self._frame, self._page, direction=direction, amount=amount, human=self._human)
 
     async def click_at(self, bounds: tuple[float, float, float, float]) -> None:
         """Click inside document-relative bounds."""
         from browser._core._input import human_click_at
 
-        await human_click_at(self._page, *bounds)
+        await human_click_at(self._page, *bounds, human=self._human)
 
     async def double_click_at(self, bounds: tuple[float, float, float, float]) -> None:
         """Double-click inside document-relative bounds."""
         from browser._core._input import human_double_click_at
 
-        await human_double_click_at(self._page, *bounds)
+        await human_double_click_at(self._page, *bounds, human=self._human)
 
     async def right_click_at(self, bounds: tuple[float, float, float, float]) -> None:
         """Right-click inside document-relative bounds."""
         from browser._core._input import human_right_click_at
 
-        await human_right_click_at(self._page, *bounds)
+        await human_right_click_at(self._page, *bounds, human=self._human)
 
     async def drag_at(
         self,
@@ -310,7 +315,7 @@ class Document:
         """Drag between two document-relative bounding boxes."""
         from browser._core._input import human_drag_at
 
-        await human_drag_at(self._page, *source_bounds, *target_bounds)
+        await human_drag_at(self._page, *source_bounds, *target_bounds, human=self._human)
 
     async def settle(self, waits: BrowserWaitConfig) -> SettleTimings:
         """Wait for this document to become stable enough to inspect."""

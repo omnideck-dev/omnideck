@@ -9,6 +9,7 @@ from playwright.async_api import Frame, Page
 
 from browser import Document
 from tests.unit.browser.fake_devtools import FakeDevToolsContext, FakeDevToolsSession
+from settings import BrowserHumanConfig
 
 
 class _UnresponsiveSession(FakeDevToolsSession):
@@ -43,7 +44,7 @@ async def test_cancelled_evaluation_bounds_cleanup_and_detaches():
     frame = MagicMock(spec=Frame)
     renderer = _UnresponsiveRenderer()
     frame.page.context = renderer
-    document = Document(frame=frame, page=MagicMock(spec=Page))
+    document = Document(frame=frame, page=MagicMock(spec=Page), human=BrowserHumanConfig())
 
     started = asyncio.get_running_loop().time()
     with pytest.raises(TimeoutError):

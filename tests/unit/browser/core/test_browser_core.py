@@ -2,10 +2,10 @@ import pytest
 
 from browser import Browser
 from browser import BrowserToolError
-from settings import load_config
+from settings import BrowserToolsConfig, load_config
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
-_MAX_OPEN_TABS = load_config().tools.browser.max_open_tabs
+_MAX_OPEN_TABS = BrowserToolsConfig().max_open_tabs
 
 
 class FakePage(EventEmitterStub):
@@ -44,7 +44,7 @@ async def test_tabs_filters_closed() -> None:
     """tabs returns only non-closed tabs in browser order."""
     pages = [FakePage(closed=False), FakePage(closed=True), FakePage(closed=False)]
     ctx = FakeContext(pages)
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     assert [tab._page_for_browser() for tab in browser.tabs()] == [pages[0], pages[2]]
 
@@ -54,7 +54,7 @@ async def test_tabs_filters_closed() -> None:
 async def test_tabs_empty() -> None:
     """tabs returns an empty list when no pages exist."""
     ctx = FakeContext([])
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     assert browser.tabs() == []
 
@@ -64,7 +64,7 @@ async def test_tabs_empty() -> None:
 async def test_new_tab_assigns_monotonic_id() -> None:
     """Each new tab gets a fresh, monotonically-increasing ID."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -78,7 +78,7 @@ async def test_new_tab_assigns_monotonic_id() -> None:
 async def test_new_tab_refuses_past_open_tab_limit() -> None:
     """new_tab raises once the open-tab limit is reached."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     for _ in range(_MAX_OPEN_TABS):
         await browser.new_tab()
@@ -92,7 +92,7 @@ async def test_new_tab_refuses_past_open_tab_limit() -> None:
 async def test_new_tab_allowed_after_closing_a_tab() -> None:
     """Closing a tab frees a slot so new_tab succeeds again."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tabs = [await browser.new_tab() for _ in range(_MAX_OPEN_TABS)]
 
@@ -109,7 +109,7 @@ async def test_new_tab_allowed_after_closing_a_tab() -> None:
 async def test_tab_id_not_reused_after_close() -> None:
     """Closing a tab does not free its ID for reuse."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -126,7 +126,7 @@ async def test_tab_id_not_reused_after_close() -> None:
 async def test_get_tab_by_id() -> None:
     """get_tab looks up tabs by their stable ID."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -139,7 +139,7 @@ async def test_get_tab_by_id() -> None:
 @pytest.mark.asyncio
 async def test_get_tab_errors_when_id_unknown() -> None:
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     await browser.new_tab()
 
@@ -155,7 +155,7 @@ async def test_get_tab_id_missing_reports_not_found_even_when_no_tabs() -> None:
     error is about that specific tab.
     """
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     with pytest.raises(ValueError, match="not found"):
         browser.get_tab("3")
@@ -166,7 +166,7 @@ async def test_get_tab_id_missing_reports_not_found_even_when_no_tabs() -> None:
 async def test_concurrent_goto_on_same_tab_errors() -> None:
     """A second navigate while one is in flight on the same tab errors loudly."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab = await browser.new_tab()
     tab._begin_navigation()

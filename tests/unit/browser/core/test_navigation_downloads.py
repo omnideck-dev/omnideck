@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from browser import Browser
+from settings import BrowserToolsConfig
 
 VIEWER_HTML = b"<!doctype html><html><body><embed name='X' src='about:blank' type='application/pdf'></body></html>"
 
@@ -86,7 +87,7 @@ class _Page:
 
 async def _navigate(downloads: Path, url: str, content_type: str, body: bytes, raw: bytes | Exception = b""):
     page = _Page(content_type, body, raw)
-    browser = Browser(_Context(page), downloads_dir=str(downloads))  # type: ignore[arg-type]
+    browser = Browser(_Context(page), downloads_dir=str(downloads), config=BrowserToolsConfig())  # type: ignore[arg-type]
     result = await browser.navigate(url, tab=browser.get_tab(1))
     return result, page
 

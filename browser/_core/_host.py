@@ -15,6 +15,7 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Playwright, PlaywrightContextManager, async_playwright
 
 from browser._core._browser import Browser
+from settings import BrowserToolsConfig
 from browser._core._storage_state import prepare_storage_state
 from browser._core._launch import (
     _ANTI_BOT_SCRIPT,
@@ -51,6 +52,7 @@ class BrowserHost:
         headers: dict[str, str],
         ua_string: str | None,
         ua_metadata: dict[str, Any] | None,
+        config: BrowserToolsConfig,
     ) -> None:
         self._pw = pw
         self._browser = browser
@@ -64,6 +66,7 @@ class BrowserHost:
         self._headers = headers
         self._ua_string = ua_string
         self._ua_metadata = ua_metadata
+        self._config = config
         self._closed = False
         self._driver_pid: int | None = None
         try:
@@ -78,6 +81,7 @@ class BrowserHost:
     async def start(
         cls,
         *,
+        config: BrowserToolsConfig,
         headless: bool = False,
         locale: str = "en-US",
         timezone_id: str = "America/Chicago",
@@ -135,6 +139,7 @@ class BrowserHost:
             headers={"Accept-Language": f"{locale},en;q=0.9", **(extra_headers or {})},
             ua_string=ua_string,
             ua_metadata=ua_metadata,
+            config=config,
         )
 
     @property
@@ -188,6 +193,7 @@ class BrowserHost:
             extra_headers=self._headers,
             downloads_dir=self._downloads_dir,
             on_close=self.close if close_host_with_browser else None,
+            config=self._config,
         )
 
     async def close(self) -> None:
@@ -211,6 +217,7 @@ class BrowserHost:
 
 async def start_browser(
     *,
+    config: BrowserToolsConfig,
     storage_state: dict[str, Any] | str | None = None,
     headless: bool = False,
     locale: str = "en-US",
@@ -230,6 +237,7 @@ async def start_browser(
     application-level operation.
 
     Args:
+        config: The tab limit, waits and human input timings.
         storage_state: Playwright storage state to seed the new context.
         headless: Whether to launch without a visible window.
         locale: BCP 47 locale tag.
@@ -246,6 +254,7 @@ async def start_browser(
         A ready-to-use ``Browser`` wrapping the context.
     """
     host = await BrowserHost.start(
+        config=config,
         headless=headless,
         locale=locale,
         timezone_id=timezone_id,

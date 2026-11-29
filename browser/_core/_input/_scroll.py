@@ -13,6 +13,7 @@ from browser._core._evaluation import evaluate_frame
 from browser._core._exceptions import BrowserToolError
 from browser._core._input._shared import _sleep_ms
 from browser._core._modals import MODAL_HELPERS_JS
+from settings import BrowserHumanConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +125,7 @@ __MODAL_HELPERS__
 """.replace("__MODAL_HELPERS__", MODAL_HELPERS_JS)
 
 
-async def _wheel_target_point(frame: Frame, page: Page) -> tuple[float, float]:
+async def _wheel_target_point(frame: Frame, page: Page, *, human: BrowserHumanConfig) -> tuple[float, float]:
     """Aim wheel input and return its coordinates inside the selected document."""
     if frame == page.main_frame:
         from browser._core._input._pointer import _last_pointer_position
@@ -169,6 +170,7 @@ async def _wheel_target_point(frame: Frame, page: Page) -> tuple[float, float]:
         page,
         x=page_x,
         y=page_y,
+        human=human,
     )
     return page_x - box["x"], page_y - box["y"]
 
@@ -179,6 +181,7 @@ async def _move_to_document_point(
     *,
     x: float,
     y: float,
+    human: BrowserHumanConfig,
 ) -> None:
     """Move physical input to document-relative coordinates."""
     page_x = x
@@ -196,7 +199,7 @@ async def _move_to_document_point(
 
     from browser._core._input._pointer import _mouse_move_with_fake_cursor
 
-    await _mouse_move_with_fake_cursor(page, x=page_x, y=page_y)
+    await _mouse_move_with_fake_cursor(page, x=page_x, y=page_y, human=human)
 
 
 async def human_scroll(
@@ -204,6 +207,8 @@ async def human_scroll(
     page: Page,
     direction: str = "down",
     amount: int | None = None,
+    *,
+    human: BrowserHumanConfig,
 ) -> ScrollOutcome:
     """Scroll the selected document with human-like wheel increments."""
     if not isinstance(direction, str) or not direction:
@@ -234,7 +239,7 @@ async def human_scroll(
             delta += random.randint(-4, 4)
 
             if hasattr(page, "mouse") and page.mouse is not None:
-                wheel_target = await _wheel_target_point(frame, page)
+                wheel_target = await _wheel_target_point(frame, page, human=human)
 
         initial_state = await evaluate_frame(
             frame,
@@ -264,6 +269,7 @@ async def human_scroll(
                 page,
                 x=float(modal_target["x"]),
                 y=float(modal_target["y"]),
+                human=human,
             )
 
         if modal_open and not modal_scrollable:

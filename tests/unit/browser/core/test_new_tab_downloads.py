@@ -14,6 +14,7 @@ import pytest
 
 from browser import Browser
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
+from settings import BrowserToolsConfig
 
 # ---------------------------------------------------------------------------
 # Stubs with event support
@@ -98,6 +99,7 @@ def _make_browser(ctx: FakeContext, *, downloads_dir: str = "") -> Browser:
         context=ctx,
         extra_headers={},
         downloads_dir=downloads_dir,
+        config=BrowserToolsConfig(),
     )
 
 

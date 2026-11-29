@@ -15,6 +15,7 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Frame, Locator, Page
 
 from browser import BrowserToolError, Document, ResolvedElement
+from settings import BrowserHumanConfig
 
 
 class DummyMouse:
@@ -98,7 +99,7 @@ def instant_human_timing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _document(page: DummyPage, frame: DummyFrame | None = None) -> Document:
-    return Document(frame=cast(Frame, frame or DummyFrame(page=page)), page=cast(Page, page))
+    return Document(frame=cast(Frame, frame or DummyFrame(page=page)), page=cast(Page, page), human=BrowserHumanConfig())
 
 
 def _element(document: Document, box: dict | None, ref: str = "1") -> ResolvedElement:

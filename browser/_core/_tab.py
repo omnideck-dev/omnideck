@@ -16,7 +16,7 @@ from browser._core._rendering import DEFAULT_BUDGET, RenderedDocument
 from browser._core._rendering import render_document as render
 from browser._core._document import Document
 from browser._core._evaluation import evaluate_frame
-from settings import load_config
+from settings import BrowserToolsConfig
 
 if TYPE_CHECKING:
     from playwright.async_api import CDPSession, FileChooser, Response
@@ -44,10 +44,11 @@ class Tab:
     # but empty advertising or layout iframe from winning on area alone.
     _CONTENT_FRAME_THRESHOLD = 0.25
 
-    def __init__(self, tab_id: int, page: Page) -> None:
+    def __init__(self, tab_id: int, page: Page, *, config: BrowserToolsConfig) -> None:
         """Bind an immutable, monotonically allocated ID to a browser page."""
         self._id = tab_id
         self._page = page
+        self._config = config
 
         # Only embedded content is cached. ``None`` means the root document is
         # selected or selection must be recomputed.
@@ -229,6 +230,7 @@ class Tab:
         self._document = Document(
             frame=frame or self._page.main_frame,
             page=self._page,
+            human=self._config.human,
         )
         return self._document
 
@@ -248,7 +250,7 @@ class Tab:
         replace that document during either settling or walking, so the whole
         operation retries once when its selected document changes.
         """
-        waits = load_config().tools.browser.waits
+        waits = self._config.waits
         resolved_budget = DEFAULT_BUDGET if budget is None else budget
         timings: SettleTimings | None = None
         rendered: RenderedDocument | None = None

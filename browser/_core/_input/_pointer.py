@@ -14,7 +14,8 @@ from playwright.async_api import ElementHandle, FloatRect, Frame, Locator, Page
 
 from browser._core._evaluation import evaluate_frame
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import _get_human_config, _sleep_ms
+from browser._core._input._shared import _sleep_ms, human_timing
+from settings import BrowserHumanConfig
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ def _build_trajectory(
     return points
 
 
-async def _mouse_move_with_fake_cursor(page: Page, *, x: float, y: float) -> None:
+async def _mouse_move_with_fake_cursor(page: Page, *, x: float, y: float, human: BrowserHumanConfig) -> None:
     """Move the Playwright mouse along a natural Bezier trajectory.
 
     Uses a cubic Bezier curve with random control points, an ease-in-out
@@ -248,7 +249,7 @@ async def _mouse_move_with_fake_cursor(page: Page, *, x: float, y: float) -> Non
     """
     start_x, start_y = _last_pointer_position(page, fallback=(x, y))
     trajectory = _build_trajectory(start_x, start_y, x, y)
-    cfg = _get_human_config()
+    cfg = human_timing(human)
     duration_ms = random.randint(
         cfg.move_duration_min_ms,
         cfg.move_duration_max_ms,
@@ -317,7 +318,7 @@ async def _label_bounding_box(handle: ElementHandle, frame: Frame) -> FloatRect 
             logger.debug("Could not remove temporary label marker after document change: %s", exc)
 
 
-async def human_click(page: Page, locator: Locator, *, frame: Frame) -> None:
+async def human_click(page: Page, locator: Locator, *, frame: Frame, human: BrowserHumanConfig) -> None:
     """Click an element with human-like pointer movement and timing.
 
     Args:
@@ -328,7 +329,7 @@ async def human_click(page: Page, locator: Locator, *, frame: Frame) -> None:
     Raises:
         BrowserToolError: If the locator cannot be resolved or the page lacks a mouse.
     """
-    cfg = _get_human_config()
+    cfg = human_timing(human)
     if hasattr(locator, "scroll_into_view_if_needed"):
         try:
             await locator.scroll_into_view_if_needed(timeout=5000)
@@ -360,7 +361,7 @@ async def human_click(page: Page, locator: Locator, *, frame: Frame) -> None:
     target_y += random.uniform(-jitter_y, jitter_y)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
     await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
@@ -373,6 +374,7 @@ async def human_press_and_hold(
     duration_ms: int = 3000,
     *,
     frame: Frame,
+    human: BrowserHumanConfig,
 ) -> None:
     """Press and hold an element for a specified duration.
 
@@ -388,7 +390,7 @@ async def human_press_and_hold(
     Raises:
         BrowserToolError: If the locator cannot be resolved or the page lacks a mouse.
     """
-    cfg = _get_human_config()
+    cfg = human_timing(human)
     if hasattr(locator, "scroll_into_view_if_needed"):
         try:
             await locator.scroll_into_view_if_needed(timeout=5000)
@@ -419,7 +421,7 @@ async def human_press_and_hold(
     target_y += random.uniform(-jitter_y, jitter_y)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
 
@@ -436,6 +438,7 @@ async def human_drag(
     target_locator: Locator,
     source_frame: Frame,
     target_frame: Frame,
+    human: BrowserHumanConfig,
 ) -> None:
     """Drag from ``source_locator`` to ``target_locator``.
 
@@ -451,7 +454,7 @@ async def human_drag(
             or when bounding boxes cannot be computed.
     """
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     source_handle = await source_locator.element_handle(timeout=5000)
     if source_handle is None:
@@ -513,11 +516,11 @@ async def human_drag(
     mouse = page.mouse
 
     # Move to drag start, press, glide to destination, then release.
-    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y)
+    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
     await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
-    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y)
+    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.up()
 
@@ -549,6 +552,8 @@ async def human_click_at(
     y1: float,
     x2: float,
     y2: float,
+    *,
+    human: BrowserHumanConfig,
 ) -> None:
     """Perform a human-like click at a random point inside a bounding box.
 
@@ -570,7 +575,7 @@ async def human_click_at(
     if not all(math.isfinite(c) for c in coords):
         raise BrowserToolError("Coordinates must be finite numbers", tool="click_at")
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "mouse") or page.mouse is None:
         raise BrowserToolError("Provided page has no mouse available", tool="click_at")
@@ -578,7 +583,7 @@ async def human_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
     await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
@@ -592,6 +597,8 @@ async def human_press_and_hold_at(
     x2: float,
     y2: float,
     duration_ms: int = 3000,
+    *,
+    human: BrowserHumanConfig,
 ) -> None:
     """Press and hold at a random point inside a bounding box for a duration.
 
@@ -612,7 +619,7 @@ async def human_press_and_hold_at(
     if not all(math.isfinite(c) for c in coords):
         raise BrowserToolError("Coordinates must be finite numbers", tool="press_and_hold_at")
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "mouse") or page.mouse is None:
         raise BrowserToolError("Provided page has no mouse available", tool="press_and_hold_at")
@@ -620,7 +627,7 @@ async def human_press_and_hold_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
 
@@ -636,6 +643,8 @@ async def human_double_click_at(
     y1: float,
     x2: float,
     y2: float,
+    *,
+    human: BrowserHumanConfig,
 ) -> None:
     """Perform a human-like double-click at a random point inside a bounding box.
 
@@ -653,7 +662,7 @@ async def human_double_click_at(
     if not all(math.isfinite(c) for c in coords):
         raise BrowserToolError("Coordinates must be finite numbers", tool="double_click_at")
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "mouse") or page.mouse is None:
         raise BrowserToolError("Provided page has no mouse available", tool="double_click_at")
@@ -661,7 +670,7 @@ async def human_double_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
 
     # Use Playwright's native dblclick to guarantee the browser fires a
@@ -676,6 +685,8 @@ async def human_right_click_at(
     y1: float,
     x2: float,
     y2: float,
+    *,
+    human: BrowserHumanConfig,
 ) -> None:
     """Perform a human-like right-click at a random point inside a bounding box.
 
@@ -693,7 +704,7 @@ async def human_right_click_at(
     if not all(math.isfinite(c) for c in coords):
         raise BrowserToolError("Coordinates must be finite numbers", tool="right_click_at")
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "mouse") or page.mouse is None:
         raise BrowserToolError("Provided page has no mouse available", tool="right_click_at")
@@ -701,7 +712,7 @@ async def human_right_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y)
+    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down(button="right")
     await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
@@ -718,6 +729,8 @@ async def human_drag_at(
     dy1: float,
     dx2: float,
     dy2: float,
+    *,
+    human: BrowserHumanConfig,
 ) -> None:
     """Drag from a random point in the source bbox to a random point in the dest bbox.
 
@@ -739,7 +752,7 @@ async def human_drag_at(
     if not all(math.isfinite(c) for c in all_coords):
         raise BrowserToolError("Coordinates must be finite numbers", tool="drag_at")
 
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "mouse") or page.mouse is None:
         raise BrowserToolError("Provided page has no mouse available", tool="drag_at")
@@ -750,11 +763,11 @@ async def human_drag_at(
     mouse = page.mouse
 
     # Move to drag start, press, glide to destination, then release.
-    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y)
+    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
     await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
-    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y)
+    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
     await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.up()
 

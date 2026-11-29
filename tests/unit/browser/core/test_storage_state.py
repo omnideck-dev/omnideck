@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from browser import BrowserHost
+from settings import BrowserToolsConfig
 
 
 async def prepare_storage_state(state):
@@ -29,6 +30,7 @@ async def prepare_storage_state(state):
         headers={},
         ua_string=None,
         ua_metadata=None,
+        config=BrowserToolsConfig(),
     )
     await host.create_session(storage_state=state)
     return browser.new_context.await_args.kwargs["storage_state"]

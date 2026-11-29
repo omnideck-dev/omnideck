@@ -7,7 +7,8 @@ import random
 from playwright.async_api import Locator, Page
 
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import _get_human_config, _sleep_ms
+from browser._core._input._shared import _sleep_ms, human_timing
+from settings import BrowserHumanConfig
 
 
 async def human_type(
@@ -16,10 +17,11 @@ async def human_type(
     text: str,
     *,
     clear_existing: bool = True,
+    human: BrowserHumanConfig,
 ) -> None:
     """Type text into a focused element with human-like delays."""
     del locator  # Focus is established by the pointer action before typing.
-    cfg = _get_human_config()
+    cfg = human_timing(human)
 
     if not hasattr(page, "keyboard") or page.keyboard is None:
         raise BrowserToolError("Provided page has no keyboard available", tool="fill_field")
@@ -39,11 +41,11 @@ async def human_type(
             await _sleep_ms(random.randint(cfg.extra_pause_min_ms, cfg.extra_pause_max_ms))
 
 
-async def human_type_text(page: Page, text: str) -> None:
+async def human_type_text(page: Page, text: str, *, human: BrowserHumanConfig) -> None:
     """Type into the focused control without exposing Page.keyboard to callers."""
     if not hasattr(page, "keyboard") or page.keyboard is None:
         raise BrowserToolError("Provided tab has no keyboard available", tool="type")
-    cfg = _get_human_config()
+    cfg = human_timing(human)
     await page.keyboard.type(text, delay=random.randint(cfg.delay_min_ms, cfg.delay_max_ms))
 
 
