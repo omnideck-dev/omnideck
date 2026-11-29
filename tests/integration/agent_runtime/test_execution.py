@@ -7,7 +7,7 @@ import pytest
 
 from agent_runtime import RunAttachment
 from events import AgentEvent, FileOutputPayload, publish_event
-from browser import BrowserScreenshotPayload
+from tools import BrowserScreenshotPayload
 from llm import ProviderError
 from tools import TerminalOutputPayload
 from routine_runner import TaskExecutor

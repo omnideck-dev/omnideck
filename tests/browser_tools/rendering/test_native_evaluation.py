@@ -5,13 +5,18 @@ import asyncio
 import pytest
 from playwright.async_api import Error as PlaywrightError
 
-from browser import Document, Tab, start_browser
+from browser import BrowserHost, Document, Tab
 from settings import BrowserToolsConfig
+
+
+async def _start(*, config, headless, storage_state=None):
+    host = await BrowserHost.start(config=config, headless=headless)
+    return await host.create_session(storage_state=storage_state, close_host_with_browser=True)
 
 
 @pytest.fixture
 async def native_tab(servers):
-    browser = await start_browser(config=BrowserToolsConfig(), headless=True)
+    browser = await _start(config=BrowserToolsConfig(), headless=True)
     try:
         tab = await browser.new_tab()
         await browser.navigate(f"{servers.primary}/article/article.html", tab=tab)

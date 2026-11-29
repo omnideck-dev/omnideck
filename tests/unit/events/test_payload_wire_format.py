@@ -31,7 +31,7 @@ from events import (
     UserMessagePayload,
 )
 from tools import AudioPlaybackPayload, DesktopActivePayload, TerminalOutputPayload
-from browser import BrowserScreenshotPayload
+from tools import BrowserScreenshotPayload
 from goals import GoalEventPayload, GoalTransitionData, GoalWakeupData
 
 EXPECTED = Path(__file__).with_name("payload_wire_format.json")

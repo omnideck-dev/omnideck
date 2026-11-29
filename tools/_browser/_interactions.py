@@ -16,7 +16,7 @@ from weakref import WeakKeyDictionary
 from playwright.async_api import Error as PlaywrightError
 
 from browser import BrowserToolError
-from browser import format_rendered_document
+from ._formatting import format_rendered_document
 from browser import ScrollOutcome
 from browser import Tab
 from tools._browser._tool_support import (

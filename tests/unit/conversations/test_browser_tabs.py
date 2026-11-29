@@ -9,7 +9,7 @@ import pytest
 
 from conversations import BrowserTabsWriter, ConversationFiles
 from events import AgentEvent, UserMessagePayload
-from browser import BrowserScreenshotPayload
+from tools import BrowserScreenshotPayload
 
 
 @pytest.fixture()

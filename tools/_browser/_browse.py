@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 from browser import BrowserToolError
-from browser import format_rendered_document
+from ._formatting import format_rendered_document
 from tools._browser._events import BrowserEvents, emit_screenshot_after
 
 logger = logging.getLogger(__name__)

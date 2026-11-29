@@ -244,24 +244,6 @@ def build_download_info_from_path(
     )
 
 
-def format_download_message(info: DownloadInfo) -> str:
-    """Format a human-readable message describing a downloaded file.
-
-    Args:
-        info: The download metadata.
-
-    Returns:
-        A string suitable for use as RenderedDocument.content.
-    """
-    size_str = _format_size(info.size_bytes)
-    return (
-        f"Downloaded file: {info.path}\n"
-        f"Type: {info.content_type}\n"
-        f"Size: {size_str}\n"
-        f"\nUse run_bash_cmd to inspect or process this file."
-    )
-
-
 def _get_content_type(response: object) -> str:
     """Extract content-type from a Playwright Response."""
     headers = getattr(response, "headers", {})
@@ -271,19 +253,9 @@ def _get_content_type(response: object) -> str:
     return "application/octet-stream"
 
 
-def _format_size(size_bytes: int) -> str:
-    """Format byte count as human-readable string."""
-    if size_bytes < 1024:
-        return f"{size_bytes} bytes"
-    if size_bytes < 1024 * 1024:
-        return f"{size_bytes / 1024:.1f} KB"
-    return f"{size_bytes / (1024 * 1024):.1f} MB"
-
-
 __all__ = [
     "DownloadInfo",
     "build_download_info_from_path",
-    "format_download_message",
     "is_file_content_type",
     "save_response_as_file",
 ]

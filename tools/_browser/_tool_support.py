@@ -6,8 +6,7 @@ import logging
 
 from browser import ActionResult
 from browser import ResolvedElement
-from browser import format_download_message
-from browser import format_rendered_document
+from ._formatting import format_download_message, format_rendered_document
 from browser import RenderedDocument
 from tools._browser._events import set_result_tab
 

@@ -7,8 +7,8 @@ import logging
 from playwright.async_api import Error as PlaywrightError
 
 from browser import BrowserToolError
-from browser import format_page_header
-from browser import html_to_markdown
+from ._formatting import format_page_header
+from ._markdown import html_to_markdown
 from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)

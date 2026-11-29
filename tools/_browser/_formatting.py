@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Protocol
 
-from browser._core._rendering import RenderedDocument
+from browser import RenderedDocument
+
+class _Download(Protocol):
+    path: str
+    content_type: str
+    size_bytes: int
+
 
 _MODAL_NOTICE = "[Modal dialog open — background controls are unavailable]"
 
@@ -128,7 +134,35 @@ def format_save_result(
     return f"[Saved: {filename} | {path} | {size_bytes} bytes]"
 
 
+def format_download_message(info: _Download) -> str:
+    """Format a human-readable message describing a downloaded file.
+
+    Args:
+        info: The download metadata.
+
+    Returns:
+        A string suitable for use as RenderedDocument.content.
+    """
+    size_str = _format_size(info.size_bytes)
+    return (
+        f"Downloaded file: {info.path}\n"
+        f"Type: {info.content_type}\n"
+        f"Size: {size_str}\n"
+        f"\nUse run_bash_cmd to inspect or process this file."
+    )
+
+
+def _format_size(size_bytes: int) -> str:
+    """Format byte count as human-readable string."""
+    if size_bytes < 1024:
+        return f"{size_bytes} bytes"
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+
 __all__ = [
+    "format_download_message",
     "format_javascript_result",
     "format_page_header",
     "format_rendered_document",

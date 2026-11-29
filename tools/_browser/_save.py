@@ -6,8 +6,8 @@ import logging
 from pathlib import Path
 
 from browser import BrowserToolError
-from browser import format_save_result
-from browser import html_to_markdown
+from ._formatting import format_save_result
+from ._markdown import html_to_markdown
 from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)

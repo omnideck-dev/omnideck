@@ -52,7 +52,6 @@ def _typescript_type(annotation: Any) -> str:
 
 
 def _payload_models() -> list[type[BaseModel]]:
-    import browser
     import goals
     import tools
     from events import payload_classes

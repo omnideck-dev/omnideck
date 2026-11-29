@@ -48,7 +48,8 @@ class Browser:
     """Minimal Playwright browser core for powering LLM tools.
 
     Example:
-        browser = await start_browser(storage_state=saved_state)
+        host = await BrowserHost.start(config=config)
+        browser = await host.create_session(storage_state=saved_state, close_host_with_browser=True)
         tab = await browser.new_tab()
         await browser.navigate("https://example.com", tab=tab)
         ...

@@ -285,3 +285,12 @@ async def test_search_respects_the_read_budget(browser_tools, article) -> None:
 
     assert "Showing the first" in result
     assert len(result) < _BUDGET + 3000
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_read_page_does_not_carry_abbreviations_into_the_next_page(browser_tools, article) -> None:
+    article('<body><p><abbr title="First definition">API</abbr></p></body>')
+    assert "First definition" in await browser_tools.read_page(tab="1")
+    article("<body><p>Unrelated page</p></body>")
+    assert "First definition" not in await browser_tools.read_page(tab="1")

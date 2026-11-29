@@ -14,7 +14,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from browser import format_javascript_result
+from ._formatting import format_javascript_result
 from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
