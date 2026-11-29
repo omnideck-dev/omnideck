@@ -9,6 +9,7 @@ from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment
 from ._factory import AgentFactory, ProfileUnavailableError
 from ._runner import AgentRunner
 from ._compaction import LLMCompactionStrategy
+from ._current import current_conversation_id, publish_current
 from agent_core import ExecutionResult
 
 __all__ = [
@@ -34,4 +35,6 @@ __all__ = [
     "AgentRunner",
     "LLMCompactionStrategy",
     "ExecutionResult",
+    "current_conversation_id",
+    "publish_current",
 ]

@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from agent_runtime import RunAttachment
-from events import AgentEvent, FileOutputPayload, publish_event
+from agent_runtime import RunAttachment, publish_current
+from events import AgentEvent, FileOutputPayload
 from tools import BrowserScreenshotPayload
 from llm import ProviderError
 from tools import TerminalOutputPayload
@@ -217,7 +217,7 @@ async def test_output_events_reach_transcript_artifact_and_workspace_writers(har
             TerminalOutputPayload(type="terminal_output", cmd_id="command-proof", cmd="echo proof",
                                   status="completed", stdout="proof", exit_code=0),
         ):
-            publish_event(AgentEvent(payload=payload))
+            publish_current(AgentEvent(payload=payload))
         return "outputs saved"
 
     h.skill("output", emit_outputs)

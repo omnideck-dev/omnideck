@@ -6,7 +6,7 @@ import json
 import pytest
 
 from llm import ChatDelta, ProviderError
-from events import get_conversation_id
+from agent_runtime import current_conversation_id
 
 from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, collect, payloads, reply
 
@@ -83,7 +83,7 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     if outcome == "success":
         assert "new priority" in json.dumps(h.provider.requests[-1]["messages"])
         assert len([e for e in persisted if e["type"] == "user_message" and e.get("is_nudge")]) == 1
-    assert get_conversation_id() is None
+    assert current_conversation_id() is None
     assert h.manager.active_for_conversation("contract") is None
     assert (await client.get(f"/api/chat/runs/{run_id}/events")).status == 404
 

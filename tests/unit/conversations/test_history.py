@@ -151,7 +151,7 @@ import asyncio
 
 import pytest
 
-from events import AgentEvent, UserMessagePayload, bind_scope, publish_event
+from events import AgentEvent, UserMessagePayload
 
 
 def _seed_root_agent(h: ConversationHistory, agent_id: str = "root.computron.1") -> str:
@@ -197,40 +197,6 @@ def test_add_event_notifies_sync_observer_inline():
     )))
     # No yield, no sleep — the observer ran inline.
     assert len(received) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_publish_event_writes_to_conversation_synchronously():
-    """Regression: when a conversation is bound, publish_event writes
-    to it BEFORE returning. The first model call after publishing a
-    user_message must see that user_message in history.messages — the
-    previous design deferred the write via dispatcher call_soon, so
-    the model would only see the system message on the first iteration
-    and hallucinate without ever reading the user prompt.
-    """
-    h = ConversationHistory(conversation_id="c1")
-    agent_id = _seed_root_agent(h)
-    with bind_scope(h, conversation_id="c1", frames=((agent_id, "COMPUTRON"),)):
-        publish_event(AgentEvent(payload=UserMessagePayload(
-            type="user_message", content="run echo X in bash",
-        )))
-        msgs = h.messages
-    assert any(
-        m.get("role") == "user" and "echo X in bash" in (m.get("content") or "")
-        for m in msgs
-    ), "user_message must be visible to the model on the next read"
-
-
-@pytest.mark.unit
-def test_publish_event_no_op_without_conversation(caplog):
-    """publish_event is a no-op when no conversation is bound — the
-    dispatcher fallback was dropped along with the rest of the legacy
-    pub/sub plumbing."""
-    # Should not raise.
-    publish_event(AgentEvent(payload=UserMessagePayload(
-        type="user_message", content="orphan",
-    )))
 
 
 @pytest.mark.unit

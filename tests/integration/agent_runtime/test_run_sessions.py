@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from agent_runtime import AgentRunRequest
-from events import AgentEvent, FileOutputPayload, publish_event
+from agent_runtime import AgentRunRequest, publish_current
+from events import AgentEvent, FileOutputPayload
 from llm import ChatResponse, TokenUsage
 from agent_core import get_execution_context
 from routine_runner import TaskExecutor
@@ -73,7 +73,7 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
     async def write_proof() -> str:
         """Write and publish a real child-owned artifact."""
         path.write_text("artifact proof")
-        publish_event(
+        publish_current(
             AgentEvent(
                 payload=FileOutputPayload(
                     type="file_output", path=str(path), filename=path.name, content_type="text/plain"

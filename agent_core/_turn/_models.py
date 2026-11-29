@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
 
-from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, bind_scope, publish_to
+from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, publish_to
 from llm import TokenUsage
 
 
@@ -55,8 +55,7 @@ class ExecutionContext:
     def bind(self) -> Iterator[None]:
         execution_token = _current_execution.set(self)
         try:
-            with bind_scope(self.event_sink, conversation_id=self.conversation_id, frames=self.frames):
-                yield
+            yield
         finally:
             _current_execution.reset(execution_token)
 

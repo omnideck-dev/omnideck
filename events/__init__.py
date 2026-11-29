@@ -1,4 +1,4 @@
-"""Agent events, their publishing, and the current chat and agent slots."""
+"""Agent events and their publishing."""
 
 from ._payload import EventPayload, payload_classes
 from ._models import (
@@ -33,9 +33,6 @@ from ._control import (
 from ._context import (
     AgentFrame,
     EventSink,
-    bind_scope,
-    get_conversation_id,
-    publish_event,
     publish_to,
 )
 
@@ -68,9 +65,6 @@ __all__ = [
     "TurnEndPayload",
     "UserAttachment",
     "UserMessagePayload",
-    "bind_scope",
-    "get_conversation_id",
     "payload_classes",
-    "publish_event",
     "publish_to",
 ]

@@ -9,8 +9,7 @@ from contextlib import asynccontextmanager
 
 import pytest_asyncio
 
-from events import get_conversation_id, publish_event
-from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
+from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy, current_conversation_id, publish_current
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from settings import BrowserToolsConfig, SettingsFile
@@ -61,7 +60,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
-        container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
+        container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: h.provider),
         memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), routines=routines, profiles=profiles,
         custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
     )
@@ -91,7 +90,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
         ):
             h.browser_calls.append({
                 **kwargs, "agent_id": execution_id,
-                "conversation_id": get_conversation_id(),
+                "conversation_id": current_conversation_id(),
             })
             execution_resources.callback(h.exited_agents.append, execution_id)
             if conversation_id not in self.conversations:

@@ -1,7 +1,7 @@
 """Test plumbing for the events-first history model.
 
-Production code routes message changes through ``publish_event`` and the
-dispatcher; ConversationHistory derives its view from the resulting
+Production code routes message changes through the execution's publish and
+the dispatcher; ConversationHistory derives its view from the resulting
 event log. Unit tests typically bypass the dispatcher and assert on the
 history surface directly.
 

@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from events import AgentEvent, FileOutputPayload, publish_event
+from agent_runtime import publish_current
+from events import AgentEvent, FileOutputPayload
 from llm import ProviderError
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
@@ -28,7 +29,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
 
     async def write_proof() -> str:
         output.write_text("routine proof")
-        publish_event(AgentEvent(payload=FileOutputPayload(
+        publish_current(AgentEvent(payload=FileOutputPayload(
             type="file_output", filename=output.name, content_type="text/plain", path=str(output),
         )))
         return "proof saved"

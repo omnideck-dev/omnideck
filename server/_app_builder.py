@@ -9,12 +9,11 @@ from pathlib import Path
 
 from aiohttp import web
 
-from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
+from agent_runtime import AgentFactory, AgentRunner, AgentRuntime, current_conversation_id, publish_current
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from browser import BrowserHost, BrowserProfileStore, BrowserRuntime, BrowserSessionPool
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
-from events import get_conversation_id, publish_event
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import ProviderSource, VisionModel
@@ -134,11 +133,11 @@ def build_app(
             home / "custom_tools" / "registry.json", container_home / "custom_tools" / "scripts",
         )
     vision = VisionModel(settings, providers.get)
-    desktop = Desktop(config.desktop, publish=publish_event, vision=vision)
+    desktop = Desktop(config.desktop, publish=publish_current, vision=vision)
     catalog = ToolCatalog(
         container_home=container_home, current_browser=browser_runtime.current_browser, browser_config=config.tools.browser,
         fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
-        conversation_id=get_conversation_id, publish=publish_event, vision=vision, memory=memory,
+        conversation_id=current_conversation_id, publish=publish_current, vision=vision, memory=memory,
         custom_tools=custom_tools, routines=routine_store, profiles=profiles,
         custom_tools_enabled=settings.custom_tools_enabled, desktop=desktop if config.features.desktop else None, invoke=integrations.invoke,
     )
