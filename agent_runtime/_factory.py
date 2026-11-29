@@ -120,6 +120,7 @@ class AgentFactory:
                 allow_spawn=profile.allow_spawn,
                 spawn_agent=spawn_agent,
                 allow_load_skills=profile.allow_load_skills,
+                capabilities=lambda: state,
             ),
             skill_resolver=partial(resolve_skill_by_name, skills=self._skills, categories=categories),
         )
@@ -156,14 +157,15 @@ class AgentFactory:
         return state
 
     def _base_tools(
-        self, *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any]
+        self, *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any],
+        capabilities: Callable[[], AgentCapabilities],
     ) -> list[Callable[..., Any]]:
         """Return always-on tools plus the profile's toggle-gated tool pairs."""
         tools = list(self._always_on_tools)
         if allow_spawn:
             tools += [spawn_agent, make_list_profiles_tool(self.profiles)]
         if allow_load_skills:
-            tools += [make_load_skill_tool(self._skills), make_list_skills_tool(self._skills)]
+            tools += [make_load_skill_tool(self._skills, capabilities), make_list_skills_tool(self._skills)]
         return tools
 
     @staticmethod
@@ -206,9 +208,6 @@ class AgentFactory:
             model=profile.model,
             think=profile.think or False,
             options=options,
-            context_window=profile.context_window or 0,
-            compaction_threshold=profile.compaction_threshold or 0.75,
-            max_iterations=profile.max_iterations or 0,
         )
 
 

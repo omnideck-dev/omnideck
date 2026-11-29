@@ -26,15 +26,14 @@ async def _after_tool(stores: Stores, tool_name: str, arguments: dict[str, Any],
 
     class _Executor:
         async def execute(self, *, hooks: list[Any], **_kwargs: Any) -> ExecutionResult:
+            passed = result
             for hook in hooks:
-                seen.append(hook.after_tool(tool_name, arguments, result))
+                if hasattr(hook, "after_tool"):
+                    passed = hook.after_tool(tool_name, arguments, passed)
+            seen.append(passed)
             return ExecutionResult("success")
 
-    runner = make_runner(
-        stores,
-        hooks=lambda *_args, **_kwargs: [],
-        executor=_Executor,
-    )
+    runner = make_runner(stores, executor=_Executor)
     runtime = make_runtime(runner, stores)
     try:
         handle = await runtime.start(AgentRunRequest(conversation_id="scratch", message="hi", attachments=None, profile_id="profile-1"))

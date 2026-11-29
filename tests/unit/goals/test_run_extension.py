@@ -83,7 +83,7 @@ def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRun
     )
     runner = AgentRunner(
         factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),
-        browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1,
+        browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1, spill_dir=tmp_path,
         executor=AgentExecutor if execute is None else lambda: SimpleNamespace(execute=execute),
     )
     return make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)])
@@ -131,7 +131,7 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, s
         if context.parent_execution_id is not None:
             seen.append(("child", set(tools)))
             return ExecutionResult("success", output="Found available times")
-        with context.bind(kwargs["capabilities"]):
+        with context.bind():
             assert json.loads(await tools["read_goal"]())["objective"] == "Organize household appointments"
             assert await tools["update_goal"](summary="Confirmed clinic opening times") == "Saved."
             assert json.loads(await tools["read_goal"]())["summary"] == "Confirmed clinic opening times"

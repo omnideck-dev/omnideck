@@ -8,6 +8,7 @@ from rich.console import Console
 from rich.text import Text
 
 from events import AgentEvent, ContextUsagePayload
+from llm import ChatResponse
 from agent_core._agent_capabilities import AgentCapabilities
 
 from ._estimator import estimate_tokens
@@ -41,6 +42,8 @@ class ContextManager(Generic[HistoryT]):
         compaction_threshold: Fill ratio at which compaction fires, surfaced
             on each context-usage event so the UI can show the real
             per-profile threshold.
+        max_iterations: The agent's iteration budget, surfaced on each
+            context-usage event.
     """
 
     def __init__(
@@ -53,6 +56,7 @@ class ContextManager(Generic[HistoryT]):
         strategies: list[ContextStrategy[HistoryT]] | None = None,
         agent_name: str = "",
         compaction_threshold: float = 0.75,
+        max_iterations: int = 0,
     ) -> None:
         self._history = history
         self._publish = publish
@@ -60,6 +64,7 @@ class ContextManager(Generic[HistoryT]):
         self._context_limit = context_limit
         self._agent_name = agent_name
         self._compaction_threshold = compaction_threshold
+        self._max_iterations = max_iterations
         self._strategies: list[ContextStrategy[HistoryT]] = list(strategies) if strategies else []
 
     @property
@@ -69,10 +74,8 @@ class ContextManager(Generic[HistoryT]):
         return ContextStats(context_used=used, context_limit=self._context_limit)
 
     async def after_model(
-        self, *,
-        iteration: int | None = None,
-        max_iterations: int | None = None,
-    ) -> None:
+        self, response: ChatResponse, history: History, iteration: int, agent_name: str,
+    ) -> ChatResponse:
         """Publish a context usage event and run after-model strategies."""
         stats = self.stats
         if logger.isEnabledFor(logging.DEBUG):
@@ -84,11 +87,12 @@ class ContextManager(Generic[HistoryT]):
             fill_ratio=stats.fill_ratio,
             compaction_threshold=self._compaction_threshold,
             iteration=iteration,
-            max_iterations=max_iterations,
+            max_iterations=self._max_iterations,
         )))
         await self._run_strategies(TriggerPoint.AFTER_MODEL_CALL)
+        return response
 
-    async def before_model(self) -> None:
+    async def before_model(self, history: History, iteration: int, agent_name: str) -> None:
         """Run before-model strategies."""
         await self._run_strategies(TriggerPoint.BEFORE_MODEL_CALL)
 

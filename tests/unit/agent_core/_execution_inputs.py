@@ -12,10 +12,9 @@ from agent_core import (
     AgentCapabilities,
     AgentExecutor,
     ExecutionContext,
-    get_active_agent_capabilities,
     get_execution_context,
 )
-from events import AgentEvent, ExecutionControl, get_current_agent_id
+from events import AgentEvent, ExecutionControl
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
 from providers import FakeProvider
@@ -84,13 +83,12 @@ def make_context(
 def bound_sink(
     sink: Any,
     *,
-    capabilities: AgentCapabilities | None = None,
     control: ExecutionControl | None = None,
     name: str = TEST_AGENT_NAME,
 ) -> Iterator[ExecutionContext]:
-    """Bind an event sink, capabilities, and control the way an execution owner does."""
+    """Bind an event sink and control the way an execution owner does."""
     context = make_context(sink, control=control, agent_name=name)
-    with context.bind(capabilities or AgentCapabilities([])):
+    with context.bind():
         yield context
 
 
@@ -100,11 +98,11 @@ def execution_inputs(provider, max_parallel_tools=1, *, capabilities: AgentCapab
     sink = _TeeSink(outer.event_sink, bridge) if outer is not None else bridge
     return dict(
         provider=provider,
-        capabilities=capabilities if capabilities is not None else (get_active_agent_capabilities() or AgentCapabilities([])),
+        capabilities=capabilities if capabilities is not None else AgentCapabilities([]),
         max_parallel_tools=max_parallel_tools,
         context=make_context(
             sink,
-            execution_id=get_current_agent_id() or TEST_AGENT_ID,
+            execution_id=outer.execution_id if outer is not None else TEST_AGENT_ID,
             agent_name=outer.agent_name if outer is not None else TEST_AGENT_NAME,
             ancestors=outer.ancestors if outer is not None else (),
             control=outer.control if outer is not None else None,

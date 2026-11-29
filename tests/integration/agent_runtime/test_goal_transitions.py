@@ -74,7 +74,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     h.manager = AgentRuntime(
         AgentRunner(
             factory=h.factory, conversation_files=h.files, settings=h.settings, browser_runtime=browser,
-            container_home=h.home, max_parallel_tools=1,
+            container_home=h.home, max_parallel_tools=1, spill_dir=h.home,
         ),
         resolve_profile=h.factory.resolve_profile, conversations=ConversationStore(h.files), artifacts=h.artifacts,
         browser_runtime=browser,

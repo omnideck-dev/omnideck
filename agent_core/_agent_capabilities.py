@@ -4,17 +4,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from contextvars import ContextVar
 from typing import Any
 
 from tool_schemas import AgentCapability, Skill
 
 logger = logging.getLogger(__name__)
-
-_active_agent_capabilities: ContextVar["AgentCapabilities | None"] = ContextVar(
-    "active_agent_capabilities", default=None
-)
-
 
 class AgentCapabilities:
     """Track the tools, capabilities, and skills active for an agent run.
@@ -124,9 +118,4 @@ class AgentCapabilities:
         return "\n── Capabilities & Skills ──\n\n" + "\n\n".join(parts)
 
 
-def get_active_agent_capabilities() -> "AgentCapabilities | None":
-    """Return the AgentCapabilities for the current agent scope, or None."""
-    return _active_agent_capabilities.get()
-
-
-__all__ = ["AgentCapabilities", "get_active_agent_capabilities"]
+__all__ = ["AgentCapabilities"]

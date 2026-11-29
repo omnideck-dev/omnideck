@@ -2,9 +2,7 @@
 
 import pytest
 
-from agent_core import get_active_agent_capabilities
-from goals import GoalStep, GoalStore
-from skills import SESSION_GOAL_SKILL_ID
+from goals import GoalStep
 
 from ._support import call, reply
 
@@ -23,9 +21,6 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
                                                         status="in_progress")])
 
     async def inspect_owned(request):
-        state = get_active_agent_capabilities()
-        assert SESSION_GOAL_SKILL_ID in state.skill_ids
-        assert SESSION_GOAL_SKILL_ID not in state.loaded_skill_ids
         assert GOAL_TOOLS <= set(request["tools"])
         assert "### Session goal" in request["messages"][0]["content"]
         yield reply(calls=[call("load_skill", name="notes")])
@@ -48,10 +43,8 @@ async def test_goal_skill_lifetime_follows_goal_ownership(harness, tmp_path, dis
     assert saved.paused if disposition == "paused" else saved.ended
 
     async def inspect_later_turn(request):
-        state = get_active_agent_capabilities()
-        assert SESSION_GOAL_SKILL_ID in state.skill_ids
-        assert SESSION_GOAL_SKILL_ID not in state.loaded_skill_ids
-        assert "notes" in state.skill_ids
+        assert "### Session goal" in request["messages"][0]["content"]
+        assert "### notes" in request["messages"][0]["content"]
         tools = set(request["tools"]) & GOAL_TOOLS
         if disposition == "paused":
             assert tools == GOAL_TOOLS

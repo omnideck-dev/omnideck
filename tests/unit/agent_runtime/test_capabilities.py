@@ -8,12 +8,10 @@ supply a fixed set of tool categories — what each category resolves to is the
 category registry's concern, tested separately.
 """
 
-from unittest.mock import MagicMock
 
 import pytest
 
 from agents import AgentProfile
-from tests.unit.agent_core._execution_inputs import bound_sink
 from agent_runtime import AgentFactory
 from tool_catalog import ToolCategory, resolve_skill, resolve_skill_by_name
 from skills import SESSION_GOAL_SKILL_ID, SkillRecord
@@ -283,5 +281,4 @@ async def test_internal_goal_skill_cannot_be_granted_from_user_records(stores):
     assert SESSION_GOAL_SKILL_ID not in state.skill_ids
     assert "read_file" not in tools
     assert "Session goal" not in tools["list_available_skills"]()
-    with bound_sink(MagicMock(), capabilities=state):
-        assert "Unknown skill" in await tools["load_skill"]("Session goal")
+    assert "Unknown skill" in await tools["load_skill"]("Session goal")

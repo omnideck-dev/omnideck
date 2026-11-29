@@ -329,7 +329,7 @@ async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
             seen.append(("child", names))
             return ExecutionResult("success", output="child done")
         seen.append(("root", names))
-        with context.bind(kwargs["capabilities"]):
+        with context.bind():
             tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
             await tools["spawn_agent"]("Check dates", "profile-1", "HELPER")
         return ExecutionResult("success")
@@ -371,7 +371,7 @@ async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) 
 
     async def execute(**kwargs):
         capabilities = kwargs["capabilities"]
-        with kwargs["context"].bind(capabilities):
+        with kwargs["context"].bind():
             tools = {tool.__name__: tool for tool in capabilities.tools}
             await tools["load_skill"]("Calendar")
         return ExecutionResult("success")

@@ -1,10 +1,8 @@
 """Tests for the load_skill and list_available_skills tools an agent gets from its factory.
 
 load_skill resolves a skill by name from the store and adds it (tools + prompt)
-to the active AgentCapabilities. The factory gets a fixed 'coding' tool category.
+to the agent's own AgentCapabilities. The factory gets a fixed 'coding' tool category.
 """
-
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -12,7 +10,6 @@ from agent_core import AgentCapabilities
 from agents import AgentProfile
 from skills import SkillRecord
 from tool_catalog import ToolCategory
-from tests.unit.agent_core._execution_inputs import bound_sink
 from tests.unit.agent_runtime.support import Stores, make_factory
 
 
@@ -49,8 +46,7 @@ def _tool(state: AgentCapabilities, name: str):
 async def test_load_adds_tools(stores):
     stores.skills.save(SkillRecord(id="test_sk", name="test_sk", prompt="Use these.", tool_categories=["coding"]))
     state = await _capabilities(stores)
-    with bound_sink(MagicMock(), capabilities=state):
-        result = await _tool(state, "load_skill")("test_sk")
+    result = await _tool(state, "load_skill")("test_sk")
     assert "new_tool" in {t.__name__ for t in state.tools}
     assert "test_sk" in state.loaded_skill_ids
     assert "Loaded" in result
@@ -60,8 +56,7 @@ async def test_load_adds_tools(stores):
 async def test_load_returns_confirmation(stores):
     stores.skills.save(SkillRecord(id="prompted", name="prompted", prompt="Follow this workflow.", tool_categories=[]))
     state = await _capabilities(stores)
-    with bound_sink(MagicMock(), capabilities=state):
-        result = await _tool(state, "load_skill")("prompted")
+    result = await _tool(state, "load_skill")("prompted")
     assert "Loaded" in result
     assert "system prompt" in result
 
@@ -71,9 +66,8 @@ async def test_already_loaded(stores):
     stores.skills.save(SkillRecord(id="once", name="once", tool_categories=["coding"]))
     state = await _capabilities(stores)
     load_skill = _tool(state, "load_skill")
-    with bound_sink(MagicMock(), capabilities=state):
-        await load_skill("once")
-        result = await load_skill("once")
+    await load_skill("once")
+    result = await load_skill("once")
     assert "already loaded" in result
 
 
@@ -81,19 +75,9 @@ async def test_already_loaded(stores):
 async def test_unknown_skill_lists_available(stores):
     stores.skills.save(SkillRecord(id="real", name="real", tool_categories=["coding"]))
     state = await _capabilities(stores)
-    with bound_sink(MagicMock(), capabilities=state):
-        result = await _tool(state, "load_skill")("bogus")
+    result = await _tool(state, "load_skill")("bogus")
     assert "Unknown skill 'bogus'" in result
     assert "Available: real" in result
-
-
-@pytest.mark.unit
-async def test_load_without_resolver_reports_internal_error(stores):
-    stores.skills.save(SkillRecord(id="real", name="real", tool_categories=["coding"]))
-    load_skill = _tool(await _capabilities(stores), "load_skill")
-    with bound_sink(MagicMock(), capabilities=AgentCapabilities([])):
-        result = await load_skill("real")
-    assert result == "Error: no skill resolver for this agent (internal error)"
 
 
 @pytest.mark.unit
@@ -103,9 +87,3 @@ async def test_list_available_lists_saved_skills(stores):
     result = _tool(await _capabilities(stores), "list_available_skills")()
     assert "alpha: first" in result
     assert "beta: second" in result
-
-
-@pytest.mark.unit
-async def test_no_active_agent_capabilities(stores):
-    result = await _tool(await _capabilities(stores), "load_skill")("anything")
-    assert "Error" in result

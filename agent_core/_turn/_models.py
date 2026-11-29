@@ -8,7 +8,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
 
-from agent_core._agent_capabilities import AgentCapabilities, _active_agent_capabilities
 from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, bind_scope, publish_to
 from llm import TokenUsage
 
@@ -53,15 +52,13 @@ class ExecutionContext:
         publish_to(self.event_sink, self.frames, event)
 
     @contextmanager
-    def bind(self, capabilities: AgentCapabilities) -> Iterator[None]:
-        capabilities_token = _active_agent_capabilities.set(capabilities)
+    def bind(self) -> Iterator[None]:
         execution_token = _current_execution.set(self)
         try:
             with bind_scope(self.event_sink, conversation_id=self.conversation_id, frames=self.frames):
                 yield
         finally:
             _current_execution.reset(execution_token)
-            _active_agent_capabilities.reset(capabilities_token)
 
 
 @dataclass(frozen=True)

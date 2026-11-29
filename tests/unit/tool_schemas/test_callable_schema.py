@@ -5,8 +5,7 @@ from typing import Any
 
 import pytest
 
-from tool_schemas import callable_to_json_schema
-from agent_core import estimate_tokens
+from tool_schemas import callable_to_json_schema, estimate_tool_tokens
 
 CHARS_PER_TOKEN = 4
 
@@ -28,10 +27,6 @@ def arg_descriptions(docstring: str | None, *names: str) -> dict[str, str]:
     )
     properties = callable_to_json_schema(tool)["function"]["parameters"]["properties"]
     return {name: prop["description"] for name, prop in properties.items() if "description" in prop}
-
-
-def estimate_tool_tokens(func: Any) -> int:
-    return estimate_tokens([], tools=[func])
 
 
 # ── parameter types ─────────────────────────────────────────

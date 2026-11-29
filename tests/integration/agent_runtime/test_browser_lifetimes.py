@@ -64,6 +64,7 @@ async def browsers(harness, monkeypatch, tmp_path):
         runner = AgentRunner(
             factory=harness.factory, conversation_files=harness.files, settings=harness.settings,
             browser_runtime=browser, container_home=harness.home, max_parallel_tools=1,
+            spill_dir=harness.home,
         )
         runtime = AgentRuntime(
             runner, resolve_profile=harness.factory.resolve_profile, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,

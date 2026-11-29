@@ -2,7 +2,6 @@
 
 import asyncio
 from pathlib import Path
-from unittest.mock import MagicMock
 
 from agent_runtime import AgentFactory
 from agents import AgentProfile
@@ -11,7 +10,6 @@ from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
-from tests.unit.agent_core._execution_inputs import bound_sink
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -66,9 +64,8 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             )
             assert response.status == 200, await response.text()
             assert h.cache.snapshot()[0].operation_grants == frozenset()
-            with bound_sink(MagicMock(), capabilities=dynamic):
-                load_skill = next(t for t in dynamic.tools if t.__name__ == "load_skill")
-                assert "Loaded skill" in await load_skill("Mail")
+            load_skill = next(t for t in dynamic.tools if t.__name__ == "load_skill")
+            assert "Loaded skill" in await load_skill("Mail")
             assert any(t.__name__.startswith("list_email_folders_") for t in dynamic.tools)
             assert any(t.__name__.startswith("list_email_folders_") for t in initial.tools)
 

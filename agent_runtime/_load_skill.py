@@ -7,7 +7,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from agent_core import get_active_agent_capabilities
+from agent_core import AgentCapabilities
 from skills import SkillLookup, is_reserved_skill_id
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,9 @@ def _log_skill_error(skill_name: str, error: str) -> None:
     )
 
 
-def make_load_skill_tool(skills: SkillLookup) -> Callable[[str], Awaitable[str]]:
+def make_load_skill_tool(
+    skills: SkillLookup, capabilities: Callable[[], AgentCapabilities],
+) -> Callable[[str], Awaitable[str]]:
     """Build the model-facing tool that loads a skill into the running agent."""
 
     def available_skill_names() -> list[str]:
@@ -90,9 +92,7 @@ def make_load_skill_tool(skills: SkillLookup) -> Callable[[str], Awaitable[str]]
         Returns:
             Confirmation message, or an error message.
         """
-        agent_capabilities = get_active_agent_capabilities()
-        if agent_capabilities is None:
-            return "Error: no active skill scope (internal error)"
+        agent_capabilities = capabilities()
         resolver = agent_capabilities.skill_resolver
         if resolver is None:
             return "Error: no skill resolver for this agent (internal error)"

@@ -29,6 +29,8 @@ from ._models import ExecutionContext, ExecutionResult, ToolLoopError
 
 logger = logging.getLogger(__name__)
 
+_PROMPT_EXTENSIONS_MARKER = "\n── Capabilities & Skills ──"
+
 
 def _publish_iteration(
     publish: Callable[[AgentEvent], None],
@@ -229,7 +231,7 @@ class AgentExecutor:
     ) -> ExecutionResult:
         if max_parallel_tools < 1:
             raise ValueError("max_parallel_tools must be positive")
-        with context.bind(capabilities):
+        with context.bind():
             try:
                 return await _AgentRun(
                     context=context,
@@ -301,10 +303,17 @@ class _AgentRun:
         # Observe a stop that was requested before this iteration
         # began. No provider request or before-model setup should start.
         self._control.check_stop()
+        self._deliver_nudges()
+        self._refresh_skill_prompts()
         for before_model in self._phases.before_model:
             await before_model(self._history, self._iteration, self._agent.name)
 
         response, streamed_deltas = await self._call_model()
+        try:
+            self._control.check_stop()
+        except StopRequestedError:
+            response.message.tool_calls = None
+            raise
         for after_model in self._phases.after_model:
             response = await after_model(response, self._history, self._iteration, self._agent.name)
 
@@ -316,6 +325,23 @@ class _AgentRun:
 
         await self._run_tools(tool_calls)
         return None
+
+    def _deliver_nudges(self) -> None:
+        nudges = self._control.drain_nudges()
+        for message in nudges:
+            model_text = self._control.model_texts.pop(message.nudge_id, None) if message.nudge_id else None
+            self._publish(AgentEvent(payload=message, model_text=model_text))
+        if nudges:
+            logger.info("Injected %d nudge(s) for agent '%s'", len(nudges), self._agent.name)
+
+    def _refresh_skill_prompts(self) -> None:
+        messages = self._history.messages
+        if not messages or messages[0].get("role") != "system":
+            return
+        current = messages[0]["content"] or ""
+        marker = current.find(_PROMPT_EXTENSIONS_MARKER)
+        base = current[:marker] if marker >= 0 else current
+        self._history.set_system_message(base + self._capabilities.build_prompt_extensions())
 
     async def _call_model(self) -> tuple[ChatResponse, bool]:
         response: ChatResponse | None = None

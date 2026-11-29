@@ -330,6 +330,5 @@ enabling offline quality evaluation via the compaction eval web app
 ## Related Documentation
 
 - `docs/agent_core_semantics.md` — Message Groups concept and turn lifecycle diagram
-- `docs/hooks.md` — ContextHook description
 - `docs/summarizer_optimization/experiments.md` — Prompt and model tuning history
 - `docs/summarizer_optimization/run_prompt_eval.py` — A/B test runner for summarizer configs

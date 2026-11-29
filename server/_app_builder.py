@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from functools import partial
+import tempfile
 from pathlib import Path
 
 from aiohttp import web
@@ -150,6 +151,7 @@ def build_app(
             factory=factory, conversation_files=conversation_files, settings=settings,
             browser_runtime=browser_runtime, container_home=container_home,
             max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
+            spill_dir=Path(tempfile.gettempdir()),
         )
         agent_runtime = AgentRuntime(
             runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files),

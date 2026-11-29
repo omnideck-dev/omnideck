@@ -91,9 +91,11 @@ async def test_after_model_publishes_event():
         agent_capabilities=_empty_state(),
         context_limit=128_000,
         publish=publish,
+        max_iterations=10,
     )
 
-    await cm.after_model(iteration=3, max_iterations=10)
+    sentinel = MagicMock()
+    assert await cm.after_model(sentinel, history, 3, "test") is sentinel
 
     publish.assert_called_once()
     event = publish.call_args[0][0]
@@ -119,28 +121,10 @@ async def test_after_model_emits_configured_compaction_threshold():
         publish=publish,
     )
 
-    await cm.after_model()
+    await cm.after_model(MagicMock(), history, 1, "test")
 
     event = publish.call_args[0][0]
     assert event.payload.compaction_threshold == 0.6
-
-
-@pytest.mark.asyncio
-@pytest.mark.unit
-async def test_context_hook_drives_after_model():
-    from agent_core import ContextHook
-
-    history = ConversationHistory()
-    cm = ContextManager(
-        history=history, agent_capabilities=_empty_state(), context_limit=128_000,
-        publish=MagicMock(),
-    )
-    hook = ContextHook(cm)
-    sentinel = object()
-
-    result = await hook.after_model(sentinel, history, 1, "test")
-
-    assert result is sentinel
 
 
 @pytest.mark.asyncio
@@ -172,7 +156,7 @@ async def test_before_model_strategy_fires_when_threshold_exceeded():
         strategies=[strategy],
     )
 
-    await cm.before_model()
+    await cm.before_model(history, 1, "test")
     assert strategy.applied
 
 
@@ -185,4 +169,4 @@ async def test_before_model_with_no_strategies():
         context_limit=128_000,
         publish=MagicMock(),
     )
-    await cm.before_model()  # should not raise
+    await cm.before_model(ConversationHistory(), 1, "test")

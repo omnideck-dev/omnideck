@@ -7,6 +7,7 @@ import logging
 import os
 import tempfile
 import time
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,8 @@ class ToolResultCapHook:
     a conservative output allowance, not an exact provider token calculation.
     """
 
-    def __init__(self, context_window: int) -> None:
+    def __init__(self, context_window: int, spill_dir: Path) -> None:
+        self._spill_dir = spill_dir
         self._max_bytes = (
             max(512, min(_MAX_INLINE_BYTES, context_window // 4))
             if context_window > 0 else _DEFAULT_INLINE_BYTES
@@ -38,7 +40,7 @@ class ToolResultCapHook:
         for the life of the process.
         """
         cutoff = time.time() - _SPILL_TTL_SECONDS
-        pattern = os.path.join(tempfile.gettempdir(), f"{_SPILL_PREFIX}*.txt")
+        pattern = os.path.join(self._spill_dir, f"{_SPILL_PREFIX}*.txt")
         for stale_path in glob.glob(pattern):
             try:
                 if os.path.getmtime(stale_path) < cutoff:
@@ -59,8 +61,10 @@ class ToolResultCapHook:
         path = None
         try:
             # Random exclusive file creation, mode 0600; tool names/arguments
-            # never become path components. Respect TMPDIR for isolated tests.
-            with tempfile.NamedTemporaryFile(prefix=_SPILL_PREFIX, suffix=".txt", delete=False) as output:
+            # never become path components.
+            with tempfile.NamedTemporaryFile(
+                prefix=_SPILL_PREFIX, suffix=".txt", dir=self._spill_dir, delete=False,
+            ) as output:
                 path = output.name
                 output.write(data)
         except OSError:

@@ -8,10 +8,9 @@ import pytest
 from agent_core import AgentExecutor, ExecutionContext, get_execution_context
 from events import ExecutionControl
 from agent_core import Agent
-from agent_core import AgentCapabilities, get_active_agent_capabilities
+from agent_core import AgentCapabilities
 from conversations import ConversationHistory
 from events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
-from agent_core import LoadedSkillHook, NudgeHook
 from tool_schemas import Skill
 from providers import FakeProvider
 from tests.e2e._protocol import call_tool, say
@@ -54,7 +53,7 @@ def prepare(prompt, capabilities=None, *, identity="standalone"):
     )
     # A caller supplies accepted input and lifecycle; the executor owns only
     # model/tool iterations. These are input events, not fabricated responses.
-    with context.bind(capabilities):
+    with context.bind():
         publish_event(
             AgentEvent(
                 payload=AgentStartedPayload(
@@ -78,16 +77,15 @@ async def test_standalone_executor_loads_tools_and_guidance_for_next_request():
 
     async def enable_skill() -> str:
         """Enable echo and its guidance for subsequent model calls."""
-        get_active_agent_capabilities().load(
+        capabilities.load(
             Skill(id="echo", name="Echo", description="Echo values", prompt="Echo guidance", tools=[echo])
         )
         return "enabled"
 
-    inputs = prepare(
-        call_tool("enable_skill") + call_tool("echo", value="verified") + say("done"), AgentCapabilities([enable_skill])
-    )
+    capabilities = AgentCapabilities([enable_skill])
+    inputs = prepare(call_tool("enable_skill") + call_tool("echo", value="verified") + say("done"), capabilities)
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[LoadedSkillHook()])
+    result = await AgentExecutor().execute(**inputs, provider=provider)
 
     assert result.status == "success"
     assert result.output == "done"
@@ -98,7 +96,6 @@ async def test_standalone_executor_loads_tools_and_guidance_for_next_request():
     assert "echo" in provider.requests[1]["tools"]
     assert "Echo guidance" in provider.requests[1]["messages"][0]["content"]
     assert inputs["capabilities"].loaded_skill_ids == {"echo"}
-    assert get_active_agent_capabilities() is None
 
 
 async def test_same_executor_keeps_concurrent_capabilities_control_and_events_isolated():
@@ -129,14 +126,13 @@ async def test_same_executor_keeps_concurrent_capabilities_control_and_events_is
     assert second_provider.requests[0]["tools"] == []
     assert all("first" not in str(m) for m in second_provider.requests[0]["messages"])
     assert not second["context"].control.stop_event.is_set()
-    assert get_active_agent_capabilities() is None
 
 
 async def test_nudge_uses_supplied_inbox_and_is_consumed_once():
     inputs = prepare(say("original"))
     inputs["context"].control.nudge(say("nudged"))
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[NudgeHook(inputs["context"].control, inputs["context"].publish)])
+    result = await AgentExecutor().execute(**inputs, provider=provider)
     assert result.status == "success" and result.output == "nudged"
     assert inputs["context"].control.drain_nudges() == []
     assert any("nudged" in m.get("content", "") for m in provider.requests[0]["messages"])
@@ -162,7 +158,7 @@ async def test_provider_failure_returns_partial_output_and_typed_error():
     assert any(m.get("role") == "assistant" and m.get("content") == result.output for m in inputs["history"].messages)
 
 
-async def test_cancellation_restores_scoped_capabilities():
+async def test_cancellation_restores_the_bound_execution():
     reached = asyncio.Event()
 
     async def pause() -> str:
@@ -177,7 +173,6 @@ async def test_cancellation_restores_scoped_capabilities():
         try:
             return await AgentExecutor().execute(**inputs, provider=fake_provider())
         finally:
-            assert get_active_agent_capabilities() is None
             assert get_execution_context() is None
 
     task = asyncio.create_task(execute_and_verify_cleanup())
@@ -185,4 +180,4 @@ async def test_cancellation_restores_scoped_capabilities():
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert get_active_agent_capabilities() is None
+    assert get_execution_context() is None

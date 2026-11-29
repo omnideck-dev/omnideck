@@ -8,7 +8,6 @@ from contextlib import AsyncExitStack
 from functools import partial
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
 from uuid import uuid4
 
 from rich.console import Console
@@ -19,16 +18,19 @@ from agents import AgentProfile
 from browser import BrowserRuntime
 from settings import SettingsReader
 from conversations import ConversationFiles
-from agent_core import AgentExecutor, default_hooks
-from agent_core import ContextManager, agent_span
+from agent_core import AgentExecutor, ContextManager, Hook, agent_span
 from conversations import ConversationHistory
 from events import AgentEvent, ErrorPayload, SpawnRequestedPayload, StopRequestedError, UserAttachment, UserMessagePayload, publish_event
 from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from tools import receive_attachment
 
+from ._budget_guard import BudgetGuard
 from ._compaction import LLMCompactionStrategy
 from ._factory import AgentFactory, profile_agent_name
+from ._logging_hook import LoggingHook
+from ._loop_detector import LoopDetector
 from ._models import AgentRunRequest, RunAttachment, RunPolicy
+from ._result_cap import ToolResultCapHook
 from ._scratchpad_hook import ScratchpadHook
 from ._session import RunSession
 from ._spawn import make_spawn_tool
@@ -50,7 +52,7 @@ class AgentRunner:
         browser_runtime: BrowserRuntime,
         container_home: Path,
         max_parallel_tools: int,
-        hooks: Callable[..., list[Any]] = default_hooks,
+        spill_dir: Path,
         compaction: Callable[[float], LLMCompactionStrategy] | None = None,
         executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
@@ -61,7 +63,7 @@ class AgentRunner:
         self._browser = browser_runtime
         self._container_home = container_home
         self._max_parallel_tools = max_parallel_tools
-        self._hooks = hooks
+        self._spill_dir = spill_dir
         self._compaction = compaction if compaction is not None else self._default_compaction
 
     def _default_compaction(self, threshold: float) -> LLMCompactionStrategy:
@@ -145,17 +147,28 @@ class AgentRunner:
             if history is None or session.conversation is None:
                 raise RuntimeError("RunSession has no prepared history")
             history.set_system_message(prepared.system_prompt)
-            ctx_manager = ContextManager(
-                history=history,
-                agent_capabilities=prepared.capabilities,
-                context_limit=agent.context_window,
-                agent_name=agent.name,
-                compaction_threshold=agent.compaction_threshold,
-                publish=context.publish,
-                strategies=[self._compaction(agent.compaction_threshold)],
-            )
-            hooks = self._hooks(agent, control=context.control, publish=context.publish, ctx_manager=ctx_manager)
-            hooks.append(ScratchpadHook())
+            max_iterations = profile.max_iterations or 0
+            context_window = profile.context_window or 0
+            compaction_threshold = profile.compaction_threshold or 0.75
+            hooks: list[Hook] = []
+            if max_iterations > 0:
+                hooks.append(BudgetGuard(max_iterations, context.publish))
+            hooks += [
+                LoopDetector(context.publish),
+                LoggingHook(agent),
+                ToolResultCapHook(context_window, self._spill_dir),
+                ContextManager(
+                    history=history,
+                    agent_capabilities=prepared.capabilities,
+                    context_limit=context_window,
+                    agent_name=agent.name,
+                    compaction_threshold=compaction_threshold,
+                    max_iterations=max_iterations,
+                    publish=context.publish,
+                    strategies=[self._compaction(compaction_threshold)],
+                ),
+                ScratchpadHook(),
+            ]
             is_root = context.parent_execution_id is None
             if is_root:
                 for additions in session.additions:
@@ -168,7 +181,6 @@ class AgentRunner:
             async with agent_span(
                 context,
                 instruction=instruction if instruction is not None else message,
-                agent_capabilities=prepared.capabilities,
                 profile_name=profile.name,
                 correlation_id=correlation_id,
             ):

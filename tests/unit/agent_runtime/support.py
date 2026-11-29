@@ -66,8 +66,9 @@ def make_runner(stores: Stores, **kwargs: Any) -> AgentRunner:
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("container_home", stores.artifacts.files_root)
     kwargs.setdefault("max_parallel_tools", 1)
+    kwargs.setdefault("spill_dir", stores.files.root.parent)
+    kwargs.setdefault("factory", make_factory(stores))
     return AgentRunner(
-        factory=make_factory(stores),
         conversation_files=stores.files,
         settings=stores.settings,
         **kwargs,

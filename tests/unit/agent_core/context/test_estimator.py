@@ -6,7 +6,18 @@ import json
 
 import pytest
 
-from agent_core import estimate_tokens
+from types import SimpleNamespace
+
+from agent_core import AgentCapabilities, ContextManager
+
+
+def estimate_tokens(messages, tools=()):
+    """The context manager's token estimate for these exact messages and tools."""
+    manager = ContextManager(
+        history=SimpleNamespace(messages=list(messages)), agent_capabilities=AgentCapabilities(list(tools)),
+        context_limit=1, publish=lambda _event: None,
+    )
+    return manager.stats.context_used
 
 CHARS_PER_TOKEN = 4
 PER_MESSAGE_OVERHEAD_CHARS = 16
@@ -93,12 +104,6 @@ def test_tools_add_to_estimate():
     base = estimate_tokens([{"role": "user", "content": "hi"}])
     with_tools = estimate_tokens([{"role": "user", "content": "hi"}], tools=[example])
     assert with_tools > base
-
-
-@pytest.mark.unit
-def test_empty_tools_list_matches_none():
-    msgs = [{"role": "user", "content": "hi"}]
-    assert estimate_tokens(msgs, tools=[]) == estimate_tokens(msgs, tools=None)
 
 
 @pytest.mark.unit

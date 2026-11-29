@@ -28,8 +28,6 @@ def test_basic_conversion():
     assert agent.think is True
     assert agent.instruction == "You are a test agent."
     assert agent.options == {"temperature": 0.5, "top_k": 40, "num_ctx": 16000}
-    assert agent.context_window == 16000
-    assert agent.compaction_threshold == 0.75
 
 
 @pytest.mark.unit
@@ -38,7 +36,6 @@ def test_none_fields_omitted_from_options():
     p = _make_profile()
     agent = AgentFactory.build_agent(p)
     assert agent.options == {}
-    assert agent.max_iterations == 0
     assert agent.think is False
 
 

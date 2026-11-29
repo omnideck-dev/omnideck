@@ -107,6 +107,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
         AgentRunner(
             factory=factory, conversation_files=files, settings=settings,
             browser_runtime=browser, container_home=home, max_parallel_tools=max_parallel_tools, compaction=compaction,
+            spill_dir=state,
         ),
         resolve_profile=factory.resolve_profile, conversations=ConversationStore(files), artifacts=artifacts,
         browser_runtime=browser,
