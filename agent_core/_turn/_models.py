@@ -39,13 +39,13 @@ class ExecutionContext:
     run_id: str
     event_sink: EventSink
     control: ExecutionControl
-    parent_execution_id: str | None = None
-    ancestors: tuple[AgentFrame, ...] = ()
+    parent: ExecutionContext | None = None
 
     @property
     def frames(self) -> tuple[AgentFrame, ...]:
         """The agent frames of this execution, outermost first, ending with this agent."""
-        return (*self.ancestors, (self.execution_id, self.agent_name))
+        own = (self.execution_id, self.agent_name)
+        return (*self.parent.frames, own) if self.parent is not None else (own,)
 
     def publish(self, event: AgentEvent) -> None:
         """Send an event to this execution's sink, attributed to this agent."""

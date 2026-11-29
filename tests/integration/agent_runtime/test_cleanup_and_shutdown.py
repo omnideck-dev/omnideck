@@ -297,7 +297,7 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
         routine_handle = h.manager.get(stored.agent_run_id)
         assert routine_handle is not None
         assert {context.conversation_id for context in contexts} == {chat.conversation_id, stored.conversation_id}
-        assert all(len(context.ancestors) == 2 for context in contexts)
+        assert all(len(context.frames) == 3 for context in contexts)
 
         await asyncio.wait_for(h.manager.close(), 5)
         with pytest.raises(StopRequestedError):

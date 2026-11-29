@@ -69,12 +69,11 @@ def make_context(
     execution_id: str = TEST_AGENT_ID,
     agent_name: str = TEST_AGENT_NAME,
     control: ExecutionControl | None = None,
-    ancestors: tuple[tuple[str, str | None], ...] = (),
-    parent_execution_id: str | None = None,
+    parent: ExecutionContext | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
         run_id="test", conversation_id="test", execution_id=execution_id, agent_name=agent_name,
-        ancestors=ancestors, parent_execution_id=parent_execution_id,
+        parent=parent,
         event_sink=sink, control=control or ExecutionControl(),
     )
 
@@ -104,7 +103,7 @@ def execution_inputs(provider, max_parallel_tools=1, *, capabilities: AgentCapab
             sink,
             execution_id=outer.execution_id if outer is not None else TEST_AGENT_ID,
             agent_name=outer.agent_name if outer is not None else TEST_AGENT_NAME,
-            ancestors=outer.ancestors if outer is not None else (),
+            parent=outer.parent if outer is not None else None,
             control=outer.control if outer is not None else None,
         ),
     )

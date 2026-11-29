@@ -143,7 +143,7 @@ class AgentRunner:
             )
             agent = prepared.agent
             history = session.history
-            if context.parent_execution_id is not None:
+            if context.parent is not None:
                 child_history = ConversationHistory(
                     conversation_id=session.conversation_id, agent_id=context.execution_id
                 )
@@ -177,14 +177,15 @@ class AgentRunner:
                 ),
                 ScratchpadHook(),
             ]
-            is_root = context.parent_execution_id is None
+            is_root = context.parent is None
+            parent_id = context.parent.execution_id if context.parent is not None else None
             if is_root:
                 for additions in session.additions:
                     for skill in additions.skills:
                         prepared.capabilities.add(skill)
             context.publish(AgentEvent(payload=AgentStartedPayload(
                 type="agent_started", agent_id=context.execution_id, agent_name=context.agent_name,
-                parent_agent_id=context.parent_execution_id,
+                parent_agent_id=parent_id,
                 instruction=instruction if instruction is not None else message,
                 profile_name=profile.name, correlation_id=correlation_id,
             )))
@@ -193,7 +194,7 @@ class AgentRunner:
                 await execution_resources.enter_async_context(self._browser.execution(
                     conversation_id=context.conversation_id,
                     execution_id=context.execution_id,
-                    parent_execution_id=context.parent_execution_id,
+                    parent_execution_id=parent_id,
                     execution_resources=execution_resources,
                     conversation_resources=session.conversation.resources,
                     agent_profile_id=profile.id,

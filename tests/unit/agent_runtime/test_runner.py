@@ -194,7 +194,7 @@ async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
         nested = ExecutionContext(
             execution_id=f"{context.execution_id}.nested", agent_name="nested",
             conversation_id=context.conversation_id, run_id=context.run_id, event_sink=context.event_sink,
-            control=context.control, parent_execution_id=context.execution_id, ancestors=context.frames,
+            control=context.control, parent=context,
         )
         nested.publish(_content("secret", thinking="hidden"))
         return ExecutionResult("success")
@@ -320,7 +320,7 @@ async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
     async def execute(**kwargs):
         context = kwargs["context"]
         names = {tool.__name__ for tool in kwargs["capabilities"].tools}
-        if context.parent_execution_id is not None:
+        if context.parent is not None:
             seen.append(("child", names))
             return ExecutionResult("success", output="child done")
         seen.append(("root", names))

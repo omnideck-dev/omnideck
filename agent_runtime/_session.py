@@ -166,8 +166,7 @@ class RunSession:
             run_id=self.run_id,
             event_sink=self,
             control=ExecutionControl(self.stop_event),
-            parent_execution_id=parent.execution_id,
-            ancestors=parent.frames,
+            parent=parent,
         )
         self.executions[child.execution_id] = child
         return child

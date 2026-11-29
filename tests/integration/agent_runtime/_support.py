@@ -50,7 +50,7 @@ class ScriptedProvider:
         execution = get_execution_context()
         request = {
             "run_id": execution.run_id if execution is not None else None,
-            "parent_execution_id": execution.parent_execution_id if execution is not None else None,
+            "parent_execution_id": execution.parent.execution_id if execution is not None and execution.parent is not None else None,
             **deepcopy(kwargs),
             "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
             "agent_id": execution.execution_id if execution is not None else None,

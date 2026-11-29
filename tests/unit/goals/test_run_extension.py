@@ -128,7 +128,7 @@ async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, s
     async def execute(**kwargs):
         context = kwargs["context"]
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        if context.parent_execution_id is not None:
+        if context.parent is not None:
             seen.append(("child", set(tools)))
             return ExecutionResult("success", output="Found available times")
         with context.bind():
