@@ -195,18 +195,3 @@ tools/_browser/
 
 Fast unit tests live in `tests/unit/tools/browser`. They cover individual
 policies and Playwright edge cases with focused stubs.
-
-Real-browser tests live in `tests/browser_tools`. They import agent tools from
-the public `tools._browser` surface and drive them against fixture pages in a
-real headed Chrome. The fixture only supplies the Browser lifecycle and local
-HTTP origins; page operations go through the same public tool functions used
-by agents.
-
-Run them with:
-
-```bash
-just test-browser-tools
-```
-
-The recipe always uses headed mode. When `xvfb-run` is available it allocates a
-separate display; otherwise it uses the current display.
