@@ -59,7 +59,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     catalog = ToolCatalog(
         container_home=home, fetch_dir=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
         memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), routines=routines, profiles=profiles,
-        custom_tools_enabled=lambda: False, desktop_enabled=False, invoke=FakeIntegrationService().invoke,
+        custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
     )
     factory = AgentFactory(
         profiles=profiles, skills=skills, tool_categories=categories, base_tools=catalog.base_tools,

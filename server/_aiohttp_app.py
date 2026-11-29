@@ -71,7 +71,7 @@ from server._skill_routes import register_skill_routes
 from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
 from server._tool_category_routes import Categories as ToolCategories, register_tool_category_routes
 from server._ui_routes import UI_DIST_DIR, register_ui_routes
-from tools import CustomToolRegistry, MemoryStore
+from tools import CustomToolRegistry, Desktop, MemoryStore
 from server._stores import (
     ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY, SKILLS_KEY,
 )
@@ -134,6 +134,7 @@ def create_app(
     tool_categories: ToolCategories,
     memory: MemoryStore,
     custom_tools: CustomToolRegistry,
+    desktop: Desktop,
     routine_store: RoutineStore,
     settings: SettingsFile,
     profiles: AgentProfileStore,
@@ -170,6 +171,7 @@ def create_app(
         tool_categories: Lists the tool categories for the connected integrations.
         memory: The agent's saved memories.
         custom_tools: The saved custom tools.
+        desktop: The user's desktop environment.
         routine_store: Holds routines, their tasks and their runs.
         settings: The user's settings file.
         profiles: The saved agent profiles.
@@ -249,7 +251,7 @@ def create_app(
     register_setup_routes(app, ollama_host=ollama_host)
 
     # Desktop API
-    register_desktop_routes(app)
+    register_desktop_routes(app, desktop)
 
     # Browser takeover side channel (WebSocket)
     register_browser_control_routes(app)

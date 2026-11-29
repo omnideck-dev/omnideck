@@ -27,7 +27,7 @@ from server._ui_routes import UI_DIST_DIR
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCatalog
-from tools import CustomToolRegistry, MemoryStore
+from tools import CustomToolRegistry, Desktop, MemoryStore
 
 
 def build_app(
@@ -127,11 +127,12 @@ def build_app(
             home / "custom_tools" / "registry.json", container_home / "custom_tools" / "scripts",
         )
     vision = VisionModel(settings, providers.get)
+    desktop = Desktop(config.desktop, publish=publish_event, vision=vision)
     catalog = ToolCatalog(
         container_home=container_home, fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
         conversation_id=get_conversation_id, publish=publish_event, vision=vision, memory=memory,
         custom_tools=custom_tools, routines=routine_store, profiles=profiles,
-        custom_tools_enabled=settings.custom_tools_enabled, desktop_enabled=config.features.desktop, invoke=integrations.invoke,
+        custom_tools_enabled=settings.custom_tools_enabled, desktop=desktop if config.features.desktop else None, invoke=integrations.invoke,
     )
     if agent_runtime is None:
         factory = AgentFactory(
@@ -165,6 +166,7 @@ def build_app(
         tool_categories=catalog.categories,
         memory=memory,
         custom_tools=custom_tools,
+        desktop=desktop,
         routine_store=routine_store,
         settings=settings,
         profiles=profiles,

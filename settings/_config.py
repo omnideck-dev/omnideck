@@ -97,9 +97,7 @@ class DesktopConfig(BaseModel):
     """Configuration for the desktop environment (noVNC + Xfce4)."""
 
     user_display: str = ":99"
-    agent_display_base: int = 100
     resolution: str = "1280x720"
-    websocket_port: int = 6080
 
 
 class FeaturesConfig(BaseModel):

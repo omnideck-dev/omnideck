@@ -36,7 +36,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision,
                 memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), routines=h.routine_store, profiles=h.profiles,
                 custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,
-                desktop_enabled=False, invoke=h.integrations.invoke,
+                desktop=None, invoke=h.integrations.invoke,
             ).categories
             categories = await categories_for(run_snapshot)
             old_tools = categories[category_id].tools

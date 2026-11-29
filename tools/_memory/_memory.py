@@ -58,14 +58,12 @@ class MemoryStore:
         """Load all stored memories."""
         return self._load_raw()
 
-
     def set_key_hidden(self, key: str, hidden: bool) -> None:
         """Mark a memory key as hidden or visible in the UI."""
         data = self._load_raw()
         if key in data:
             data[key].hidden = hidden
             self._save_raw(data)
-
 
     async def remember(self, key: str, value: str) -> dict[str, object]:
         """Store a persistent memory that will be available in all future sessions.
@@ -87,7 +85,6 @@ class MemoryStore:
         self._save_raw(data)
         logger.info("Memory stored: %s = %r", key, value)
         return {"status": "ok", "key": key, "value": value}
-
 
     async def forget(self, key: str) -> dict[str, object]:
         """Remove a stored memory by key.

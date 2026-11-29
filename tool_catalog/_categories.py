@@ -21,7 +21,7 @@ from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
 from tools import (
-    CustomToolRegistry, CustomTools, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools, make_fetch_url_tool,
+    CustomToolRegistry, CustomTools, Desktop, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools, make_fetch_url_tool,
 )
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ class ToolCatalog:
         routines: Where the routine planning tools save routines.
         profiles: The agent profiles the routine planning tools may assign.
         custom_tools_enabled: Whether the user turned on Custom Tools.
-        desktop_enabled: Whether the Desktop Control category is offered.
+        desktop: The desktop the Desktop Control tools drive, or None when that category is not offered.
         invoke: Runs one operation on a connected integration.
     """
 
@@ -80,7 +80,7 @@ class ToolCatalog:
         routines: RoutineStore,
         profiles: ProfileLookup,
         custom_tools_enabled: Callable[[], bool],
-        desktop_enabled: bool,
+        desktop: Desktop | None,
         invoke: Callable[..., Any],
     ) -> None:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
@@ -90,7 +90,7 @@ class ToolCatalog:
         self._memory = memory
         self._custom_tools = CustomTools(custom_tools, publish=publish)
         self._custom_tools_enabled = custom_tools_enabled
-        self._desktop_enabled = desktop_enabled
+        self._desktop = desktop
         self._invoke = invoke
         self._planning_tools = make_routine_tools(routines, profiles)
 
@@ -124,8 +124,8 @@ class ToolCatalog:
             "Break work into tracked routines and tasks.",
             self._planning_tools,
         )
-        if self._desktop_enabled:
-            categories["desktop"] = _desktop_category(self._vision)
+        if self._desktop is not None:
+            categories["desktop"] = _desktop_category(self._desktop)
         if self._custom_tools_enabled():
             categories["custom_tools"] = _custom_tools_category(self._custom_tools)
 
@@ -209,30 +209,23 @@ def _static_tool_categories(
     return categories
 
 
-def _desktop_category(vision: VisionModel) -> ToolCategory:
-    """The Desktop Control category.
-
-    Its tool imports stay inside this function so the desktop modules load only
-    when the desktop feature is on.
-    """
-    from tools import desktop_shell, make_describe_screen_tool, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll
-
-    desktop_tools: list[Callable[..., Any]] = [
-        read_screen,
-        make_describe_screen_tool(vision),
-        mouse_click,
-        mouse_double_click,
-        mouse_drag,
-        keyboard_type,
-        keyboard_press,
-        scroll,
-        desktop_shell,
-    ]
+def _desktop_category(desktop: Desktop) -> ToolCategory:
+    """The Desktop Control category."""
     return ToolCategory(
         "desktop",
         "Desktop Control",
         "Control a GUI desktop — mouse, keyboard, screen reading.",
-        desktop_tools,
+        [
+            desktop.read_screen,
+            desktop.describe_screen,
+            desktop.mouse_click,
+            desktop.mouse_double_click,
+            desktop.mouse_drag,
+            desktop.keyboard_type,
+            desktop.keyboard_press,
+            desktop.scroll,
+            desktop.desktop_shell,
+        ],
     )
 
 

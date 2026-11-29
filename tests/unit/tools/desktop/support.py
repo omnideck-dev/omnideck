@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from events import bind_scope
+from events import AgentEvent
+from settings import DesktopConfig
+from tools import Desktop
+
+from tests.unit.tools.vision_support import VisionProvider, vision_model
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 
@@ -98,13 +100,6 @@ def install_fake_desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     return fake
 
 
-@contextmanager
-def recorded_events() -> Iterator[MagicMock]:
-    sink = MagicMock()
-    with bind_scope(sink, conversation_id="conv", frames=(("root", "agent"),)):
-        yield sink
-
-
-def published_payload_types(sink: MagicMock) -> list[str]:
-    return [call.args[0].payload.type for call in sink.add_event.call_args_list]
-
+def make_desktop(tmp_path: Path, provider: VisionProvider | None = None, published: list[AgentEvent] | None = None) -> Desktop:
+    events = [] if published is None else published
+    return Desktop(DesktopConfig(), publish=events.append, vision=vision_model(tmp_path, provider or VisionProvider()))

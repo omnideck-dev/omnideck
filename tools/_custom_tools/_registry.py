@@ -65,7 +65,6 @@ class CustomToolRegistry:
             logger.exception("Failed to load custom tool registry from %s", path)
             return []
 
-
     def save_registry(self, tools: list[CustomToolDefinition]) -> None:
         """Atomically write registry.json."""
         path = self._registry_path
@@ -74,7 +73,6 @@ class CustomToolRegistry:
         serialized = [t.model_dump() for t in tools]
         tmp.write_text(json.dumps(serialized, indent=2), encoding="utf-8")
         tmp.replace(path)
-
 
     def add_tool(self, definition: CustomToolDefinition, *, overwrite: bool = False) -> CustomToolDefinition:
         """Validate name uniqueness, assign id + timestamps, append (or replace), and save."""
@@ -97,11 +95,9 @@ class CustomToolRegistry:
         self.save_registry(tools)
         return definition
 
-
     def get_tool(self, name: str) -> CustomToolDefinition | None:
         """Look up a tool by exact name."""
         return next((t for t in self.load_registry() if t.name == name), None)
-
 
     def search_tools(self, query: str) -> list[CustomToolDefinition]:
         """Case-insensitive search across name, description, and tags.
@@ -119,11 +115,9 @@ class CustomToolRegistry:
                 results.append(tool)
         return results
 
-
     def list_tools(self) -> list[CustomToolDefinition]:
         """Return all tool definitions."""
         return self.load_registry()
-
 
     def delete_tool(self, name: str) -> bool:
         """Delete a tool by name. Also removes any associated script file. Returns True if found."""
@@ -142,7 +136,6 @@ class CustomToolRegistry:
         tools.pop(idx)
         self.save_registry(tools)
         return True
-
 
     def save_script(self, tool_id: str, content: str, language: str) -> str:
         """Write script content to the scripts directory. Returns the filename."""
