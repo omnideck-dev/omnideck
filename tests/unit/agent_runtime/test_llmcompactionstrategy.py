@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -12,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from agent_core import ContextStats
-from events import CompactionPayload, bind_scope
+from events import CompactionPayload
 from llm import ChatMessage, ChatResponse, ProviderError
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
@@ -39,12 +37,6 @@ class _Summarizer:
 
     def texts(self) -> list[str]:
         return [request["messages"][1]["content"] for request in self.requests]
-
-
-@contextmanager
-def _bound(sink: RecordingSink) -> Iterator[None]:
-    with bind_scope(sink, conversation_id="c1", frames=((ROOT, "Helper"),)):
-        yield
 
 
 def _event(type_: str, evt_id: str, second: int, agent_id: str = ROOT, **fields: Any) -> dict[str, Any]:
@@ -120,9 +112,9 @@ async def _apply(
         get_provider=get_provider,
         unload_model=unload if unload is not None else AsyncMock(),
         settings=settings if settings is not None else _configured(),
+        publish=sink.add_event,
     )
-    with _bound(sink):
-        await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
+    await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
     return sink, providers
 
 
@@ -316,14 +308,14 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
 def _default_unload_strategy() -> LLMCompactionStrategy:
     return LLMCompactionStrategy(
         threshold=0.5, keep_recent_groups=1, get_provider=lambda _: _Summarizer("Summary."), settings=_configured(),
+        publish=RecordingSink().add_event,
     )
 
 
 async def _apply_default_unload() -> None:
-    with _bound(RecordingSink()):
-        await _default_unload_strategy().apply(
-            _one_task_history(), ContextStats(context_used=20000, context_limit=30000),
-        )
+    await _default_unload_strategy().apply(
+        _one_task_history(), ContextStats(context_used=20000, context_limit=30000),
+    )
 
 
 @pytest.mark.unit

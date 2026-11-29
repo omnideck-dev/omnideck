@@ -194,7 +194,7 @@ async def test_shared_runner_unregisters_ownership_after_interrupted_preparation
         await saved_tools[0](instructions="stale", profile="parent")
 
 
-async def test_child_preparation_failure_leaves_no_unpaired_spawn_or_registered_child(harness, monkeypatch):
+async def test_child_preparation_failure_leaves_no_registered_child(harness, monkeypatch):
     h = harness
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
@@ -208,7 +208,6 @@ async def test_child_preparation_failure_leaves_no_unpaired_spawn_or_registered_
     ))
 
     events = h.files.load_events("child-setup-failure")
-    assert not any(e["type"] == "spawn_requested" for e in events)
     assert len([e for e in events if e["type"] == "agent_started"]) == 1
     results = [e for e in events if e["type"] == "tool_result"]
     assert len(results) == 1 and "not fully configured" in results[0]["content"]

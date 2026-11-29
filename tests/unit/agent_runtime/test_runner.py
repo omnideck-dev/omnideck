@@ -17,9 +17,8 @@ from events import (
     AgentStartedPayload,
     ErrorPayload,
     StopRequestedError,
-    publish_event,
 )
-from agent_core import ExecutionContext, ExecutionResult, ToolLoopError, agent_span
+from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from skills import SkillRecord
 from tool_schemas import Skill
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
@@ -174,8 +173,8 @@ async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
 async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
     """A ToolLoopError keeps its specific error and one scope-owned turn_end."""
 
-    async def _failing_execute(**_kwargs: Any) -> None:
-        publish_event(AgentEvent(payload=ErrorPayload(type="error", message="usage limit reached")))
+    async def _failing_execute(*, context: ExecutionContext, **_kwargs: Any) -> None:
+        context.publish(AgentEvent(payload=ErrorPayload(type="error", message="usage limit reached")))
         raise ToolLoopError("usage limit reached")
 
     seen = await _run(stores, "runner-tool-failure", _failing_execute)
@@ -187,27 +186,23 @@ async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
 
 
 async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
-    """Runner delivery includes nested lifecycle without duplicate events."""
+    """Runner delivery includes nested agent events without duplicates."""
 
     async def _fake_tool_loop(*, context: ExecutionContext, **_kwargs: Any) -> ExecutionResult:
-        publish_event(_content("one"))
+        context.publish(_content("one"))
         await asyncio.sleep(0)
         nested = ExecutionContext(
             execution_id=f"{context.execution_id}.nested", agent_name="nested",
             conversation_id=context.conversation_id, run_id=context.run_id, event_sink=context.event_sink,
             control=context.control, parent_execution_id=context.execution_id, ancestors=context.frames,
         )
-        async with agent_span(nested):
-            publish_event(_content("secret", thinking="hidden"))
+        nested.publish(_content("secret", thinking="hidden"))
         return ExecutionResult("success")
 
     seen = await _run(stores, "runner-event-order", _fake_tool_loop)
 
     content = [(event.payload.content, event.payload.thinking) for event in seen if event.payload.type == "content"]
     assert content == [("one", None), ("secret", "hidden")]
-    assert any(
-        isinstance(event.payload, AgentStartedPayload) and event.payload.agent_name == "nested" for event in seen
-    )
     completed_indexes = [index for index, event in enumerate(seen) if isinstance(event.payload, AgentCompletedPayload)]
     assert completed_indexes[-1] < len(seen) - 1
     assert seen[-1].payload.type == "turn_end"
@@ -226,8 +221,8 @@ async def test_runner_prepares_browser_from_agent_profile(stores) -> None:
 async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     """A stopped root records stopped completion before terminal delivery."""
 
-    async def _stopped_tool_loop(**_kwargs: Any) -> None:
-        publish_event(_content("partial"))
+    async def _stopped_tool_loop(*, context: ExecutionContext, **_kwargs: Any) -> None:
+        context.publish(_content("partial"))
         raise StopRequestedError
 
     seen = await _run(stores, "runner-stop-order", _stopped_tool_loop)

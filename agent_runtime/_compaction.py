@@ -11,7 +11,7 @@ from llm import Provider, ProviderError
 from rich.panel import Panel
 from rich.text import Text
 
-from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats, publish_event
+from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
 from settings import SettingsReader
 
 from agent_core import ContextStats, TriggerPoint
@@ -217,6 +217,7 @@ class LLMCompactionStrategy:
         summary_model: Model identifier string override.
             Falls back to the ``compaction_model`` setting.
         settings: The user's settings, which name the compaction model.
+        publish: Sends the compaction event for the agent being compacted.
     """
 
     def __init__(
@@ -228,7 +229,9 @@ class LLMCompactionStrategy:
         *,
         get_provider: Callable[[str], Provider],
         settings: SettingsReader,
+        publish: Callable[[AgentEvent], None],
     ) -> None:
+        self._publish = publish
         self._settings = settings
         self._get_provider = get_provider
         self._unload_model = unload_model if unload_model is not None else _unload_model
@@ -347,7 +350,7 @@ class LLMCompactionStrategy:
             elapsed_seconds=round(elapsed, 1),
         )
         try:
-            publish_event(AgentEvent(payload=CompactionPayload(
+            self._publish(AgentEvent(payload=CompactionPayload(
                 type="compaction",
                 kept_from_id=kept_from_id,
                 kept_to_id=kept_to_id,

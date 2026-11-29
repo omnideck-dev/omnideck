@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from agent_core import ContextStats
-from events import CompactionPayload, bind_scope
+from events import CompactionPayload
 from llm import ChatMessage, ChatResponse
 from conversations import ConversationHistory
 from agent_runtime import LLMCompactionStrategy
@@ -64,10 +64,9 @@ async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summariz
     sink = RecordingSink()
     strategy = LLMCompactionStrategy(
         threshold=0.5, keep_recent_groups=1, get_provider=lambda _: summarizer, unload_model=AsyncMock(),
-        settings=SimpleNamespace(load=lambda: settings),
+        settings=SimpleNamespace(load=lambda: settings), publish=sink.add_event,
     )
-    with bind_scope(sink, conversation_id="c1", frames=((ROOT, "Helper"),)):
-        await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
+    await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
     (payload,) = [event.payload for event in sink.events if isinstance(event.payload, CompactionPayload)]
     return summarizer, payload
 

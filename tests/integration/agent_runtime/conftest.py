@@ -74,9 +74,10 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     async def keep_model_loaded(_model):
         pass
 
-    def compaction(threshold):
+    def compaction(threshold, publish):
         return LLMCompactionStrategy(
             threshold=threshold, get_provider=factory.provider, unload_model=keep_model_loaded, settings=settings,
+            publish=publish,
         )
 
     class BrowserService:

@@ -18,9 +18,18 @@ from agents import AgentProfile
 from browser import BrowserRuntime
 from settings import SettingsReader
 from conversations import ConversationFiles
-from agent_core import AgentExecutor, ContextManager, Hook, agent_span
+from agent_core import AgentExecutor, ContextManager, Hook
 from conversations import ConversationHistory
-from events import AgentEvent, ErrorPayload, SpawnRequestedPayload, StopRequestedError, UserAttachment, UserMessagePayload, publish_event
+from events import (
+    AgentCompletedPayload,
+    AgentEvent,
+    AgentStartedPayload,
+    ErrorPayload,
+    SpawnRequestedPayload,
+    StopRequestedError,
+    UserAttachment,
+    UserMessagePayload,
+)
 from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from tools import receive_attachment
 
@@ -53,7 +62,7 @@ class AgentRunner:
         container_home: Path,
         max_parallel_tools: int,
         spill_dir: Path,
-        compaction: Callable[[float], LLMCompactionStrategy] | None = None,
+        compaction: Callable[[float, Callable[[AgentEvent], None]], LLMCompactionStrategy] | None = None,
         executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
         self._executor = executor
@@ -66,8 +75,10 @@ class AgentRunner:
         self._spill_dir = spill_dir
         self._compaction = compaction if compaction is not None else self._default_compaction
 
-    def _default_compaction(self, threshold: float) -> LLMCompactionStrategy:
-        return LLMCompactionStrategy(threshold=threshold, get_provider=self._factory.provider, settings=self._settings)
+    def _default_compaction(self, threshold: float, publish: Callable[[AgentEvent], None]) -> LLMCompactionStrategy:
+        return LLMCompactionStrategy(
+            threshold=threshold, get_provider=self._factory.provider, settings=self._settings, publish=publish,
+        )
 
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
         """Translate accepted root input into the shared execution path."""
@@ -124,6 +135,7 @@ class AgentRunner:
         child_history = None
         history = None
         cancelled = False
+        started = False
         result = ExecutionResult("error", error="Execution did not complete")
         try:
             context.control.check_stop()
@@ -165,7 +177,7 @@ class AgentRunner:
                     compaction_threshold=compaction_threshold,
                     max_iterations=max_iterations,
                     publish=context.publish,
-                    strategies=[self._compaction(compaction_threshold)],
+                    strategies=[self._compaction(compaction_threshold, context.publish)],
                 ),
                 ScratchpadHook(),
             ]
@@ -174,50 +186,47 @@ class AgentRunner:
                 for additions in session.additions:
                     for skill in additions.skills:
                         prepared.capabilities.add(skill)
-            if correlation_id is not None:
-                publish_event(
-                    AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id))
-                )
-            async with agent_span(
-                context,
+            context.publish(AgentEvent(payload=AgentStartedPayload(
+                type="agent_started", agent_id=context.execution_id, agent_name=context.agent_name,
+                parent_agent_id=context.parent_execution_id,
                 instruction=instruction if instruction is not None else message,
-                profile_name=profile.name,
-                correlation_id=correlation_id,
-            ):
-                async with AsyncExitStack() as execution_resources:
-                    await execution_resources.enter_async_context(self._browser.execution(
-                        conversation_id=context.conversation_id,
-                        execution_id=context.execution_id,
-                        parent_execution_id=context.parent_execution_id,
-                        execution_resources=execution_resources,
-                        conversation_resources=session.conversation.resources,
-                        agent_profile_id=profile.id,
-                        browser_profile_id=profile.browser_profile_id,
-                    ))
-                    if is_root:
-                        for additions in session.additions:
-                            for event in additions.opening_events:
-                                publish_event(event)
-                    if not is_root or session.request.trigger is None:
-                        publish_event(
-                            AgentEvent(
-                                payload=UserMessagePayload(
-                                    type="user_message", content=message, attachments=attachments or [],
-                                    context=list(session.request.context) if is_root else [],
-                                ),
-                                model_text=session.request.model_text if is_root else None,
-                            )
+                profile_name=profile.name, correlation_id=correlation_id,
+            )))
+            started = True
+            async with AsyncExitStack() as execution_resources:
+                await execution_resources.enter_async_context(self._browser.execution(
+                    conversation_id=context.conversation_id,
+                    execution_id=context.execution_id,
+                    parent_execution_id=context.parent_execution_id,
+                    execution_resources=execution_resources,
+                    conversation_resources=session.conversation.resources,
+                    agent_profile_id=profile.id,
+                    browser_profile_id=profile.browser_profile_id,
+                ))
+                if is_root:
+                    for additions in session.additions:
+                        for event in additions.opening_events:
+                            context.publish(event)
+                if not is_root or session.request.trigger is None:
+                    context.publish(
+                        AgentEvent(
+                            payload=UserMessagePayload(
+                                type="user_message", content=message, attachments=attachments or [],
+                                context=list(session.request.context) if is_root else [],
+                            ),
+                            model_text=session.request.model_text if is_root else None,
                         )
-                    result = await self._executor().execute(
-                        history=history,
-                        agent=agent,
-                        capabilities=prepared.capabilities,
-                        provider=prepared.provider,
-                        context=context,
-                        max_parallel_tools=self._max_parallel_tools,
-                        hooks=hooks,
                     )
-                    result.raise_for_status()
+                result = await self._executor().execute(
+                    history=history,
+                    agent=agent,
+                    capabilities=prepared.capabilities,
+                    provider=prepared.provider,
+                    context=context,
+                    max_parallel_tools=self._max_parallel_tools,
+                    hooks=hooks,
+                )
+                result.raise_for_status()
         except asyncio.CancelledError:
             cancelled = True
             result = ExecutionResult("stopped")
@@ -232,6 +241,11 @@ class AgentRunner:
             result = ExecutionResult("error", error=str(exc))
             raise
         finally:
+            if started:
+                context.publish(AgentEvent(payload=AgentCompletedPayload(
+                    type="agent_completed", agent_id=context.execution_id, agent_name=context.agent_name,
+                    status=result.status,
+                )))
             session.finish_execution(context, result)
             if child_history is not None:
                 session.unsubscribe(child_history.add_event)
@@ -263,12 +277,14 @@ class AgentRunner:
         if not agent_profile.enabled:
             return f"Agent profile '{profile}' is disabled and cannot be used by spawn_agent. Call list_agent_profiles() to see available profiles."
         child = session.create_child(parent, agent_name or profile_agent_name(agent_profile))
+        correlation_id = uuid4().hex
+        parent.publish(AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id)))
         result = await self.execute(
             session=session,
             context=child,
             profile=agent_profile,
             message=instructions,
-            correlation_id=uuid4().hex,
+            correlation_id=correlation_id,
         )
         result.raise_for_status()
         return (result.output or "").strip()

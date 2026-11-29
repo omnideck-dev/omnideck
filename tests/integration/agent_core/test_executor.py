@@ -10,7 +10,7 @@ from events import ExecutionControl
 from agent_core import Agent
 from agent_core import AgentCapabilities
 from conversations import ConversationHistory
-from events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
+from events import AgentEvent, AgentStartedPayload, UserMessagePayload
 from tool_schemas import Skill
 from providers import FakeProvider
 from tests.e2e._protocol import call_tool, say
@@ -53,17 +53,16 @@ def prepare(prompt, capabilities=None, *, identity="standalone"):
     )
     # A caller supplies accepted input and lifecycle; the executor owns only
     # model/tool iterations. These are input events, not fabricated responses.
-    with context.bind():
-        publish_event(
-            AgentEvent(
-                payload=AgentStartedPayload(
-                    type="agent_started",
-                    agent_id=identity,
-                    agent_name=identity,
-                )
+    context.publish(
+        AgentEvent(
+            payload=AgentStartedPayload(
+                type="agent_started",
+                agent_id=identity,
+                agent_name=identity,
             )
         )
-        publish_event(AgentEvent(payload=UserMessagePayload(type="user_message", content=prompt)))
+    )
+    context.publish(AgentEvent(payload=UserMessagePayload(type="user_message", content=prompt)))
     return dict(agent=agent, capabilities=capabilities, history=history, context=context)
 
 
