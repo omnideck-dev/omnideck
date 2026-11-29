@@ -9,6 +9,7 @@ from agents import AgentProfile
 from brokering import call_supervisor
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
+from tools import MemoryStore
 
 from tests.unit.agent_core._execution_inputs import bound_sink
 
@@ -30,14 +31,15 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             connection_id = (await response.json())["id"]
             h.skills.save(SkillRecord(id="mail", name="Mail", tool_categories=[f"integration:{connection_id}"]))
             snapshot = h.cache.snapshot()
+            memory = MemoryStore(Path(h.config.settings.home_dir) / "memory.json")
             catalog = ToolCatalog(
-                container_home=Path(h.config.virtual_computer.home_dir), publish=lambda _event: None, vision=h.vision,
+                container_home=Path(h.config.virtual_computer.home_dir), publish=lambda _event: None, vision=h.vision, memory=memory,
                 routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
                 desktop_enabled=False, invoke=h.integrations.invoke,
             )
             factory = AgentFactory(
                 profiles=h.profiles, skills=h.skills, get_provider=h.providers.get,
-                tool_categories=catalog.categories, base_tools=catalog.base_tools,
+                tool_categories=catalog.categories, base_tools=catalog.base_tools, memory=memory,
             )
             profile = AgentProfile(id="test", name="Test", model="test", skills=["mail"])
 

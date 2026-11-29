@@ -17,6 +17,7 @@ from agent_core import get_execution_context
 from settings import SettingsFile
 from skills import SkillRecord, SkillStore
 from tool_catalog import ToolCategory
+from tools import MemoryStore
 from conversations import ConversationFiles
 from goals import GoalStore
 from providers import FakeProvider
@@ -129,6 +130,7 @@ class Harness:
     skills: SkillStore
     files: ConversationFiles
     artifacts: ArtifactStore
+    memory: MemoryStore
     categories: dict = field(default_factory=dict)
     browser_calls: list = field(default_factory=list)
     exited_agents: list = field(default_factory=list)
@@ -138,7 +140,7 @@ class Harness:
         """The harness stores as application service arguments."""
         return dict(
             settings=self.settings, profiles=self.profiles, skills=self.skills,
-            conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store,
+            conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store, memory=self.memory,
             providers=HarnessProviders(self), integrations=FakeIntegrationService(),
             integration_catalog={}, external_url=None, ollama_host=None,
             routine_notifier=None, supervisor=supervisor_not_running,

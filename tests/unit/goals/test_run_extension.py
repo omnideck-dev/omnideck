@@ -17,6 +17,7 @@ from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRunti
 from agents import AgentProfile, AgentProfileStore
 from settings import SettingsFile
 from skills import SkillStore
+from tools import MemoryStore
 from goals import EDITED_TEXT, GoalRunExtension, GoalRunTrigger, GoalStep, GoalStore, outcome_divider, wakeup_text
 from goals import GoalDone, GoalError, GoalWait, GoalWake
 
@@ -78,6 +79,7 @@ def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRun
         skills=SkillStore(tmp_path / "skills"),
         tool_categories=no_tool_categories,
         base_tools=[],
+        memory=MemoryStore(tmp_path / "memory.json"),
         get_provider=lambda _provider: PROVIDER["current"],
     )
     runner = AgentRunner(

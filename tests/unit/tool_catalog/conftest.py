@@ -10,6 +10,7 @@ from routines import FileRoutineStore
 from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCatalog
+from tools import MemoryStore
 
 from tests.unit.tool_catalog.support import make_catalog
 
@@ -45,8 +46,8 @@ def categories(catalog):
 
 
 @pytest.fixture
-def factory(profiles, skills, catalog) -> AgentFactory:
+def factory(tmp_path, profiles, skills, catalog) -> AgentFactory:
     return AgentFactory(
         profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
-        get_provider=lambda _name: MagicMock(),
+        memory=MemoryStore(tmp_path / "memory.json"), get_provider=lambda _name: MagicMock(),
     )

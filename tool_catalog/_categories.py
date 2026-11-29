@@ -21,7 +21,7 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
-from tools import Publish, VirtualComputer, connection_tools
+from tools import MemoryStore, Publish, VirtualComputer, connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -53,6 +53,7 @@ class ToolCatalog:
         container_home: The virtual computer's home folder.
         publish: Sends the tools' events to the user.
         vision: The vision model the image, page and screen inspection tools ask.
+        memory: Where the memory tools keep memories.
         routines: Where the routine planning tools save routines.
         profiles: The agent profiles the routine planning tools may assign.
         custom_tools_enabled: Whether the user turned on Custom Tools.
@@ -66,6 +67,7 @@ class ToolCatalog:
         container_home: Path,
         publish: Publish,
         vision: VisionModel,
+        memory: MemoryStore,
         routines: RoutineStore,
         profiles: ProfileLookup,
         custom_tools_enabled: Callable[[], bool],
@@ -74,6 +76,7 @@ class ToolCatalog:
     ) -> None:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
         self._vision = vision
+        self._memory = memory
         self._custom_tools_enabled = custom_tools_enabled
         self._desktop_enabled = desktop_enabled
         self._invoke = invoke
@@ -103,7 +106,7 @@ class ToolCatalog:
         Args:
             connections: The integration connections a run may use.
         """
-        categories = dict(_static_tool_categories(self._computer, self._vision))
+        categories = dict(_static_tool_categories(self._computer, self._memory, self._vision))
         categories["planning"] = ToolCategory(
             "planning",
             "Routine Planning",
@@ -141,10 +144,9 @@ class ToolCatalog:
         return categories
 
 
-def _static_tool_categories(computer: VirtualComputer, vision: VisionModel) -> dict[str, ToolCategory]:
+def _static_tool_categories(computer: VirtualComputer, memory: MemoryStore, vision: VisionModel) -> dict[str, ToolCategory]:
     """The categories whose tools never change while the app runs."""
     from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
-    from tools import forget, load_memory, remember
     from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, write_file
     from tools import fetch_url
 
@@ -189,7 +191,7 @@ def _static_tool_categories(computer: VirtualComputer, vision: VisionModel) -> d
             "memory",
             "Memory",
             "Persist and recall facts across conversations.",
-            [remember, forget, load_memory],
+            [memory.remember, memory.forget, memory.load_memory],
         ),
     }
     return categories

@@ -27,6 +27,7 @@ from server._ui_routes import UI_DIST_DIR
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCatalog
+from tools import MemoryStore
 
 
 def build_app(
@@ -48,6 +49,7 @@ def build_app(
     goal_store: GoalStore | None = None,
     integration_cache: IntegrationConnectionCache | None = None,
     browser_runtime: BrowserRuntime | None = None,
+    memory: MemoryStore | None = None,
     agent_runtime: AgentRuntime | None = None,
     scheduler: Scheduler | None = None,
     generate_title: Callable[[str], Awaitable[str]] | None = None,
@@ -80,6 +82,7 @@ def build_app(
         goal_store: Holds every chat's goals.
         integration_cache: Discovers the connected integrations.
         browser_runtime: Owns the user's and the agents' browsers.
+        memory: The agent's saved memories.
         agent_runtime: Runs agents for chats, goals and routines.
         scheduler: Runs goal and routine work in the background.
         generate_title: Turns a chat's first message into its title.
@@ -115,16 +118,18 @@ def build_app(
         integration_cache = IntegrationConnectionCache(integrations)
     if browser_runtime is None:
         browser_runtime = BrowserRuntime(BrowserProfileStore(home / "browser" / "profiles"))
+    if memory is None:
+        memory = MemoryStore(home / "memory.json")
     vision = VisionModel(settings, providers.get)
     catalog = ToolCatalog(
-        container_home=container_home, publish=publish_event, vision=vision, routines=routine_store,
+        container_home=container_home, publish=publish_event, vision=vision, memory=memory, routines=routine_store,
         profiles=profiles, custom_tools_enabled=settings.custom_tools_enabled,
         desktop_enabled=config.features.desktop, invoke=integrations.invoke,
     )
     if agent_runtime is None:
         factory = AgentFactory(
             profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
-            get_provider=providers.get,
+            memory=memory, get_provider=providers.get,
         )
         runner = AgentRunner(
             factory=factory, conversation_files=conversation_files, settings=settings,
@@ -151,6 +156,7 @@ def build_app(
         goal_store=goal_store,
         scheduler=scheduler,
         tool_categories=catalog.categories,
+        memory=memory,
         routine_store=routine_store,
         settings=settings,
         profiles=profiles,

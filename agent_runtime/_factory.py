@@ -16,7 +16,7 @@ from integrations import ConnectionSnapshot
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
 from tool_schemas import AgentCapability
-from tools import load_memory
+from tools import MemoryStore
 
 from ._load_skill import make_load_skill_tool
 
@@ -53,11 +53,13 @@ class AgentFactory:
         skills: SkillLookup,
         tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]],
         base_tools: Sequence[Callable[..., Any]],
+        memory: MemoryStore,
         get_provider: Callable[[str], Provider],
     ) -> None:
         self.profiles = profiles
         self._skills = skills
         self._always_on_tools = list(base_tools)
+        self._memory = memory
         self._get_provider = get_provider
         self._tool_categories = tool_categories
 
@@ -93,7 +95,7 @@ class AgentFactory:
             connections=connections,
         )
         instruction = agent.instruction
-        memory = load_memory() if include_memory else {}
+        memory = self._memory.load_memory() if include_memory else {}
         if memory:
             lines = "\n".join(f"  {key}: {entry.value}" for key, entry in memory.items())
             sep = "─" * 64

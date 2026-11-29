@@ -8,7 +8,6 @@ import pytest
 from agent_runtime import AgentRunRequest
 from agent_core import get_execution_context
 from routine_runner import TaskExecutor
-from tools import remember
 from tests.e2e._protocol import call_tool, say, spawn
 
 from ._support import WrappedProvider, fake_provider
@@ -55,7 +54,7 @@ class ObservedFakeProvider(WrappedProvider):
 @pytest.mark.parametrize("entry", ["root", "child", "routine"])
 async def test_shared_runner_preserves_delegation_ownership_and_real_tool_results(harness, monkeypatch, entry):
     h = harness
-    await remember("root-memory", "interactive-memory-proof")
+    await h.memory.remember("root-memory", "interactive-memory-proof")
     h.profile("parent", allow_spawn=True)
     h.profile("child", allow_spawn=True, skills=["proof"])
     h.profile("leaf", skills=["proof"])

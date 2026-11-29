@@ -24,6 +24,7 @@ from goals import (
 from scheduling import Scheduler
 from providers import ProviderRegistry
 from skills import SkillRecord, SkillStore
+from tools import MemoryStore
 from tool_catalog import ToolCategory
 from tests.no_browser import NoBrowser
 
@@ -162,7 +163,8 @@ class Episode:
             return {category.id: category}
 
         self.factory = AgentFactory(profiles=self.profiles, skills=self.skills, tool_categories=categories,
-                                    base_tools=[], get_provider=lambda _: self.provider)
+                                    base_tools=[], memory=MemoryStore(state / 'memory.json'),
+                                    get_provider=lambda _: self.provider)
         episode = self
 
         def compaction(threshold=0.75, keep_recent_groups=2):

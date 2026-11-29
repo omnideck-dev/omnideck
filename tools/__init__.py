@@ -5,7 +5,7 @@ from ._browser import browse_page, click, close_tab, drag, execute_javascript, f
 from ._custom_tools import create_custom_tool, delete_tool, list_tools, lookup_custom_tools, run_custom_tool
 from ._desktop import DesktopExecError, make_describe_screen_tool, desktop_shell, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll, start_desktop
 from ._integrations import connection_tools
-from ._memory import forget, load_memory, remember, set_key_hidden
+from ._memory import MemoryEntry, MemoryStore
 from ._misc import datetime_tool
 from ._scratchpad import recall_from_scratchpad, save_to_scratchpad
 from ._virtual_computer import VirtualComputer, apply_text_patch, grep, install_packages, list_dir, read_file, receive_attachment, replace_in_file, write_file
@@ -16,6 +16,8 @@ __all__ = [
     "AudioPlaybackPayload",
     "DesktopActivePayload",
     "DesktopExecError",
+    "MemoryEntry",
+    "MemoryStore",
     "Publish",
     "TerminalOutputPayload",
     "VirtualComputer",
@@ -34,7 +36,6 @@ __all__ = [
     "execute_javascript",
     "fetch_url",
     "fill_field",
-    "forget",
     "go_back",
     "goto",
     "grep",
@@ -44,7 +45,6 @@ __all__ = [
     "keyboard_type",
     "list_dir",
     "list_tools",
-    "load_memory",
     "lookup_custom_tools",
     "misc",
     "mouse_click",
@@ -58,7 +58,6 @@ __all__ = [
     "read_screen",
     "recall_from_scratchpad",
     "receive_attachment",
-    "remember",
     "replace_in_file",
     "run_custom_tool",
     "save_page_content",
@@ -66,7 +65,6 @@ __all__ = [
     "scroll",
     "scroll_page",
     "select_option",
-    "set_key_hidden",
     "start_desktop",
     "virtual_computer",
     "write_file",

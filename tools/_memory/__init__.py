@@ -1,5 +1,5 @@
 """Persistent key-value memory tools for COMPUTRON."""
 
-from ._memory import MemoryEntry, forget, load_memory, remember, set_key_hidden
+from ._memory import MemoryEntry, MemoryStore
 
-__all__ = ["MemoryEntry", "forget", "load_memory", "remember", "set_key_hidden"]
+__all__ = ["MemoryEntry", "MemoryStore"]

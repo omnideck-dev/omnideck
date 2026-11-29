@@ -71,6 +71,7 @@ from server._skill_routes import register_skill_routes
 from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
 from server._tool_category_routes import Categories as ToolCategories, register_tool_category_routes
 from server._ui_routes import UI_DIST_DIR, register_ui_routes
+from tools import MemoryStore
 from server._stores import (
     ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY, SKILLS_KEY,
 )
@@ -131,6 +132,7 @@ def create_app(
     goal_store: GoalStore,
     scheduler: Scheduler,
     tool_categories: ToolCategories,
+    memory: MemoryStore,
     routine_store: RoutineStore,
     settings: SettingsFile,
     profiles: AgentProfileStore,
@@ -165,6 +167,7 @@ def create_app(
         goal_store: Holds every chat's goals.
         scheduler: Runs goal and routine work in the background.
         tool_categories: Lists the tool categories for the connected integrations.
+        memory: The agent's saved memories.
         routine_store: Holds routines, their tasks and their runs.
         settings: The user's settings file.
         profiles: The saved agent profiles.
@@ -213,7 +216,7 @@ def create_app(
 
     # Custom tools and memory
     register_custom_tool_routes(app)
-    register_memory_routes(app)
+    register_memory_routes(app, memory)
 
     # Feature flags
     register_feature_routes(app, desktop_enabled=config.features.desktop)

@@ -20,6 +20,7 @@ from providers import VisionModel
 from routines import FileRoutineStore
 from skills import SkillStore
 from tool_catalog import ToolCatalog
+from tools import MemoryStore
 
 from tests.unit.server.support import FakeIntegrationService, app_config
 
@@ -56,14 +57,15 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
         return categories_by_id
 
     routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
+    memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
         container_home=home, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
-        routines=routines, profiles=profiles,
+        memory=memory, routines=routines, profiles=profiles,
         custom_tools_enabled=lambda: False, desktop_enabled=False, invoke=FakeIntegrationService().invoke,
     )
     factory = AgentFactory(
         profiles=profiles, skills=skills, tool_categories=categories, base_tools=catalog.base_tools,
-        get_provider=lambda _name: h.provider,
+        memory=memory, get_provider=lambda _name: h.provider,
     )
     goals = GoalStore(files.root)
 
@@ -111,7 +113,7 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     h = Harness(
         manager, provider, home,
         routines,
-        app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, categories_by_id,
+        app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, memory, categories_by_id,
     )
     try:
         yield h
