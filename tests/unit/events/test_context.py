@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from events import AgentEvent, ContentPayload, bind_scope, get_conversation_id, get_current_agent_id, publish_event
+from events import AgentEvent, ContentPayload, bind_scope, get_conversation_id, publish_event
 from tests.recording_sink import RecordingSink
 
 
@@ -32,9 +32,10 @@ def test_scope_restores_the_outer_binding_when_it_ends() -> None:
         with bind_scope(inner, conversation_id="inner", frames=(("root.b.1", "B"),)):
             publish_event(_content("inner"))
         publish_event(_content("outer"))
-        assert (get_conversation_id(), get_current_agent_id()) == ("outer", "root.a.1")
+        assert get_conversation_id() == "outer"
     assert [event.payload.content for event in inner.events] == ["inner"]
     assert [event.payload.content for event in outer.events] == ["outer"]
+    assert outer.events[0].agent_id == "root.a.1"
     assert get_conversation_id() is None
 
 

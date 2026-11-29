@@ -1,6 +1,6 @@
 """Agent events, their publishing, and the current chat and agent slots."""
 
-from ._payload import EventPayload, payload_class, payload_classes
+from ._payload import EventPayload, payload_classes
 from ._models import (
     APP_TEXT_PREFIX,
     AgentCompletedPayload,
@@ -35,8 +35,6 @@ from ._context import (
     EventSink,
     bind_scope,
     get_conversation_id,
-    get_current_agent_id,
-    get_current_depth,
     publish_event,
     publish_to,
 )
@@ -72,9 +70,6 @@ __all__ = [
     "UserMessagePayload",
     "bind_scope",
     "get_conversation_id",
-    "get_current_agent_id",
-    "get_current_depth",
-    "payload_class",
     "payload_classes",
     "publish_event",
     "publish_to",

@@ -67,18 +67,6 @@ def get_conversation_id() -> str | None:
     return _conversation_id.get()
 
 
-def get_current_agent_id() -> str | None:
-    """Return the context id from the top of the context stack, or None."""
-    stack = _context_stack.get()
-    return stack[-1][0] if stack else None
-
-
-def get_current_depth() -> int:
-    """Return the current nesting depth (0 = root, 1+ = sub-agents)."""
-    stack = _context_stack.get()
-    return max(0, len(stack) - 1) if stack else 0
-
-
 def publish_to(sink: EventSink, frames: tuple[AgentFrame, ...], event: AgentEvent) -> None:
     """Attribute the event to the innermost agent in frames and add it to the sink.
 

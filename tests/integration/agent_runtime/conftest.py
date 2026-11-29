@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import pytest_asyncio
 
-from events import get_conversation_id, get_current_agent_id, publish_event
+from events import get_conversation_id, publish_event
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
@@ -89,7 +89,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
             **kwargs,
         ):
             h.browser_calls.append({
-                **kwargs, "agent_id": get_current_agent_id(),
+                **kwargs, "agent_id": execution_id,
                 "conversation_id": get_conversation_id(),
             })
             execution_resources.callback(h.exited_agents.append, execution_id)

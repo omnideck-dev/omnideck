@@ -12,7 +12,7 @@ from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
 from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
 from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from events import get_conversation_id, get_current_agent_id
+from events import get_conversation_id
 from agent_core import get_execution_context
 from settings import SettingsFile
 from skills import SkillRecord, SkillStore
@@ -53,7 +53,7 @@ class ScriptedProvider:
             "parent_execution_id": execution.parent_execution_id if execution is not None else None,
             **deepcopy(kwargs),
             "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
-            "agent_id": get_current_agent_id(),
+            "agent_id": execution.execution_id if execution is not None else None,
             "conversation_id": get_conversation_id(),
         }
         self.requests.append(request)

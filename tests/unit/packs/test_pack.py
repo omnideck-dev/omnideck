@@ -9,7 +9,6 @@ import pytest
 
 from agents import AgentProfile, AgentProfileStore
 from packs import (
-    PACK_KIND,
     Pack,
     PackedProfile,
     PackedSkill,
@@ -73,7 +72,7 @@ def test_build_profile_pack_missing_profile_raises(profiles, skills):
 def test_build_profile_pack_carries_all_settings(profiles, skills):
     profiles.save(_profile(system_prompt="secret prompt", temperature=0.4))
     pack = build_profile_pack("researcher", profiles=profiles, skills=skills, include_skills=False, include_model=True)
-    assert pack.kind == PACK_KIND
+    assert pack.kind == "omnideck.pack"
     assert len(pack.profiles) == 1
     assert pack.skills == []
     p = pack.profiles[0]
