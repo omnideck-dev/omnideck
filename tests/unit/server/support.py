@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from brokering import IntegrationNotConnected
-from settings import AppConfig, HomeConfig, VirtualComputerConfig
+from settings import AppConfig
 
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 
@@ -15,8 +15,8 @@ HEADERS = {"X-Requested-With": "XMLHttpRequest"}
 def app_config(home: Path, container_home: Path, **sections) -> AppConfig:
     """An application config with its state in ``home`` and the container home at ``container_home``."""
     return AppConfig(
-        settings=HomeConfig(home_dir=str(home)),
-        virtual_computer=VirtualComputerConfig(home_dir=str(container_home)),
+        settings={"home_dir": str(home)},
+        virtual_computer={"home_dir": str(container_home)},
         **sections,
     )
 
