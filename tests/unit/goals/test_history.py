@@ -81,9 +81,9 @@ def test_plan_entry_stores_only_change_lines(tmp_path):
     goal = store.create('chat', 'Goal')
     goal = store.update(goal.id, goal.revision, plan=[GoalStep(id='ads', title='Try paid ads')])
     goal = store.update(goal.id, goal.revision, plan=[GoalStep(id='referrals', title='Ask for referrals')])
-    on_disk = [entry for entry in store._files.entries(goal, 0) if entry['kind'] == 'plan']
-    assert on_disk[0]['data'] == {'changes': ['Removed "Try paid ads".', 'Added "Ask for referrals".']}
-    assert on_disk[1]['data'] == {'changes': ['Added "Try paid ads".']}
+    plans = [entry for entry in store.read_history(goal.id)['entries'] if entry['kind'] == 'plan']
+    assert plans[0]['data'] == {'changes': ['Removed "Try paid ads".', 'Added "Ask for referrals".']}
+    assert plans[1]['data'] == {'changes': ['Added "Try paid ads".']}
 
 
 def test_summary_entry_stores_only_the_summary(tmp_path):
@@ -144,14 +144,14 @@ def test_question_keeps_every_answer(tmp_path):
     assert all(entry['actor'] == 'user' and entry['claim_id'] is None for entry in answers)
 
 
-def test_resolved_question_stays_in_goal_json_and_can_be_reopened(tmp_path):
+def test_resolved_question_is_saved_and_can_be_reopened(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
     claim_wake(store, goal)
     goal = change_question(store, goal.id, GoalQuestionChange(id='q', question='Which plan?'))
     goal = change_question(store, goal.id, GoalQuestionChange(id='q', status='resolved'))
-    saved = json.loads((store._files.goal_dir('chat', goal.id) / 'goal.json').read_text())
-    assert [(item['id'], item['status']) for item in saved['questions']] == [('q', 'resolved')]
+    saved = GoalStore(tmp_path).get(goal.id)
+    assert [(item.id, item.status) for item in saved.questions] == [('q', 'resolved')]
     goal = change_question(store, goal.id, GoalQuestionChange(id='q', status='open'))
     assert goal.questions[0].revision == 3
     assert goal.questions[0].question == 'Which plan?'

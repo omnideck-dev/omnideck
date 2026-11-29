@@ -72,11 +72,10 @@ class GoalStore:
     def __init__(self, base_dir: Path, *, clock: Callable[[], datetime] = _utc_clock) -> None:
         self._clock = clock
         self._observers: list[Callable[[Goal, builtins.list[GoalHistoryEntry]], None]] = []
-        self._base = base_dir.resolve()
         self._lock = RLock()
         self._memory_cache: _Memory | None = None
         with self._lock:
-            self._files = GoalFiles(self._base)
+            self._files = GoalFiles(base_dir.resolve())
 
     def subscribe(self, observer: Callable[[Goal, builtins.list[GoalHistoryEntry]], None]) -> Callable[[], None]:
         """Observe committed changes and return a subscription cleanup."""
