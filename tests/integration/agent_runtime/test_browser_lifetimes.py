@@ -12,7 +12,7 @@ import pytest
 from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
 from conversations import ConversationStore
-from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool, get_browser
+from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, fail, say, spawn
 
@@ -73,19 +73,26 @@ async def browsers(harness, monkeypatch, tmp_path):
         created.append(result)
         return result
 
+    async def current_session():
+        for item in created:
+            try:
+                return item, await item.browser.current_browser()
+            except RuntimeError:
+                continue
+        raise AssertionError("No runtime bound this execution")
+
     async def touch_browser() -> str:
         """Open the execution's browser and record which runtime supplied it."""
-        session = await get_browser()
-        context = get_execution_context()
-        owner = next(item for item in created if session in item.host.sessions)
-        owner.seen.append((context, session))
+        owner, session = await current_session()
+        assert session in owner.host.sessions
+        owner.seen.append((get_execution_context(), session))
         return "browser opened"
 
     async def hold_browser() -> str:
         """Open a browser and keep the execution active until cancelled."""
         await touch_browser()
-        session = await get_browser()
-        next(item for item in created if session in item.host.sessions).entered.set()
+        owner, _session = await current_session()
+        owner.entered.set()
         await asyncio.Event().wait()
         return "unreachable"
 

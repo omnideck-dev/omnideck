@@ -19,7 +19,6 @@ from browser._profile_store import (
 )
 from browser._profiles import BrowserProfile, BrowserProfileSite
 from browser._session_pool import BrowserSessionPool, BrowserStorageStateLoader
-from events import get_conversation_id, get_current_agent_id, get_current_depth
 
 logger = logging.getLogger(__name__)
 
@@ -45,10 +44,11 @@ class BrowserRuntime:
     def __init__(
         self,
         profiles: BrowserProfileStore,
-        sessions: BrowserSessionPool | None = None,
+        sessions: BrowserSessionPool,
     ) -> None:
         self.profiles = profiles
-        self.sessions = sessions if sessions is not None else BrowserSessionPool()
+        self.sessions = sessions
+        self._execution_key: ContextVar[str | None] = ContextVar("browser_execution_key", default=None)
         self._resource_owners: dict[str, AsyncExitStack] = {}
         self._agent_bindings: dict[str, AgentBrowserBinding] = {}
         self._user_browser_profile_id: str | None = None
@@ -81,14 +81,14 @@ class BrowserRuntime:
             resources.push_async_callback(self._release_owned, key)
         elif owner is not resources:
             raise RuntimeError("Browser session already belongs to another resource scope")
-        token = _execution_runtime.set(self)
+        token = self._execution_key.set(key)
         try:
-            await self.prepare_current_agent_browser(
-                agent_profile_id=agent_profile_id, browser_profile_id=browser_profile_id,
+            await self._prepare_agent_browser(
+                key, agent_profile_id=agent_profile_id, browser_profile_id=browser_profile_id,
             )
             yield
         finally:
-            _execution_runtime.reset(token)
+            self._execution_key.reset(token)
 
     async def _release_owned(self, key: str) -> None:
         self._resource_owners.pop(key, None)
@@ -103,14 +103,13 @@ class BrowserRuntime:
             await cleanup
             raise
 
-    async def prepare_current_agent_browser(
+    async def _prepare_agent_browser(
         self,
+        key: str,
         *,
         agent_profile_id: str,
         browser_profile_id: str | None,
     ) -> AgentBrowserBinding:
-        """Prepare the current agent's Browser, replacing incompatible state."""
-        key = self._current_agent_browser_key()
         resolved_profile_id = await self._resolve_profile_id(
             browser_profile_id,
             agent_profile_id=agent_profile_id,
@@ -131,9 +130,11 @@ class BrowserRuntime:
         await self.sessions.prepare(key, self._state_loader(resolved_profile_id))
         return next_binding
 
-    async def get_current_agent_browser(self) -> Browser:
-        """Return the Browser prepared for the current agent execution."""
-        key = self._current_agent_browser_key()
+    async def current_browser(self) -> Browser:
+        """Return the Browser of the agent execution this call runs in."""
+        key = self._execution_key.get()
+        if key is None:
+            raise RuntimeError("Browser requested outside a prepared agent execution")
         async with self._lock:
             binding = self._agent_bindings.get(key)
         if binding is None:
@@ -334,26 +335,5 @@ class BrowserRuntime:
     def _conversation_key(conversation_id: str) -> str:
         return f"{_CONVERSATION_BROWSER_PREFIX}{conversation_id}"
 
-    @classmethod
-    def _current_agent_browser_key(cls) -> str:
-        conversation_id = get_conversation_id()
-        if get_current_depth() == 0 and conversation_id:
-            return cls._conversation_key(conversation_id)
-        runtime_agent_id = get_current_agent_id()
-        if runtime_agent_id is None:
-            raise RuntimeError("Browser requested outside an agent execution")
-        return runtime_agent_id
 
-
-_execution_runtime: ContextVar[BrowserRuntime | None] = ContextVar("browser_execution_runtime", default=None)
-
-
-async def get_browser() -> Browser:
-    """Return the browser belonging to the current bound agent execution."""
-    runtime = _execution_runtime.get()
-    if runtime is None:
-        raise RuntimeError("Browser requested outside a prepared agent execution")
-    return await runtime.get_current_agent_browser()
-
-
-__all__ = ["AgentBrowserBinding", "BrowserRuntime", "get_browser"]
+__all__ = ["AgentBrowserBinding", "BrowserRuntime"]

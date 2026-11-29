@@ -131,8 +131,11 @@ async def test_wheel_targets_visible_part_of_tall_iframe(browser_tools, open_tab
     assert "did not move" not in after
 
 
-async def test_scroll_budget_persists_across_public_tool_tasks_and_isolates_tabs(open_tab, servers, tmp_path):
-    browser_tools = browser_tools_for(tmp_path, BrowserToolsConfig(scroll_hard_limit=2, scroll_warn_threshold=2))
+async def test_scroll_budget_persists_across_public_tool_tasks_and_isolates_tabs(open_tab, servers, tmp_path, browser_runtime):
+    browser_tools = browser_tools_for(
+        tmp_path, browser_runtime.current_browser, lambda _event: None,
+        BrowserToolsConfig(scroll_hard_limit=2, scroll_warn_threshold=2),
+    )
     url = f"{servers.primary}/tall-page/page.html"
     first = await open_tab(url)
     second = await open_tab(url)

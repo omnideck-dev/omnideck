@@ -105,6 +105,9 @@ class FakeBrowserRuntime:
     async def get_conversation_browser(self, _conversation_id: str) -> None:
         return None
 
+    async def current_browser(self) -> FakeBrowser:
+        return self.browser
+
     async def close(self) -> None:
         pass
 

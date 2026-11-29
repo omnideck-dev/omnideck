@@ -5,13 +5,16 @@ from pathlib import Path
 import pytest
 
 from brokering import IntegrationPermissionDenied
-from browser import get_browser
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
+
+
+async def _no_browser():
+    raise AssertionError("These tests never use the browser")
 
 async def test_revocation_removes_discovery_and_blocks_previously_usable_operation(integration_app):
     fake = FakeEmail()
@@ -33,7 +36,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             run_snapshot = h.cache.snapshot()
             category_id = f"integration:{iid}"
             categories_for = ToolCatalog(
-                container_home=Path(h.config.virtual_computer.home_dir), current_browser=get_browser,
+                container_home=Path(h.config.virtual_computer.home_dir), current_browser=_no_browser,
                 browser_config=h.config.tools.browser, fetch_dir=Path(h.config.settings.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision,
                 memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), routines=h.routine_store, profiles=h.profiles,

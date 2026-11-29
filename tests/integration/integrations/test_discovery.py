@@ -8,7 +8,6 @@ from agent_runtime import AgentFactory
 from agents import AgentProfile
 from brokering import call_supervisor
 from skills import SkillRecord
-from browser import get_browser
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
@@ -17,6 +16,10 @@ from tests.unit.agent_core._execution_inputs import bound_sink
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
+
+
+async def _no_browser():
+    raise AssertionError("These tests never use the browser")
 
 async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(integration_app):
     fake = FakeEmail()
@@ -34,7 +37,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             snapshot = h.cache.snapshot()
             memory = MemoryStore(Path(h.config.settings.home_dir) / "memory.json")
             catalog = ToolCatalog(
-                container_home=Path(h.config.virtual_computer.home_dir), current_browser=get_browser,
+                container_home=Path(h.config.virtual_computer.home_dir), current_browser=_no_browser,
                 browser_config=h.config.tools.browser, fetch_dir=Path(h.config.settings.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision, memory=memory,
                 routines=h.routine_store, profiles=h.profiles,

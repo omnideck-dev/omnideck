@@ -20,7 +20,6 @@ from playwright.async_api import Error as PlaywrightError
 
 from browser._core import Browser
 from browser._core import BrowserHost
-from settings import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -29,18 +28,10 @@ BrowserStorageStateLoader = Callable[[], Awaitable[BrowserStorageState | None]]
 BrowserHostFactory = Callable[[], Awaitable[BrowserHost]]
 
 
-async def _start_configured_host() -> BrowserHost:
-    config = load_config()
-    return await BrowserHost.start(
-        headless=config.tools.browser.headless,
-        downloads_path=f"{config.virtual_computer.home_dir}/downloads",
-    )
-
-
 class BrowserSessionPool:
     """Own live Browser sessions and their lazy initial state."""
 
-    def __init__(self, start_host: BrowserHostFactory = _start_configured_host) -> None:
+    def __init__(self, start_host: BrowserHostFactory) -> None:
         self._start_host = start_host
         self._host: BrowserHost | None = None
         self._sessions: dict[str, Browser] = {}

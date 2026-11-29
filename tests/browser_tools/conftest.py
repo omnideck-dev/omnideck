@@ -33,7 +33,6 @@ from urllib.parse import urlencode
 import pytest
 from aiohttp import web
 
-from events import bind_scope
 from browser import (
     EMPTY_BROWSER_PROFILE_ID,
     BrowserHost,
@@ -171,13 +170,8 @@ def events() -> RecordingSink:
 
 
 @pytest.fixture
-def _live_browser(
-    event_loop,
-    downloads_dir: Path,
-    events: RecordingSink,
-    tmp_path: Path,
-) -> Iterator[None]:
-    """Bind a root agent execution whose Browser is a real headed Chrome."""
+def browser_runtime(event_loop, downloads_dir: Path, tmp_path: Path) -> Iterator[BrowserRuntime]:
+    """A real BrowserRuntime whose Chromium host is headed and downloads into the test's folder."""
 
     async def _start_host() -> BrowserHost:
         return await BrowserHost.start(headless=False, downloads_path=str(downloads_dir))
@@ -186,31 +180,38 @@ def _live_browser(
         BrowserProfileStore(tmp_path / "browser-profiles"),
         BrowserSessionPool(start_host=_start_host),
     )
-    resources = AsyncExitStack()
     try:
-        with bind_scope(events, conversation_id="browser-tools", frames=(("browser-tools", "browser-tools"),)):
-            with _entered_in_test_context(
-                event_loop,
-                runtime.execution(
-                    conversation_id="browser-tools",
-                    execution_id="browser-tools",
-                    parent_execution_id=None,
-                    execution_resources=resources,
-                    conversation_resources=resources,
-                    agent_profile_id="browser-tools",
-                    browser_profile_id=EMPTY_BROWSER_PROFILE_ID,
-                ),
-            ):
-                yield
+        yield runtime
     finally:
-        event_loop.run_until_complete(resources.aclose())
         event_loop.run_until_complete(runtime.close())
 
 
 @pytest.fixture
-def browser_tools(tmp_path: Path) -> BrowserTools:
+def _live_browser(event_loop, browser_runtime: BrowserRuntime) -> Iterator[None]:
+    """Bind a root agent execution whose Browser is a real headed Chrome."""
+    resources = AsyncExitStack()
+    try:
+        with _entered_in_test_context(
+            event_loop,
+            browser_runtime.execution(
+                conversation_id="browser-tools",
+                execution_id="browser-tools",
+                parent_execution_id=None,
+                execution_resources=resources,
+                conversation_resources=resources,
+                agent_profile_id="browser-tools",
+                browser_profile_id=EMPTY_BROWSER_PROFILE_ID,
+            ),
+        ):
+            yield
+    finally:
+        event_loop.run_until_complete(resources.aclose())
+
+
+@pytest.fixture
+def browser_tools(tmp_path: Path, browser_runtime: BrowserRuntime, events: RecordingSink) -> BrowserTools:
     """The real browser tools, saving pages into the test's folder."""
-    return browser_tools_for(tmp_path)
+    return browser_tools_for(tmp_path, browser_runtime.current_browser, events.add_event)
 
 
 @pytest.fixture

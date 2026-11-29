@@ -10,10 +10,11 @@ page changes).
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from browser import get_browser
-from events import publish_event
+from browser import Browser
+from events import AgentEvent
 from providers import VisionModel
 from settings import BrowserToolsConfig, SettingsFile
 from tools import BrowserTools
@@ -74,10 +75,15 @@ def long_article_html() -> str:
     return f"<!doctype html><html><head><title>Long log</title></head><body><h1>Long log</h1>{body}</body></html>"
 
 
-def browser_tools_for(home: Path, config: BrowserToolsConfig | None = None) -> BrowserTools:
-    """The real browser tools for the bound agent's browser, saving into ``home``."""
+def browser_tools_for(
+    home: Path,
+    current_browser: Callable[[], Awaitable[Browser]],
+    publish: Callable[[AgentEvent], None],
+    config: BrowserToolsConfig | None = None,
+) -> BrowserTools:
+    """The real browser tools over ``current_browser``, saving pages into ``home``."""
     return BrowserTools(
-        current_browser=get_browser, publish=publish_event,
+        current_browser=current_browser, publish=publish,
         vision=VisionModel(SettingsFile(home), lambda _name: None), home_dir=home,
         config=config or BrowserToolsConfig(),
     )
