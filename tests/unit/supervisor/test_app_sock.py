@@ -2,11 +2,11 @@
 
 import pytest
 
-from brokering import BrokerDriver, IntegrationCatalogEntry, MCP_DRIVER, SupervisorError, call_supervisor
+from brokering import BrokerDriver, IntegrationCatalogEntry, CUSTOM_MCP, SupervisorError, call_supervisor
 from supervisor import Supervisor
 
 CATALOG = {
-    "mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", MCP_DRIVER),
+    "mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", CUSTOM_MCP.driver),
     "missing": IntegrationCatalogEntry(
         "missing", "Missing", "", "Test",
         BrokerDriver(id="test.missing", command=("omnideck-command-that-does-not-exist",), env_injection={"token": "TOKEN"}),

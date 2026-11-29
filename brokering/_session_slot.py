@@ -21,7 +21,7 @@ class _Session(Generic[T]):
 class BrokerSessionSlot(Generic[T]):
     """Publish replacements immediately; retain old transports until calls finish.
 
-    Factories own provider cleanup. Pending candidates belong to BrokerControl;
+    Factories own provider cleanup. Pending candidates belong to the control channel;
     the slot owns activated sessions. Integration calls must borrow a lease.
     ``current`` is for synchronous control operations and immutable LLM config.
     """

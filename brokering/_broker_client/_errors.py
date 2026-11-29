@@ -46,4 +46,3 @@ class IntegrationPermissionDenied(IntegrationError):
 # read/write permission model. New code should catch
 # ``IntegrationPermissionDenied``; both names refer to the same class so old
 # callers continue to behave correctly during the compatibility window.
-IntegrationWriteDenied = IntegrationPermissionDenied

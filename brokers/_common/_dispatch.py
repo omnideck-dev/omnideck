@@ -12,7 +12,7 @@ from typing import Any
 
 from brokering import RpcError
 from brokering import OperationGrants
-from brokering import OPERATIONS_BY_ID
+from brokering import operation_for_id
 
 OperationHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -30,7 +30,7 @@ async def dispatch_granted_operation(
     grant, and only then inspect implementation details. A caller without a
     grant therefore cannot use handler availability as an information oracle.
     """
-    if operation_id not in OPERATIONS_BY_ID:
+    if operation_for_id(operation_id) is None:
         raise RpcError("BAD_REQUEST", f"unknown operation: {operation_id}")
 
     if operation_id not in operation_grants:

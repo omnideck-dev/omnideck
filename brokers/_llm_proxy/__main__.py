@@ -30,11 +30,10 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
-from brokering import capture_connection_fields, env_required
-from brokering import BrokerControl, run_with_control
+from brokers._common import capture_connection_fields, env_required
+from brokering import run_with_control
 from brokering import BrokerSessionSlot
 from brokering import PROCESS_UMASK, SOCKET_MODE, disable_core_dumps
-from brokering import CLEAN_SHUTDOWN
 
 os.umask(PROCESS_UMASK)
 disable_core_dumps()
@@ -193,7 +192,7 @@ async def _run() -> int:
     log.info("listening on %s (provider=%s)", socket_path, session_slot.current.provider)
 
     try:
-        await run_with_control(asyncio.Event().wait(), BrokerControl(None, session_slot.prepare))
+        await run_with_control(asyncio.Event().wait(), replace_grants=None, prepare_session=session_slot.prepare)
     except asyncio.CancelledError:
         log.info("shutting down")
     finally:
@@ -201,7 +200,7 @@ async def _run() -> int:
         await runner.cleanup()
         await session_slot.close()
 
-    return CLEAN_SHUTDOWN
+    return 0
 
 
 def main() -> None:
@@ -214,7 +213,7 @@ def main() -> None:
     try:
         code = asyncio.run(_run())
     except KeyboardInterrupt:
-        code = CLEAN_SHUTDOWN
+        code = 0
     sys.exit(code)
 
 

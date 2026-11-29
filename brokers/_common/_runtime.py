@@ -5,7 +5,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
-from brokering import BrokerControl, run_with_control
+from brokering import run_with_control
 from brokering import BrokerSessionSlot
 from brokering import serve_rpc
 from brokering import OperationGrants
@@ -58,6 +58,8 @@ async def run_integration_broker(
         initial_connection_fields.clear()
         server = await serve_rpc(socket_path, handler)
         async with server:
-            await run_with_control(server.serve_forever(), BrokerControl(replace_grants, session_slot.prepare))
+            await run_with_control(
+                server.serve_forever(), replace_grants=replace_grants, prepare_session=session_slot.prepare,
+            )
     finally:
         await session_slot.close()

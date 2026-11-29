@@ -8,7 +8,7 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from brokering import MCP_DRIVER, IntegrationCatalogEntry, IntegrationError, OAuthStorage, PersistentOAuthProvider, SupervisorError, call_broker, call_supervisor, discover, mcp_http_client
+from brokering import CUSTOM_MCP, IntegrationCatalogEntry, IntegrationError, OAuthStorage, PersistentOAuthProvider, SupervisorError, call_broker, call_supervisor, discover, mcp_http_client
 from supervisor import Supervisor
 from tests.integration.brokering.broker_process import rpc
 from tests.integration.brokering.mcp.fixtures import authorization_server as run_authorization_server
@@ -57,7 +57,7 @@ async def test_select_call_renew_restart_and_remove(oauth_state, tmp_path):
     state = oauth_state
     sup = Supervisor(
         vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock", sockets_dir=tmp_path / "sockets",
-        host_paths={}, catalog={"mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", MCP_DRIVER)},
+        host_paths={}, catalog={"mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", CUSTOM_MCP.driver)},
     )
     app_sock = sup.app_sock_path
 

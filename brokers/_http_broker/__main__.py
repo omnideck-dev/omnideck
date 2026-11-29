@@ -13,8 +13,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from brokering import CredentialRejected
-from brokering import capture_connection_fields, env_required
+from brokering import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
+from brokers._common import capture_connection_fields, env_required
 from brokering import PROCESS_UMASK, disable_core_dumps
 from brokers._common import run_integration_broker
 from brokers._http_broker._verbs import VerbDispatcher
@@ -69,7 +69,7 @@ def main() -> None:
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     except CredentialRejected as exc:
-        sys.exit(77 if exc.code == "AUTH" else 1)
+        sys.exit(AUTH_FAIL if exc.code == "AUTH" else GENERIC_ERROR)
     except Exception as exc:
         # Upstream exceptions can contain tokens or passwords.
         logging.error("broker failed during startup or control handling (%s)", type(exc).__name__)

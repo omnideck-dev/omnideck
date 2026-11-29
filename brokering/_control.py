@@ -88,7 +88,7 @@ async def update_broker_grants(proc: asyncio.subprocess.Process, grants: frozens
             raise ConnectionError("invalid broker grant acknowledgement")
 
 
-class BrokerControl:
+class _BrokerControl:
     """One pending session replacement per child, on its private pipes only.
 
     Credential commands prepare/activate/discard a session via callbacks. The
@@ -169,9 +169,12 @@ class BrokerControl:
 
 async def run_with_control(
     serve: Awaitable[None],
-    control: BrokerControl,
+    *,
+    replace_grants: Callable[[frozenset[str]], None] | None,
+    prepare_session: Callable[[dict[str, str]], Awaitable[PreparedBrokerSession]],
 ) -> None:
     """Serve operations and private control; loss of the parent fails closed."""
+    control = _BrokerControl(replace_grants, prepare_session)
     reader = asyncio.StreamReader()
     transport, _ = await asyncio.get_running_loop().connect_read_pipe(
         lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer,

@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from brokering import CUSTOM_MCP, MCP_DRIVER, SLACK_MCP, IntegrationCatalogEntry, MCPPreset
+from brokering import CUSTOM_MCP, SLACK_MCP, IntegrationCatalogEntry, MCPPreset
 
 from tests.unit.server.support import FakeSupervisor
 
@@ -77,7 +77,7 @@ async def test_setup_pins_the_preset_of_the_given_entry(start_server):
         endpoint="https://mcp.example.com/mcp", issuer="https://mcp.example.com", scopes=("read", "write"),
         client_id_pattern=r"ex-[0-9]+", client_id_help="Enter your Example client ID.",
     )
-    entry = IntegrationCatalogEntry("example", "Example", "", "Custom", MCP_DRIVER, mcp_preset=preset)
+    entry = IntegrationCatalogEntry("example", "Example", "", "Custom", CUSTOM_MCP.driver, mcp_preset=preset)
     adapters = Adapters()
     http = await start_server(
         supervisor=FakeSupervisor(), mcp_oauth_adapter=adapters,

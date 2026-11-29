@@ -4,7 +4,6 @@ from brokering._broker_client._errors import (
     IntegrationError,
     IntegrationNotConnected,
     IntegrationPermissionDenied,
-    IntegrationWriteDenied,
 )
 
 __all__ = [
@@ -12,6 +11,5 @@ __all__ = [
     "IntegrationError",
     "IntegrationNotConnected",
     "IntegrationPermissionDenied",
-    "IntegrationWriteDenied",
     "call_broker",
 ]

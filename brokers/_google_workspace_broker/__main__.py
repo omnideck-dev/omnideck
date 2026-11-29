@@ -12,7 +12,7 @@ from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 
-from brokering import capture_connection_fields, env_required
+from brokers._common import capture_connection_fields, env_required
 from brokering import PROCESS_UMASK, disable_core_dumps
 from brokers._common import run_integration_broker
 from brokers._google_workspace_broker._verbs import VerbDispatcher

@@ -2,7 +2,7 @@
 
 import json
 
-from brokering import MCP_DRIVER, IntegrationCatalogEntry, call_supervisor, parse_discovered_operations
+from brokering import CUSTOM_MCP, IntegrationCatalogEntry, call_supervisor, parse_discovered_operations
 from supervisor import Supervisor
 from integrations import IntegrationConnection, IntegrationService
 from tools import connection_tools
@@ -17,7 +17,7 @@ async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect
         supervisor = Supervisor(
             vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock",
             sockets_dir=tmp_path / "s", host_paths={},
-            catalog={"mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", MCP_DRIVER)},
+            catalog={"mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", CUSTOM_MCP.driver)},
         )
         auth = {"endpoint": state["endpoint"], "access_token": state["accepted_access"], "oauth_state": ""}
 

@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from brokering import RpcError
+from brokering import AUTH_FAIL, RpcError
 from brokering import CredentialRejected, credential_command, update_broker_grants
 from brokering import BrokerConnectionData
 from brokering import CatalogEntry
@@ -69,12 +69,6 @@ _BACKOFF_CAP_SECONDS = 30.0
 
 # How many consecutive failed respawns before giving up and marking "broken".
 _MAX_CONSECUTIVE_FAILURES = 3
-
-# Broker exit code that means "upstream rejected the credentials" — the value
-# brokers' __main__ uses for ImapAuthError / similar. Hardcoded here to avoid
-# importing across the broker package boundary.
-_AUTH_FAIL_EXIT_CODE = 77
-
 
 def _serialize_connection_mutation(method: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
     """Keep one connection's control replies and lifecycle changes ordered."""
@@ -184,7 +178,7 @@ class BrokerManager:
         except BrokerSpawnError as exc:
             # Roll back — no broker subprocess is running at this point.
             delete_connection(self._vault_dir, connection_id)
-            if exc.exit_code == _AUTH_FAIL_EXIT_CODE:
+            if exc.exit_code == AUTH_FAIL:
                 raise RpcError("AUTH", "upstream rejected credentials") from exc
             raise RpcError("UPSTREAM", f"broker spawn failed: {exc}") from exc
 
@@ -241,9 +235,9 @@ class BrokerManager:
                 raise BrokerSpawnError("Saved tool catalog does not match credentials; reconnect required") from exc
             handle = await self._spawn_authorized_broker(entry, connection_id, secret_bundle, _meta_grants(meta))
         except BrokerSpawnError as exc:
-            kind = "auth rejected" if exc.exit_code == _AUTH_FAIL_EXIT_CODE else "spawn failed"
+            kind = "auth rejected" if exc.exit_code == AUTH_FAIL else "spawn failed"
             state: Literal["auth_failed", "broken"] = (
-                "auth_failed" if exc.exit_code == _AUTH_FAIL_EXIT_CODE else "broken"
+                "auth_failed" if exc.exit_code == AUTH_FAIL else "broken"
             )
             record = BrokeredConnectionRecord(
                 meta=meta,
@@ -365,7 +359,7 @@ class BrokerManager:
                 await asyncio.gather(task, return_exceptions=True)
                 raise
         except Exception as exc:
-            raise BrokerSpawnError("Could not refresh access; sign in again.", exit_code=_AUTH_FAIL_EXIT_CODE) from exc
+            raise BrokerSpawnError("Could not refresh access; sign in again.", exit_code=AUTH_FAIL) from exc
 
     async def _spawn_authorized_broker(
         self, entry: CatalogEntry, connection_id: str, fields: BrokerConnectionData, grants: OperationGrants,
@@ -377,7 +371,7 @@ class BrokerManager:
                 operation_grants=grants, sockets_dir=self._sockets_dir, host_paths=self._host_paths,
             )
         except BrokerSpawnError as exc:
-            if (exc.exit_code != _AUTH_FAIL_EXIT_CODE or refreshed is not fields
+            if (exc.exit_code != AUTH_FAIL or refreshed is not fields
                     or entry.driver_id not in {"remote.mcp", "native.google_workspace"}):
                 raise
         # A startup handshake can reject a token before any tool runs (including
@@ -706,7 +700,7 @@ class BrokerManager:
                 host_paths=self._host_paths,
             )
         except BrokerSpawnError as exc:
-            if exc.exit_code == _AUTH_FAIL_EXIT_CODE:
+            if exc.exit_code == AUTH_FAIL:
                 record.state = "auth_failed"
                 raise RpcError("AUTH", "upstream rejected credentials") from exc
             raise RpcError("UPSTREAM", f"broker reconnect failed: {exc}") from exc
@@ -774,7 +768,7 @@ class BrokerManager:
                 connection_id, exit_code,
             )
 
-            if exit_code == _AUTH_FAIL_EXIT_CODE:
+            if exit_code == AUTH_FAIL:
                 logger.warning(
                     "broker for %s exited with auth-fail code %d; "
                     "marking auth_failed and stopping respawn",
@@ -811,7 +805,7 @@ class BrokerManager:
                     new_handle = await self._respawn(connection_id, record)
                 except _RespawnError as exc:
                     logger.warning("respawn failed for %s: %s", connection_id, exc)
-                    if exc.exit_code == _AUTH_FAIL_EXIT_CODE:
+                    if exc.exit_code == AUTH_FAIL:
                         record.broker = None
                         record.state = "auth_failed"
                         return
