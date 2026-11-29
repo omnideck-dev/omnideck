@@ -41,6 +41,3 @@ def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, n
     next_fire_utc = next_fire.astimezone(timezone.utc)
     
     return next_fire_utc <= now
-
-
-__all__ = ["cron_has_fired_since"]

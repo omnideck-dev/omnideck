@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from routines._models import Routine, Run, Task, TaskResult, _new_id
-from scheduling import cron_has_fired_since
+from ._timing import cron_has_fired_since
 
 logger = logging.getLogger(__name__)
 

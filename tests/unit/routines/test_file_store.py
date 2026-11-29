@@ -97,6 +97,15 @@ def test_later_completion_remains_the_schedule_anchor(store, clock):
 
 
 @pytest.mark.unit
+def test_cron_runs_in_the_routine_timezone(store, clock):
+    routine = store.create_routine("Morning report", cron="0 9 * * *", timezone="America/Chicago")
+    clock.current = datetime(2026, 7, 1, 13, 59, tzinfo=timezone.utc)
+    assert store.get_due_recurring_routines(clock.current) == []
+    clock.current = datetime(2026, 7, 1, 14, tzinfo=timezone.utc)
+    assert [r.id for r in store.get_due_recurring_routines(clock.current)] == [routine.id]
+
+
+@pytest.mark.unit
 def test_create_and_get(store):
     """Create a routine and retrieve it."""
     routine = store.create_routine("test routine")
