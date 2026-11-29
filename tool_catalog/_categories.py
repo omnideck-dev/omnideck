@@ -10,7 +10,7 @@ state from the integrations subsystem. Callers work only with the returned
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,9 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
-from tools import CustomToolRegistry, CustomTools, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools
+from tools import (
+    CustomToolRegistry, CustomTools, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools, make_fetch_url_tool,
+)
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -50,6 +52,7 @@ class ToolCatalog:
 
     Args:
         container_home: The virtual computer's home folder.
+        fetch_dir: Where the fetch tool saves fetched pages and files.
         conversations_dir: The folder holding every conversation's folder.
         conversation_id: Returns the id of the conversation the current tool call belongs to.
         publish: Sends the tools' events to the user.
@@ -67,6 +70,7 @@ class ToolCatalog:
         self,
         *,
         container_home: Path,
+        fetch_dir: Path,
         conversations_dir: Path,
         conversation_id: Callable[[], str | None],
         publish: Publish,
@@ -81,6 +85,7 @@ class ToolCatalog:
     ) -> None:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
         self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
+        self._fetch_url = make_fetch_url_tool(fetch_dir)
         self._vision = vision
         self._memory = memory
         self._custom_tools = CustomTools(custom_tools, publish=publish)
@@ -112,7 +117,7 @@ class ToolCatalog:
         Args:
             connections: The integration connections a run may use.
         """
-        categories = dict(_static_tool_categories(self._computer, self._memory, self._vision))
+        categories = dict(_static_tool_categories(self._computer, self._memory, self._fetch_url, self._vision))
         categories["planning"] = ToolCategory(
             "planning",
             "Routine Planning",
@@ -150,11 +155,12 @@ class ToolCatalog:
         return categories
 
 
-def _static_tool_categories(computer: VirtualComputer, memory: MemoryStore, vision: VisionModel) -> dict[str, ToolCategory]:
+def _static_tool_categories(
+    computer: VirtualComputer, memory: MemoryStore, fetch_url: Callable[[str], Awaitable[str]], vision: VisionModel,
+) -> dict[str, ToolCategory]:
     """The categories whose tools never change while the app runs."""
     from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
     from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, write_file
-    from tools import fetch_url
 
     browser_tools: list[Callable[..., Any]] = [
         goto,

@@ -57,7 +57,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
-        container_home=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
+        container_home=home, fetch_dir=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
         memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), routines=routines, profiles=profiles,
         custom_tools_enabled=lambda: False, desktop_enabled=False, invoke=FakeIntegrationService().invoke,
     )

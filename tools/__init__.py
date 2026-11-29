@@ -9,7 +9,7 @@ from ._memory import MemoryEntry, MemoryStore
 from ._misc import datetime_tool
 from ._scratchpad import Scratchpad
 from ._virtual_computer import VirtualComputer, apply_text_patch, grep, install_packages, list_dir, read_file, receive_attachment, replace_in_file, write_file
-from ._web import fetch_url
+from ._web import make_fetch_url_tool
 from ._events import AudioPlaybackPayload, DesktopActivePayload, Publish, TerminalOutputPayload
 
 __all__ = [
@@ -36,11 +36,11 @@ __all__ = [
     "desktop_shell",
     "drag",
     "execute_javascript",
-    "fetch_url",
     "fill_field",
     "go_back",
     "goto",
     "grep",
+    "make_fetch_url_tool",
     "make_inspect_page_tool",
     "install_packages",
     "keyboard_press",

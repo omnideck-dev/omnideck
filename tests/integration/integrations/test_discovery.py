@@ -33,7 +33,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             snapshot = h.cache.snapshot()
             memory = MemoryStore(Path(h.config.settings.home_dir) / "memory.json")
             catalog = ToolCatalog(
-                container_home=Path(h.config.virtual_computer.home_dir),
+                container_home=Path(h.config.virtual_computer.home_dir), fetch_dir=Path(h.config.settings.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision, memory=memory,
                 routines=h.routine_store, profiles=h.profiles,
                 custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,

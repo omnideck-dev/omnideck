@@ -128,7 +128,7 @@ def build_app(
         )
     vision = VisionModel(settings, providers.get)
     catalog = ToolCatalog(
-        container_home=container_home, conversations_dir=conversation_files.root,
+        container_home=container_home, fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
         conversation_id=get_conversation_id, publish=publish_event, vision=vision, memory=memory,
         custom_tools=custom_tools, routines=routine_store, profiles=profiles,
         custom_tools_enabled=settings.custom_tools_enabled, desktop_enabled=config.features.desktop, invoke=integrations.invoke,

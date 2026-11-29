@@ -7,6 +7,7 @@ import hashlib
 import logging
 import mimetypes
 from pathlib import Path
+from collections.abc import Awaitable, Callable
 from typing import NamedTuple
 
 import trafilatura
@@ -14,7 +15,6 @@ import trafilatura
 logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 20
-_SAVE_DIR = Path("/tmp")
 
 # Largest amount of page text returned inline; the rest stays in the file.
 _INLINE_BUDGET = 20_000
@@ -94,102 +94,107 @@ async def _curl_fetch(url: str) -> _FetchResult:
         )
 
 
-async def fetch_url(url: str) -> str:
-    """Fetch a web page over HTTP and return its readable text — no browser.
+def make_fetch_url_tool(save_dir: Path) -> Callable[[str], Awaitable[str]]:
+    """Build the fetch tool that saves every fetched page and file into ``save_dir``."""
 
-    Use this to read a page when you already have its URL. Page content is
-    returned inline as markdown, and the full page is always saved to a file;
-    when the inline text is marked truncated, read the rest from that saved
-    file. Non-web content (PDFs, images, archives) is saved to a file and its
-    path is returned instead of inline text.
+    async def fetch_url(url: str) -> str:
+        """Fetch a web page over HTTP and return its readable text — no browser.
 
-    The fetch impersonates a real Chrome TLS/HTTP fingerprint, so it retrieves
-    many bot-walled pages that a plain HTTP client cannot. When it still returns
-    a blocked or failed message, the page needs a full browser — it likely
-    requires JavaScript rendering, a challenge, or interactive navigation.
+        Use this to read a page when you already have its URL. Page content is
+        returned inline as markdown, and the full page is always saved to a file;
+        when the inline text is marked truncated, read the rest from that saved
+        file. Non-web content (PDFs, images, archives) is saved to a file and its
+        path is returned instead of inline text.
 
-    Args:
-        url: The page URL to fetch (http/https).
+        The fetch impersonates a real Chrome TLS/HTTP fingerprint, so it retrieves
+        many bot-walled pages that a plain HTTP client cannot. When it still returns
+        a blocked or failed message, the page needs a full browser — it likely
+        requires JavaScript rendering, a challenge, or interactive navigation.
 
-    Returns:
-        Formatted string: a header with the URL, HTTP status, saved file path
-        and size, followed by the page text. Returns a plain message when the
-        fetch fails or is blocked by bot detection.
-    """
-    try:
-        result = await _curl_fetch(url)
-    except Exception as exc:  # noqa: BLE001 - any fetch failure -> plain message
-        logger.warning("fetch_url failed for %r: %s", url, exc)
-        return f"Could not fetch {url}: {exc}. {_BROWSER_HINT}"
+        Args:
+            url: The page URL to fetch (http/https).
 
-    if result.status >= 400:
-        logger.info("fetch_url got HTTP %d for %r", result.status, url)
-        return (
-            f"Fetching {url} returned HTTP {result.status} — the page may be "
-            f"blocking automated requests. {_BROWSER_HINT}"
-        )
-
-    digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
-
-    # Non-web content (PDFs, images, archives): save the raw file and return
-    # its path so the agent can open it with whatever tool suits the format.
-    if not result.is_webpage:
-        ext = mimetypes.guess_extension(result.content_type.split(";")[0].strip()) or ".bin"
-        dest = _SAVE_DIR / f"fetch_{digest}{ext}"
+        Returns:
+            Formatted string: a header with the URL, HTTP status, saved file path
+            and size, followed by the page text. Returns a plain message when the
+            fetch fails or is blocked by bot detection.
+        """
         try:
-            dest.write_bytes(result.data)
+            result = await _curl_fetch(url)
+        except Exception as exc:  # noqa: BLE001 - any fetch failure -> plain message
+            logger.warning("fetch_url failed for %r: %s", url, exc)
+            return f"Could not fetch {url}: {exc}. {_BROWSER_HINT}"
+
+        if result.status >= 400:
+            logger.info("fetch_url got HTTP %d for %r", result.status, url)
+            return (
+                f"Fetching {url} returned HTTP {result.status} — the page may be "
+                f"blocking automated requests. {_BROWSER_HINT}"
+            )
+
+        digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
+
+        # Non-web content (PDFs, images, archives): save the raw file and return
+        # its path so the agent can open it with whatever tool suits the format.
+        if not result.is_webpage:
+            ext = mimetypes.guess_extension(result.content_type.split(";")[0].strip()) or ".bin"
+            dest = save_dir / f"fetch_{digest}{ext}"
+            try:
+                dest.write_bytes(result.data)
+            except OSError:
+                logger.exception("fetch_url could not save the file from %r", url)
+                return f"Could not save the downloaded file from {url}."
+            return (
+                f"[Fetched: {url} | HTTP {result.status} | {result.content_type} | "
+                f"{len(result.data):,} bytes | saved: {dest}]"
+            )
+
+        if _looks_like_bot_wall(result.text):
+            logger.info("fetch_url hit a bot wall for %r", url)
+            return (
+                f"{url} served an anti-bot challenge page instead of content. "
+                f"{_BROWSER_HINT}"
+            )
+
+        if result.is_raw_text:
+            full_content = result.text.strip()
+        else:
+            # trafilatura extraction is CPU-bound — keep it off the event loop.
+            extracted = await asyncio.to_thread(_extract_markdown, result.text)
+            full_content = (extracted or "").strip()
+
+        if not full_content:
+            return (
+                f"No readable content could be extracted from {url}. "
+                f"{_BROWSER_HINT}"
+            )
+
+        # Save the full content so large pages can be read from the file rather
+        # than pulled entirely inline.
+        webpage_dest = save_dir / f"fetch_{digest}.md"
+        try:
+            webpage_dest.write_text(full_content, encoding="utf-8")
+            size = webpage_dest.stat().st_size
+            saved_path: Path | None = webpage_dest
         except OSError:
-            logger.exception("fetch_url could not save the file from %r", url)
-            return f"Could not save the downloaded file from {url}."
-        return (
-            f"[Fetched: {url} | HTTP {result.status} | {result.content_type} | "
-            f"{len(result.data):,} bytes | saved: {dest}]"
-        )
+            logger.exception("fetch_url could not save content for %r", url)
+            saved_path = None
+            size = len(full_content.encode("utf-8"))
 
-    if _looks_like_bot_wall(result.text):
-        logger.info("fetch_url hit a bot wall for %r", url)
-        return (
-            f"{url} served an anti-bot challenge page instead of content. "
-            f"{_BROWSER_HINT}"
-        )
+        truncated = len(full_content) > _INLINE_BUDGET
+        inline = full_content[:_INLINE_BUDGET] if truncated else full_content
 
-    if result.is_raw_text:
-        full_content = result.text.strip()
-    else:
-        # trafilatura extraction is CPU-bound — keep it off the event loop.
-        extracted = await asyncio.to_thread(_extract_markdown, result.text)
-        full_content = (extracted or "").strip()
+        saved = f" | saved: {saved_path}" if saved_path is not None else " | save failed"
+        trunc = " | truncated" if truncated else ""
+        header = f"[Fetched: {url} | HTTP {result.status} | {size:,} bytes{saved}{trunc}]"
+        if truncated and saved_path is not None:
+            header += (
+                f"\n[Showing the first {_INLINE_BUDGET:,} chars — the full page "
+                f"is saved at {saved_path}.]"
+            )
+        return f"{header}\n\n{inline}"
 
-    if not full_content:
-        return (
-            f"No readable content could be extracted from {url}. "
-            f"{_BROWSER_HINT}"
-        )
-
-    # Save the full content so large pages can be read from the file rather
-    # than pulled entirely inline.
-    webpage_dest = _SAVE_DIR / f"fetch_{digest}.md"
-    try:
-        webpage_dest.write_text(full_content, encoding="utf-8")
-        size = webpage_dest.stat().st_size
-        saved_path: Path | None = webpage_dest
-    except OSError:
-        logger.exception("fetch_url could not save content for %r", url)
-        saved_path = None
-        size = len(full_content.encode("utf-8"))
-
-    truncated = len(full_content) > _INLINE_BUDGET
-    inline = full_content[:_INLINE_BUDGET] if truncated else full_content
-
-    saved = f" | saved: {saved_path}" if saved_path is not None else " | save failed"
-    trunc = " | truncated" if truncated else ""
-    header = f"[Fetched: {url} | HTTP {result.status} | {size:,} bytes{saved}{trunc}]"
-    if truncated and saved_path is not None:
-        header += (
-            f"\n[Showing the first {_INLINE_BUDGET:,} chars — the full page "
-            f"is saved at {saved_path}.]"
-        )
-    return f"{header}\n\n{inline}"
+    return fetch_url
 
 
-__all__ = ["fetch_url"]
+__all__ = ["make_fetch_url_tool"]

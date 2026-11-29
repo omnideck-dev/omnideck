@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tools import fetch_url
+from tools import make_fetch_url_tool
 
 
 
@@ -57,24 +57,19 @@ def _patch_extract(monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
 def _saved_path(out: str) -> Path:
     match = re.search(r"saved: (\S+?)[\]|\s]", out)
     assert match, out
-    path = Path(match.group(1))
-    _cleanups.append(path)
-    return path
+    return Path(match.group(1))
 
 
-_cleanups: list[Path] = []
-
-
-@pytest.fixture(autouse=True)
-def _remove_saved_files():
-    yield
-    while _cleanups:
-        _cleanups.pop().unlink(missing_ok=True)
+@pytest.fixture
+def fetch_url(tmp_path):
+    return make_fetch_url_tool(tmp_path)
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_returns_text_and_saves_file(
+    fetch_url,
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A normal page returns a header + inline text and writes the full file."""
@@ -88,11 +83,13 @@ async def test_fetch_url_returns_text_and_saves_file(
     assert "Body paragraph." in out
     assert "truncated" not in out
     assert "Heading" in _saved_path(out).read_text()
+    assert _saved_path(out).parent == tmp_path
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_truncates_long_page(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A long page is truncated inline but saved in full to the file."""
@@ -110,6 +107,7 @@ async def test_fetch_url_truncates_long_page(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_non_web_content_saved_and_path_returned(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Non-web content (e.g. a PDF) is saved to a file and its path returned."""
@@ -129,6 +127,7 @@ async def test_fetch_url_non_web_content_saved_and_path_returned(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_http_error_returns_message(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A 4xx/5xx status returns a plain blocked message, not raise."""
@@ -143,6 +142,7 @@ async def test_fetch_url_http_error_returns_message(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_bot_wall_returns_message(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A 200 interstitial page is recognised as a bot wall, not extracted."""
@@ -160,6 +160,7 @@ async def test_fetch_url_bot_wall_returns_message(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_network_error_returns_message(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A network failure returns a plain message instead of raising."""
@@ -177,6 +178,7 @@ async def test_fetch_url_network_error_returns_message(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_no_extractable_content_returns_message(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When trafilatura finds no content, a plain message is returned."""
@@ -192,6 +194,7 @@ async def test_fetch_url_no_extractable_content_returns_message(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_plain_text_passthrough(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """text/plain content is returned as-is without extraction."""
@@ -210,6 +213,7 @@ async def test_fetch_url_plain_text_passthrough(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_markdown_passthrough(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """text/markdown content is returned as-is, not run through extraction."""
@@ -245,6 +249,7 @@ See the official <a href="https://nodejs.org/download">Node download page</a>.</
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_fetch_url_real_extraction_produces_markdown(
+    fetch_url,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """End-to-end with real trafilatura: markdown structure and links survive,
