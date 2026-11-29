@@ -13,7 +13,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from tool_schemas import estimate_tool_tokens
+from tool_schemas import callable_to_json_schema
 
 # Average chars per token across English-heavy LLM tokenizers.
 _CHARS_PER_TOKEN = 4
@@ -37,8 +37,12 @@ def estimate_tokens(
     """
     tokens = sum(_message_chars(msg) for msg in messages) // _CHARS_PER_TOKEN
     if tools:
-        tokens += sum(estimate_tool_tokens(t) for t in tools)
+        tokens += sum(_tool_tokens(t) for t in tools)
     return tokens
+
+
+def _tool_tokens(func: Callable[..., Any]) -> int:
+    return len(json.dumps(callable_to_json_schema(func), default=str)) // _CHARS_PER_TOKEN
 
 
 def _message_chars(msg: dict[str, Any]) -> int:
