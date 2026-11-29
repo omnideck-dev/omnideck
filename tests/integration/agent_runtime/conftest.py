@@ -1,11 +1,10 @@
 """Use real profiles, skills, hooks, scopes, history, runners, and disk writers.
 
-Only provider I/O, the ollama command, browser I/O, category discovery, and storage locations are
+Only provider I/O, browser I/O, category discovery, and storage locations are
 substituted. This directory deliberately does not inherit the agent core unit suite's
 legacy history/event compatibility fixture.
 """
 
-import os
 from contextlib import asynccontextmanager
 
 import pytest_asyncio
@@ -32,14 +31,8 @@ async def _no_browser():
     raise AssertionError("The harness browser tools are never called")
 
 @pytest_asyncio.fixture
-async def harness(request, tmp_path, monkeypatch):
+async def harness(request, tmp_path):
     """The harness runs one tool at a time unless a test parametrizes it with a parallel tool limit."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    ollama = bin_dir / "ollama"
-    ollama.write_text("#!/bin/sh\n")
-    ollama.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     async with _open_harness(tmp_path, max_parallel_tools=getattr(request, "param", 1)) as h:
         yield h
 

@@ -286,14 +286,12 @@ class LLMCompactionStrategy:
                 "LLMCompactionStrategy: compaction timed out after %ds",
                 _CALL_TIMEOUT,
             )
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"failed: {exc}"),
                 retryable=exc.retryable,
@@ -301,7 +299,6 @@ class LLMCompactionStrategy:
             ) from exc
         except Exception as exc:
             logger.exception("LLMCompactionStrategy: compaction failed")
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, "failed with an unexpected error"),
             ) from exc
@@ -350,7 +347,6 @@ class LLMCompactionStrategy:
         except Exception:  # pragma: no cover - defensive
             logger.exception("Failed to publish compaction event")
 
-        await _unload_model(model_name)
 
     def _resolve_kept_bounds(
         self, history: ConversationHistory,
@@ -602,24 +598,6 @@ class LLMCompactionStrategy:
 
         logger.warning("No compaction model/provider configured — compaction disabled")
         return None
-
-
-async def _unload_model(model: str) -> None:
-    """Unload a model from Ollama to free VRAM."""
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            "ollama", "stop", model,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        try:
-            await asyncio.wait_for(proc.communicate(), timeout=30)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
-            logger.debug("Unload model %s timed out after 30s", model)
-    except Exception:
-        logger.debug("Failed to unload model %s", model)
 
 
 def _log_compaction(

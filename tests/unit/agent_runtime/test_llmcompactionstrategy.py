@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -89,21 +87,10 @@ def _configured() -> SimpleNamespace:
     return SimpleNamespace(load=lambda: dict(data))
 
 
-def _ollama() -> AsyncMock:
-    proc = MagicMock()
-    proc.communicate = AsyncMock(return_value=(b"", b""))
-    return AsyncMock(return_value=proc)
-
-
-def _stopped_models(spawn: AsyncMock) -> list[str]:
-    return [call.args[2] for call in spawn.await_args_list if call.args[:2] == ("ollama", "stop")]
-
-
 async def _apply(
     history: ConversationHistory,
     summarizer: _Summarizer,
     *,
-    spawn: AsyncMock | None = None,
     settings: SimpleNamespace | None = None,
 ) -> tuple[RecordingSink, list[str]]:
     sink = RecordingSink()
@@ -119,8 +106,7 @@ async def _apply(
         settings=settings if settings is not None else _configured(),
         publish=sink.add_event,
     )
-    with patch("asyncio.create_subprocess_exec", spawn if spawn is not None else _ollama()):
-        await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
+    await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
     return sink, providers
 
 
@@ -139,9 +125,8 @@ def _one_task_history() -> ConversationHistory:
 @pytest.mark.unit
 async def test_compaction_summarizes_old_steps_with_the_configured_model():
     summarizer = _Summarizer("The user is planning a reunion.")
-    spawn = _ollama()
 
-    sink, providers = await _apply(_one_task_history(), summarizer, spawn=spawn)
+    sink, providers = await _apply(_one_task_history(), summarizer)
 
     (request,) = summarizer.requests
     assert providers == ["summary-provider"]
@@ -154,7 +139,6 @@ async def test_compaction_summarizes_old_steps_with_the_configured_model():
     assert "Tool (run_bash_cmd): venues.csv has 12 rows" in text
     assert "Here is the plan" not in text
     assert "Plan the reunion" not in text
-    assert _stopped_models(spawn) == ["settings-model"]
 
     (payload,) = sink.payloads("compaction")
     assert payload.summary_text == "The user is planning a reunion."
@@ -197,32 +181,28 @@ async def test_compaction_never_writes_to_history_directly():
 @pytest.mark.unit
 async def test_compaction_without_a_configured_model_does_nothing():
     summarizer = _Summarizer("Summary.")
-    spawn = _ollama()
 
     sink, providers = await _apply(
-        _one_task_history(), summarizer, spawn=spawn, settings=SimpleNamespace(load=dict),
+        _one_task_history(), summarizer, settings=SimpleNamespace(load=dict),
     )
 
     assert summarizer.requests == []
     assert providers == []
     assert sink.events == []
-    spawn.assert_not_awaited()
 
 
 @pytest.mark.unit
 async def test_compaction_failure_raises_with_user_facing_message():
     summarizer = _Summarizer(error=ProviderError("rate limited (status code: 429)", retryable=True))
-    spawn = _ollama()
 
     with pytest.raises(ProviderError) as excinfo:
-        await _apply(_one_task_history(), summarizer, spawn=spawn)
+        await _apply(_one_task_history(), summarizer)
 
     assert excinfo.value.retryable is True
     message = str(excinfo.value)
     assert "settings-model" in message
     assert "rate limited" in message
     assert "Settings" in message
-    assert _stopped_models(spawn) == ["settings-model"]
 
 
 @pytest.mark.unit
@@ -301,34 +281,3 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
     assert "A run started." not in intent_text
     assert summarizer.requests[1]["options"]["temperature"] == 0
     assert sink.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
-
-
-@pytest.mark.unit
-async def test_unload_stops_the_model_with_ollama():
-    spawn = _ollama()
-
-    await _apply(_one_task_history(), _Summarizer("Summary."), spawn=spawn)
-
-    spawn.assert_awaited_once_with(
-        "ollama", "stop", "settings-model", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-    )
-    spawn.return_value.communicate.assert_awaited_once()
-
-
-@pytest.mark.unit
-async def test_unload_kills_ollama_when_it_hangs():
-    proc = MagicMock()
-    proc.communicate = AsyncMock(side_effect=TimeoutError)
-    proc.wait = AsyncMock()
-
-    await _apply(_one_task_history(), _Summarizer("Summary."), spawn=AsyncMock(return_value=proc))
-
-    proc.kill.assert_called_once()
-    proc.wait.assert_awaited_once()
-
-
-@pytest.mark.unit
-async def test_unload_tolerates_missing_ollama():
-    await _apply(
-        _one_task_history(), _Summarizer("Summary."), spawn=AsyncMock(side_effect=OSError("ollama not found")),
-    )
