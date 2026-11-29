@@ -2,7 +2,7 @@
 
 from . import _browser as browser, _misc as misc, _virtual_computer as virtual_computer
 from ._browser import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
-from ._custom_tools import create_custom_tool, delete_tool, list_tools, lookup_custom_tools, run_custom_tool
+from ._custom_tools import CustomToolDefinition, CustomToolRegistry, CustomTools
 from ._desktop import DesktopExecError, make_describe_screen_tool, desktop_shell, keyboard_press, keyboard_type, mouse_click, mouse_double_click, mouse_drag, read_screen, scroll, start_desktop
 from ._integrations import connection_tools
 from ._memory import MemoryEntry, MemoryStore
@@ -14,6 +14,9 @@ from ._events import AudioPlaybackPayload, DesktopActivePayload, Publish, Termin
 
 __all__ = [
     "AudioPlaybackPayload",
+    "CustomToolDefinition",
+    "CustomToolRegistry",
+    "CustomTools",
     "DesktopActivePayload",
     "DesktopExecError",
     "MemoryEntry",
@@ -28,9 +31,7 @@ __all__ = [
     "click",
     "close_tab",
     "connection_tools",
-    "create_custom_tool",
     "datetime_tool",
-    "delete_tool",
     "make_describe_screen_tool",
     "desktop_shell",
     "drag",
@@ -45,8 +46,6 @@ __all__ = [
     "keyboard_press",
     "keyboard_type",
     "list_dir",
-    "list_tools",
-    "lookup_custom_tools",
     "misc",
     "mouse_click",
     "mouse_double_click",
@@ -59,7 +58,6 @@ __all__ = [
     "read_screen",
     "receive_attachment",
     "replace_in_file",
-    "run_custom_tool",
     "save_page_content",
     "scroll",
     "scroll_page",

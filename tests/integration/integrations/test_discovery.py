@@ -9,7 +9,7 @@ from agents import AgentProfile
 from brokering import call_supervisor
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
-from tools import MemoryStore
+from tools import CustomToolRegistry, MemoryStore
 
 from tests.unit.agent_core._execution_inputs import bound_sink
 
@@ -35,7 +35,8 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             catalog = ToolCatalog(
                 container_home=Path(h.config.virtual_computer.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision, memory=memory,
-                routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
+                routines=h.routine_store, profiles=h.profiles,
+                custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,
                 desktop_enabled=False, invoke=h.integrations.invoke,
             )
             factory = AgentFactory(

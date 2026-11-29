@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,7 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
-from tools import MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools
+from tools import CustomToolRegistry, CustomTools, MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -56,6 +55,7 @@ class ToolCatalog:
         publish: Sends the tools' events to the user.
         vision: The vision model the image, page and screen inspection tools ask.
         memory: Where the memory tools keep memories.
+        custom_tools: Where the custom tool tools save custom tools.
         routines: Where the routine planning tools save routines.
         profiles: The agent profiles the routine planning tools may assign.
         custom_tools_enabled: Whether the user turned on Custom Tools.
@@ -72,6 +72,7 @@ class ToolCatalog:
         publish: Publish,
         vision: VisionModel,
         memory: MemoryStore,
+        custom_tools: CustomToolRegistry,
         routines: RoutineStore,
         profiles: ProfileLookup,
         custom_tools_enabled: Callable[[], bool],
@@ -82,6 +83,7 @@ class ToolCatalog:
         self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
         self._vision = vision
         self._memory = memory
+        self._custom_tools = CustomTools(custom_tools, publish=publish)
         self._custom_tools_enabled = custom_tools_enabled
         self._desktop_enabled = desktop_enabled
         self._invoke = invoke
@@ -120,7 +122,7 @@ class ToolCatalog:
         if self._desktop_enabled:
             categories["desktop"] = _desktop_category(self._vision)
         if self._custom_tools_enabled():
-            categories["custom_tools"] = _custom_tools_category()
+            categories["custom_tools"] = _custom_tools_category(self._custom_tools)
 
         for connection in connections:
             if connection.kind != "integration":
@@ -228,16 +230,13 @@ def _desktop_category(vision: VisionModel) -> ToolCategory:
     )
 
 
-@cache
-def _custom_tools_category() -> ToolCategory:
-    """Build the settings-backed Custom Tools category lazily."""
-    from tools import create_custom_tool, lookup_custom_tools, run_custom_tool
-
+def _custom_tools_category(custom_tools: CustomTools) -> ToolCategory:
+    """The settings-backed Custom Tools category."""
     return ToolCategory(
         "custom_tools",
         "Custom Tools",
         "The agent can create, look up, and run reusable tools.",
-        [create_custom_tool, lookup_custom_tools, run_custom_tool],
+        [custom_tools.create_custom_tool, custom_tools.lookup_custom_tools, custom_tools.run_custom_tool],
     )
 
 

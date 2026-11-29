@@ -6,7 +6,7 @@ import pytest
 
 from brokering import IntegrationPermissionDenied
 from tool_catalog import ToolCatalog
-from tools import MemoryStore
+from tools import CustomToolRegistry, MemoryStore
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -34,7 +34,8 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             categories_for = ToolCatalog(
                 container_home=Path(h.config.virtual_computer.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision,
-                memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
+                memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), routines=h.routine_store, profiles=h.profiles,
+                custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,
                 desktop_enabled=False, invoke=h.integrations.invoke,
             ).categories
             categories = await categories_for(run_snapshot)
