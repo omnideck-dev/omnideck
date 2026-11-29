@@ -6,7 +6,6 @@ import re
 
 from aiohttp import web
 
-from brokering import slack_app_manifest
 from server._brokering import SUPERVISOR_CALL_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
@@ -16,7 +15,10 @@ from ._app_keys import MCP_ADAPTER_KEY, MCP_REDIRECT_KEY, SETUP_KEY
 
 async def connection_settings(request: web.Request) -> web.Response:
     redirect_uri = request.app[MCP_REDIRECT_KEY]
-    settings = {"redirect_uri": redirect_uri, "slack_manifest": slack_app_manifest(redirect_uri)}
+    settings: dict[str, object] = {"redirect_uri": redirect_uri}
+    entry = request.app[INTEGRATION_CATALOG_KEY].get(request.query.get("slug", ""))
+    if entry is not None and entry.mcp_preset is not None and entry.mcp_preset.manifest is not None:
+        settings["manifest"] = entry.mcp_preset.manifest(redirect_uri)
     if connection_id := request.query.get("connection_id"):
         try:
             settings["connection"] = await request.app[SUPERVISOR_CALL_KEY]("mcp_setup_settings", {"id": connection_id})

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -26,6 +27,7 @@ class MCPPreset:
     scopes: tuple[str, ...]
     client_id_pattern: str
     client_id_help: str
+    manifest: Callable[[str], dict] | None = None
 
 
 @dataclass(frozen=True)

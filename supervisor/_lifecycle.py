@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from brokering import serve_rpc
-from brokering import CatalogEntry, validate_catalog, validate_host_path_bindings
+from brokering import CatalogEntry, validate_catalog
 from supervisor._app_sock import AppSockHandler
 from supervisor._crypto import load_or_init_master_key
 from supervisor._google_refresh import GOOGLE_TOKEN_ENDPOINTS
@@ -85,7 +86,7 @@ class Supervisor:
         # catalog entry's host_paths fails the boot rather than the first
         # spawn for that slug.
         validate_catalog(self.catalog)
-        validate_host_path_bindings(self.catalog, self.host_paths)
+        _validate_host_path_bindings(self.catalog, self.host_paths)
 
         self.vault_dir.mkdir(parents=True, exist_ok=True)
         self.sockets_dir.mkdir(parents=True, exist_ok=True)
@@ -160,3 +161,15 @@ class Supervisor:
             self._server = None
 
         logger.info("supervisor shut down")
+
+
+def _validate_host_path_bindings(
+    catalog: Mapping[str, CatalogEntry],
+    host_paths: Collection[str],
+) -> None:
+    """Fail fast if a driver references an unknown shared-directory role."""
+    for slug, entry in catalog.items():
+        for binding in entry.driver.host_paths:
+            if binding.role not in host_paths:
+                msg = f"catalog entry {slug!r} binds host-path role {binding.role!r} which is not in the registry"
+                raise ValueError(msg)

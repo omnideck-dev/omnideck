@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TypeAlias
 
-from ._catalog_validation import validate_catalog, validate_host_path_bindings
+from ._catalog_validation import validate_catalog
 from brokering._model_provider_catalog import ModelProviderCatalogEntry
 from ._catalog_types import IntegrationCatalogEntry
 
@@ -17,5 +17,4 @@ CatalogEntry: TypeAlias = IntegrationCatalogEntry | ModelProviderCatalogEntry
 __all__ = [
     "CatalogEntry",
     "validate_catalog",
-    "validate_host_path_bindings",
 ]

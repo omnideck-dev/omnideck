@@ -7,7 +7,7 @@ and tool permissions.
 """
 
 from ._client import connect, discover
-from ._discovery import DiscoveredOperation, mcp_operation_id, parse_discovered_operations
+from ._discovery import DiscoveredOperation, is_operation_id, parse_discovered_operations
 from ._errors import MCPFailure, MCPRequestError, mcp_error_boundary, request_failure
 from ._network import TOOL_CALL_SECONDS, mcp_http_client, validated_address
 from ._oauth import OAuthStorage, PersistentOAuthProvider
@@ -21,9 +21,9 @@ __all__ = [
     "TOOL_CALL_SECONDS",
     "connect",
     "discover",
+    "is_operation_id",
     "mcp_error_boundary",
     "mcp_http_client",
-    "mcp_operation_id",
     "parse_discovered_operations",
     "request_failure",
     "validated_address",

@@ -54,7 +54,8 @@ async def test_service_preserves_cancellation_and_domain_errors(service_call, er
 
 
 @pytest.mark.asyncio
-async def test_invoke_passes_canonical_operation_to_broker_unchanged() -> None:
+@pytest.mark.parametrize("operation_id", ["email.messages.search", "mcp.read"])
+async def test_invoke_passes_canonical_operation_to_broker_unchanged(operation_id) -> None:
     captured = {}
 
     async def _call(connection_id, verb, arguments, *, app_sock_path):
@@ -70,17 +71,17 @@ async def test_invoke_passes_canonical_operation_to_broker_unchanged() -> None:
 
     result = await IntegrationService(SOCKET, call_broker=_call).invoke(
         "gmail_work",
-        "email.messages.search",
+        operation_id,
         {"folder": "INBOX", "query": "invoice"},
     )
     assert result == {"headers": []}
-    assert captured["verb"] == "email.messages.search"
+    assert captured["verb"] == operation_id
     assert captured["connection_id"] == "gmail_work"
     assert captured["app_sock_path"] == SOCKET
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation_id", ["email.future", "search_messages"])
+@pytest.mark.parametrize("operation_id", ["email.future", "search_messages", "mcp.invalid/name"])
 async def test_unknown_operation_is_rejected_before_transport(operation_id) -> None:
     called = False
 

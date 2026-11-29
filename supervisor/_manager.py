@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
@@ -43,7 +43,7 @@ from brokering import BrokerConnectionData
 from brokering import CatalogEntry
 from brokering import IntegrationCatalogEntry
 from brokering import ModelProviderCatalogEntry
-from brokering import OperationGrants, normalize_operation_grants
+from brokering import OperationGrants
 from supervisor._crypto import DecryptError
 from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._operation_metadata import bind_mcp_catalog, connection_operations
@@ -440,7 +440,7 @@ class BrokerManager:
         if operation_grants is not None:
             if not isinstance(record.meta, IntegrationConnectionMeta):
                 raise RpcError("BAD_REQUEST", "model providers do not have operation grants")
-            requested_grants = normalize_operation_grants(
+            requested_grants = _normalize_operation_grants(
                 operation_grants, record.available_operations,
             )
 
@@ -856,6 +856,17 @@ class _RespawnError(Exception):
         self.exit_code = exit_code
 
 
+def _normalize_operation_grants(
+    requested: Iterable[str],
+    available_operations: Iterable[str],
+) -> OperationGrants:
+    """Return only valid, currently available canonical operation IDs."""
+    available = frozenset(available_operations)
+    return frozenset(
+        operation_id for operation_id in requested if isinstance(operation_id, str) and operation_id in available
+    )
+
+
 def _meta_grants(meta: ConnectionMeta) -> OperationGrants:
     if isinstance(meta, IntegrationConnectionMeta):
         return meta.agent_operation_grants
@@ -873,5 +884,5 @@ def _grants_for_add(
             raise RpcError("BAD_REQUEST", "model providers do not have operation grants")
         return frozenset()
     if operation_grants is not None:
-        return normalize_operation_grants(operation_grants, available_operations)
+        return _normalize_operation_grants(operation_grants, available_operations)
     return frozenset()

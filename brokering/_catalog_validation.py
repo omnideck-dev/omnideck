@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from brokering._catalog_types import IntegrationCatalogEntry
@@ -12,18 +12,6 @@ if TYPE_CHECKING:
     from brokering._model_provider_catalog import ModelProviderCatalogEntry
 
     CatalogEntry = IntegrationCatalogEntry | ModelProviderCatalogEntry
-
-
-def validate_host_path_bindings(
-    catalog: Mapping[str, CatalogEntry],
-    host_paths: Collection[str],
-) -> None:
-    """Fail fast if a driver references an unknown shared-directory role."""
-    for slug, entry in catalog.items():
-        for binding in entry.driver.host_paths:
-            if binding.role not in host_paths:
-                msg = f"catalog entry {slug!r} binds host-path role {binding.role!r} which is not in the registry"
-                raise ValueError(msg)
 
 
 def validate_catalog(catalog: Mapping[str, CatalogEntry]) -> None:

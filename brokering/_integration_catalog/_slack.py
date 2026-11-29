@@ -24,16 +24,8 @@ _SCOPES = (
     "users:read", "users:read.email",
 )
 
-SLACK_MCP_PRESET = MCPPreset(
-    endpoint=_ENDPOINT,
-    issuer=_ISSUER,
-    scopes=_SCOPES,
-    client_id_pattern=r"[0-9]+\.[0-9]+",
-    client_id_help="Enter the Client ID from your internal Slack app’s Basic Information page.",
-)
 
-
-def slack_app_manifest(redirect_uri: str) -> dict:
+def _manifest(redirect_uri: str) -> dict:
     """Build the internal-app template with this installation's callback."""
     return {
         "display_information": {"name": "omnideck", "description": "Connect your workspace to omnideck"},
@@ -43,3 +35,13 @@ def slack_app_manifest(redirect_uri: str) -> dict:
         },
         "settings": {"token_rotation_enabled": True, "is_mcp_enabled": True},
     }
+
+
+SLACK_MCP_PRESET = MCPPreset(
+    endpoint=_ENDPOINT,
+    issuer=_ISSUER,
+    scopes=_SCOPES,
+    client_id_pattern=r"[0-9]+\.[0-9]+",
+    client_id_help="Enter the Client ID from your internal Slack app’s Basic Information page.",
+    manifest=_manifest,
+)

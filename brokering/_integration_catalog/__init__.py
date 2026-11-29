@@ -5,12 +5,10 @@ Model-provider presets live alongside their HTTP proxy in that layer too.
 """
 
 from ._defaults import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION
-from ._slack import slack_app_manifest
 
 __all__ = [
     "CUSTOM_MCP",
     "SLACK_MCP",
     "STANDARD_INTEGRATIONS",
     "TEST_INTEGRATION",
-    "slack_app_manifest",
 ]

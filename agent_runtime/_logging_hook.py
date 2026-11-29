@@ -6,11 +6,12 @@ import json
 import logging
 from typing import Any
 
-from llm import llm_runtime_stats
 from rich.console import Console, Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+
+from ._runtime_stats import llm_runtime_stats
 
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-"""Exact operation-grant validation and broker environment serialization."""
+"""Exact operation-grant broker environment serialization."""
 
 from __future__ import annotations
 
@@ -6,17 +6,6 @@ import json
 from collections.abc import Iterable
 
 OperationGrants = frozenset[str]
-
-
-def normalize_operation_grants(
-    requested: Iterable[str],
-    available_operations: Iterable[str],
-) -> OperationGrants:
-    """Return only valid, currently available canonical operation IDs."""
-    available = frozenset(available_operations)
-    return frozenset(
-        operation_id for operation_id in requested if isinstance(operation_id, str) and operation_id in available
-    )
 
 
 def operation_grants_to_env(grants: Iterable[str]) -> str:
@@ -37,7 +26,6 @@ def operation_grants_from_env(raw: str) -> OperationGrants:
 
 __all__ = [
     "OperationGrants",
-    "normalize_operation_grants",
     "operation_grants_from_env",
     "operation_grants_to_env",
 ]

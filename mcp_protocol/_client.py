@@ -9,7 +9,7 @@ from typing import Any
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from ._discovery import DiscoveredOperation, MAX_CATALOG_BYTES, MAX_OPERATIONS, mcp_operation_id, parse_discovered_operations
+from ._discovery import DiscoveredOperation, MAX_CATALOG_BYTES, MAX_OPERATIONS, is_operation_id, parse_discovered_operations
 from ._network import mcp_tool_session_client
 from ._errors import MCPFailure, MCPRequestError, mcp_error_boundary, request_failure
 
@@ -83,7 +83,7 @@ async def _discover_pages(client: Client) -> tuple[DiscoveredOperation, ...]:
         page = await client.list_tools(cursor=cursor)
         for tool in page.tools:
             entry = {
-                "id": mcp_operation_id(tool.name), "title": tool.title or tool.name,
+                "id": _operation_id(tool.name), "title": tool.title or tool.name,
                 "description": tool.description or "", "input_schema": tool.input_schema,
             }
             # Bound accumulation across pages, not just each HTTP response
@@ -102,3 +102,10 @@ async def _discover_pages(client: Client) -> tuple[DiscoveredOperation, ...]:
             raise ValueError("The MCP server returned invalid pagination.")
         seen.add(cursor)
     return parse_discovered_operations(json.dumps(entries))
+
+
+def _operation_id(name: str) -> str:
+    operation_id = f"mcp.{name}"
+    if not is_operation_id(operation_id):
+        raise ValueError("The server returned an unsupported tool name.")
+    return operation_id

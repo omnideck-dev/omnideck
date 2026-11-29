@@ -9,7 +9,7 @@ from typing import Any
 from brokering import call_broker, call_supervisor
 from brokering import IntegrationError
 from brokering import operation_for_id
-from mcp_protocol import mcp_operation_id
+from mcp_protocol import is_operation_id
 from brokering import SupervisorError
 
 
@@ -55,13 +55,7 @@ class IntegrationService:
         arguments: dict[str, Any],
     ) -> Any:
         """Invoke one canonical operation and return its structured result."""
-        remote = False
-        if operation_id.startswith("mcp."):
-            try:
-                remote = mcp_operation_id(operation_id[4:]) == operation_id
-            except ValueError:
-                pass
-        if operation_for_id(operation_id) is None and not remote:
+        if operation_for_id(operation_id) is None and not is_operation_id(operation_id):
             raise IntegrationError(f"unknown integration operation: {operation_id}")
         if not isinstance(arguments, dict):
             raise IntegrationError("integration operation arguments must be an object")

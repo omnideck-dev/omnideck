@@ -44,10 +44,9 @@ class DiscoveredOperation:
         return {**self.public_dict(), "unavailable_reason": self.unavailable_reason}
 
 
-def mcp_operation_id(name: str) -> str:
-    if not _NAME.fullmatch(name):
-        raise ValueError("The server returned an unsupported tool name.")
-    return f"mcp.{name}"
+def is_operation_id(op: str) -> bool:
+    """Whether an operation ID names a remote MCP tool."""
+    return op.startswith("mcp.") and _NAME.fullmatch(op[4:]) is not None
 
 
 def parse_discovered_operations(raw: str) -> tuple[DiscoveredOperation, ...]:
@@ -64,8 +63,7 @@ def parse_discovered_operations(raw: str) -> tuple[DiscoveredOperation, ...]:
             raise ValueError("Invalid tool descriptor.")
         identifier, title, description, schema = (entry.get(key) for key in ("id", "title", "description", "input_schema"))
         if (
-            not isinstance(identifier, str) or not identifier.startswith("mcp.")
-            or identifier != mcp_operation_id(identifier[4:]) or identifier in seen
+            not isinstance(identifier, str) or not is_operation_id(identifier) or identifier in seen
             or not isinstance(title, str) or len(title) > 256
             or not isinstance(description, str) or len(description) > 16384
             or not isinstance(schema, dict)

@@ -60,8 +60,8 @@ async def test_slack_setup_uses_organization_client_id(server):
         "endpoint": "https://mcp.slack.com/mcp", "issuer": "https://mcp.slack.com",
         "scopes": " ".join(SLACK_MCP_SCOPES),
     }]
-    settings = await (await http.get(f"{MCP}/connection-settings")).json()
-    manifest = settings["slack_manifest"]
+    settings = await (await http.get(f"{MCP}/connection-settings?slug=slack")).json()
+    manifest = settings["manifest"]
     assert manifest["oauth_config"] == {
         "redirect_urls": [settings["redirect_uri"]], "pkce_enabled": True,
         "scopes": {"user": list(SLACK_MCP_SCOPES)},
@@ -70,6 +70,12 @@ async def test_slack_setup_uses_organization_client_id(server):
     assert manifest["settings"]["is_mcp_enabled"] is True
     assert "client_secret" not in str(settings)
     assert "client_id" not in settings
+
+
+async def test_integration_without_a_manifest_builder_gets_no_manifest(server):
+    http = await server()
+    settings = await (await http.get(f"{MCP}/connection-settings?slug=mcp")).json()
+    assert settings == {"redirect_uri": "http://localhost:9000/api/integrations/mcp/oauth/callback"}
 
 
 async def test_setup_pins_the_preset_of_the_given_entry(start_server):
@@ -170,9 +176,9 @@ async def test_configured_remote_callback_completes_setup_and_rejects_wrong_host
     http = await server(supervisor=supervisor, external_url=origin)
     # A proxy's forwarded headers or an arbitrary Host cannot select the redirect.
     headers = {"Host": "other.example", "X-Forwarded-Host": "other.example", "X-Forwarded-Proto": "http"}
-    settings = await (await http.get(f"{MCP}/connection-settings", headers=headers)).json()
+    settings = await (await http.get(f"{MCP}/connection-settings?slug=slack", headers=headers)).json()
     assert settings["redirect_uri"] == redirect_uri
-    assert settings["slack_manifest"]["oauth_config"]["redirect_urls"] == [redirect_uri]
+    assert settings["manifest"]["oauth_config"]["redirect_urls"] == [redirect_uri]
     started = await http.post(f"{MCP}/oauth/start", headers=headers, json={
         "slug": "mcp", "label": "Remote", "endpoint": "https://provider.example/mcp",
     })

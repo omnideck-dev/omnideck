@@ -5,12 +5,9 @@ This module provides:
 - llm_runtime_stats: function to parse and convert response stats
 """
 
-import logging
 from typing import Any
 
 from pydantic import BaseModel
-
-logger = logging.getLogger(__name__)
 
 
 class LLMRuntimeStats(BaseModel):
