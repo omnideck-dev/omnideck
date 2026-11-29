@@ -22,6 +22,7 @@ from supervisor._types import HostPath
 logger = logging.getLogger(__name__)
 
 _READY_TIMEOUT_SECONDS = 30.0
+_INHERITED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE")
 
 
 class BrokerSpawnError(Exception):
@@ -79,10 +80,7 @@ async def spawn_broker(
     sockets_dir.mkdir(parents=True, exist_ok=True)
     socket_path = sockets_dir / f"{connection_id}.sock"
 
-    # Start from the supervisor's own env so the child inherits PATH, VIRTUAL_ENV,
-    # and whatever else Python needs to resolve. Our explicit overrides win on
-    # conflict. When we harden the container, swap to a curated allow-list.
-    env: dict[str, str] = dict(os.environ)
+    env = {name: os.environ[name] for name in _INHERITED_ENV if name in os.environ}
     env.update(connection_fields(entry, secret_bundle))
     for binding in entry.driver.host_paths:
         spec = host_paths.get(binding.role)
