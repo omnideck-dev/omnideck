@@ -7,7 +7,7 @@ from ._desktop import DesktopExecError, make_describe_screen_tool, desktop_shell
 from ._integrations import connection_tools
 from ._memory import MemoryEntry, MemoryStore
 from ._misc import datetime_tool
-from ._scratchpad import recall_from_scratchpad, save_to_scratchpad
+from ._scratchpad import Scratchpad
 from ._virtual_computer import VirtualComputer, apply_text_patch, grep, install_packages, list_dir, read_file, receive_attachment, replace_in_file, write_file
 from ._web import fetch_url
 from ._events import AudioPlaybackPayload, DesktopActivePayload, Publish, TerminalOutputPayload
@@ -19,6 +19,7 @@ __all__ = [
     "MemoryEntry",
     "MemoryStore",
     "Publish",
+    "Scratchpad",
     "TerminalOutputPayload",
     "VirtualComputer",
     "apply_text_patch",
@@ -56,12 +57,10 @@ __all__ = [
     "read_file",
     "read_page",
     "read_screen",
-    "recall_from_scratchpad",
     "receive_attachment",
     "replace_in_file",
     "run_custom_tool",
     "save_page_content",
-    "save_to_scratchpad",
     "scroll",
     "scroll_page",
     "select_option",

@@ -6,7 +6,8 @@ from tests.unit.server.support import FakeIntegrationService
 
 def make_catalog(tmp_path, routine_store, profiles, vision, *, custom_tools_enabled=lambda: True, desktop_enabled=True):
     return ToolCatalog(
-        container_home=tmp_path / "vc", publish=lambda _event: None, vision=vision,
+        container_home=tmp_path / "vc", conversations_dir=tmp_path / "conversations",
+        conversation_id=lambda: None, publish=lambda _event: None, vision=vision,
         memory=MemoryStore(tmp_path / "memory.json"), routines=routine_store,
         profiles=profiles, custom_tools_enabled=custom_tools_enabled, desktop_enabled=desktop_enabled,
         invoke=FakeIntegrationService().invoke,

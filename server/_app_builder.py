@@ -13,7 +13,7 @@ from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from browser import BrowserProfileStore, BrowserRuntime
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
-from events import publish_event
+from events import get_conversation_id, publish_event
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import ProviderSource, VisionModel
@@ -122,8 +122,9 @@ def build_app(
         memory = MemoryStore(home / "memory.json")
     vision = VisionModel(settings, providers.get)
     catalog = ToolCatalog(
-        container_home=container_home, publish=publish_event, vision=vision, memory=memory, routines=routine_store,
-        profiles=profiles, custom_tools_enabled=settings.custom_tools_enabled,
+        container_home=container_home, conversations_dir=conversation_files.root,
+        conversation_id=get_conversation_id, publish=publish_event, vision=vision, memory=memory,
+        routines=routine_store, profiles=profiles, custom_tools_enabled=settings.custom_tools_enabled,
         desktop_enabled=config.features.desktop, invoke=integrations.invoke,
     )
     if agent_runtime is None:

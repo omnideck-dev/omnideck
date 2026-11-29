@@ -13,7 +13,7 @@ from events import get_conversation_id, get_current_agent_id, publish_event
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
-from settings import SettingsFile, load_config
+from settings import SettingsFile
 from conversations import ConversationFiles, ConversationStore
 from goals import GoalRunExtension, GoalStore
 from providers import VisionModel
@@ -28,19 +28,17 @@ from ._support import Harness, ScriptedProvider
 
 
 @pytest_asyncio.fixture
-async def harness(request, tmp_path, monkeypatch):
+async def harness(request, tmp_path):
     """The harness runs one tool at a time unless a test parametrizes it with a parallel tool limit."""
-    async with _open_harness(tmp_path, monkeypatch, max_parallel_tools=getattr(request, "param", 1)) as h:
+    async with _open_harness(tmp_path, max_parallel_tools=getattr(request, "param", 1)) as h:
         yield h
 
 
 @asynccontextmanager
-async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
+async def _open_harness(tmp_path, *, max_parallel_tools):
     state = tmp_path / "state"
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("OMNIDECK_HOME_DIR", str(state))
-    load_config.cache_clear()
     settings = SettingsFile(state)
     settings.save({
         "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
@@ -59,7 +57,7 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
-        container_home=home, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
+        container_home=home, conversations_dir=files.root, conversation_id=get_conversation_id, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
         memory=memory, routines=routines, profiles=profiles,
         custom_tools_enabled=lambda: False, desktop_enabled=False, invoke=FakeIntegrationService().invoke,
     )
@@ -119,4 +117,3 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
         yield h
     finally:
         await manager.close()
-        load_config.cache_clear()

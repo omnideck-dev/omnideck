@@ -21,7 +21,7 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
-from tools import MemoryStore, Publish, VirtualComputer, connection_tools
+from tools import MemoryStore, Publish, Scratchpad, VirtualComputer, connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -51,6 +51,8 @@ class ToolCatalog:
 
     Args:
         container_home: The virtual computer's home folder.
+        conversations_dir: The folder holding every conversation's folder.
+        conversation_id: Returns the id of the conversation the current tool call belongs to.
         publish: Sends the tools' events to the user.
         vision: The vision model the image, page and screen inspection tools ask.
         memory: Where the memory tools keep memories.
@@ -65,6 +67,8 @@ class ToolCatalog:
         self,
         *,
         container_home: Path,
+        conversations_dir: Path,
+        conversation_id: Callable[[], str | None],
         publish: Publish,
         vision: VisionModel,
         memory: MemoryStore,
@@ -75,6 +79,7 @@ class ToolCatalog:
         invoke: Callable[..., Any],
     ) -> None:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
+        self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
         self._vision = vision
         self._memory = memory
         self._custom_tools_enabled = custom_tools_enabled
@@ -86,11 +91,10 @@ class ToolCatalog:
     def base_tools(self) -> list[Callable[..., Any]]:
         """The tools every agent gets whatever its profile grants."""
         from tools import datetime_tool
-        from tools import recall_from_scratchpad, save_to_scratchpad
 
         return [
-            save_to_scratchpad,
-            recall_from_scratchpad,
+            self._scratchpad.save_to_scratchpad,
+            self._scratchpad.recall_from_scratchpad,
             self._computer.send_file,
             self._computer.play_audio,
             self._computer.describe_image,

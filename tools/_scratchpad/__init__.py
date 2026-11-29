@@ -1,5 +1,5 @@
-"""Ephemeral scratchpad tools for agent sessions."""
+"""Scratchpad tools for agent sessions."""
 
-from ._scratchpad import recall_from_scratchpad, save_to_scratchpad
+from ._scratchpad import Scratchpad
 
-__all__ = ["recall_from_scratchpad", "save_to_scratchpad"]
+__all__ = ["Scratchpad"]
