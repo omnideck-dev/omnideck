@@ -18,11 +18,10 @@ from agents import AgentProfile, AgentProfileStore
 from settings import SettingsFile
 from skills import SkillStore
 from tools import MemoryStore
-from goals import EDITED_TEXT, GoalRunExtension, GoalRunTrigger, GoalStep, GoalStore, outcome_divider, wakeup_text
-from goals import GoalDone, GoalError, GoalWait, GoalWake
+from goals import GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
 
 from tests.no_browser import NoBrowser
-from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, create, failed, make_runtime
+from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, failed, make_runtime
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
@@ -95,14 +94,12 @@ async def chat(runtime: AgentRuntime, conversation_id: str, message: str = "How 
     return await handle.wait()
 
 
-async def wake(runtime: AgentRuntime, store: GoalStore, goal, claim_id: str = "wake-claim"):
-    current = store.get(goal.id)
-    claimed = store.claim(goal.id, current.next.id, claim_id)
-    assert claimed is not None
-    trigger = GoalRunTrigger(goal.id, current.next.id, claim_id, current.next.reason, "")
-    handle = await runtime.start(AgentRunRequest(goal.conversation_id, "Continue the goal.", None, "profile-1",
-                                                 trigger=trigger))
-    return await handle.wait()
+async def wake(runtime: AgentRuntime, store: GoalStore, goal):
+    """Start the goal's due wake the way the scheduler does and wait for its run."""
+    runtime.conversations.files.save_conversation_profile(goal.conversation_id, "profile-1")
+    source = GoalWorkSource(store, runtime, enabled=lambda: True)
+    (work,) = [item for item in source.pending(datetime.now(timezone.utc)) if item.target == goal.conversation_id]
+    return await (await work.dispatch())
 
 
 def goal_events(tmp_path, conversation_id: str) -> list[dict]:
@@ -199,17 +196,6 @@ async def test_wake_run_is_stopped_while_goals_are_off(tmp_path, store):
         await runtime.close()
 
 
-@pytest.mark.parametrize("reason,text", [
-    ("planned", "A goal run started. Read the goal."),
-    ("run_now", "A goal run started. Read the goal.\nThe user asked to run the goal now."),
-    ("retry", "A goal run started. Read the goal.\nThe last run failed. The user asked to try again."),
-    ("interrupted", "A goal run started. Read the goal.\n"
-                    "The last run was interrupted. Check what it already did before repeating actions."),
-])
-def test_wakeup_text_follows_the_wake_reason(reason, text):
-    assert wakeup_text(reason) == text
-
-
 async def test_wakeup_event_carries_model_text(tmp_path, monkeypatch, store):
     goal = store.create("runner-wakeup", "Plan a household move")
     store.update(goal.id, goal.revision, plan=[GoalStep(id="list", title="Make the moving list", status="in_progress")])
@@ -247,7 +233,7 @@ async def test_edit_with_no_run_going_opens_the_next_run_before_the_typed_messag
         await runtime.close()
     assert [event["data"]["kind"] for event in goal_events(tmp_path, goal.conversation_id)] == ["edited"]
     assert script.calls[1][-2:] == [
-        {"role": "user", "content": f"{APP_TEXT_PREFIX}\n{EDITED_TEXT}"},
+        {"role": "user", "content": f"{APP_TEXT_PREFIX}\nThe user edited the goal. Read it before relying on your earlier copy."},
         {"role": "user", "content": "What's left?"},
     ]
 
@@ -296,54 +282,25 @@ async def test_new_goal_is_not_an_edit_but_a_later_user_edit_is(tmp_path, monkey
     assert [event["data"]["kind"] for event in goal_events(tmp_path, "second-goal")] == ["wakeup", "waiting", "edited"]
 
 
-async def test_running_agent_write_after_a_user_edit_is_refused(tmp_path, monkeypatch, store):
+async def test_running_agent_write_after_a_user_edit_is_refused(tmp_path, store):
     goal = store.create("edit-mid-run", "Plan the reunion")
     refused = []
 
-    async def execute(self, **kwargs):
+    async def execute(**kwargs):
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        with kwargs["context"].bind(kwargs["capabilities"]):
-            await tools["read_goal"]()
-            store.pause(goal.id)
-            store.update(goal.id, store.get(goal.id).revision, summary="The user changed this.")
-            refused.append(await tools["update_goal"](summary="From the agent"))
+        await tools["read_goal"]()
+        store.pause(goal.id)
+        store.update(goal.id, store.get(goal.id).revision, summary="The user changed this.")
+        refused.append(await tools["update_goal"](summary="From the agent"))
         return ExecutionResult("success")
 
-    monkeypatch.setattr(AgentExecutor, "execute", execute)
-    runtime = runtime_for(tmp_path, store)
+    runtime = runtime_for(tmp_path, store, execute=execute)
     try:
         await chat(runtime, goal.conversation_id, "Keep going")
     finally:
         await runtime.close()
     assert refused[0].startswith("Error:")
     assert store.get(goal.id).summary == "The user changed this."
-
-
-def test_outcome_divider_for_each_change():
-    now = datetime.now(timezone.utc)
-    due = GoalWake(at=now.isoformat())
-    later = GoalWake(at=(now + timedelta(days=1)).isoformat())
-    asking = GoalWait(question_ids=["day"])
-    kinds = {
-        "scheduled": outcome_divider("g", due, later),
-        "unchanged schedule": outcome_divider("g", later, later),
-        "continue": outcome_divider("g", due, GoalWake(at=now.isoformat())),
-        "waiting": outcome_divider("g", due, asking),
-        "wait gained a question": outcome_divider("g", asking, GoalWait(question_ids=["day", "place"])),
-        "wait lost a question": outcome_divider("g", GoalWait(question_ids=["day", "place"]), asking),
-        "error": outcome_divider("g", due, GoalError(message="Rate limit")),
-        "error again": outcome_divider("g", GoalError(message="x"), GoalError(message="y")),
-        "completed": outcome_divider("g", due, GoalDone(outcome="Booked")),
-    }
-    shown = {name: event.payload.data.kind if event else None for name, event in kinds.items()}
-    assert shown == {
-        "scheduled": "scheduled", "unchanged schedule": None, "continue": None, "waiting": "waiting",
-        "wait gained a question": "waiting", "wait lost a question": None, "error": "error",
-        "error again": None, "completed": "completed",
-    }
-    assert kinds["waiting"].payload.data.question_count == 1
-    assert kinds["scheduled"].payload.data.resume_at == later.at
-    assert kinds["scheduled"].model_text is None
 
 
 async def test_schedule_then_reply_gives_one_divider_after_the_reply(tmp_path, monkeypatch, store):
@@ -366,6 +323,20 @@ async def test_schedule_then_reply_gives_one_divider_after_the_reply(tmp_path, m
     assert persisted.index(dividers[0]) > reply
 
 
+async def test_completing_the_goal_gives_a_completed_divider(tmp_path, monkeypatch, store):
+    goal = store.create("divider-complete", "Plan the reunion")
+    store.update(goal.id, goal.revision, plan=[GoalStep(id="call", title="Call the parks office", status="in_progress")])
+    Script(monkeypatch, ("read_goal", {}),
+           ("choose_next_action", {"action": "complete", "note": "Booked it.", "outcome": "Pavilion booked for June 14."}),
+           "The pavilion is booked.")
+    runtime = runtime_for(tmp_path, store)
+    try:
+        await wake(runtime, store, goal)
+    finally:
+        await runtime.close()
+    assert [event["data"]["kind"] for event in goal_events(tmp_path, goal.conversation_id)] == ["wakeup", "completed"]
+
+
 async def test_chat_turn_that_changes_nothing_gets_no_divider(tmp_path, monkeypatch, store):
     goal = store.create("divider-none", "Plan the reunion")
     store.update(goal.id, goal.revision, plan=[GoalStep(id="call", title="Call", status="in_progress")])
@@ -382,19 +353,17 @@ async def test_chat_turn_that_changes_nothing_gets_no_divider(tmp_path, monkeypa
     assert goal_events(tmp_path, goal.conversation_id) == []
 
 
-async def test_failed_run_gets_an_error_divider_and_goal_tools_publish_none(tmp_path, monkeypatch, store):
+async def test_failed_run_gets_an_error_divider_and_goal_tools_publish_none(tmp_path, store):
     goal = store.create("divider-error", "Plan the reunion")
     store.update(goal.id, goal.revision, plan=[GoalStep(id="call", title="Call", status="in_progress")])
 
-    async def execute(self, **kwargs):
+    async def execute(**kwargs):
         tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        with kwargs["context"].bind(kwargs["capabilities"]):
-            await tools["read_goal"]()
-            await tools["update_goal"](summary="Tried the parks office.")
+        await tools["read_goal"]()
+        await tools["update_goal"](summary="Tried the parks office.")
         raise RuntimeError("Provider unavailable")
 
-    monkeypatch.setattr(AgentExecutor, "execute", execute)
-    runtime = runtime_for(tmp_path, store)
+    runtime = runtime_for(tmp_path, store, execute=execute)
     try:
         assert (await wake(runtime, store, goal)).status == "error"
     finally:

@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import functools
 from dataclasses import replace
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext, get_execution_context
+from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
-from agent_runtime import AgentRuntime
+from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
 from tests.fake_profiles import any_profile
 from tests.no_browser import NoBrowser
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
-from goals import Goal, GoalChoice, GoalQuestionChange, GoalRevisionTracker, GoalStep, GoalStore, make_goal_tools
+from goals import Goal, GoalChoice, GoalQuestionChange, GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
 
 
 def conversation_files(root: Path) -> ConversationFiles:
@@ -127,16 +128,53 @@ def root_context(conversation: str = "chat", run_id: str = "run") -> ExecutionCo
     )
 
 
-def goal_tools(store: GoalStore, goal: Goal, claim_id: str | None = "claim", *, read_only: bool = False,
-               enabled=None, tracker: GoalRevisionTracker | None = None, latest_compaction=lambda: None) -> dict:
-    tools = make_goal_tools(store, goal.id, "root.agent", claim_id=claim_id, enabled=enabled,
-                            tracker=tracker or GoalRevisionTracker(), latest_compaction=latest_compaction,
-                            read_only=read_only)
-    return {tool.__name__: tool for tool in tools}
+def _run_session(conversation: str, run_id: str, request: AgentRunRequest | None = None) -> RunSession:
+    unused = Path("/unused")
+    return RunSession(
+        request or AgentRunRequest(conversation, "How is it going?", None, "test"), run_id,
+        ConversationStore(ConversationFiles(unused)), ArtifactStore(unused, unused), profile=any_profile("test"),
+    )
 
 
-def bind(context: ExecutionContext):
-    return context.bind(AgentCapabilities([]))
+async def _tools(store: GoalStore, request: AgentRunRequest, run: RunSession, enabled) -> dict:
+    additions = await GoalRunExtension(store, enabled=enabled).before_run(request, run)
+    if additions is None:
+        return {}
+    (skill,) = additions.skills
+    return {tool.__name__: tool for tool in skill.tools}
+
+
+class _StartRecorder:
+    def __init__(self) -> None:
+        self.requests: list[AgentRunRequest] = []
+        self.conversations = SimpleNamespace(files=SimpleNamespace(load_conversation_profile=lambda _chat: "test"))
+
+    def active_for_conversation(self, _conversation_id: str) -> None:
+        return None
+
+    async def start(self, request: AgentRunRequest):
+        self.requests.append(request)
+        return SimpleNamespace(wait=_finished)
+
+
+async def _finished() -> None:
+    return None
+
+
+async def wake_tools(store: GoalStore, goal: Goal, *, enabled=lambda: True) -> dict:
+    """The goal tools the root agent of the goal's due wake run gets, after the scheduler claims it."""
+    runtime = _StartRecorder()
+    source = GoalWorkSource(store, runtime, enabled=enabled)
+    (work,) = [item for item in source.pending(datetime.now(timezone.utc)) if item.target == goal.conversation_id]
+    await (await work.dispatch())
+    (request,) = runtime.requests
+    return await _tools(store, request, _run_session(goal.conversation_id, "wake-run", request), enabled)
+
+
+async def goal_tools(store: GoalStore, goal: Goal, claim_id: str = "claim", *, enabled=lambda: True) -> dict:
+    """The goal tools a chat turn's root agent gets. The turn claims the goal as *claim_id*."""
+    run = _run_session(goal.conversation_id, claim_id)
+    return await _tools(store, run.request, run, enabled)
 
 
 class _ScriptedProvider:
@@ -152,7 +190,7 @@ class _ScriptedProvider:
 
 async def run_tool(tool, arguments: dict) -> str:
     """Run one model-requested call of *tool* through the agent loop and return the text the model reads."""
-    bound = get_execution_context() or root_context()
+    bound = root_context()
     history = ConversationHistory(conversation_id=bound.conversation_id)
     provider = _ScriptedProvider([
         ChatResponse(

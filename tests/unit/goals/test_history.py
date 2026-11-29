@@ -7,7 +7,7 @@ import pytest
 
 from goals import GoalAnswerSubmission, GoalQuestionChange, GoalStep, GoalStore
 
-from tests.unit.goals.support import ask, chat_turn, claim_wake
+from tests.unit.goals.support import ask, claim_wake
 
 
 def save_summary(store, goal_id, summary):

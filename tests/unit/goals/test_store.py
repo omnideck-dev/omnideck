@@ -8,7 +8,7 @@ import shutil
 import pytest
 from pydantic import ValidationError
 
-from goals import Goal, GoalConflictError, GoalRevisionError, GoalStateError, GoalStep, GoalStepChange, GoalStore
+from goals import Goal, GoalConflictError, GoalStateError, GoalStep, GoalStepChange, GoalStore
 
 from tests.unit.goals.support import claim_wake, completed, create, failed, future, scheduled, waiting, with_plan
 
@@ -60,7 +60,7 @@ def test_user_plan_edit_and_dependency_validation_keep_saved_plan(store):
     ]
     updated = store.update(goal.id, goal.revision, plan=plan)
     assert [step.id for step in updated.plan] == ["guests", "venue"]
-    with pytest.raises(GoalRevisionError):
+    with pytest.raises(GoalConflictError):
         store.update(goal.id, goal.revision, plan=[])
     for invalid in (
         [GoalStep(id="one", title="One", depends_on=["missing"])],
@@ -70,10 +70,6 @@ def test_user_plan_edit_and_dependency_validation_keep_saved_plan(store):
         with pytest.raises(ValueError):
             store.update(goal.id, updated.revision, plan=invalid)
     assert store.get(goal.id) == updated
-
-
-def test_revision_error_is_a_conflict_error():
-    assert issubclass(GoalRevisionError, GoalConflictError)
 
 
 def test_two_saves_on_one_store_conflict_once(store):

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from agent_runtime import get_execution_context
+from events import ExecutionControl
 
 from ._context import goal_context, next_action_view
 from ._models import Goal, GoalChoice, GoalQuestionChange, GoalStepChange
@@ -38,38 +38,33 @@ def _error_text(exc: Exception) -> str:
 
 
 def make_goal_tools(
-    store: GoalStore, goal_id: str, execution_id: str, claim_id: str | None = None,
-    enabled: Callable[[], bool] | None = None, *, tracker: GoalRevisionTracker,
-    latest_compaction: Callable[[], str | None] = lambda: None, read_only: bool = False,
+    store: GoalStore, goal_id: str, *, conversation_id: str, control: ExecutionControl, claim_id: str | None,
+    enabled: Callable[[], bool], tracker: GoalRevisionTracker, latest_compaction: Callable[[], str | None],
+    read_only: bool,
 ) -> list[GoalTool]:
     """Build the goal tools for one root execution.
 
-    Reads need the root execution of the same chat while Goals are on. Writes
-    also need the run's claim and a read of the goal since its last change and
-    since the chat's latest compaction.
+    Reads need Goals on and the goal still in this chat. Writes also need the run's
+    claim and a read of the goal since its last change and since the chat's latest
+    compaction.
     """
 
     def read_check() -> Goal:
-        if enabled is not None and not enabled():
+        if not enabled():
             raise _GoalToolError("Goals are turned off")
-        context = get_execution_context()
-        if context is None or context.execution_id != execution_id or context.parent_execution_id is not None:
-            raise _GoalToolError("Goal tools only work in the chat's own run")
-        context.control.check_stop()
+        control.check_stop()
         goal = store.get(goal_id)
-        if goal is None or goal.conversation_id != context.conversation_id:
+        if goal is None or goal.conversation_id != conversation_id:
             raise _GoalToolError("This chat's goal no longer exists")
         return goal
 
     def write_check() -> tuple[Goal, str, int]:
         goal = read_check()
-        context = get_execution_context()
-        owner = claim_id or (context.run_id if context is not None else "")
-        if goal.claim is None or goal.claim.id != owner:
+        if claim_id is None or goal.claim is None or goal.claim.id != claim_id:
             raise _GoalToolError("This run no longer owns the goal. Stop working on the goal")
         if tracker.seen is None or tracker.compaction_id != latest_compaction():
             raise _GoalToolError("Read the goal with read_goal, then try again")
-        return goal, owner, tracker.seen
+        return goal, claim_id, tracker.seen
 
     def guarded(body: Callable[[], str]) -> str:
         try:

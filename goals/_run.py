@@ -7,8 +7,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunSession, StopRequestedError
-from events import AgentEvent
+from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunSession
+from events import AgentEvent, StopRequestedError
 
 from ._events import GoalEventPayload, GoalTransitionData, GoalWakeupData
 from ._models import GoalNext, WakeReason
@@ -143,9 +143,9 @@ class GoalRunExtension:
         if trigger is not None:
             opening.append(_wakeup_event(trigger))
         skill = goal_skill(
-            self._store, goal.id, run.root_context.execution_id, claim_id, enabled=self._enabled,
-            tracker=GoalRevisionTracker(), latest_compaction=lambda: _latest_compaction(run),
-            read_only=claim_id is None,
+            self._store, goal.id, conversation_id=run.conversation_id, control=run.root_context.control,
+            claim_id=claim_id, enabled=self._enabled, tracker=GoalRevisionTracker(),
+            latest_compaction=lambda: _latest_compaction(run), read_only=claim_id is None,
         )
         return RunAdditions(skills=(skill,), opening_events=tuple(opening))
 

@@ -9,7 +9,7 @@ from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment
 from ._factory import AgentFactory, PreparedAgent, ProfileUnavailableError
 from ._runner import AgentRunner
 from ._compaction import LLMCompactionStrategy
-from agent_core import ExecutionResult, get_execution_context
+from agent_core import ExecutionResult
 from events import StopRequestedError
 
 __all__ = [
@@ -37,5 +37,4 @@ __all__ = [
     "LLMCompactionStrategy",
     "ExecutionResult",
     "StopRequestedError",
-    "get_execution_context",
 ]

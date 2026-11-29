@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 
@@ -10,7 +11,7 @@ from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest
 from agent_runtime import QueuedMessage
 from goals import (
-    GoalAnswerRecorder, GoalAnswerSubmission, GoalChoice, GoalQuestionChange, GoalRunTrigger, GoalStep, answer_message,
+    GoalAnswerRecorder, GoalAnswerSubmission, GoalChoice, GoalQuestionChange, GoalStep, GoalWorkSource, answer_message,
 )
 
 from ._support import call, reply
@@ -42,18 +43,20 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
     submission = GoalAnswerSubmission(goal_id=scheduled.id, answers=[{
         "question_id": "place", "question_revision": 1, "answer": "Library entrance",
     }]) if cause == "answer" else None
-    trigger = None
-    if cause == "scheduled":
-        assert store.claim(scheduled.id, scheduled.next.id, "scheduled-run", now=scheduled.next.at) is not None
-        trigger = GoalRunTrigger(scheduled.id, scheduled.next.id, "scheduled-run", "planned",
-                                 "Check the forecast for cleanup day")
     h.provider.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
-    message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
-        scheduled.id, store.check_answers("scheduled-answer", submission))
-    handle = await h.manager.start(AgentRunRequest(
-        "scheduled-answer", message, None, "leaf", context=context, trigger=trigger, model_text=model_text,
-    ))
-    assert (await handle.wait()).status == "success"
+    if cause == "scheduled":
+        h.files.save_conversation_profile("scheduled-answer", "leaf")
+        due = datetime.fromisoformat(scheduled.next.at)
+        (work,) = GoalWorkSource(store, h.manager, enabled=lambda: True).pending(due)
+        result = await (await work.dispatch())
+    else:
+        message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
+            scheduled.id, store.check_answers("scheduled-answer", submission))
+        handle = await h.manager.start(AgentRunRequest(
+            "scheduled-answer", message, None, "leaf", context=context, model_text=model_text,
+        ))
+        result = await handle.wait()
+    assert result.status == "success"
     state = next(json.loads(m["content"]) for m in h.provider.requests[-1]["messages"]
                  if m["role"] == "tool" and '"objective"' in m.get("content", ""))
     assert not {"revision", "claim", "current_run_reason", "resume_at", "wake_reason"} & state.keys()
