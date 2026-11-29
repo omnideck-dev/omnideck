@@ -51,7 +51,7 @@ def _categories() -> dict[str, ToolCategory]:
 
 
 def _factory(stores: Stores) -> AgentFactory:
-    return make_factory(stores, _categories())
+    return make_factory(stores, _categories(), base_tools=[_tool("datetime_tool")])
 
 
 def _names(tools):
@@ -112,7 +112,7 @@ async def test_resolve_by_name(stores):
 @pytest.mark.unit
 async def test_build_includes_base_tools(stores):
     state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=[]))
-    assert {"save_to_scratchpad", "datetime_tool"} <= _names(state.tools)
+    assert "datetime_tool" in _names(state.tools)
 
 
 @pytest.mark.unit

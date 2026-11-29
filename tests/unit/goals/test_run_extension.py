@@ -15,7 +15,6 @@ from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunctio
 from conversations import ConversationHistory
 from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
-from providers import VisionModel
 from settings import SettingsFile
 from skills import SkillStore
 from goals import EDITED_TEXT, GoalRunExtension, GoalRunTrigger, GoalStep, GoalStore, outcome_divider, wakeup_text
@@ -78,8 +77,8 @@ def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRun
         profiles=AgentProfileStore(tmp_path / "agent_profiles"),
         skills=SkillStore(tmp_path / "skills"),
         tool_categories=no_tool_categories,
+        base_tools=[],
         get_provider=lambda _provider: PROVIDER["current"],
-        vision=VisionModel(SettingsFile(tmp_path), lambda _provider: PROVIDER["current"]),
     )
     runner = AgentRunner(
         factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
@@ -12,7 +12,6 @@ from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from agent_core import Agent
 from agent_core import AgentCapabilities
 from llm import Provider
-from providers import VisionModel
 from integrations import ConnectionSnapshot
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
@@ -53,12 +52,12 @@ class AgentFactory:
         profiles: ProfileLookup,
         skills: SkillLookup,
         tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]],
+        base_tools: Sequence[Callable[..., Any]],
         get_provider: Callable[[str], Provider],
-        vision: VisionModel,
     ) -> None:
         self.profiles = profiles
         self._skills = skills
-        self._vision = vision
+        self._always_on_tools = list(base_tools)
         self._get_provider = get_provider
         self._tool_categories = tool_categories
 
@@ -158,20 +157,7 @@ class AgentFactory:
         self, *, allow_spawn: bool, allow_load_skills: bool, spawn_agent: Callable[..., Any]
     ) -> list[Callable[..., Any]]:
         """Return always-on tools plus the profile's toggle-gated tool pairs."""
-        from tools import datetime_tool
-        from tools import recall_from_scratchpad, save_to_scratchpad
-        from tools import make_describe_image_tool
-        from tools import send_file
-        from tools import play_audio
-
-        tools: list[Callable[..., Any]] = [
-            save_to_scratchpad,
-            recall_from_scratchpad,
-            send_file,
-            play_audio,
-            make_describe_image_tool(self._vision),
-            datetime_tool,
-        ]
+        tools = list(self._always_on_tools)
         if allow_spawn:
             tools += [spawn_agent, make_list_profiles_tool(self.profiles)]
         if allow_load_skills:

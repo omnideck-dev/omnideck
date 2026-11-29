@@ -1,8 +1,11 @@
 """Event payloads the agent tools publish for the UI."""
 
+from collections.abc import Callable
 from typing import Literal
 
-from events import EventPayload
+from events import AgentEvent, EventPayload
+
+Publish = Callable[[AgentEvent], None]
 
 
 class AudioPlaybackPayload(EventPayload):

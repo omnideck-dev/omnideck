@@ -1,6 +1,6 @@
 """Unit tests for the tool-category registry.
 
-``tool_categories()`` returns every tool category with the tools it currently
+``ToolCatalog.categories()`` returns every tool category with the tools it currently
 grants: feature-gated static categories carry a fixed tool set, integration
 categories resolve against the connected integrations. These cover which static
 categories the flags expose and
@@ -9,18 +9,15 @@ integration categories resolving (or staying empty) by connection state.
 
 import inspect
 from dataclasses import replace
-from functools import partial
 
 import pytest
 
 from tool_schemas import SchemaTool, callable_to_json_schema
 from agents import AgentProfile
 from brokering import OPERATIONS_BY_GROUP
-from settings import load_config
 from integrations import IntegrationConnection
-from tool_catalog import tool_categories
 
-from tests.unit.server.support import FakeIntegrationService
+from tests.unit.tool_catalog.support import make_catalog
 
 _STATIC_IDS = {
     "coding",
@@ -31,19 +28,6 @@ _STATIC_IDS = {
     "desktop",
     "custom_tools",
 }
-
-
-@pytest.fixture(autouse=True)
-def _isolate(monkeypatch):
-    """Default: all flags on, no integrations connected."""
-    _set_flags(monkeypatch, desktop=True)
-    yield
-    load_config.cache_clear()
-
-
-def _set_flags(monkeypatch, *, desktop: bool):
-    monkeypatch.setenv("ENABLE_DESKTOP", "true" if desktop else "false")
-    load_config.cache_clear()
 
 
 def _connections(*operation_ids):
@@ -117,21 +101,17 @@ async def test_static_category_carries_its_tools(categories):
 
 
 @pytest.mark.unit
-async def test_desktop_off_drops_desktop_category(categories, monkeypatch):
-    _set_flags(monkeypatch, desktop=False)
-    cats = await categories()
+async def test_desktop_off_drops_desktop_category(tmp_path, routine_store, profiles, vision):
+    cats = await make_catalog(tmp_path, routine_store, profiles, vision, desktop_enabled=False).categories()
     assert "desktop" not in cats
     assert "coding" in cats
 
 
 @pytest.mark.unit
-async def test_custom_tools_follows_runtime_setting(profiles, routine_store, vision):
+async def test_custom_tools_follows_runtime_setting(tmp_path, profiles, routine_store, vision):
     """Custom Tools availability changes immediately with its user setting."""
     enabled = [False]
-    categories = partial(
-        tool_categories, routines=routine_store, profiles=profiles, custom_tools_enabled=lambda: enabled[0], vision=vision,
-        invoke=FakeIntegrationService().invoke,
-    )
+    categories = make_catalog(tmp_path, routine_store, profiles, vision, custom_tools_enabled=lambda: enabled[0]).categories
     assert "custom_tools" not in await categories()
 
     enabled[0] = True

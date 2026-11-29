@@ -13,20 +13,20 @@ from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from browser import BrowserProfileStore, BrowserRuntime
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
+from events import publish_event
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import ProviderSource, VisionModel
 from routines import FileRoutineStore, RoutineStore, TelegramNotifier
 from scheduling import Scheduler
 from server._aiohttp_app import create_app
-from server._tool_category_routes import Categories as ToolCategories
 from server._brokering import SupervisorCall
 from server._integration_catalog import IntegrationCatalog
 from server._oauth_setup import GOOGLE_AUTH_URI, GOOGLE_TOKEN_URI, MCPOAuthAdapter, OAuthAdapter
 from server._ui_routes import UI_DIST_DIR
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
-from tool_catalog import tool_categories as list_tool_categories
+from tool_catalog import ToolCatalog
 
 
 def build_app(
@@ -48,7 +48,6 @@ def build_app(
     goal_store: GoalStore | None = None,
     integration_cache: IntegrationConnectionCache | None = None,
     browser_runtime: BrowserRuntime | None = None,
-    tool_categories: ToolCategories | None = None,
     agent_runtime: AgentRuntime | None = None,
     scheduler: Scheduler | None = None,
     generate_title: Callable[[str], Awaitable[str]] | None = None,
@@ -81,7 +80,6 @@ def build_app(
         goal_store: Holds every chat's goals.
         integration_cache: Discovers the connected integrations.
         browser_runtime: Owns the user's and the agents' browsers.
-        tool_categories: Lists the tool categories for the connected integrations.
         agent_runtime: Runs agents for chats, goals and routines.
         scheduler: Runs goal and routine work in the background.
         generate_title: Turns a chat's first message into its title.
@@ -118,15 +116,15 @@ def build_app(
     if browser_runtime is None:
         browser_runtime = BrowserRuntime(BrowserProfileStore(home / "browser" / "profiles"))
     vision = VisionModel(settings, providers.get)
-    if tool_categories is None:
-        tool_categories = partial(
-            list_tool_categories, routines=routine_store, profiles=profiles,
-            custom_tools_enabled=settings.custom_tools_enabled, vision=vision, invoke=integrations.invoke,
-        )
+    catalog = ToolCatalog(
+        container_home=container_home, publish=publish_event, vision=vision, routines=routine_store,
+        profiles=profiles, custom_tools_enabled=settings.custom_tools_enabled,
+        desktop_enabled=config.features.desktop, invoke=integrations.invoke,
+    )
     if agent_runtime is None:
         factory = AgentFactory(
-            profiles=profiles, skills=skills, tool_categories=tool_categories, get_provider=providers.get,
-            vision=vision,
+            profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
+            get_provider=providers.get,
         )
         runner = AgentRunner(
             factory=factory, conversation_files=conversation_files, settings=settings,
@@ -152,7 +150,7 @@ def build_app(
         integration_cache=integration_cache,
         goal_store=goal_store,
         scheduler=scheduler,
-        tool_categories=tool_categories,
+        tool_categories=catalog.categories,
         routine_store=routine_store,
         settings=settings,
         profiles=profiles,

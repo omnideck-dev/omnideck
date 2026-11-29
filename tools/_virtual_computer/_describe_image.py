@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-from collections.abc import Awaitable, Callable
 import mimetypes
 from pathlib import Path
 from providers import VisionModel
@@ -24,10 +23,13 @@ _SUPPORTED_IMAGE_TYPES = frozenset(
 )
 
 
-def make_describe_image_tool(vision_model: VisionModel) -> Callable[..., Awaitable[str]]:
-    """Build the model-facing tool that describes an image file with the vision model."""
+class DescribeImageTool:
+    """The tool that asks the vision model about an image file."""
+
+    _vision: VisionModel
 
     async def describe_image(
+        self,
         path: str,
         prompt: str = "Describe this image concisely. List key visual elements and any readable text.",
     ) -> str:
@@ -71,7 +73,7 @@ def make_describe_image_tool(vision_model: VisionModel) -> Callable[..., Awaitab
         from llm import ProviderError
 
         try:
-            vision = await vision_model.generate(prompt, encoded, media_type=content_type or "image/png")
+            vision = await self._vision.generate(prompt, encoded, media_type=content_type or "image/png")
         except ValueError as exc:
             return "Error: %s" % exc
         except ProviderError as exc:
@@ -95,5 +97,3 @@ def make_describe_image_tool(vision_model: VisionModel) -> Callable[..., Awaitab
         )
 
         return answer
-
-    return describe_image

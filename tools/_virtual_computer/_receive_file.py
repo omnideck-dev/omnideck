@@ -8,8 +8,6 @@ import mimetypes
 import uuid
 from pathlib import Path
 
-from settings import load_config
-
 logger = logging.getLogger(__name__)
 
 
@@ -18,7 +16,7 @@ def receive_attachment(
     content_type: str,
     filename: str | None = None,
     *,
-    home_dir: Path | str | None = None,
+    home_dir: Path,
 ) -> str:
     """Decode a base64-encoded file and write it to the uploads directory.
 
@@ -26,15 +24,12 @@ def receive_attachment(
         base64_encoded: Base64-encoded file content.
         content_type: MIME type of the file.
         filename: Original filename. A UUID-based name is generated if absent.
-        home_dir: Virtual computer home folder. Defaults to the configured one.
+        home_dir: Virtual computer home folder.
 
     Returns:
         The absolute path to the saved file.
     """
-    if home_dir is None:
-        home_dir = load_config().virtual_computer.home_dir
-
-    uploads_dir = Path(home_dir) / "uploads"
+    uploads_dir = home_dir / "uploads"
     uploads_dir.mkdir(parents=True, exist_ok=True)
 
     if not filename:

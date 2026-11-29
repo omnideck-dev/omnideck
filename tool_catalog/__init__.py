@@ -6,13 +6,13 @@ below it and never builds tools itself.
 """
 
 from tool_catalog._browser import browser_capability
-from tool_catalog._categories import ToolCategory, tool_categories
+from tool_catalog._categories import ToolCatalog, ToolCategory
 from tool_catalog._resolve import resolve_skill, resolve_skill_by_name
 
 __all__ = [
+    "ToolCatalog",
     "ToolCategory",
     "browser_capability",
     "resolve_skill",
     "resolve_skill_by_name",
-    "tool_categories",
 ]

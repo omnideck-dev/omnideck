@@ -1,4 +1,3 @@
-from functools import partial
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,9 +9,9 @@ from providers import VisionModel
 from routines import FileRoutineStore
 from settings import SettingsFile
 from skills import SkillStore
-from tool_catalog import tool_categories
+from tool_catalog import ToolCatalog
 
-from tests.unit.server.support import FakeIntegrationService
+from tests.unit.tool_catalog.support import make_catalog
 
 
 @pytest.fixture
@@ -36,16 +35,18 @@ def vision(tmp_path) -> VisionModel:
 
 
 @pytest.fixture
-def categories(profiles, routine_store, vision):
-    return partial(
-        tool_categories, routines=routine_store, profiles=profiles, custom_tools_enabled=lambda: True, vision=vision,
-        invoke=FakeIntegrationService().invoke,
-    )
+def catalog(tmp_path, profiles, routine_store, vision) -> ToolCatalog:
+    return make_catalog(tmp_path, routine_store, profiles, vision)
 
 
 @pytest.fixture
-def factory(profiles, skills, categories, vision) -> AgentFactory:
+def categories(catalog):
+    return catalog.categories
+
+
+@pytest.fixture
+def factory(profiles, skills, catalog) -> AgentFactory:
     return AgentFactory(
-        profiles=profiles, skills=skills, tool_categories=categories, get_provider=lambda _name: MagicMock(),
-        vision=vision,
+        profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
+        get_provider=lambda _name: MagicMock(),
     )

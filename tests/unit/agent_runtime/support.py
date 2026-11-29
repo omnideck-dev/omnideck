@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,7 +12,6 @@ from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
-from providers import VisionModel
 from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCategory
@@ -49,13 +48,15 @@ def fixed_categories(categories: dict[str, ToolCategory] | None = None) -> Calla
     return tool_categories
 
 
-def make_factory(stores: Stores, categories: dict[str, ToolCategory] | None = None) -> AgentFactory:
+def make_factory(
+    stores: Stores, categories: dict[str, ToolCategory] | None = None, base_tools: Sequence[Callable[..., Any]] = (),
+) -> AgentFactory:
     return AgentFactory(
         profiles=stores.profiles,
         skills=stores.skills,
         tool_categories=fixed_categories(categories),
+        base_tools=base_tools,
         get_provider=lambda _: MagicMock(),
-        vision=VisionModel(stores.settings, lambda _: MagicMock()),
     )
 
 

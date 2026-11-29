@@ -1,11 +1,11 @@
 """HTTP grant edits update discovery and invalidate previously issued tools."""
 
-from functools import partial
+from pathlib import Path
 
 import pytest
 
 from brokering import IntegrationPermissionDenied
-from tool_catalog import tool_categories
+from tool_catalog import ToolCatalog
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -30,10 +30,11 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
             iid = record["id"]
             run_snapshot = h.cache.snapshot()
             category_id = f"integration:{iid}"
-            categories_for = partial(
-                tool_categories, routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
-                vision=h.vision, invoke=h.integrations.invoke,
-            )
+            categories_for = ToolCatalog(
+                container_home=Path(h.config.virtual_computer.home_dir), publish=lambda _event: None, vision=h.vision,
+                routines=h.routine_store, profiles=h.profiles, custom_tools_enabled=lambda: False,
+                desktop_enabled=False, invoke=h.integrations.invoke,
+            ).categories
             categories = await categories_for(run_snapshot)
             old_tools = categories[category_id].tools
             assert len(old_tools) == 1

@@ -8,15 +8,17 @@ from ._integrations import connection_tools
 from ._memory import forget, load_memory, remember, set_key_hidden
 from ._misc import datetime_tool
 from ._scratchpad import recall_from_scratchpad, save_to_scratchpad
-from ._virtual_computer import apply_text_patch, make_describe_image_tool, grep, install_packages, list_dir, play_audio, read_file, receive_attachment, replace_in_file, run_bash_cmd, send_file, write_file
+from ._virtual_computer import VirtualComputer, apply_text_patch, grep, install_packages, list_dir, read_file, receive_attachment, replace_in_file, write_file
 from ._web import fetch_url
-from ._events import AudioPlaybackPayload, DesktopActivePayload, TerminalOutputPayload
+from ._events import AudioPlaybackPayload, DesktopActivePayload, Publish, TerminalOutputPayload
 
 __all__ = [
     "AudioPlaybackPayload",
     "DesktopActivePayload",
     "DesktopExecError",
+    "Publish",
     "TerminalOutputPayload",
+    "VirtualComputer",
     "apply_text_patch",
     "browse_page",
     "browser",
@@ -26,7 +28,6 @@ __all__ = [
     "create_custom_tool",
     "datetime_tool",
     "delete_tool",
-    "make_describe_image_tool",
     "make_describe_screen_tool",
     "desktop_shell",
     "drag",
@@ -50,7 +51,6 @@ __all__ = [
     "mouse_double_click",
     "mouse_drag",
     "new_tab",
-    "play_audio",
     "press_and_hold",
     "press_keys",
     "read_file",
@@ -60,14 +60,12 @@ __all__ = [
     "receive_attachment",
     "remember",
     "replace_in_file",
-    "run_bash_cmd",
     "run_custom_tool",
     "save_page_content",
     "save_to_scratchpad",
     "scroll",
     "scroll_page",
     "select_option",
-    "send_file",
     "set_key_hidden",
     "start_desktop",
     "virtual_computer",

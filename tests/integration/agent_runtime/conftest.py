@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import pytest_asyncio
 
-from events import get_conversation_id, get_current_agent_id
+from events import get_conversation_id, get_current_agent_id, publish_event
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, LLMCompactionStrategy
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
@@ -19,8 +19,9 @@ from goals import GoalRunExtension, GoalStore
 from providers import VisionModel
 from routines import FileRoutineStore
 from skills import SkillStore
+from tool_catalog import ToolCatalog
 
-from tests.unit.server.support import app_config
+from tests.unit.server.support import FakeIntegrationService, app_config
 
 from ._support import Harness, ScriptedProvider
 
@@ -39,7 +40,6 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     home.mkdir()
     monkeypatch.setenv("OMNIDECK_HOME_DIR", str(state))
     load_config.cache_clear()
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(home))
     settings = SettingsFile(state)
     settings.save({
         "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
@@ -55,9 +55,15 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     async def categories(*_args):
         return categories_by_id
 
+    routines = FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
+    catalog = ToolCatalog(
+        container_home=home, publish=publish_event, vision=VisionModel(settings, lambda _name: h.provider),
+        routines=routines, profiles=profiles,
+        custom_tools_enabled=lambda: False, desktop_enabled=False, invoke=FakeIntegrationService().invoke,
+    )
     factory = AgentFactory(
-        profiles=profiles, skills=skills, tool_categories=categories, get_provider=lambda _name: h.provider,
-        vision=VisionModel(settings, lambda _name: h.provider),
+        profiles=profiles, skills=skills, tool_categories=categories, base_tools=catalog.base_tools,
+        get_provider=lambda _name: h.provider,
     )
     goals = GoalStore(files.root)
 
@@ -104,7 +110,7 @@ async def _open_harness(tmp_path, monkeypatch, *, max_parallel_tools):
     )
     h = Harness(
         manager, provider, home,
-        FileRoutineStore(tmp_path / "routines", delete_history=files.delete_conversation),
+        routines,
         app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, categories_by_id,
     )
     try:

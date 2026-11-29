@@ -11,7 +11,7 @@ Tests may still import internal modules directly if they need to patch
 internals, but production code should rely on these exports.
 """
 
-from ._describe_image import make_describe_image_tool
+from ._computer import VirtualComputer
 from ._edit_ops import insert_text, replace_in_file
 from ._file_ops import (
     append_to_file,
@@ -25,7 +25,6 @@ from ._file_ops import (
     write_file,
     write_files,
 )
-from ._file_output import send_file
 from ._install_packages import install_packages
 from ._models import (
     ApplyPatchResult,
@@ -47,9 +46,8 @@ from ._models import (
     WriteFileResult,
 )
 from ._patching import apply_text_patch, apply_unified_diff
-from ._play_audio import play_audio
 from ._read_ops import head, read_file, tail
-from ._run_bash_cmd import BashCmdResult, RunBashCmdError, run_bash_cmd
+from ._run_bash_cmd import BashCmdResult, RunBashCmdError
 from ._search_ops import grep
 from ._stat_ops import exists, is_dir, is_file
 from ._receive_file import receive_attachment
@@ -73,12 +71,12 @@ __all__ = [
     "RunBashCmdError",
     "ReplaceInFileResult",
     "TextPatch",
+    "VirtualComputer",
     "WriteFileResult",
     "append_to_file",
     "apply_text_patch",
     "apply_unified_diff",
     "copy_path",
-    "make_describe_image_tool",
     "exists",
     "grep",
     "head",
@@ -90,14 +88,11 @@ __all__ = [
     "make_dirs",
     "move_path",
     "path_exists",
-    "play_audio",
     "prepend_to_file",
     "read_file",
     "receive_attachment",
     "remove_path",
     "replace_in_file",
-    "run_bash_cmd",
-    "send_file",
     "tail",
     "write_file",
     "write_files",

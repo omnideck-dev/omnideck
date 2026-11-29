@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools import run_bash_cmd
+from tools import VirtualComputer
 from tools import virtual_computer as vc
 
 
@@ -21,9 +21,9 @@ def _no_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("asyncio.create_subprocess_exec", _refuse_launch)
 
 
-async def _allowed_by_policy(cmd: str) -> bool:
+async def _allowed_by_policy(computer: VirtualComputer, cmd: str) -> bool:
     try:
-        result = await run_bash_cmd(cmd)
+        result = await computer.run_bash_cmd(cmd)
     except vc.RunBashCmdError:
         return True
     assert result.exit_code == 126
@@ -33,56 +33,56 @@ async def _allowed_by_policy(cmd: str) -> bool:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_denylist_blocks_http_server() -> None:
+async def test_denylist_blocks_http_server(computer: VirtualComputer) -> None:
     """http.server should be blocked by denylist."""
-    assert not await _allowed_by_policy("python -m http.server 8000")
+    assert not await _allowed_by_policy(computer, "python -m http.server 8000")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_allowlist_allows_echo() -> None:
+async def test_allowlist_allows_echo(computer: VirtualComputer) -> None:
     """A harmless echo command should be allowed."""
-    assert await _allowed_by_policy("echo policy-ok")
+    assert await _allowed_by_policy(computer, "echo policy-ok")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_npm_install_save_dev_allowed() -> None:
+async def test_npm_install_save_dev_allowed(computer: VirtualComputer) -> None:
     """'npm install --save-dev jest eslint' should not be blocked by dev deny pattern."""
-    assert await _allowed_by_policy("npm install --save-dev jest eslint")
+    assert await _allowed_by_policy(computer, "npm install --save-dev jest eslint")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_uv_add_dev_pytest_allowed() -> None:
+async def test_uv_add_dev_pytest_allowed(computer: VirtualComputer) -> None:
     """'uv add --dev pytest' should be permitted by the policy."""
-    assert await _allowed_by_policy("uv add --dev pytest")
+    assert await _allowed_by_policy(computer, "uv add --dev pytest")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_git_checkout_dev_allowed() -> None:
+async def test_git_checkout_dev_allowed(computer: VirtualComputer) -> None:
     """'git checkout dev' should be allowed; 'dev' here is a branch name, not a dev server."""
-    assert await _allowed_by_policy("git checkout dev")
+    assert await _allowed_by_policy(computer, "git checkout dev")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_npm_test_watch_false_allowed() -> None:
+async def test_npm_test_watch_false_allowed(computer: VirtualComputer) -> None:
     """'npm test --watch=false' should be allowed since watch is explicitly disabled."""
-    assert await _allowed_by_policy("npm test --watch=false")
+    assert await _allowed_by_policy(computer, "npm test --watch=false")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_pip_install_package_with_serve_in_name_allowed() -> None:
+async def test_pip_install_package_with_serve_in_name_allowed(computer: VirtualComputer) -> None:
     """Installing packages with 'serve' in the name should be allowed."""
-    assert await _allowed_by_policy("pip install waitress-serve")
+    assert await _allowed_by_policy(computer, "pip install waitress-serve")
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_allow_pip_install_torch() -> None:
+async def test_allow_pip_install_torch(computer: VirtualComputer) -> None:
     """Torch installs are allowed — inference runs in a separate container."""
     for cmd in (
         "pip install torch",
@@ -92,12 +92,12 @@ async def test_allow_pip_install_torch() -> None:
         "pip install torch-geometric",
         "pip install pytorch-lightning",
     ):
-        assert await _allowed_by_policy(cmd), f"Expected allow for: {cmd}"
+        assert await _allowed_by_policy(computer, cmd), f"Expected allow for: {cmd}"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_block_common_dev_starters() -> None:
+async def test_block_common_dev_starters(computer: VirtualComputer) -> None:
     """Ensure typical dev server starters are blocked."""
     for cmd in (
         "npm run dev",
@@ -107,12 +107,12 @@ async def test_block_common_dev_starters() -> None:
         "vite dev",
         "next start",
     ):
-        assert not await _allowed_by_policy(cmd), f"Expected block for: {cmd}"
+        assert not await _allowed_by_policy(computer, cmd), f"Expected block for: {cmd}"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_empty_command_blocked() -> None:
+async def test_empty_command_blocked(computer: VirtualComputer) -> None:
     """Empty or whitespace-only commands should be blocked."""
-    assert not await _allowed_by_policy("")
-    assert not await _allowed_by_policy("   ")
+    assert not await _allowed_by_policy(computer, "")
+    assert not await _allowed_by_policy(computer, "   ")

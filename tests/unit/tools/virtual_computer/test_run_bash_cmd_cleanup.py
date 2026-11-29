@@ -14,18 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from tools import run_bash_cmd
+from tools import VirtualComputer
 from tools import virtual_computer as vc
-
-
-@pytest.fixture(autouse=True)
-def _run_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    real_exec = asyncio.create_subprocess_exec
-
-    async def _exec(*args, **kwargs):
-        return await real_exec(*args, **{**kwargs, "cwd": tmp_path})
-
-    monkeypatch.setattr("asyncio.create_subprocess_exec", _exec)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -53,7 +43,7 @@ def _read_pid(path: Path) -> int:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
+async def test_timeout_kills_whole_process_tree(tmp_path: Path, computer: VirtualComputer) -> None:
     """Timeout must SIGKILL the whole tree, not just the bash leader.
 
     Spawns bash → a detached ``sleep`` that writes its pid to a file and then
@@ -66,7 +56,7 @@ async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
     cmd = f"sleep 60 & echo $! > {pid_file}; wait"
 
     with pytest.raises(vc.RunBashCmdError, match="Timeout"):
-        await run_bash_cmd(cmd, timeout=0.3)
+        await computer.run_bash_cmd(cmd, timeout=0.3)
 
     child_pid = _read_pid(pid_file)
 
@@ -84,9 +74,7 @@ async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_timeout_fires_when_streams_close_but_process_lives(
-    tmp_path: Path,
-) -> None:
+async def test_timeout_fires_when_streams_close_but_process_lives(computer: VirtualComputer) -> None:
     """Commands that close stdout/stderr but keep running must still time out.
 
     Reproduces the daemonizing-process foot-gun: bash closes fds 1 and 2 then
@@ -101,7 +89,7 @@ async def test_timeout_fires_when_streams_close_but_process_lives(
 
     start = asyncio.get_event_loop().time()
     with pytest.raises(vc.RunBashCmdError, match="Timeout"):
-        await run_bash_cmd(cmd, timeout=0.5)
+        await computer.run_bash_cmd(cmd, timeout=0.5)
     elapsed = asyncio.get_event_loop().time() - start
 
     # Should fire within a fraction of a second of the timeout, definitely
@@ -113,7 +101,7 @@ async def test_timeout_fires_when_streams_close_but_process_lives(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
+async def test_cancellation_kills_subprocess_tree(tmp_path: Path, computer: VirtualComputer) -> None:
     """Cancelling the task must kill the subprocess tree, not leak it.
 
     Before the fix, ``CancelledError`` bypassed the ``except TimeoutError``
@@ -122,7 +110,7 @@ async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
     pid_file = tmp_path / "child.pid"
     cmd = f"sleep 60 & echo $! > {pid_file}; wait"
 
-    task = asyncio.create_task(run_bash_cmd(cmd, timeout=30.0))
+    task = asyncio.create_task(computer.run_bash_cmd(cmd, timeout=30.0))
 
     # Wait for the child to actually start and record its pid.
     for _ in range(50):
@@ -150,9 +138,9 @@ async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_successful_command_returns_output(tmp_path: Path) -> None:
+async def test_successful_command_returns_output(computer: VirtualComputer) -> None:
     """Sanity: a fast command still works end-to-end with the new plumbing."""
-    result = await run_bash_cmd("echo hello && echo bye >&2", timeout=5.0)
+    result = await computer.run_bash_cmd("echo hello && echo bye >&2", timeout=5.0)
 
     assert result.exit_code == 0
     assert result.stdout == "hello"
@@ -161,7 +149,7 @@ async def test_successful_command_returns_output(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_backgrounded_command_returns_promptly(tmp_path: Path) -> None:
+async def test_backgrounded_command_returns_promptly(tmp_path: Path, computer: VirtualComputer) -> None:
     """A backgrounded detached command must return without waiting for it.
 
     Ensures the ``& disown``-style pattern the prompt recommends still works —
@@ -173,8 +161,19 @@ async def test_backgrounded_command_returns_promptly(tmp_path: Path) -> None:
     cmd = f"nohup sleep 5 > {log_file} 2>&1 &"
 
     start = asyncio.get_event_loop().time()
-    result = await run_bash_cmd(cmd, timeout=3.0)
+    result = await computer.run_bash_cmd(cmd, timeout=3.0)
     elapsed = asyncio.get_event_loop().time() - start
 
     assert result.exit_code == 0, f"backgrounded cmd got exit_code={result.exit_code}"
     assert elapsed < 2.0, f"backgrounded cmd took {elapsed:.2f}s — should return instantly"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_command_runs_in_home_and_publishes_terminal_output(tmp_path: Path, computer: VirtualComputer, published) -> None:
+    result = await computer.run_bash_cmd("pwd", timeout=5.0)
+
+    assert result.stdout == str(tmp_path)
+    assert [event.payload.status for event in published][0] == "running"
+    assert published[-1].payload.status == "completed"
+    assert published[-1].payload.stdout == str(tmp_path)

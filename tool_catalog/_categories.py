@@ -1,7 +1,7 @@
 """Tool categories — the assignable unit a skill grants.
 
 A tool category groups related tools under a stable id; a skill grants tool
-categories, never individual tools. ``tool_categories()`` returns every category
+categories, never individual tools. ``ToolCatalog.categories()`` returns every category
 with the tools it currently grants — feature-gated static categories carry a
 fixed tool set, integration-backed categories take their tools and connection
 state from the integrations subsystem. Callers work only with the returned
@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 from agents import ProfileLookup
@@ -20,8 +21,7 @@ from brokering import operation_for_id
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
-from settings import load_config
-from tools import connection_tools
+from tools import Publish, VirtualComputer, connection_tools
 
 @dataclass(frozen=True)
 class ToolCategory:
@@ -46,72 +46,106 @@ class ToolCategory:
     operations: tuple[dict[str, Any], ...] = ()
 
 
-async def tool_categories(
-    connections: ConnectionSnapshot = (),
-    *,
-    routines: RoutineStore,
-    profiles: ProfileLookup,
-    custom_tools_enabled: Callable[[], bool],
-    vision: VisionModel,
-    invoke: Callable[..., Any],
-) -> dict[str, ToolCategory]:
-    """Every tool category keyed by id, each with the tools it currently grants.
-
-    The Custom Tools category follows the current setting; integration
-    categories use only the supplied snapshot. This function never performs discovery I/O.
+class ToolCatalog:
+    """Builds every agent tool once and groups the tools into categories.
 
     Args:
-        connections: The integration connections a run may use.
+        container_home: The virtual computer's home folder.
+        publish: Sends the tools' events to the user.
+        vision: The vision model the image, page and screen inspection tools ask.
         routines: Where the routine planning tools save routines.
         profiles: The agent profiles the routine planning tools may assign.
         custom_tools_enabled: Whether the user turned on Custom Tools.
-        vision: The vision model the page and screen inspection tools ask.
+        desktop_enabled: Whether the Desktop Control category is offered.
         invoke: Runs one operation on a connected integration.
     """
-    desktop = load_config().features.desktop
-    categories = dict(_static_tool_categories(vision))
-    categories["planning"] = ToolCategory(
-        "planning",
-        "Routine Planning",
-        "Break work into tracked routines and tasks.",
-        make_routine_tools(routines, profiles),
-    )
-    if desktop:
-        categories["desktop"] = _desktop_category(vision)
-    if custom_tools_enabled():
-        categories["custom_tools"] = _custom_tools_category()
 
-    for connection in connections:
-        if connection.kind != "integration":
-            continue
-        cid = f"integration:{connection.id}"
-        operations = []
-        for operation_id in sorted(connection.operation_grants):
-            operation = operation_for_id(operation_id)
-            if operation is not None:
-                operations.append(operation.public_dict())
-        operations.extend(
-            {"id": op.id, "title": op.title, "description": op.description}
-            for op in connection.discovered_operations
-            if op.id in connection.operation_grants and op.unavailable_reason is None
+    def __init__(
+        self,
+        *,
+        container_home: Path,
+        publish: Publish,
+        vision: VisionModel,
+        routines: RoutineStore,
+        profiles: ProfileLookup,
+        custom_tools_enabled: Callable[[], bool],
+        desktop_enabled: bool,
+        invoke: Callable[..., Any],
+    ) -> None:
+        self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
+        self._vision = vision
+        self._custom_tools_enabled = custom_tools_enabled
+        self._desktop_enabled = desktop_enabled
+        self._invoke = invoke
+        self._planning_tools = make_routine_tools(routines, profiles)
+
+    @property
+    def base_tools(self) -> list[Callable[..., Any]]:
+        """The tools every agent gets whatever its profile grants."""
+        from tools import datetime_tool
+        from tools import recall_from_scratchpad, save_to_scratchpad
+
+        return [
+            save_to_scratchpad,
+            recall_from_scratchpad,
+            self._computer.send_file,
+            self._computer.play_audio,
+            self._computer.describe_image,
+            datetime_tool,
+        ]
+
+    async def categories(self, connections: ConnectionSnapshot = ()) -> dict[str, ToolCategory]:
+        """Every tool category keyed by id, each with the tools it currently grants.
+
+        The Custom Tools category follows the current setting; integration
+        categories use only the supplied snapshot. This method never performs discovery I/O.
+
+        Args:
+            connections: The integration connections a run may use.
+        """
+        categories = dict(_static_tool_categories(self._computer, self._vision))
+        categories["planning"] = ToolCategory(
+            "planning",
+            "Routine Planning",
+            "Break work into tracked routines and tasks.",
+            self._planning_tools,
         )
-        categories[cid] = ToolCategory(
-            cid,
-            connection.label or connection.slug,
-            f"Tools from {connection.label or connection.slug}.",
-            connection_tools(connection, invoke=invoke),
-            connected=connection.state == "running",
-            connection_id=connection.id,
-            operations=tuple(operations),
-        )
-    return categories
+        if self._desktop_enabled:
+            categories["desktop"] = _desktop_category(self._vision)
+        if self._custom_tools_enabled():
+            categories["custom_tools"] = _custom_tools_category()
+
+        for connection in connections:
+            if connection.kind != "integration":
+                continue
+            cid = f"integration:{connection.id}"
+            operations = []
+            for operation_id in sorted(connection.operation_grants):
+                operation = operation_for_id(operation_id)
+                if operation is not None:
+                    operations.append(operation.public_dict())
+            operations.extend(
+                {"id": op.id, "title": op.title, "description": op.description}
+                for op in connection.discovered_operations
+                if op.id in connection.operation_grants and op.unavailable_reason is None
+            )
+            categories[cid] = ToolCategory(
+                cid,
+                connection.label or connection.slug,
+                f"Tools from {connection.label or connection.slug}.",
+                connection_tools(connection, invoke=self._invoke),
+                connected=connection.state == "running",
+                connection_id=connection.id,
+                operations=tuple(operations),
+            )
+        return categories
 
 
-def _static_tool_categories(vision: VisionModel) -> dict[str, ToolCategory]:
+def _static_tool_categories(computer: VirtualComputer, vision: VisionModel) -> dict[str, ToolCategory]:
     """The categories whose tools never change while the app runs."""
     from tools import browse_page, click, close_tab, drag, execute_javascript, fill_field, go_back, goto, make_inspect_page_tool, new_tab, press_and_hold, press_keys, read_page, save_page_content, scroll_page, select_option
     from tools import forget, load_memory, remember
-    from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, run_bash_cmd, write_file
+    from tools import apply_text_patch, grep, install_packages, list_dir, read_file, replace_in_file, write_file
     from tools import fetch_url
 
     browser_tools: list[Callable[..., Any]] = [
@@ -137,7 +171,7 @@ def _static_tool_categories(vision: VisionModel) -> dict[str, ToolCategory]:
             "coding",
             "Coding & Files",
             "Read, edit, and run code on the virtual computer.",
-            [read_file, grep, list_dir, write_file, apply_text_patch, replace_in_file, run_bash_cmd, install_packages],
+            [read_file, grep, list_dir, write_file, apply_text_patch, replace_in_file, computer.run_bash_cmd, install_packages],
         ),
         "browser": ToolCategory(
             "browser",
@@ -201,4 +235,4 @@ def _custom_tools_category() -> ToolCategory:
     )
 
 
-__all__ = ["ToolCategory", "tool_categories"]
+__all__ = ["ToolCatalog", "ToolCategory"]

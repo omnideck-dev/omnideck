@@ -22,7 +22,7 @@ from goals import (
     GoalWorkSource, answer_message,
 )
 from scheduling import Scheduler
-from providers import ProviderRegistry, VisionModel
+from providers import ProviderRegistry
 from skills import SkillRecord, SkillStore
 from tool_catalog import ToolCategory
 from tests.no_browser import NoBrowser
@@ -162,8 +162,7 @@ class Episode:
             return {category.id: category}
 
         self.factory = AgentFactory(profiles=self.profiles, skills=self.skills, tool_categories=categories,
-                                    get_provider=lambda _: self.provider,
-                                    vision=VisionModel(self.user_settings, lambda _: self.provider))
+                                    base_tools=[], get_provider=lambda _: self.provider)
         episode = self
 
         def compaction(threshold=0.75, keep_recent_groups=2):
