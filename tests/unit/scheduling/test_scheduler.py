@@ -6,7 +6,7 @@ import pytest
 
 from scheduling import ScheduledWork, Scheduler
 
-NOW = datetime(2026, 10, 18, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 
 
 class Source:
@@ -46,10 +46,10 @@ async def test_source_at_its_limit_leaves_the_other_source_admitted():
         routines.add(f'r{i}')
     service = scheduler(goals, routines, capacity=1)
     try:
-        await service.tick(NOW)
+        await service.tick()
         assert goals.started == ['g0'] and routines.started == ['r0']
         service.active('routines')[0].completion.set_result(None)
-        await service.tick(NOW)
+        await service.tick()
         assert goals.started == ['g0'] and routines.started == ['r0', 'r1']
     finally:
         await service.stop()
@@ -61,7 +61,7 @@ async def test_overlapping_ticks_are_serialized():
         source.add(f'j{i}')
     service = scheduler(source, capacity=1)
     try:
-        await asyncio.gather(service.tick(NOW), service.tick(NOW))
+        await asyncio.gather(service.tick(), service.tick())
         assert source.started == ['j0']
     finally:
         await service.stop()
@@ -78,19 +78,19 @@ async def test_future_replacement_cancellation_disabled_and_busy_target_are_rech
     source.add('replaced', NOW + timedelta(days=1))
     service = scheduler(source)
     try:
-        await service.tick(NOW)
+        await service.tick()
         assert not source.started
         source.jobs.clear()
         source.add('new', target='chat')
         source.add('other', target='chat')
         source.enabled = False
-        await service.tick(NOW)
+        await service.tick()
         assert not source.started
         source.enabled = True
-        await service.tick(NOW)
+        await service.tick()
         assert source.started == ['new']
         service.active('jobs')[0].completion.set_result(None)
-        await service.tick(NOW)
+        await service.tick()
         assert source.started == ['new', 'other']
     finally:
         await service.stop()
@@ -104,7 +104,7 @@ async def test_source_failure_does_not_stop_other_sources():
     healthy.add('ready')
     service = scheduler(broken, healthy)
     try:
-        await service.tick(NOW)
+        await service.tick()
         assert healthy.started == ['ready']
     finally:
         await service.stop()
@@ -121,7 +121,7 @@ async def test_start_recovers_other_sources_when_one_recover_fails():
     try:
         assert healthy.recovered == 1
         assert service.running
-        await service.tick(NOW)
+        await service.tick()
         assert healthy.started == ['ready']
     finally:
         await service.stop()
@@ -149,7 +149,7 @@ async def test_shutdown_does_not_cancel_cleanup_twice():
 
     source.jobs['a'] = ScheduledWork('a', 'chat', NOW, dispatch)
     service = scheduler(source)
-    await service.tick(NOW)
+    await service.tick()
     await entered.wait()
     tasks[0].cancel()
     await cleaning.wait()
@@ -167,7 +167,7 @@ async def test_start_recovers_sources_once_and_stop_cancels_remaining_work():
     service = scheduler(source)
     await service.start()
     await service.start()
-    await service.tick(NOW)
+    await service.tick()
     completion = service.active('jobs')[0].completion
     await service.stop()
     assert source.recovered == 1 and completion.cancelled()

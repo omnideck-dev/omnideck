@@ -23,7 +23,7 @@ async def test_a_scope_enables_only_its_own_operations(tmp_path: Path, group: st
     all_grants = set().union(*(OPERATIONS_BY_GROUP[name] for name in PROBES))
     async with fake_google() as (_fake, root_url), running_broker(MODULE, tmp_path, grants=all_grants, env={
         "OAUTH_ACCESS_TOKEN": "access-token", "OAUTH_SCOPES": SCOPE_PREFIX + SCOPES_BY_GROUP[group],
-        "DOWNLOADS_DIR": str(tmp_path / "downloads"), "GOOGLE_API_ROOT_URL": root_url,
+        "DOWNLOADS_DIR": str(tmp_path / "downloads"), "FAKE_GOOGLE_ROOT_URL": root_url,
     }) as broker:
         responses = {name: await broker.call(verb) for name, verb in PROBES.items()}
     assert "result" in responses[group]

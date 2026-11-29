@@ -37,6 +37,7 @@ test = [
     "pytest-watch",
     "pytest-playwright",
     "pytest-xdist",
+    "time-machine>=3.6.0",
 ]
 dev = [
     "ruff",

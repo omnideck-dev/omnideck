@@ -62,7 +62,6 @@ class AgentRunner:
         container_home: Path,
         max_parallel_tools: int,
         spill_dir: Path,
-        compaction: Callable[[float, Callable[[AgentEvent], None]], LLMCompactionStrategy] | None = None,
         executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
         self._executor = executor
@@ -73,12 +72,6 @@ class AgentRunner:
         self._container_home = container_home
         self._max_parallel_tools = max_parallel_tools
         self._spill_dir = spill_dir
-        self._compaction = compaction if compaction is not None else self._default_compaction
-
-    def _default_compaction(self, threshold: float, publish: Callable[[AgentEvent], None]) -> LLMCompactionStrategy:
-        return LLMCompactionStrategy(
-            threshold=threshold, get_provider=self._factory.provider, settings=self._settings, publish=publish,
-        )
 
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
         """Translate accepted root input into the shared execution path."""
@@ -177,7 +170,10 @@ class AgentRunner:
                     compaction_threshold=compaction_threshold,
                     max_iterations=max_iterations,
                     publish=context.publish,
-                    strategies=[self._compaction(compaction_threshold, context.publish)],
+                    strategies=[LLMCompactionStrategy(
+                        threshold=compaction_threshold, get_provider=self._factory.provider,
+                        settings=self._settings, publish=context.publish,
+                    )],
                 ),
                 ScratchpadHook(),
             ]

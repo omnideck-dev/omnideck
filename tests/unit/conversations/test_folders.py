@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import itertools
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import time_machine
 
 from conversations import ConversationFiles
 
@@ -16,15 +16,14 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture()
 def files(tmp_path: Path) -> ConversationFiles:
-    ids = (f"folder-{n}" for n in itertools.count(1))
-    ticks = (datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=n) for n in itertools.count())
-    return ConversationFiles(tmp_path, clock=lambda: next(ticks), new_id=lambda: next(ids))
+    return ConversationFiles(tmp_path)
 
 
 def test_create_returns_populated_folder(files: ConversationFiles) -> None:
     """A created folder has an id, the given name, the default icon, and a timestamp."""
-    folder = files.create_folder("Work")
-    assert folder.id == "folder-1"
+    with time_machine.travel(datetime(2026, 1, 1, tzinfo=UTC), tick=False):
+        folder = files.create_folder("Work")
+    assert len(folder.id) == 12
     assert folder.name == "Work"
     assert folder.icon == "bi-folder"
     assert folder.created_at == "2026-01-01T00:00:00+00:00"
@@ -37,9 +36,9 @@ def test_create_with_icon(files: ConversationFiles) -> None:
 
 def test_folders_saved_beside_conversations(files: ConversationFiles) -> None:
     """The registry is one JSON file in the conversations root."""
-    files.create_folder("Work")
+    folder = files.create_folder("Work")
     stored = json.loads((files.root / "_folders.json").read_text())
-    assert [f["id"] for f in stored] == ["folder-1"]
+    assert [f["id"] for f in stored] == [folder.id]
 
 
 def test_list_returns_created_folders(files: ConversationFiles) -> None:

@@ -131,7 +131,7 @@ async def test_pause_after_admission_stops_the_run_and_keeps_the_wake(tmp_path: 
         await runtime.close()
 
 
-async def test_future_wake_and_disabled_feature_do_not_dispatch(tmp_path: Path, store: GoalStore) -> None:
+async def test_future_wake_and_disabled_feature_do_not_dispatch(tmp_path: Path, store: GoalStore, time_machine) -> None:
     due = datetime.now(timezone.utc) + timedelta(hours=1)
     goal = scheduled(store, create(store, "goal-chat"), at=due.isoformat())
     runner = GoalRunner()
@@ -139,12 +139,15 @@ async def test_future_wake_and_disabled_feature_do_not_dispatch(tmp_path: Path, 
     enabled = False
     scheduler = make_scheduler(store, runtime, enabled=lambda: enabled)
     try:
-        await scheduler.tick(due + timedelta(seconds=1))
+        time_machine.move_to(due + timedelta(seconds=1))
+        await scheduler.tick()
         assert store.get(goal.id).claim is None
         enabled = True
-        await scheduler.tick(due - timedelta(seconds=1))
+        time_machine.move_to(due - timedelta(seconds=1))
+        await scheduler.tick()
         assert runner.requests == []
-        await scheduler.tick(due + timedelta(seconds=1))
+        time_machine.move_to(due + timedelta(seconds=1))
+        await scheduler.tick()
         handle = runtime.active_for_conversation(goal.conversation_id)
         assert handle is not None
         await handle.wait()
@@ -230,7 +233,7 @@ async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Pat
         await runtime.close()
 
 
-async def test_failed_run_sets_error_and_is_not_retried_by_itself(tmp_path: Path, store: GoalStore) -> None:
+async def test_failed_run_sets_error_and_is_not_retried_by_itself(tmp_path: Path, store: GoalStore, time_machine) -> None:
     goal = create(store, "goal-chat")
     runner = GoalRunner()
     runner.result = ExecutionResult("error", error="Provider unavailable")
@@ -241,7 +244,8 @@ async def test_failed_run_sets_error_and_is_not_retried_by_itself(tmp_path: Path
         handle = runtime.active_for_conversation(goal.conversation_id)
         assert handle is not None
         await handle.wait()
-        await scheduler.tick(datetime.now(timezone.utc) + timedelta(days=30))
+        time_machine.move_to(datetime.now(timezone.utc) + timedelta(days=30))
+        await scheduler.tick()
         current = store.get(goal.id)
         assert current.next.kind == "error"
         assert current.next.message == "Provider unavailable"

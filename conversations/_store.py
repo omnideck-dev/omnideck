@@ -66,14 +66,6 @@ def is_root_user_message(event: dict[str, Any]) -> bool:
     return event.get("type") == "user_message" and (event.get("agent_id") or "").count(".") == 2
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def _new_id() -> str:
-    return uuid.uuid4().hex[:12]
-
-
 def _read_json_dict(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
@@ -153,16 +145,8 @@ class ConversationFiles:
     ``subscribe_conversation_changes`` hear about every change to a listed chat.
     """
 
-    def __init__(
-        self,
-        root: Path,
-        *,
-        clock: Callable[[], datetime] = _now,
-        new_id: Callable[[], str] = _new_id,
-    ) -> None:
+    def __init__(self, root: Path) -> None:
         self.root = Path(root)
-        self._clock = clock
-        self._new_id = new_id
         self._observers: list[Callable[[ConversationChange], None]] = []
 
     def conversation_dir(self, conversation_id: str) -> Path:
@@ -458,11 +442,11 @@ class ConversationFiles:
         raw = self._read_folders()
         order = 1 + max((int(f.get("order", 0)) for f in raw), default=0)
         folder = Folder(
-            id=self._new_id(),
+            id=uuid.uuid4().hex[:12],
             name=name.strip()[:_MAX_FOLDER_NAME_LEN],
             icon=icon or _DEFAULT_FOLDER_ICON,
             order=order,
-            created_at=self._clock().isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
         )
         raw.append(folder.model_dump())
         self._write_folders(raw)

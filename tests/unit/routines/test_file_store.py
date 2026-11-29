@@ -8,19 +8,10 @@ from conversations import ConversationFiles
 from routines import FileRoutineStore
 
 
-class Clock:
-    """One UTC clock for persisted timestamps and cron evaluation."""
-
-    def __init__(self):
-        self.current = datetime(2026, 7, 1, 8, 55, tzinfo=timezone.utc)
-
-    def __call__(self):
-        return self.current
-
-
 @pytest.fixture
-def clock():
-    return Clock()
+def clock(time_machine):
+    time_machine.move_to(datetime(2026, 7, 1, 8, 55, tzinfo=timezone.utc), tick=False)
+    return time_machine
 
 
 @pytest.fixture
@@ -31,7 +22,7 @@ def history(tmp_path):
 @pytest.fixture
 def store(tmp_path, clock, history):
     """Create a FileRoutineStore backed by a temp directory."""
-    return FileRoutineStore(tmp_path / "routines", clock=clock, delete_history=history.delete_conversation)
+    return FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
 
 
 @pytest.mark.unit
@@ -41,18 +32,18 @@ def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock
     routine = store.create_routine("Daily report", cron="0 9 * * *")
     store.create_task(routine.id, "Report", "Write the daily report", agent_profile="code_expert")
 
-    clock.current = datetime(2026, 7, 1, 9, tzinfo=timezone.utc)
+    clock.move_to(datetime(2026, 7, 1, 9, tzinfo=timezone.utc))
     yesterday = store.queue_run(routine.id)
     store.stamp_last_run_spawned(routine.id)
     result = store.get_task_results(yesterday.id)[0]
     store.mark_task_result_running(result.id)
     store.update_run_status(yesterday.id)
-    clock.current = datetime(2026, 7, 1, 9, 5, tzinfo=timezone.utc)
+    clock.move_to(datetime(2026, 7, 1, 9, 5, tzinfo=timezone.utc))
     store.mark_task_result_completed(result.id, "Yesterday's report")
     store.update_run_status(yesterday.id)
 
-    clock.current = datetime(2026, 7, 2, 9, tzinfo=timezone.utc)
-    assert [r.id for r in store.get_due_recurring_routines(clock.current)] == [routine.id]
+    clock.move_to(datetime(2026, 7, 2, 9, tzinfo=timezone.utc))
+    assert [r.id for r in store.get_due_recurring_routines(datetime.now(timezone.utc))] == [routine.id]
     today = store.queue_run(routine.id)
     store.stamp_last_run_spawned(routine.id)
     result = store.get_task_results(today.id)[0]
@@ -64,14 +55,14 @@ def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock
         store.mark_task_result_failed(result.id, "Report failed")
     store.update_run_status(today.id)
 
-    clock.current = datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc)
+    clock.move_to(datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc))
     store.delete_run(today.id)
-    reopened = FileRoutineStore(tmp_path / "routines", clock=clock, delete_history=history.delete_conversation)
+    reopened = FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
     assert reopened.get_run(yesterday.id).status == "completed"
-    assert reopened.get_due_recurring_routines(clock.current) == []
+    assert reopened.get_due_recurring_routines(datetime.now(timezone.utc)) == []
 
-    clock.current = datetime(2026, 7, 3, 9, tzinfo=timezone.utc)
-    assert [r.id for r in reopened.get_due_recurring_routines(clock.current)] == [routine.id]
+    clock.move_to(datetime(2026, 7, 3, 9, tzinfo=timezone.utc))
+    assert [r.id for r in reopened.get_due_recurring_routines(datetime.now(timezone.utc))] == [routine.id]
 
 
 @pytest.mark.unit
@@ -79,30 +70,30 @@ def test_later_completion_remains_the_schedule_anchor(store, clock):
     """A long run still skips occurrences passed before it finished."""
     routine = store.create_routine("Daily report", cron="0 9 * * *")
     store.create_task(routine.id, "Report", "Write the daily report", agent_profile="code_expert")
-    clock.current = datetime(2026, 7, 1, 9, tzinfo=timezone.utc)
+    clock.move_to(datetime(2026, 7, 1, 9, tzinfo=timezone.utc))
     run = store.queue_run(routine.id)
     store.stamp_last_run_spawned(routine.id)
     result = store.get_task_results(run.id)[0]
     store.mark_task_result_running(result.id)
     store.update_run_status(run.id)
 
-    clock.current = datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc)
-    assert store.get_due_recurring_routines(clock.current) == []
+    clock.move_to(datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc))
+    assert store.get_due_recurring_routines(datetime.now(timezone.utc)) == []
     store.mark_task_result_completed(result.id, "Report")
     store.update_run_status(run.id)
-    assert store.get_due_recurring_routines(clock.current) == []
+    assert store.get_due_recurring_routines(datetime.now(timezone.utc)) == []
 
-    clock.current = datetime(2026, 7, 3, 9, tzinfo=timezone.utc)
-    assert [r.id for r in store.get_due_recurring_routines(clock.current)] == [routine.id]
+    clock.move_to(datetime(2026, 7, 3, 9, tzinfo=timezone.utc))
+    assert [r.id for r in store.get_due_recurring_routines(datetime.now(timezone.utc))] == [routine.id]
 
 
 @pytest.mark.unit
 def test_cron_runs_in_the_routine_timezone(store, clock):
     routine = store.create_routine("Morning report", cron="0 9 * * *", timezone="America/Chicago")
-    clock.current = datetime(2026, 7, 1, 13, 59, tzinfo=timezone.utc)
-    assert store.get_due_recurring_routines(clock.current) == []
-    clock.current = datetime(2026, 7, 1, 14, tzinfo=timezone.utc)
-    assert [r.id for r in store.get_due_recurring_routines(clock.current)] == [routine.id]
+    clock.move_to(datetime(2026, 7, 1, 13, 59, tzinfo=timezone.utc))
+    assert store.get_due_recurring_routines(datetime.now(timezone.utc)) == []
+    clock.move_to(datetime(2026, 7, 1, 14, tzinfo=timezone.utc))
+    assert [r.id for r in store.get_due_recurring_routines(datetime.now(timezone.utc))] == [routine.id]
 
 
 @pytest.mark.unit

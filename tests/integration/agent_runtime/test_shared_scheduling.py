@@ -79,14 +79,15 @@ async def test_broken_goal_file_with_goals_off_still_runs_a_routine(harness, tmp
         await scheduler.stop()
 
 
-async def test_archived_goal_never_wakes(harness, tmp_path):
+async def test_archived_goal_never_wakes(harness, tmp_path, time_machine):
     h = harness
     h.profile()
     store, scheduler, _ = make_scheduler(h, tmp_path)
     goal = h.goal('archived-goal', 'Review the report', 'leaf')
     store.archive_conversation('archived-goal', lambda: h.files.archive_conversation('archived-goal'))
     try:
-        await scheduler.tick(datetime.now(timezone.utc) + timedelta(days=1))
+        time_machine.move_to(datetime.now(timezone.utc) + timedelta(days=1))
+        await scheduler.tick()
         assert not scheduler.active('goals')
         assert store.get(goal.id) is None
         assert h.provider.requests == []
@@ -129,7 +130,7 @@ async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harn
         await scheduler.stop()
 
 
-async def test_recurring_routine_and_goal_use_same_explicit_clock(harness, tmp_path):
+async def test_recurring_routine_and_goal_use_the_same_clock(harness, tmp_path, time_machine):
     h = harness
     h.profile()
     store, scheduler, _ = make_scheduler(h, tmp_path, capacity=2)
@@ -144,7 +145,8 @@ async def test_recurring_routine_and_goal_use_same_explicit_clock(harness, tmp_p
     h.store.create_task(routine.id, 'Digest', 'Review results', agent_profile='leaf')
     h.provider.plan('leaf', reply('Reviewed'), reply('Digest ready'))
     try:
-        await scheduler.tick(future)
+        time_machine.move_to(future)
+        await scheduler.tick()
         admitted = [entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)]
         assert len(admitted) == 2
         await asyncio.gather(*admitted)

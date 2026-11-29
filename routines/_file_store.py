@@ -15,11 +15,6 @@ from ._timing import cron_has_fired_since
 logger = logging.getLogger(__name__)
 
 
-
-def _utc_clock() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 class FileRoutineStore:
     """File-based RoutineStore implementation.
 
@@ -39,16 +34,14 @@ class FileRoutineStore:
         default_timezone: str = "UTC",
         *,
         delete_history: Callable[[str], object],
-        clock: Callable[[], datetime] = _utc_clock,
     ) -> None:
-        self._clock = clock
         self._delete_history = delete_history
         self._base = base_dir
         self._base.mkdir(parents=True, exist_ok=True)
         self._default_timezone = default_timezone
 
     def _now(self) -> str:
-        return self._clock().astimezone(timezone.utc).isoformat()
+        return datetime.now(timezone.utc).isoformat()
 
     def _routine_path(self, routine_id: str) -> Path:
         return self._base / f"{routine_id}.json"

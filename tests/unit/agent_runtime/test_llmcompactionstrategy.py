@@ -89,13 +89,21 @@ def _configured() -> SimpleNamespace:
     return SimpleNamespace(load=lambda: dict(data))
 
 
+def _ollama() -> AsyncMock:
+    proc = MagicMock()
+    proc.communicate = AsyncMock(return_value=(b"", b""))
+    return AsyncMock(return_value=proc)
+
+
+def _stopped_models(spawn: AsyncMock) -> list[str]:
+    return [call.args[2] for call in spawn.await_args_list if call.args[:2] == ("ollama", "stop")]
+
+
 async def _apply(
     history: ConversationHistory,
     summarizer: _Summarizer,
     *,
-    keep_recent_groups: int = 1,
-    summary_model: str | None = None,
-    unload: AsyncMock | None = None,
+    spawn: AsyncMock | None = None,
     settings: SimpleNamespace | None = None,
 ) -> tuple[RecordingSink, list[str]]:
     sink = RecordingSink()
@@ -107,14 +115,12 @@ async def _apply(
 
     strategy = LLMCompactionStrategy(
         threshold=0.5,
-        keep_recent_groups=keep_recent_groups,
-        summary_model=summary_model,
         get_provider=get_provider,
-        unload_model=unload if unload is not None else AsyncMock(),
         settings=settings if settings is not None else _configured(),
         publish=sink.add_event,
     )
-    await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
+    with patch("asyncio.create_subprocess_exec", spawn if spawn is not None else _ollama()):
+        await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
     return sink, providers
 
 
@@ -126,15 +132,16 @@ def _one_task_history() -> ConversationHistory:
         step("i2", 10, tools=("run_bash_cmd",)),
         tool("t2", "run_bash_cmd", "venues.csv has 12 rows", 15),
         step("i3", 65, content="Here is the plan"),
+        step("i4", 70, content="Booked the venue"),
     )
 
 
 @pytest.mark.unit
 async def test_compaction_summarizes_old_steps_with_the_configured_model():
     summarizer = _Summarizer("The user is planning a reunion.")
-    unload = AsyncMock()
+    spawn = _ollama()
 
-    sink, providers = await _apply(_one_task_history(), summarizer, unload=unload)
+    sink, providers = await _apply(_one_task_history(), summarizer, spawn=spawn)
 
     (request,) = summarizer.requests
     assert providers == ["summary-provider"]
@@ -147,12 +154,12 @@ async def test_compaction_summarizes_old_steps_with_the_configured_model():
     assert "Tool (run_bash_cmd): venues.csv has 12 rows" in text
     assert "Here is the plan" not in text
     assert "Plan the reunion" not in text
-    unload.assert_awaited_once_with("settings-model")
+    assert _stopped_models(spawn) == ["settings-model"]
 
     (payload,) = sink.payloads("compaction")
     assert payload.summary_text == "The user is planning a reunion."
     assert payload.kept_from_id == "i3"
-    assert payload.kept_to_id == "i3"
+    assert payload.kept_to_id == "i4"
     assert payload.user_intent_summary is None
 
 
@@ -178,16 +185,6 @@ async def test_compaction_payload_reports_what_was_compacted():
 
 
 @pytest.mark.unit
-async def test_constructor_model_overrides_the_setting():
-    summarizer = _Summarizer("Summary.")
-
-    sink, _ = await _apply(_one_task_history(), summarizer, summary_model="override-model")
-
-    assert summarizer.requests[0]["model"] == "override-model"
-    assert sink.payloads("compaction")[0].stats.model == "override-model"
-
-
-@pytest.mark.unit
 async def test_compaction_never_writes_to_history_directly():
     history = _one_task_history()
     before = history.recorded_events
@@ -200,32 +197,32 @@ async def test_compaction_never_writes_to_history_directly():
 @pytest.mark.unit
 async def test_compaction_without_a_configured_model_does_nothing():
     summarizer = _Summarizer("Summary.")
-    unload = AsyncMock()
+    spawn = _ollama()
 
     sink, providers = await _apply(
-        _one_task_history(), summarizer, unload=unload, settings=SimpleNamespace(load=dict),
+        _one_task_history(), summarizer, spawn=spawn, settings=SimpleNamespace(load=dict),
     )
 
     assert summarizer.requests == []
     assert providers == []
     assert sink.events == []
-    unload.assert_not_awaited()
+    spawn.assert_not_awaited()
 
 
 @pytest.mark.unit
 async def test_compaction_failure_raises_with_user_facing_message():
     summarizer = _Summarizer(error=ProviderError("rate limited (status code: 429)", retryable=True))
-    unload = AsyncMock()
+    spawn = _ollama()
 
     with pytest.raises(ProviderError) as excinfo:
-        await _apply(_one_task_history(), summarizer, unload=unload)
+        await _apply(_one_task_history(), summarizer, spawn=spawn)
 
     assert excinfo.value.retryable is True
     message = str(excinfo.value)
     assert "settings-model" in message
     assert "rate limited" in message
     assert "Settings" in message
-    unload.assert_awaited_once_with("settings-model")
+    assert _stopped_models(spawn) == ["settings-model"]
 
 
 @pytest.mark.unit
@@ -238,6 +235,7 @@ async def test_prior_summary_is_passed_once_and_not_counted_again():
         compaction("c1", "Earlier work on venues.", "i2", "i2", 12),
         step("i3", 20, content="Newer step"),
         step("i4", 30, content="Latest step"),
+        step("i5", 40, content="Final step"),
     )
     summarizer = _Summarizer("Merged summary.")
 
@@ -271,7 +269,7 @@ async def test_kept_bounds_and_scope_span_turns_and_profile_switches():
         step("i3", 125, content="It passes", agent_id="root.small_window.3"),
     )
 
-    sink, _ = await _apply(history, _Summarizer("Summary.", "Intent."), keep_recent_groups=2)
+    sink, _ = await _apply(history, _Summarizer("Summary.", "Intent."))
 
     (payload,) = sink.payloads("compaction")
     assert payload.kept_from_id == "i2"
@@ -305,45 +303,32 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
     assert sink.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
 
 
-def _default_unload_strategy() -> LLMCompactionStrategy:
-    return LLMCompactionStrategy(
-        threshold=0.5, keep_recent_groups=1, get_provider=lambda _: _Summarizer("Summary."), settings=_configured(),
-        publish=RecordingSink().add_event,
-    )
-
-
-async def _apply_default_unload() -> None:
-    await _default_unload_strategy().apply(
-        _one_task_history(), ContextStats(context_used=20000, context_limit=30000),
-    )
-
-
 @pytest.mark.unit
-async def test_default_unload_stops_the_model_with_ollama():
-    proc = MagicMock()
-    proc.communicate = AsyncMock(return_value=(b"", b""))
-    with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)) as spawn:
-        await _apply_default_unload()
+async def test_unload_stops_the_model_with_ollama():
+    spawn = _ollama()
+
+    await _apply(_one_task_history(), _Summarizer("Summary."), spawn=spawn)
 
     spawn.assert_awaited_once_with(
         "ollama", "stop", "settings-model", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    proc.communicate.assert_awaited_once()
+    spawn.return_value.communicate.assert_awaited_once()
 
 
 @pytest.mark.unit
-async def test_default_unload_kills_ollama_when_it_hangs():
+async def test_unload_kills_ollama_when_it_hangs():
     proc = MagicMock()
     proc.communicate = AsyncMock(side_effect=TimeoutError)
     proc.wait = AsyncMock()
-    with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)):
-        await _apply_default_unload()
+
+    await _apply(_one_task_history(), _Summarizer("Summary."), spawn=AsyncMock(return_value=proc))
 
     proc.kill.assert_called_once()
     proc.wait.assert_awaited_once()
 
 
 @pytest.mark.unit
-async def test_default_unload_tolerates_missing_ollama():
-    with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=OSError("ollama not found"))):
-        await _apply_default_unload()
+async def test_unload_tolerates_missing_ollama():
+    await _apply(
+        _one_task_history(), _Summarizer("Summary."), spawn=AsyncMock(side_effect=OSError("ollama not found")),
+    )

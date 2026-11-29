@@ -24,13 +24,12 @@ logger = logging.getLogger(__name__)
 class GmailClient:
     """Thin wrapper around the Gmail v1 API."""
 
-    def __init__(self, creds: Credentials, *, api_root_url: str | None = None) -> None:
+    def __init__(self, creds: Credentials) -> None:
         self._creds = creds
-        self._api_root_url = api_root_url
         self._label_cache: dict[str, str] | None = None
 
     def _service(self):  # noqa: ANN202
-        return build_service("gmail", "v1", self._creds, self._api_root_url)
+        return build_service("gmail", "v1", self._creds)
 
     def list_labels(self) -> list[dict[str, Any]]:
         """List all labels visible to the user."""

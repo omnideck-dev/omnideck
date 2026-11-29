@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import datetime
 
 from rich.console import Console
@@ -19,6 +19,7 @@ from conversations import ConversationHistory, pinned_message
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
+_KEEP_RECENT_GROUPS = 2
 
 # Default cap on tool result chars in serialized summarization input.
 # Overridden per tool type below — code tools need more content since
@@ -204,29 +205,20 @@ class LLMCompactionStrategy:
 
     When the context fill ratio exceeds *threshold*, sends the oldest
     messages to an LLM for summarization and replaces them with a compact
-    summary. The most recent messages are preserved verbatim, with the
-    boundary determined by assistant message groups to avoid splitting
-    tool calls from their results.
+    summary. The two most recent assistant message groups are preserved
+    verbatim, each with its tool results and any messages between them,
+    so tool calls are never split from their results.
 
     Args:
         threshold: Fill ratio above which the strategy activates (0.0–1.0).
-        keep_recent_groups: Number of recent assistant message groups to
-            preserve. Each group is an assistant message plus its tool
-            results. Any user or other messages interleaved between kept
-            groups are also preserved.
-        summary_model: Model identifier string override.
-            Falls back to the ``compaction_model`` setting.
         settings: The user's settings, which name the compaction model.
         publish: Sends the compaction event for the agent being compacted.
     """
 
     def __init__(
         self,
-        threshold: float = 0.75,
-        keep_recent_groups: int = 2,
-        summary_model: str | None = None,
-        unload_model: Callable[[str], Awaitable[None]] | None = None,
         *,
+        threshold: float,
         get_provider: Callable[[str], Provider],
         settings: SettingsReader,
         publish: Callable[[AgentEvent], None],
@@ -234,10 +226,7 @@ class LLMCompactionStrategy:
         self._publish = publish
         self._settings = settings
         self._get_provider = get_provider
-        self._unload_model = unload_model if unload_model is not None else _unload_model
         self._threshold = threshold
-        self._keep_recent_groups = keep_recent_groups
-        self._summary_model = summary_model
 
     @property
     def trigger(self) -> TriggerPoint:
@@ -259,7 +248,7 @@ class LLMCompactionStrategy:
 
         body = non_system[pin_offset:]
         keep_count = _count_kept_by_assistant_groups(
-            body, self._keep_recent_groups,
+            body, _KEEP_RECENT_GROUPS,
         )
         if keep_count >= len(body):
             return
@@ -269,7 +258,7 @@ class LLMCompactionStrategy:
             return
 
         # Resolve kept_from_id / kept_to_id from the agent's own event log.
-        # kept_from_id is the event id of the (keep_recent_groups)-th-from-
+        # kept_from_id is the event id of the (_KEEP_RECENT_GROUPS)-th-from-
         # last iteration event — everything earlier (within this agent's
         # scope) gets compacted. kept_to_id is the most recent event for
         # this agent at the moment compaction fires.
@@ -297,14 +286,14 @@ class LLMCompactionStrategy:
                 "LLMCompactionStrategy: compaction timed out after %ds",
                 _CALL_TIMEOUT,
             )
-            await self._unload_model(resolved_model)
+            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
-            await self._unload_model(resolved_model)
+            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"failed: {exc}"),
                 retryable=exc.retryable,
@@ -312,7 +301,7 @@ class LLMCompactionStrategy:
             ) from exc
         except Exception as exc:
             logger.exception("LLMCompactionStrategy: compaction failed")
-            await self._unload_model(resolved_model)
+            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, "failed with an unexpected error"),
             ) from exc
@@ -361,7 +350,7 @@ class LLMCompactionStrategy:
         except Exception:  # pragma: no cover - defensive
             logger.exception("Failed to publish compaction event")
 
-        await self._unload_model(model_name)
+        await _unload_model(model_name)
 
     def _resolve_kept_bounds(
         self, history: ConversationHistory,
@@ -382,9 +371,9 @@ class LLMCompactionStrategy:
         if not my_events:
             return None, None
         my_iterations = [e for e in my_events if e["type"] == "iteration"]
-        if len(my_iterations) < self._keep_recent_groups:
+        if len(my_iterations) < _KEEP_RECENT_GROUPS:
             return None, None
-        kept_from_id = my_iterations[-self._keep_recent_groups]["id"]
+        kept_from_id = my_iterations[-_KEEP_RECENT_GROUPS]["id"]
         kept_to_id = my_events[-1]["id"]
         return kept_from_id, kept_to_id
 
@@ -598,15 +587,15 @@ class LLMCompactionStrategy:
     def _resolve_model(self) -> tuple[str, str, dict] | None:
         """Determine the (provider, model, options) to use for summarization.
 
-        The model comes from an explicit constructor arg or the
-        ``compaction_model`` setting; the provider from ``compaction_provider``;
+        The model comes from the ``compaction_model`` setting; the provider
+        from ``compaction_provider``;
         inference options from ``compaction_options``. Returns None if no
         model/provider is configured.
         """
         settings = self._settings.load()
         options = dict(settings.get("compaction_options") or {})
         provider = settings.get("compaction_provider") or ""
-        model = self._summary_model or settings.get("compaction_model") or ""
+        model = settings.get("compaction_model") or ""
 
         if model and provider:
             return provider, model, options

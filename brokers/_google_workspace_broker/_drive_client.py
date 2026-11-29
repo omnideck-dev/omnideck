@@ -47,12 +47,11 @@ class DriveClient:
     regresses for just that one operation.
     """
 
-    def __init__(self, creds: Credentials, *, api_root_url: str | None = None) -> None:
+    def __init__(self, creds: Credentials) -> None:
         self._creds = creds
-        self._api_root_url = api_root_url
 
     def _service(self):  # noqa: ANN202
-        return build_service("drive", "v3", self._creds, self._api_root_url)
+        return build_service("drive", "v3", self._creds)
 
     def list_files(
         self,

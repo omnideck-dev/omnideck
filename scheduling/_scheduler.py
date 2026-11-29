@@ -99,10 +99,8 @@ class Scheduler:
                     if error is not None:
                         logger.error("Scheduled work %s failed: %s", key, error)
 
-    async def tick(self, now: datetime | str | None = None) -> None:
-        instant = datetime.fromisoformat(now) if isinstance(now, str) else now or datetime.now(timezone.utc)
-        if instant.tzinfo is None:
-            raise ValueError("Scheduler time must include a timezone")
+    async def tick(self) -> None:
+        instant = datetime.now(timezone.utc)
         async with self._tick_lock:
             if self._stopping.is_set():
                 return

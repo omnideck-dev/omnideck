@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -59,14 +59,16 @@ async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summariz
         _user("u1", "Audit the repo"),
         *body,
         _step("last", content="Done"),
+        _step("final", content="Reported"),
     ])
     summarizer = _Summarizer()
     sink = RecordingSink()
     strategy = LLMCompactionStrategy(
-        threshold=0.5, keep_recent_groups=1, get_provider=lambda _: summarizer, unload_model=AsyncMock(),
+        threshold=0.5, get_provider=lambda _: summarizer,
         settings=SimpleNamespace(load=lambda: settings), publish=sink.add_event,
     )
-    await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
+    with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=OSError("no ollama"))):
+        await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
     (payload,) = [event.payload for event in sink.events if isinstance(event.payload, CompactionPayload)]
     return summarizer, payload
 

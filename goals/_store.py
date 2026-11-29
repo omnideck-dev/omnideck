@@ -50,10 +50,6 @@ class GoalStateError(ValueError):
     """The requested action is unavailable in the goal's current state."""
 
 
-def _utc_clock() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 @dataclass
 class _Memory:
     open: dict[str, Goal] = field(default_factory=dict)
@@ -69,8 +65,7 @@ class GoalStore:
     updates read memory, not files.
     """
 
-    def __init__(self, base_dir: Path, *, clock: Callable[[], datetime] = _utc_clock) -> None:
-        self._clock = clock
+    def __init__(self, base_dir: Path) -> None:
         self._observers: list[Callable[[Goal, builtins.list[GoalHistoryEntry]], None]] = []
         self._lock = RLock()
         self._memory_cache: _Memory | None = None
@@ -124,7 +119,7 @@ class GoalStore:
         memory.latest.pop(conversation_id, None)
 
     def _now(self) -> str:
-        return self._clock().astimezone(timezone.utc).isoformat()
+        return datetime.now(timezone.utc).isoformat()
 
     def _notify(self, goal: Goal, entries: builtins.list[GoalHistoryEntry]) -> None:
         for observer in tuple(self._observers):
@@ -317,9 +312,10 @@ class GoalStore:
         at = self._now()
         if isinstance(picked, ScheduleChoice):
             at = utc_timestamp(picked.at)
-            if datetime.fromisoformat(at) <= self._clock():
+            now = datetime.now(timezone.utc)
+            if datetime.fromisoformat(at) <= now:
                 raise ValueError(
-                    f"The time must be in the future. It is now {local_time(self._clock())}. "
+                    f"The time must be in the future. It is now {local_time(now)}. "
                     "Use continue to run again right away."
                 )
 

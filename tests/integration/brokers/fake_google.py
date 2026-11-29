@@ -17,7 +17,7 @@ from aiohttp.test_utils import TestServer
 from brokering import OPERATIONS_BY_GROUP
 from tests.integration.brokering.broker_process import BrokerProcess, running_broker
 
-MODULE = "brokers._google_workspace_broker"
+MODULE = "tests.integration.brokers.fake_google_broker"
 
 
 @dataclass
@@ -235,7 +235,7 @@ async def google_broker(
     grants = set().union(*(OPERATIONS_BY_GROUP[group] for group in groups))
     async with running_broker(MODULE, tmp_path, grants=grants, env={
         "OAUTH_ACCESS_TOKEN": "access-token", "OAUTH_SCOPES": scopes,
-        "DOWNLOADS_DIR": str(tmp_path / "downloads"), "GOOGLE_API_ROOT_URL": root_url,
+        "DOWNLOADS_DIR": str(tmp_path / "downloads"), "FAKE_GOOGLE_ROOT_URL": root_url,
     }) as broker:
         yield broker
 

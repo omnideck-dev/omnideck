@@ -28,7 +28,7 @@ _OAUTH_ENV_VARS = (
 
 @asynccontextmanager
 async def create_session(
-    connection_fields: dict[str, str], downloads_dir: Path, api_root_url: str | None = None,
+    connection_fields: dict[str, str], downloads_dir: Path,
 ) -> AsyncIterator[VerbDispatcher]:
     """No expiry/refresh secret: the supervisor handles renewal before dispatch.
 
@@ -41,7 +41,7 @@ async def create_session(
     )
     # API clients build request-local services; no persistent transport to retire.
     yield VerbDispatcher(
-        creds, operation_grants=frozenset(), downloads_dir=downloads_dir, api_root_url=api_root_url,
+        creds, operation_grants=frozenset(), downloads_dir=downloads_dir,
     )
 
 
@@ -49,11 +49,10 @@ async def _run() -> None:
     socket_path = Path(env_required("BROKER_SOCKET"))
     grants = operation_grants_from_env(env_required("OPERATION_GRANTS"))
     downloads_dir = Path(env_required("DOWNLOADS_DIR"))
-    api_root_url = os.environ.get("GOOGLE_API_ROOT_URL") or None
     connection_fields = capture_connection_fields(_OAUTH_ENV_VARS)
     await run_integration_broker(
         socket_path, connection_fields, grants,
-        lambda candidate_fields: create_session(candidate_fields, downloads_dir, api_root_url),
+        lambda candidate_fields: create_session(candidate_fields, downloads_dir),
     )
 
 def main() -> None:

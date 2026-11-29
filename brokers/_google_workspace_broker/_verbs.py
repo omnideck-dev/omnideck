@@ -35,7 +35,6 @@ class VerbDispatcher:
         *,
         operation_grants: OperationGrants,
         downloads_dir: Path,
-        api_root_url: str | None = None,
     ) -> None:
         self._creds = creds
         self._operation_grants = operation_grants
@@ -51,19 +50,19 @@ class VerbDispatcher:
             "https://www.googleapis.com/auth/drive.readonly",
             "https://www.googleapis.com/auth/drive.file",
         }:
-            self._drive = DriveClient(creds, api_root_url=api_root_url)
+            self._drive = DriveClient(creds)
         if scopes & {
             "https://www.googleapis.com/auth/calendar.readonly",
             "https://www.googleapis.com/auth/calendar.events",
         }:
-            self._calendar = CalendarClient(creds, api_root_url=api_root_url)
+            self._calendar = CalendarClient(creds)
         if scopes & {
             "https://www.googleapis.com/auth/gmail.readonly",
             "https://www.googleapis.com/auth/gmail.modify",
         }:
-            self._gmail = GmailClient(creds, api_root_url=api_root_url)
+            self._gmail = GmailClient(creds)
         if "https://www.googleapis.com/auth/contacts.readonly" in scopes:
-            self._contacts = ContactsClient(creds, api_root_url=api_root_url)
+            self._contacts = ContactsClient(creds)
 
         self._handlers: dict[str, OperationHandler] = {}
         if self._drive is not None:

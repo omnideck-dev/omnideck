@@ -17,12 +17,11 @@ logger = logging.getLogger(__name__)
 class CalendarClient:
     """Thin wrapper around the Calendar v3 API."""
 
-    def __init__(self, creds: Credentials, *, api_root_url: str | None = None) -> None:
+    def __init__(self, creds: Credentials) -> None:
         self._creds = creds
-        self._api_root_url = api_root_url
 
     def _service(self):
-        return build_service("calendar", "v3", self._creds, self._api_root_url)
+        return build_service("calendar", "v3", self._creds)
 
     def list_calendars(self) -> list[dict[str, Any]]:
         """List all calendar entries visible to the user."""

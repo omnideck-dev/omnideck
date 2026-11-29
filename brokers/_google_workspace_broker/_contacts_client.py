@@ -17,12 +17,11 @@ _PERSON_FIELDS = "names,emailAddresses,phoneNumbers,organizations"
 class ContactsClient:
     """Thin wrapper around the People API v1."""
 
-    def __init__(self, creds: Credentials, *, api_root_url: str | None = None) -> None:
+    def __init__(self, creds: Credentials) -> None:
         self._creds = creds
-        self._api_root_url = api_root_url
 
     def _service(self):  # noqa: ANN202
-        return build_service("people", "v1", self._creds, self._api_root_url)
+        return build_service("people", "v1", self._creds)
 
     def list_contacts(self, limit: int = 50) -> list[dict[str, Any]]:
         """List the user's contacts."""
