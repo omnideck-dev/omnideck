@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable
 
 from brokering import BrokerConnectionData
-from brokering import OAuthStorage, PersistentOAuthProvider, mcp_http_client
+from mcp_protocol import OAuthStorage, PersistentOAuthProvider, mcp_http_client
 
 
 async def refresh_mcp_authorization(

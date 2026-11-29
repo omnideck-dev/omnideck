@@ -10,7 +10,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 from pydantic import AnyUrl
 
-from brokering import MCPRequestError, OAuthStorage, PersistentOAuthProvider, discover, mcp_error_boundary, mcp_http_client, validated_address
+from mcp_protocol import MCPRequestError, OAuthStorage, PersistentOAuthProvider, discover, mcp_error_boundary, mcp_http_client, validated_address
 from .._callback import OAuthCallbackError
 from .._models import BrowserAuthorization, PreparedConnection, SetupError
 

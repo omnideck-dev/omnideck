@@ -2,8 +2,8 @@
 
 from mcp.server import MCPServer
 
-from tests.integration.brokering.mcp.fixtures import mcp_broker
-from tests.integration.brokering.mcp.test_sdk_transport import serve_sdk
+from tests.integration.mcp_protocol.fixtures import mcp_broker
+from tests.integration.mcp_protocol.test_sdk_transport import serve_sdk
 
 
 async def test_discovery_grants_revocation_and_error_results(tmp_path):

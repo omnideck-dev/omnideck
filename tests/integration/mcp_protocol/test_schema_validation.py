@@ -2,13 +2,14 @@
 
 import json
 
-from brokering import CUSTOM_MCP, IntegrationCatalogEntry, call_supervisor, parse_discovered_operations
+from brokering import CUSTOM_MCP, IntegrationCatalogEntry, call_supervisor
+from mcp_protocol import parse_discovered_operations
 from supervisor import Supervisor
 from integrations import IntegrationConnection, IntegrationService
 from tools import connection_tools
 from tests.integration.brokering.broker_process import rpc
-from tests.integration.brokering.mcp.fixtures import authorization_server
-from tests.integration.brokering.mcp.test_oauth_lifecycle import discovered
+from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.integration.mcp_protocol.test_oauth_lifecycle import discovered
 
 
 async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect_and_restart(tmp_path):

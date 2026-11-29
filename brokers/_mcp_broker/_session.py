@@ -9,7 +9,7 @@ from typing import Any
 from brokering import CredentialRejected
 from brokering import RpcError
 from brokering import BrokerSessionSlot
-from brokering import MCPRequestError, connect, discover
+from mcp_protocol import MCPRequestError, connect, discover
 from ._client import MCPDispatcher
 
 

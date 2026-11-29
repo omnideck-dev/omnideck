@@ -2,7 +2,7 @@ import json
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
-from brokering import parse_discovered_operations
+from mcp_protocol import parse_discovered_operations
 from integrations import IntegrationConnection
 from tools import connection_tools
 

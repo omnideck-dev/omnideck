@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from tests.integration.brokering.mcp.fixtures import mcp_broker
+from tests.integration.mcp_protocol.fixtures import mcp_broker
 
 GRANTS = ["mcp.drop", "mcp.hold", "mcp.quick"]
 

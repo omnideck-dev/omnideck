@@ -47,7 +47,7 @@ from brokering import OperationGrants, normalize_operation_grants
 from supervisor._crypto import DecryptError
 from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._operation_metadata import bind_mcp_catalog, connection_operations
-from brokering import DiscoveredOperation
+from mcp_protocol import DiscoveredOperation
 from supervisor._mcp_refresh import refresh_mcp_authorization
 from supervisor._google_refresh import GOOGLE_TOKEN_ENDPOINTS, refresh_google_authorization
 from supervisor._spawn import BrokerHandle, BrokerSpawnError, connection_fields, spawn_broker
@@ -275,7 +275,7 @@ class BrokerManager:
         which also contains tokens. The existing credential transaction remains
         the sole owner of replacing this registration after successful consent.
         """
-        from brokering import OAuthStorage
+        from mcp_protocol import OAuthStorage
 
         record = self._registry.get(connection_id)
         if record is None:

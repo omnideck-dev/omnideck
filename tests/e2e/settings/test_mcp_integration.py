@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.pages import SettingsPage
-from tests.integration.brokering.mcp.fixtures import authorization_server
+from tests.integration.mcp_protocol.fixtures import authorization_server
 
 
 @pytest.fixture

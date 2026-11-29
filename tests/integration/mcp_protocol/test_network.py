@@ -9,7 +9,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import mcp_http_client, validated_address
+from mcp_protocol import mcp_http_client, validated_address
 
 
 @pytest.mark.parametrize("url", ["ftp://example.com/mcp", "https://user:secret@example.com/mcp", "https://example.com/mcp#fragment"])

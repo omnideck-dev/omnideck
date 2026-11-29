@@ -50,7 +50,7 @@ from brokering import RpcError
 from brokering import BrokerConnectionData
 from brokering import OperationGrants
 from brokering import operation_descriptors
-from brokering import DiscoveredOperation, parse_discovered_operations
+from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 from supervisor._manager import BrokerManager
 from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._types import IntegrationConnectionMeta

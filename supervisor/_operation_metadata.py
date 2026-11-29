@@ -5,7 +5,7 @@ import json
 
 from brokering import CatalogEntry
 from brokering import BrokerConnectionData
-from brokering import DiscoveredOperation
+from mcp_protocol import DiscoveredOperation
 
 
 def catalog_digest(operations: tuple[DiscoveredOperation, ...]) -> str:

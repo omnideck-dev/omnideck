@@ -3,9 +3,9 @@
 import pytest
 from mcp.server import MCPServer
 
-from brokering import MCPRequestError, discover
-from tests.integration.brokering.mcp.fixtures import mcp_broker
-from tests.integration.brokering.mcp.test_sdk_transport import serve_sdk
+from mcp_protocol import MCPRequestError, discover
+from tests.integration.mcp_protocol.fixtures import mcp_broker
+from tests.integration.mcp_protocol.test_sdk_transport import serve_sdk
 
 
 @pytest.mark.parametrize("size,code", [

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from brokering import parse_discovered_operations
+from mcp_protocol import parse_discovered_operations
 from integrations import IntegrationConnection, IntegrationService
 from tests.unit.agent_core._execution_inputs import call_tool
 from tools import connection_tools

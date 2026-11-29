@@ -5,9 +5,9 @@ from urllib.parse import parse_qs, urlsplit
 import httpx2
 import pytest
 
-from brokering import OAuthStorage, PersistentOAuthProvider
-from tests.integration.brokering.mcp.fixtures import authorization_server
-from tests.integration.brokering.mcp.test_sdk_oauth import provider_for
+from mcp_protocol import OAuthStorage, PersistentOAuthProvider
+from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.integration.mcp_protocol.test_sdk_oauth import provider_for
 
 
 async def test_explicit_scope_ceiling_survives_sdk_discovery():

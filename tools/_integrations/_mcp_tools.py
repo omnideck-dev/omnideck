@@ -8,7 +8,7 @@ from typing import Any
 
 from tool_schemas import SchemaTool
 from integrations import IntegrationConnection
-from brokering import DiscoveredOperation
+from mcp_protocol import DiscoveredOperation
 
 
 def build_mcp_tool(

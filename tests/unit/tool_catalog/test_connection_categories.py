@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from agents import AgentProfile
-from brokering import parse_discovered_operations
+from mcp_protocol import parse_discovered_operations
 from integrations import IntegrationConnection
 from skills import SkillRecord
 from tools import connection_tools

@@ -5,7 +5,7 @@ import asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from tests.integration.brokering.mcp.fixtures import mcp_broker
+from tests.integration.mcp_protocol.fixtures import mcp_broker
 
 
 def text(frame):

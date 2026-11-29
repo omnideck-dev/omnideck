@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import uuid4
 
 from brokering import OperationGrants
-from brokering import DiscoveredOperation
+from mcp_protocol import DiscoveredOperation
 from supervisor._spawn import BrokerHandle
 from supervisor._types import ConnectionMeta, IntegrationConnectionMeta
 

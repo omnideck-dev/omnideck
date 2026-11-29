@@ -8,11 +8,12 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from brokering import CUSTOM_MCP, IntegrationCatalogEntry, IntegrationError, OAuthStorage, PersistentOAuthProvider, SupervisorError, call_broker, call_supervisor, discover, mcp_http_client
+from brokering import CUSTOM_MCP, IntegrationCatalogEntry, IntegrationError, SupervisorError, call_broker, call_supervisor
+from mcp_protocol import OAuthStorage, PersistentOAuthProvider, discover, mcp_http_client
 from supervisor import Supervisor
 from tests.integration.brokering.broker_process import rpc
-from tests.integration.brokering.mcp.fixtures import authorization_server as run_authorization_server
-from tests.integration.brokering.mcp.test_sdk_oauth import provider_for
+from tests.integration.mcp_protocol.fixtures import authorization_server as run_authorization_server
+from tests.integration.mcp_protocol.test_sdk_oauth import provider_for
 
 SECRETS = ("fixture-access", "fixture-refresh", "rotated-refresh", "renewed")
 

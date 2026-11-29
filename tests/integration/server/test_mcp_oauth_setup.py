@@ -12,8 +12,8 @@ from brokering import call_broker, call_supervisor
 from supervisor import Supervisor
 from brokering import CUSTOM_MCP, SLACK_MCP
 
-from tests.integration.brokering.mcp.fixtures import authorization_server
-from tests.integration.brokering.mcp.test_sdk_transport import serve_sdk
+from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.integration.mcp_protocol.test_sdk_transport import serve_sdk
 from tests.unit.server.support import FakeSupervisor
 
 MCP = "/api/integrations/mcp"

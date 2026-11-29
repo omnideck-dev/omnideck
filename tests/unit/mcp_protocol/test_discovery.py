@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from tool_schemas import SchemaTool
-from brokering import discover, parse_discovered_operations
+from mcp_protocol import discover, parse_discovered_operations
 
 MAX_CATALOG_BYTES = 1024 * 1024
 

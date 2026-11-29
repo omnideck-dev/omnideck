@@ -11,7 +11,7 @@ from typing import Any, Literal, TypeAlias
 from pydantic import BaseModel, field_serializer, field_validator
 
 from brokering import OperationGrants
-from brokering import DiscoveredOperation, parse_discovered_operations
+from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 
 
 @dataclass(frozen=True)

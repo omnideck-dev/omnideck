@@ -12,8 +12,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import MCPRequestError, mcp_error_boundary, mcp_http_client
-from tests.integration.brokering.mcp.fixtures import mcp_broker
+from mcp_protocol import MCPRequestError, mcp_error_boundary, mcp_http_client
+from tests.integration.mcp_protocol.fixtures import mcp_broker
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 

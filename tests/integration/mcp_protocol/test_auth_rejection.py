@@ -4,7 +4,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import MCPRequestError, mcp_http_client
+from mcp_protocol import MCPRequestError, mcp_http_client
 
 
 @pytest.mark.parametrize('method,status,challenge,renew', [

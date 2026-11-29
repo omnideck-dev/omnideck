@@ -12,7 +12,7 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
         import pytest
 
         pytest.skip("requires isolated root container and disposable /var/lib/omnideck")
-    from brokering import parse_discovered_operations
+    from mcp_protocol import parse_discovered_operations
     from migrations import bootstrap
     from tests.unit.migrations.support import MIGRATION_NAMES
 

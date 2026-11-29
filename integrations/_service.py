@@ -9,7 +9,7 @@ from typing import Any
 from brokering import call_broker, call_supervisor
 from brokering import IntegrationError
 from brokering import operation_for_id
-from brokering import mcp_operation_id
+from mcp_protocol import mcp_operation_id
 from brokering import SupervisorError
 
 

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from brokering import OperationGrants
 from integrations._service import IntegrationService
-from brokering import DiscoveredOperation, parse_discovered_operations
+from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 
 logger = logging.getLogger(__name__)
 

@@ -16,7 +16,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAu
 from pydantic import AnyUrl
 
 from tests.integration.server.oauth_callback_fixture import listen_for_oauth
-from tests.integration.brokering.mcp.fixtures import authorization_server as run_authorization_server
+from tests.integration.mcp_protocol.fixtures import authorization_server as run_authorization_server
 
 
 @dataclass
