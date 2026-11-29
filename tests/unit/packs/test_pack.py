@@ -180,6 +180,13 @@ def test_build_skill_pack_missing_skill_raises(skills):
 
 
 @pytest.mark.unit
+def test_skill_pack_leaves_out_legacy_and_connection_categories(skills):
+    skills.save(_skill(tool_categories=["coding", "email", "mcp", "integration:abc"]))
+    pack = build_skill_pack("coder", skills=skills)
+    assert pack.skills[0].tool_categories == ["coding"]
+
+
+@pytest.mark.unit
 def test_build_skill_pack_packs_single_skill(skills):
     skills.save(_skill())
     pack = build_skill_pack("coder", skills=skills)

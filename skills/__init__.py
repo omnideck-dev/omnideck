@@ -7,6 +7,7 @@ tools belongs to the tool catalog, which sits above this package.
 from ._policy import (
     SESSION_GOAL_SKILL_ID,
     grants_restricted_tool_category,
+    is_legacy_tool_category,
     is_reserved_skill_id,
     is_restricted_tool_category,
     strip_reserved_skills,
@@ -20,6 +21,7 @@ __all__ = [
     "SkillRecord",
     "SkillStore",
     "grants_restricted_tool_category",
+    "is_legacy_tool_category",
     "is_reserved_skill_id",
     "is_restricted_tool_category",
     "make_list_skills_tool",

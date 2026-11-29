@@ -27,7 +27,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, field_validator
 
 from agents import AgentProfile, AgentProfileStore, ProfileLookup
-from skills import SkillLookup, SkillRecord, SkillStore, grants_restricted_tool_category, is_reserved_skill_id
+from skills import SkillLookup, SkillRecord, SkillStore, grants_restricted_tool_category, is_legacy_tool_category, is_reserved_skill_id
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +38,7 @@ PACK_VERSION = 1
 def _portable_categories(categories: list[str]) -> list[str]:
     # Connection identities are local authority, not portable permissions.
     # Neither old broad grants nor same-ID connections may attach on import.
-    from migrations import LEGACY
-
-    return [cid for cid in categories if not cid.startswith("integration:") and cid not in LEGACY]
+    return [cid for cid in categories if not cid.startswith("integration:") and not is_legacy_tool_category(cid)]
 
 # Profile fields that only make sense next to the provider and model they were
 # tuned for. Cleared from an export that leaves the provider and model behind,
