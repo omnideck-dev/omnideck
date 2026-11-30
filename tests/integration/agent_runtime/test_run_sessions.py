@@ -52,7 +52,7 @@ async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(h
     assert records[-1].event.payload.type == "turn_end"
     assert sum(r.event.payload.type == "turn_end" for r in records) == 1
     assert h.manager.get(handle.run_id) is None
-    assert handle._session.executions == {}
+    assert handle._session.executions.running == {}
     history = await h.manager.conversations.get_or_create_conversation("detached")
     assert history._observers == []
 
@@ -94,7 +94,7 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
     assert sorted(r.usage.prompt_tokens for _, r in result.executions) == [20, 20]
     assert [a.path for a in result.artifacts] == [str(path)]
     assert path.read_text() == "artifact proof"
-    assert handle._session.executions == {}
+    assert handle._session.executions.running == {}
 
 
 async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness, monkeypatch):
@@ -155,7 +155,7 @@ async def test_routine_cancellation_stops_owned_agent_and_releases_session_resou
     assert (await handle.wait()).status == "stopped"
     assert h.manager.active_for_conversation(stored.conversation_id) is None
     assert h.exited_conversations == [stored.conversation_id]
-    assert handle._session.executions == {}
+    assert handle._session.executions.running == {}
     assert handle._session.history._observers == []
     events = h.files.load_events(stored.conversation_id)
     assert events[-1]["type"] == "agent_completed" and events[-1]["status"] == "stopped"
@@ -179,5 +179,5 @@ async def test_cancellation_before_task_scheduling_does_not_leak_admission(harne
     result = await handle.wait()
     assert result.status == "stopped"
     assert h.manager.active_for_conversation("early-cancel") is None
-    assert handle._session.executions == {}
+    assert handle._session.executions.running == {}
     assert [r.event.payload.type async for r in handle.events()] == ["turn_end"]

@@ -192,8 +192,8 @@ async def test_child_completion_waits_for_browser_cleanup(browsers):
         await asyncio.wait_for(child_browser.closing.wait(), 5)
         assert item.runtime.get(handle.run_id) is not None
         assert not any(record.event.payload.type == "agent_completed" and
-                       record.event.agent_id == child_context.execution_id for record in handle._session.records)
-        assert not any(record.event.payload.type == "turn_end" for record in handle._session.records)
+                       record.event.agent_id == child_context.execution_id for record in handle._session.events.records)
+        assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
     finally:
         child_browser.allow_close.set()
         result = await asyncio.wait_for(handle.wait(), 5)

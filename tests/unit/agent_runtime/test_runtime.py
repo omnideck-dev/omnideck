@@ -68,7 +68,7 @@ class CallbackRunner:
         request: AgentRunRequest,
         session: RunSession,
     ) -> ExecutionResult:
-        await self._callback(request, session.add_event, session.stop_event)
+        await self._callback(request, session.events.add_event, session.stop_event)
         return ExecutionResult("success")
 
 
@@ -90,7 +90,7 @@ class ControlledRunner:
         session: RunSession,
     ) -> ExecutionResult:
         """Capture manager-owned controls and wait for test release."""
-        emit = session.add_event
+        emit = session.events.add_event
         stop_event = session.stop_event
         assert request.profile_id == "profile-1"
         assert request.conversation_id

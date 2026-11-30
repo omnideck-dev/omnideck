@@ -89,6 +89,7 @@ class AgentRunner:
             return await self.execute(
                 session=session,
                 context=session.root_context,
+                history=session.history,
                 profile=profile,
                 message=request.message,
                 instruction=instruction,
@@ -101,7 +102,7 @@ class AgentRunner:
             raise
         except Exception as exc:
             logger.exception("Failed to prepare root agent for '%s'", request.conversation_id)
-            session.add_event(
+            session.events.add_event(
                 AgentEvent(
                     payload=ErrorPayload(
                         type="error",
@@ -116,6 +117,7 @@ class AgentRunner:
         *,
         session: RunSession,
         context: ExecutionContext,
+        history: ConversationHistory | None,
         profile: AgentProfile,
         message: str,
         instruction: str | None = None,
@@ -125,8 +127,6 @@ class AgentRunner:
     ) -> ExecutionResult:
         """Use explicit session-owned identity, controls, history, and event delivery."""
         prepared = None
-        child_history = None
-        history = None
         cancelled = False
         started = False
         result = ExecutionResult("error", error="Execution did not complete")
@@ -142,13 +142,6 @@ class AgentRunner:
                 connections=session.integration_connections,
             )
             agent = prepared.agent
-            history = session.history
-            if context.parent is not None:
-                child_history = ConversationHistory(
-                    conversation_id=session.conversation_id, agent_id=context.execution_id
-                )
-                history = child_history
-                session.subscribe(history.add_event)
             if history is None or session.conversation is None:
                 raise RuntimeError("RunSession has no prepared history")
             history.set_system_message(prepared.system_prompt)
@@ -243,9 +236,7 @@ class AgentRunner:
                     type="agent_completed", agent_id=context.execution_id, agent_name=context.agent_name,
                     status=result.status,
                 )))
-            session.finish_execution(context, result)
-            if child_history is not None:
-                session.unsubscribe(child_history.add_event)
+            session.executions.finish(context, result)
             if (
                 policy.persist_skills
                 and not cancelled
@@ -266,19 +257,20 @@ class AgentRunner:
         profile: str,
         agent_name: str,
     ) -> str:
-        session.require_parent(parent)
+        session.executions.require_parent(parent)
         parent.control.check_stop()
         agent_profile = self._factory.profiles.get(profile)
         if agent_profile is None:
             return f"Agent profile '{profile}' not found. Call list_agent_profiles() to see available profiles."
         if not agent_profile.enabled:
             return f"Agent profile '{profile}' is disabled and cannot be used by spawn_agent. Call list_agent_profiles() to see available profiles."
-        child = session.create_child(parent, agent_name or profile_agent_name(agent_profile))
+        child, history = session.executions.create_child(parent, agent_name or profile_agent_name(agent_profile))
         correlation_id = uuid4().hex
         parent.publish(AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id)))
         result = await self.execute(
             session=session,
             context=child,
+            history=history,
             profile=agent_profile,
             message=instructions,
             correlation_id=correlation_id,

@@ -60,10 +60,10 @@ class RunHandle:
         return self._session.snapshot()
 
     def events(self, after_seq: int = 0) -> AsyncGenerator[SequencedEvent, None]:
-        return self._session.events(after_seq)
+        return self._session.events.stream(after_seq)
 
     def sequence_for_event(self, event_id: str) -> int | None:
-        return self._session.event_sequences.get(event_id)
+        return self._session.events.sequence(event_id)
 
     async def wait(self) -> RunResult:
         task = self._session.task
@@ -261,9 +261,9 @@ class AgentRuntime:
         logger.exception("Agent run failed: %s", session.run_id)
         if not any(
             isinstance(record.event.payload, ErrorPayload) and record.event.depth in (None, 0)
-            for record in session.records
+            for record in session.events.records
         ):
-            session.add_event(
+            session.events.add_event(
                 AgentEvent(
                     payload=ErrorPayload(
                         type="error",

@@ -3,7 +3,8 @@
 from ._runtime import (
     AgentRuntime, AgentRuntimeClosedError, AttachmentsWhileRunningError, RunConflictError, RunExecutor, RunHandle,
 )
-from ._session import RunSession, InvalidRunCursorError
+from ._session import RunSession
+from ._run_events import InvalidRunCursorError
 from ._extensions import RunExtension
 from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment, RunPolicy, RunResult, RunSnapshot, SequencedEvent
 from ._factory import AgentFactory, ProfileUnavailableError

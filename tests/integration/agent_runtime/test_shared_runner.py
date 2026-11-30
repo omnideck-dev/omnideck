@@ -32,11 +32,11 @@ class ObservedFakeProvider(WrappedProvider):
         context = get_execution_context()
         session = self.runtime._runs_by_id[context.run_id]
         self.sessions[context.run_id] = session
-        owner = session.executions[context.execution_id]
+        owner = session.executions.running[context.execution_id]
         assert owner.run_id == context.run_id
         assert owner.parent is context.parent
         if context.parent is not None:
-            assert context.parent.execution_id in session.executions
+            assert context.parent.execution_id in session.executions.running
         for tool in kwargs.get("tools", []):
             if tool.__name__ == "spawn_agent":
                 self.spawn_tools[kwargs["model"]] = tool

@@ -26,7 +26,7 @@ class WorkingRunner:
         await self.release.wait()
         if self.read_before_end:
             for message in session.root_context.control.drain_nudges():
-                session.add_event(AgentEvent(payload=message))
+                session.events.add_event(AgentEvent(payload=message))
         if self.outcome == "error":
             raise RuntimeError("provider failed")
         return ExecutionResult("success")
@@ -37,7 +37,7 @@ def request(message="hello", attachments=None):
 
 
 def payloads(handle, kind):
-    return [record.event.payload for record in handle._session.records if record.event.payload.type == kind]
+    return [record.event.payload for record in handle._session.events.records if record.event.payload.type == kind]
 
 
 async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_works(stores):
@@ -117,7 +117,7 @@ async def test_run_end_returns_every_unread_message(ending, stores):
         assert result.status == ("stopped" if ending == "stop" else "error")
         returned = payloads(handle, "nudge_removed")
         assert [(p.nudge_id, p.reason) for p in returned] == [(first.nudge_id, "returned"), (second.nudge_id, "returned")]
-        types = [record.event.payload.type for record in handle._session.records]
+        types = [record.event.payload.type for record in handle._session.events.records]
         assert types[-1] == "turn_end"
     finally:
         runner.release.set()

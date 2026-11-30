@@ -45,7 +45,7 @@ def _assert_released(runtime, handle):
     assert runtime.get(handle.run_id) is None
     assert runtime.active_for_conversation(handle.conversation_id) is None
     assert not runtime.conversations._leases[handle.conversation_id]
-    assert handle._session.executions == {}
+    assert handle._session.executions.running == {}
     history = handle._session.history
     if history is not None:
         assert history._observers == []
@@ -375,7 +375,7 @@ async def test_forced_shutdown_awaits_cancellation_of_pending_event_writers(harn
         assert {await asyncio.wait_for(cancelled.get(), 5) for _ in range(2)} == pending_types
         assert not close_task.done()
         assert not finished
-        assert not any(record.event.payload.type == "turn_end" for record in handle._session.records)
+        assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
         release_cleanup.set()
         await asyncio.wait_for(close_task, 5)
         assert finished == pending_types

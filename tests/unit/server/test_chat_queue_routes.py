@@ -28,7 +28,7 @@ class WorkingRunner:
         self.release = asyncio.Event()
 
     async def run(self, request, session):
-        session.add_event(AgentEvent(payload=UserMessagePayload(
+        session.events.add_event(AgentEvent(payload=UserMessagePayload(
             type="user_message", content=request.message, context=list(request.context),
         )))
         self.started.set()
