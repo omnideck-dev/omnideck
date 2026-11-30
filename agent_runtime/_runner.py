@@ -6,7 +6,7 @@ import asyncio
 import logging
 from contextlib import AsyncExitStack
 from functools import partial
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
 
@@ -62,9 +62,7 @@ class AgentRunner:
         container_home: Path,
         max_parallel_tools: int,
         spill_dir: Path,
-        executor: Callable[[], AgentExecutor] = AgentExecutor,
     ) -> None:
-        self._executor = executor
         self._factory = factory
         self._files = conversation_files
         self._settings = settings
@@ -207,7 +205,7 @@ class AgentRunner:
                             model_text=session.request.model_text if is_root else None,
                         )
                     )
-                result = await self._executor().execute(
+                result = await AgentExecutor().execute(
                     history=history,
                     agent=agent,
                     capabilities=prepared.capabilities,

@@ -6,7 +6,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 
 from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
@@ -14,6 +13,7 @@ from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
 from settings import SettingsFile
 from skills import SkillStore
+from providers import FakeProvider
 from tools import MemoryStore
 from tool_catalog import ToolCategory
 from tests.fake_profiles import any_profile
@@ -51,14 +51,16 @@ def fixed_categories(categories: dict[str, ToolCategory] | None = None) -> Calla
 
 def make_factory(
     stores: Stores, categories: dict[str, ToolCategory] | None = None, base_tools: Sequence[Callable[..., Any]] = (),
+    provider: FakeProvider | None = None,
 ) -> AgentFactory:
+    provider = provider if provider is not None else FakeProvider()
     return AgentFactory(
         profiles=stores.profiles,
         skills=stores.skills,
         tool_categories=fixed_categories(categories),
         base_tools=base_tools,
         memory=MemoryStore(stores.files.root.parent / "memory.json"),
-        get_provider=lambda _: MagicMock(),
+        get_provider=lambda _: provider,
     )
 
 

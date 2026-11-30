@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -18,9 +17,11 @@ from events import (
     ErrorPayload,
     StopRequestedError,
 )
-from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
 from skills import SkillRecord
+from tool_catalog import ToolCategory
 from tool_schemas import Skill
+from tests.e2e._protocol import call_tool, model_script, model_tool, provider_fail, say, spawn
+from tests.recording_provider import RecordingProvider
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
 
 
@@ -39,40 +40,33 @@ class _Browser:
         pass
 
 
-async def _succeed(**_kwargs: Any) -> ExecutionResult:
-    return ExecutionResult("success")
-
-
-def _runtime(stores: Stores, execute=_succeed, *, browser: _Browser | None = None, extensions=()) -> AgentRuntime:
-    class _Executor:
-        async def execute(self, **kwargs: Any) -> ExecutionResult:
-            return await execute(**kwargs)
-
+def _runtime(
+    stores: Stores, *, provider: RecordingProvider | None = None, browser: _Browser | None = None, extensions=(),
+    base_tools=(), categories=None,
+) -> AgentRuntime:
     browser = browser if browser is not None else _Browser()
-    runner = make_runner(stores, browser_runtime=browser, executor=_Executor)
+    factory = make_factory(
+        stores, categories, base_tools=base_tools, provider=provider if provider is not None else RecordingProvider(),
+    )
+    runner = make_runner(stores, browser_runtime=browser, factory=factory)
     return make_runtime(
-        runner, stores, resolve_profile=make_factory(stores).resolve_profile, browser_runtime=browser,
-        extensions=extensions,
+        runner, stores, resolve_profile=factory.resolve_profile, browser_runtime=browser, extensions=extensions,
     )
 
 
-def _content(content: str, thinking: str | None = None) -> AgentEvent:
-    return AgentEvent.model_validate({"payload": {"type": "content", "content": content, "thinking": thinking}})
-
-
-def _request(conversation_id: str, attachments=None) -> AgentRunRequest:
+def _request(conversation_id: str, attachments=None, message: str = "hello") -> AgentRunRequest:
     return AgentRunRequest(
         conversation_id=conversation_id,
-        message="hello",
+        message=message,
         attachments=attachments,
         profile_id="profile-1",
     )
 
 
-async def _run(stores: Stores, conversation_id: str, execute=_succeed, **options: Any) -> list[AgentEvent]:
-    runtime = _runtime(stores, execute, **options)
+async def _run(stores: Stores, conversation_id: str, message: str = "hello", **options: Any) -> list[AgentEvent]:
+    runtime = _runtime(stores, **options)
     try:
-        handle = await runtime.start(_request(conversation_id))
+        handle = await runtime.start(_request(conversation_id, message=message))
         return [record.event async for record in handle.events()]
     finally:
         await runtime.close()
@@ -172,12 +166,7 @@ async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
 
 async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
     """A ToolLoopError keeps its specific error and one scope-owned turn_end."""
-
-    async def _failing_execute(*, context: ExecutionContext, **_kwargs: Any) -> None:
-        context.publish(AgentEvent(payload=ErrorPayload(type="error", message="usage limit reached")))
-        raise ToolLoopError("usage limit reached")
-
-    seen = await _run(stores, "runner-tool-failure", _failing_execute)
+    seen = await _run(stores, "runner-tool-failure", provider_fail("usage limit reached"))
     errors = [event for event in seen if event.payload.type == "error"]
 
     assert len(errors) == 1
@@ -187,22 +176,17 @@ async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
 
 async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
     """Runner delivery includes nested agent events without duplicates."""
+    child = model_script({"thinking": "hidden", "content": "secret"})
+    prompt = model_script(
+        {"content": "one", "tool_calls": [model_tool("spawn_agent", instructions=child, profile="profile-1",
+                                                     agent_name="NESTED")]},
+        {"content": "two"},
+    )
 
-    async def _fake_tool_loop(*, context: ExecutionContext, **_kwargs: Any) -> ExecutionResult:
-        context.publish(_content("one"))
-        await asyncio.sleep(0)
-        nested = ExecutionContext(
-            execution_id=f"{context.execution_id}.nested", agent_name="nested",
-            conversation_id=context.conversation_id, run_id=context.run_id, event_sink=context.event_sink,
-            control=context.control, parent=context,
-        )
-        nested.publish(_content("secret", thinking="hidden"))
-        return ExecutionResult("success")
-
-    seen = await _run(stores, "runner-event-order", _fake_tool_loop)
+    seen = await _run(stores, "runner-event-order", prompt)
 
     content = [(event.payload.content, event.payload.thinking) for event in seen if event.payload.type == "content"]
-    assert content == [("one", None), ("secret", "hidden")]
+    assert content == [("one", None), (None, "hidden"), ("secret", None), ("two", None)]
     completed_indexes = [index for index, event in enumerate(seen) if isinstance(event.payload, AgentCompletedPayload)]
     assert completed_indexes[-1] < len(seen) - 1
     assert seen[-1].payload.type == "turn_end"
@@ -220,12 +204,24 @@ async def test_runner_prepares_browser_from_agent_profile(stores) -> None:
 
 async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     """A stopped root records stopped completion before terminal delivery."""
+    reached, release = asyncio.Event(), asyncio.Event()
 
-    async def _stopped_tool_loop(*, context: ExecutionContext, **_kwargs: Any) -> None:
-        context.publish(_content("partial"))
-        raise StopRequestedError
+    async def pause() -> str:
+        """Wait until the test has asked the run to stop."""
+        reached.set()
+        await release.wait()
+        return "released"
 
-    seen = await _run(stores, "runner-stop-order", _stopped_tool_loop)
+    prompt = model_script({"content": "partial", "tool_calls": [model_tool("pause")]}, {"content": "never"})
+    runtime = _runtime(stores, base_tools=[pause])
+    try:
+        handle = await runtime.start(_request("runner-stop-order", message=prompt))
+        await asyncio.wait_for(reached.wait(), 5)
+        handle.stop()
+        release.set()
+        seen = [record.event async for record in handle.events()]
+    finally:
+        await runtime.close()
     root_completed = [
         event
         for event in seen
@@ -235,6 +231,7 @@ async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     assert root_completed[-1].payload.status == "stopped"
     assert seen.index(root_completed[-1]) < len(seen) - 1
     assert seen[-1].payload.type == "turn_end"
+    assert not any(event.payload.type == "content" and event.payload.content == "never" for event in seen)
 
 
 class _Extension:
@@ -263,13 +260,13 @@ def _skill():
                  tools=[check_the_calendar])
 
 
-async def _run_with(stores: Stores, conversation_id: str, extension: _Extension, execute=None):
-    async def default_execute(**kwargs):
-        return ExecutionResult("success", output="done")
-
-    runtime = _runtime(stores, execute or default_execute, extensions=[extension])
+async def _run_with(
+    stores: Stores, conversation_id: str, extension: _Extension, message: str = "hello",
+    provider: RecordingProvider | None = None,
+):
+    runtime = _runtime(stores, provider=provider, extensions=[extension])
     try:
-        handle = await runtime.start(_request(conversation_id))
+        handle = await runtime.start(_request(conversation_id, message=message))
         result = await handle.wait()
         return result, [record.event async for record in handle.events()]
     finally:
@@ -284,16 +281,11 @@ async def test_run_with_no_extensions_works_as_before(stores) -> None:
 
 async def test_before_run_adds_tools_and_opening_events(stores) -> None:
     opening = AgentEvent(payload=ErrorPayload(type="error", message="Opened"), model_text="The calendar changed.")
-    tools: list[set[str]] = []
-
-    async def execute(**kwargs):
-        tools.append({tool.__name__ for tool in kwargs["capabilities"].tools})
-        return ExecutionResult("success")
-
+    provider = RecordingProvider()
     extension = _Extension(RunAdditions(skills=(_skill(),), opening_events=(opening,)))
-    result, seen = await _run_with(stores, "runner-opening", extension, execute)
+    result, seen = await _run_with(stores, "runner-opening", extension, provider=provider)
     assert result.status == "success"
-    assert "check_the_calendar" in tools[0]
+    assert "check_the_calendar" in provider.tools()
     kinds = [event.payload.type for event in seen]
     assert kinds.index("error") < kinds.index("user_message")
     persisted = stores.files.load_events("runner-opening")
@@ -301,10 +293,10 @@ async def test_before_run_adds_tools_and_opening_events(stores) -> None:
 
 
 async def test_before_run_stops_the_run_with_stop_requested(stores) -> None:
-    execute = AsyncMock(return_value=ExecutionResult("success"))
-    result, seen = await _run_with(stores, "runner-stopped", _Extension(stop=True), execute)
+    provider = RecordingProvider()
+    result, seen = await _run_with(stores, "runner-stopped", _Extension(stop=True), provider=provider)
     assert result.status == "stopped"
-    execute.assert_not_awaited()
+    assert provider.calls == []
     assert not any(event.payload.type == "user_message" for event in seen)
 
 
@@ -315,25 +307,12 @@ async def test_after_run_gets_the_result_and_shutting_down(stores) -> None:
 
 
 async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
-    seen: list[tuple[str, set[str]]] = []
-
-    async def execute(**kwargs):
-        context = kwargs["context"]
-        names = {tool.__name__ for tool in kwargs["capabilities"].tools}
-        if context.parent is not None:
-            seen.append(("child", names))
-            return ExecutionResult("success", output="child done")
-        seen.append(("root", names))
-        with context.bind():
-            tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-            await tools["spawn_agent"]("Check dates", "profile-1", "HELPER")
-        return ExecutionResult("success")
-
+    provider = RecordingProvider()
     extension = _Extension(RunAdditions(skills=(_skill(),)))
-    await _run_with(stores, "runner-root-only", extension, execute)
-    found = dict(seen)
-    assert "check_the_calendar" in found["root"]
-    assert "check_the_calendar" not in found["child"]
+    prompt = spawn(say("child done"), "profile-1", "HELPER")
+    await _run_with(stores, "runner-root-only", extension, prompt, provider=provider)
+    assert "check_the_calendar" in provider.tools(root=True)
+    assert "check_the_calendar" not in provider.tools(root=False)
     assert len(extension.ended) == 1
 
 
@@ -349,27 +328,21 @@ async def test_closing_events_publish_before_turn_end(stores) -> None:
 
 
 async def test_root_run_restores_the_conversations_loaded_skills(stores) -> None:
-    stores.skills.save(SkillRecord(id="calendar", name="Calendar"))
+    async def check_the_calendar() -> str:
+        """Check the calendar."""
+        return "Free on Saturday"
+
+    stores.skills.save(SkillRecord(id="calendar", name="Calendar", tool_categories=["calendar"]))
     stores.files.save_loaded_skills("runner-restore", frozenset({"calendar"}))
-    loaded: list[frozenset[str]] = []
+    provider = RecordingProvider()
+    categories = {"calendar": ToolCategory("calendar", "Calendar", "", [check_the_calendar])}
 
-    async def execute(**kwargs):
-        loaded.append(kwargs["capabilities"].loaded_skill_ids)
-        return ExecutionResult("success")
-
-    await _run(stores, "runner-restore", execute)
-    assert loaded == [frozenset({"calendar"})]
+    await _run(stores, "runner-restore", provider=provider, categories=categories)
+    assert "check_the_calendar" in provider.tools()
 
 
 async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) -> None:
     stores.skills.save(SkillRecord(id="calendar", name="Calendar"))
 
-    async def execute(**kwargs):
-        capabilities = kwargs["capabilities"]
-        with kwargs["context"].bind():
-            tools = {tool.__name__: tool for tool in capabilities.tools}
-            await tools["load_skill"]("Calendar")
-        return ExecutionResult("success")
-
-    await _run(stores, "runner-persist", execute)
+    await _run(stores, "runner-persist", call_tool("load_skill", name="Calendar"))
     assert stores.files.load_loaded_skills("runner-persist") == {"calendar"}

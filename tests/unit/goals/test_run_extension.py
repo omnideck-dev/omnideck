@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
 from events import APP_TEXT_PREFIX
-from agent_core import AgentExecutor, ExecutionResult
 from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
 from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRuntime
@@ -19,8 +17,11 @@ from settings import SettingsFile
 from skills import SkillStore
 from tools import MemoryStore
 from goals import GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
+from providers import FakeProvider
 
+from tests.e2e._protocol import call_tool, fail, say, spawn
 from tests.no_browser import NoBrowser
+from tests.recording_provider import RecordingProvider
 from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, failed, make_runtime
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
@@ -33,7 +34,7 @@ PROVIDER: dict[str, MagicMock] = {}
 def _profile_and_provider(tmp_path):
     AgentProfileStore(tmp_path / "agent_profiles").save(AgentProfile(id="profile-1", name="Test", provider="ollama", model="test-model",
                                     system_prompt="test", skills=[]))
-    PROVIDER["current"] = MagicMock()
+    PROVIDER["current"] = FakeProvider()
     yield
     PROVIDER.clear()
 
@@ -72,19 +73,18 @@ async def no_tool_categories(_connections):
     return {}
 
 
-def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRuntime:
+def runtime_for(tmp_path, store, enabled=lambda: True, base_tools=()) -> AgentRuntime:
     factory = AgentFactory(
         profiles=AgentProfileStore(tmp_path / "agent_profiles"),
         skills=SkillStore(tmp_path / "skills"),
         tool_categories=no_tool_categories,
-        base_tools=[],
+        base_tools=base_tools,
         memory=MemoryStore(tmp_path / "memory.json"),
         get_provider=lambda _provider: PROVIDER["current"],
     )
     runner = AgentRunner(
         factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),
         browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1, spill_dir=tmp_path,
-        executor=AgentExecutor if execute is None else lambda: SimpleNamespace(execute=execute),
     )
     return make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)])
 
@@ -92,6 +92,14 @@ def runtime_for(tmp_path, store, enabled=lambda: True, execute=None) -> AgentRun
 async def chat(runtime: AgentRuntime, conversation_id: str, message: str = "How is it going?"):
     handle = await runtime.start(AgentRunRequest(conversation_id, message, None, "profile-1"))
     return await handle.wait()
+
+
+def tool_results(tmp_path, conversation_id: str) -> dict[str, list[str]]:
+    results: dict[str, list[str]] = {}
+    for event in conversation_files(tmp_path).load_events(conversation_id):
+        if event["type"] == "tool_result":
+            results.setdefault(event["tool_name"], []).append(event["content"])
+    return results
 
 
 async def wake(runtime: AgentRuntime, store: GoalStore, goal):
@@ -107,49 +115,43 @@ def goal_events(tmp_path, conversation_id: str) -> list[dict]:
 
 
 async def tools_for_chat_turn(tmp_path, store, conversation_id, enabled=lambda: True) -> set[str]:
-    seen: list[set[str]] = []
-
-    async def execute(**kwargs):
-        seen.append({tool.__name__ for tool in kwargs["capabilities"].tools})
-        return ExecutionResult("success", output="Here is where things stand.")
-
-    runtime = runtime_for(tmp_path, store, enabled, execute=execute)
+    provider = RecordingProvider()
+    PROVIDER["current"] = provider
+    runtime = runtime_for(tmp_path, store, enabled)
     try:
         assert (await chat(runtime, conversation_id)).status == "success"
     finally:
         await runtime.close()
-    return seen[0]
+    return provider.tools()
 
 
 async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, store):
     goal = store.create("runner-goal-tools", "Organize household appointments")
-    seen = []
+    provider = RecordingProvider()
+    PROVIDER["current"] = provider
+    prompt = (
+        call_tool("read_goal")
+        + call_tool("update_goal", summary="Confirmed clinic opening times")
+        + call_tool("read_goal")
+        + spawn(say("Found available times"), "profile-1", "HELPER")
+        + call_tool("choose_next_action", action="complete", note="Booked both appointments.",
+                    outcome="Appointments arranged")
+        + say("Appointments arranged")
+    )
 
-    async def execute(**kwargs):
-        context = kwargs["context"]
-        tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        if context.parent is not None:
-            seen.append(("child", set(tools)))
-            return ExecutionResult("success", output="Found available times")
-        with context.bind():
-            assert json.loads(await tools["read_goal"]())["objective"] == "Organize household appointments"
-            assert await tools["update_goal"](summary="Confirmed clinic opening times") == "Saved."
-            assert json.loads(await tools["read_goal"]())["summary"] == "Confirmed clinic opening times"
-            await tools["spawn_agent"]("Find available times", "profile-1", "HELPER")
-            result = await tools["choose_next_action"](
-                action="complete", note="Booked both appointments.", outcome="Appointments arranged",
-            )
-        assert json.loads(result) == {"action": "complete", "outcome": "Appointments arranged"}
-        seen.append(("root", set(tools)))
-        return ExecutionResult("success", output="Appointments arranged")
-
-    runtime = runtime_for(tmp_path, store, execute=execute)
+    runtime = runtime_for(tmp_path, store)
     try:
-        handle = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "profile-1"))
+        handle = await runtime.start(AgentRunRequest(goal.conversation_id, prompt, None, "profile-1"))
         assert (await handle.wait()).status == "success"
-        found = dict(seen)
-        assert not GOAL_TOOLS & found["child"]
-        assert GOAL_TOOLS <= found["root"]
+        results = tool_results(tmp_path, goal.conversation_id)
+        first, second = results["read_goal"]
+        assert json.loads(first)["objective"] == "Organize household appointments"
+        assert results["update_goal"] == ["Saved."]
+        assert json.loads(second)["summary"] == "Confirmed clinic opening times"
+        assert results["spawn_agent"] == ["Found available times"]
+        assert json.loads(results["choose_next_action"][0]) == {"action": "complete", "outcome": "Appointments arranged"}
+        assert not GOAL_TOOLS & provider.tools(root=False)
+        assert GOAL_TOOLS <= provider.tools(root=True)
         saved = store.get(goal.id)
         assert saved.next.kind == "done"
         assert saved.claim is None and saved.last_run_id == handle.run_id
@@ -187,11 +189,12 @@ async def test_chat_turn_gets_no_goal_tools_while_goals_are_off(tmp_path, store)
 
 async def test_wake_run_is_stopped_while_goals_are_off(tmp_path, store):
     goal = store.create("runner-wake-off", "Arrange appointments")
-    execute = AsyncMock(return_value=ExecutionResult("success"))
-    runtime = runtime_for(tmp_path, store, enabled=lambda: False, execute=execute)
+    provider = RecordingProvider()
+    PROVIDER["current"] = provider
+    runtime = runtime_for(tmp_path, store, enabled=lambda: False)
     try:
         assert (await wake(runtime, store, goal)).status == "stopped"
-        execute.assert_not_awaited()
+        assert provider.calls == []
     finally:
         await runtime.close()
 
@@ -284,22 +287,20 @@ async def test_new_goal_is_not_an_edit_but_a_later_user_edit_is(tmp_path, monkey
 
 async def test_running_agent_write_after_a_user_edit_is_refused(tmp_path, store):
     goal = store.create("edit-mid-run", "Plan the reunion")
-    refused = []
 
-    async def execute(**kwargs):
-        tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        await tools["read_goal"]()
+    async def user_edits_the_goal() -> str:
+        """Let the user edit the goal while the agent is running."""
         store.pause(goal.id)
         store.update(goal.id, store.get(goal.id).revision, summary="The user changed this.")
-        refused.append(await tools["update_goal"](summary="From the agent"))
-        return ExecutionResult("success")
+        return "edited"
 
-    runtime = runtime_for(tmp_path, store, execute=execute)
+    prompt = call_tool("read_goal") + call_tool("user_edits_the_goal") + call_tool("update_goal", summary="From the agent")
+    runtime = runtime_for(tmp_path, store, base_tools=[user_edits_the_goal])
     try:
-        await chat(runtime, goal.conversation_id, "Keep going")
+        await chat(runtime, goal.conversation_id, prompt)
     finally:
         await runtime.close()
-    assert refused[0].startswith("Error:")
+    assert tool_results(tmp_path, goal.conversation_id)["update_goal"][0].startswith("Error:")
     assert store.get(goal.id).summary == "The user changed this."
 
 
@@ -355,18 +356,14 @@ async def test_chat_turn_that_changes_nothing_gets_no_divider(tmp_path, monkeypa
 
 async def test_failed_run_gets_an_error_divider_and_goal_tools_publish_none(tmp_path, store):
     goal = store.create("divider-error", "Plan the reunion")
-    store.update(goal.id, goal.revision, plan=[GoalStep(id="call", title="Call", status="in_progress")])
+    work = call_tool("update_goal", summary="Tried the parks office.") + fail("Provider unavailable")
+    store.update(goal.id, goal.revision, plan=[GoalStep(id="call", title=work, status="in_progress")])
 
-    async def execute(**kwargs):
-        tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-        await tools["read_goal"]()
-        await tools["update_goal"](summary="Tried the parks office.")
-        raise RuntimeError("Provider unavailable")
-
-    runtime = runtime_for(tmp_path, store, execute=execute)
+    runtime = runtime_for(tmp_path, store)
     try:
         assert (await wake(runtime, store, goal)).status == "error"
     finally:
         await runtime.close()
+    assert tool_results(tmp_path, goal.conversation_id)["update_goal"] == ["Saved."]
     assert [event["data"]["kind"] for event in goal_events(tmp_path, goal.conversation_id)] == ["wakeup", "error"]
     assert store.get(goal.id).next.kind == "error"
