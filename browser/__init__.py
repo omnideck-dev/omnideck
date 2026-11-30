@@ -1,9 +1,3 @@
-"""Browser domain models and profile persistence.
-
-Runtime and Chromium-heavy APIs live in explicit public modules so importing
-profile models during migrations has no execution-side effects.
-"""
-
 from browser._profile_store import (
     EMPTY_BROWSER_PROFILE_ID,
     BrowserProfileStore,

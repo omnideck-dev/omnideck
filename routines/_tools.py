@@ -67,7 +67,7 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
             description: Short human-readable description.
             instruction: Full self-contained agent prompt.
             agent_profile: Agent profile ID (e.g. 'code_expert', 'research_agent').
-                Call profiles.list() to see available profiles.
+                Call list_agent_profiles() to see available profiles.
             depends_on: Keys of tasks this task depends on. Omit to depend on the
                 previous task. Pass [] for no dependencies (parallel execution).
         """

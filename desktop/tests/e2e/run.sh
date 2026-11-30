@@ -24,7 +24,7 @@ usage() {
 Usage: ./desktop/tests/e2e/run.sh [OPTIONS]
 
 Build a release-shaped Desktop package, reset a disposable local-lab guest,
-then run packaged smoke plus attended server/_setup/hosted/recovery journeys.
+then run packaged smoke plus attended setup/hosted/recovery journeys.
 
 Options:
   --vm appimage|deb|rpm|atomic|windows  Package/guest lane (default: appimage)

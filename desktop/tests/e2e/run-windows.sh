@@ -25,7 +25,7 @@ usage() {
 Usage: ./desktop/tests/e2e/run-windows.sh [OPTIONS]
 
 Build and install the local NSIS candidate in the disposable Windows lab,
-then drive trust UI, packaged smoke, server/_setup/hosted/recovery, uninstall, and
+then drive trust UI, packaged smoke, setup/hosted/recovery, uninstall, and
 reinstall. The clean baseline additionally drives UAC cancellation/approval,
 restart-now, a real reboot, and RunOnce reopening.
 

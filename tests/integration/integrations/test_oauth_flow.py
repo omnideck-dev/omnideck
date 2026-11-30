@@ -168,7 +168,7 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
         with pytest.raises(IntegrationPermissionDenied):
             await call_broker(ID, "email.messages.send", {}, app_sock_path=h.supervisor.app_sock_path)
         assert oauth_provider["calls"].count("authorization_code") == 2
-        # Fresh server/_setup/reconnect tokens do not need redundant renewal.
+        # Fresh setup/reconnect tokens do not need redundant renewal.
         assert oauth_provider["calls"].count("refresh_token") == 0
         saved = await saved_connections(h.supervisor, oauth_provider)
         assert [record["operation_grants"] for record in saved] == [["email.messages.get"]]

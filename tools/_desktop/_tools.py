@@ -374,7 +374,7 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
 
         elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
         log_vision_panel(
-            "make_describe_screen_tool", vision.model,
+            "describe_screen", vision.model,
             _DESCRIBE_PROMPT, answer, elapsed_ms,
         )
 

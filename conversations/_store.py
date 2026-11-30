@@ -307,8 +307,12 @@ class ConversationFiles:
         path = self.conversation_dir(conversation_id) / _BROWSER_TABS_FILENAME
         if not path.exists():
             return {}
-        loaded = json.loads(path.read_text(encoding="utf-8"))
-        return loaded if isinstance(loaded, dict) else {}
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            return loaded if isinstance(loaded, dict) else {}
+        except Exception:
+            logger.exception("Failed to read %s", path)
+            return {}
 
     def save_browser_tabs(self, conversation_id: str, tabs: dict[str, BrowserTabSnapshot]) -> None:
         """Write the full tab_id → snapshot map atomically."""

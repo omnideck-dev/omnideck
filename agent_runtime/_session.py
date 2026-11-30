@@ -50,7 +50,7 @@ class RunSession:
         # Preserve the dotted identity contract used by persisted conversation readers.
         root = ExecutionContext(
             execution_id=f"root.agent.{uuid4().hex}",
-            agent_name=profile_agent_name(profile),
+            agent_name=request.policy.agent_name or profile_agent_name(profile),
             conversation_id=self.conversation_id,
             run_id=run_id,
             event_sink=self.events,

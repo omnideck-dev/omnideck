@@ -1,5 +1,5 @@
 settings:
-  home_dir: ${OMNIDECK_HOME_DIR:-/var/lib/omnideck}
+  home_dir: /var/lib/omnideck
 virtual_computer:
   home_dir: /home/omnideck
 

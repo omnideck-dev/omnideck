@@ -22,7 +22,17 @@ from supervisor._types import HostPath
 logger = logging.getLogger(__name__)
 
 _READY_TIMEOUT_SECONDS = 30.0
-_INHERITED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE")
+_INHERITED_ENV = (
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "PYTHONUNBUFFERED",
+    "PYTHONDONTWRITEBYTECODE",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+)
 
 
 class BrokerSpawnError(Exception):

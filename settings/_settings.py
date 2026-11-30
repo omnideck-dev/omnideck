@@ -1,10 +1,3 @@
-"""Application settings — runtime user state persisted as JSON.
-
-Unlike ``config`` (static YAML shipped with the app), settings are
-mutable state that the user changes at runtime (e.g. via the setup
-wizard or the settings page).
-"""
-
 import copy
 import json
 import logging

@@ -33,8 +33,6 @@ def migrate(state_dir: Path) -> None:
         # Existing install — don't plant a welcome conversation on upgrade.
         return
 
-    # Lazy import: the seeder pulls in conversations/artifacts/agent_core._events,
-    # heavier than a migration module should import at module load.
     from artifacts import ArtifactStore
     from conversations import ConversationFiles
     from migrations._welcome_conversation import seed_welcome_conversation

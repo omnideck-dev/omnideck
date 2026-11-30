@@ -117,7 +117,7 @@ pattern; consider extracting a primitive when 3 or more copies exist.
 ## Action hierarchy rationale
 
 MCP tools use their supplied title, falling back to the tool name. Model-facing
-descriptions are not UI copy: omit them from server/_setup/edit pickers, selected-tool
+descriptions are not UI copy: omit them from setup/edit pickers, selected-tool
 lists, tooltips, and UI search. Preserve them unchanged for model use. Native
 integration operations may retain their curated short descriptions.
 

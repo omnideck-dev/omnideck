@@ -30,6 +30,7 @@ class RunPolicy:
     persist_skills: bool = True
     include_memory: bool = True
     conversation_lifetime: Literal["cached", "run"] = "cached"
+    agent_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

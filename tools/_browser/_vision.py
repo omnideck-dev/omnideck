@@ -126,7 +126,7 @@ class VisionTools(BrowserEvents):
 
         elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
         log_vision_panel(
-            "make_inspect_page_tool",
+            "inspect_page",
             vision.model,
             clean_prompt,
             answer,

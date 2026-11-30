@@ -39,7 +39,7 @@ its path-policy tests run with the normal Desktop source suite.
 Hosted CI owns deterministic source, supply-chain, build, and static artifact
 checks. Native hardware owns installation, display-server integration, GUI
 launch, packaged sidecar execution, and OS-specific behavior. The local VM E2E
-suite automates the real packaged server/_setup/hosted/recovery and package lifecycle
+suite automates the real packaged setup/hosted/recovery and package lifecycle
 that native WebDriver and OS tooling can observe repeatably, including Windows
 SmartScreen, secure-desktop UAC, restart-now, and RunOnce reopening. Manual
 testing owns normal-browser and native macOS trust UX, unavailable targets,
@@ -218,7 +218,7 @@ journey. It separates guest selection from artifact format, so an RPM can be
 extracted and launched on Ubuntu or a supplied Flatpak bundle can be installed
 and launched on each Linux guest. A foreign-package cell proves that the exact
 payload opens with that distro's native desktop libraries; it does not qualify
-APT to manage RPMs, DNF to manage DEBs, server/_setup/recovery behavior, or package
+APT to manage RPMs, DNF to manage DEBs, setup/recovery behavior, or package
 uninstall/reinstall. Flatpak is an optional input because it is not part of the
 current ten-package release contract.
 

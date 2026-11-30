@@ -77,7 +77,7 @@ to `pnpm run test:vm-smoke-matrix`; see `tests/e2e/README.md`. Do not substitute
 that smoke for setup, recovery, or package-lifecycle coverage.
 
 The clean Windows lane drives SmartScreen, secure-desktop UAC cancellation and
-approval, restart-now, RunOnce reopening, server/_setup/recovery, and package lifecycle.
+approval, restart-now, RunOnce reopening, setup/recovery, and package lifecycle.
 Open the viewer only for items listed in `tests/e2e/manual-remainder.json`:
 
 - normal-browser warnings and native macOS Gatekeeper;

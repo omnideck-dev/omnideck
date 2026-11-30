@@ -870,4 +870,4 @@ current_step="cleanup"
 cleanup_resources
 test_status="passed"
 current_step="complete"
-printf 'PASS: package smoke, server/_setup/recovery, Custom App WebView, native download/upload/artifact/zoom/update boundaries, and package lifecycle completed.\n'
+printf 'PASS: package smoke, setup/recovery, Custom App WebView, native download/upload/artifact/zoom/update boundaries, and package lifecycle completed.\n'
