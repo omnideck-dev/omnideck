@@ -31,9 +31,6 @@ def test_empty_messages_returns_zero():
 @pytest.mark.unit
 def test_single_message_counts_content_plus_overhead():
     content = "hello world"  # 11 chars
-    [
-        {"role": "user", "content": content},
-    ]
     expected = (len(content) + PER_MESSAGE_OVERHEAD_CHARS) // CHARS_PER_TOKEN
     assert estimate_tokens([{"role": "user", "content": content}]) == expected
 

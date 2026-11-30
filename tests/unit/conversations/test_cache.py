@@ -32,6 +32,10 @@ def _seed_events_jsonl(conv_dir: Path, conv_id: str, user_content: str = "hi") -
     (d / "events.jsonl").write_text("\n".join(lines) + "\n")
 
 
+async def _cached(store: ConversationStore, *conversation_ids: str) -> set[str]:
+    return {cid for cid in conversation_ids if await store.evict_conversation(cid)}
+
+
 @pytest.fixture()
 def files(tmp_path: Path) -> ConversationFiles:
     return ConversationFiles(tmp_path)
@@ -118,12 +122,9 @@ async def test_lru_evicts_oldest_when_cap_exceeded(make_store) -> None:
     await cc.get_or_create_conversation("a")
     await cc.get_or_create_conversation("b")
     await cc.get_or_create_conversation("c")
-    assert list(cc._conversations) == ["a", "b", "c"]
-
     await cc.get_or_create_conversation("d")
 
-    assert "a" not in cc._conversations
-    assert list(cc._conversations) == ["b", "c", "d"]
+    assert await _cached(cc, "a", "b", "c", "d") == {"b", "c", "d"}
 
 
 async def test_lru_access_promotes_to_most_recently_used(make_store) -> None:
@@ -136,12 +137,10 @@ async def test_lru_access_promotes_to_most_recently_used(make_store) -> None:
 
     # Touch 'a' — should become most-recently-used.
     await cc.get_or_create_conversation("a")
-    assert list(cc._conversations) == ["b", "c", "a"]
 
     # Inserting a fourth should now evict 'b', not 'a'.
     await cc.get_or_create_conversation("d")
-    assert "b" not in cc._conversations
-    assert "a" in cc._conversations
+    assert await _cached(cc, "a", "b", "c", "d") == {"a", "c", "d"}
 
 
 async def test_lru_skips_active_turn(make_store) -> None:
@@ -150,14 +149,11 @@ async def test_lru_skips_active_turn(make_store) -> None:
     async with cc.acquire("a"):
         await cc.get_or_create_conversation("a")
         await cc.get_or_create_conversation("b")
-        assert list(cc._conversations) == ["a", "b"]
 
         # Inserting 'c' would normally evict 'a' (oldest). Pinning skips
         # over 'a' and evicts 'b' instead.
         await cc.get_or_create_conversation("c")
-        assert "a" in cc._conversations
-        assert "b" not in cc._conversations
-        assert "c" in cc._conversations
+    assert await _cached(cc, "a", "b", "c") == {"a", "c"}
 
 
 async def test_lru_overflow_when_all_active(make_store) -> None:
@@ -168,8 +164,7 @@ async def test_lru_overflow_when_all_active(make_store) -> None:
         await cc.get_or_create_conversation("b")
         await cc.get_or_create_conversation("c")
 
-        assert len(cc._conversations) == 3
-        assert set(cc._conversations) == {"a", "b", "c"}
+    assert await _cached(cc, "a", "b", "c") == {"a", "b", "c"}
 
 
 async def test_lru_does_not_evict_just_inserted_when_others_active(make_store) -> None:
@@ -180,12 +175,12 @@ async def test_lru_does_not_evict_just_inserted_when_others_active(make_store) -
         await cc.get_or_create_conversation("b")
         await cc.get_or_create_conversation("c")
 
-        assert "c" in cc._conversations
-        assert set(cc._conversations) == {"a", "b", "c"}
+    assert await _cached(cc, "a", "b", "c") == {"a", "b", "c"}
 
 
-async def test_load_resume_state_marks_conversation_most_recently_used(cc, files) -> None:
+async def test_load_resume_state_marks_conversation_most_recently_used(make_store, files) -> None:
     """Loading resume state places the conversation at the LRU tail."""
+    cc = make_store(2)
     conv_root = files.root
 
     await cc.get_or_create_conversation("a")
@@ -203,7 +198,8 @@ async def test_load_resume_state_marks_conversation_most_recently_used(cc, files
 
     result = await cc.load_conversation_resume_state("from-disk")
     assert result is not None
-    assert list(cc._conversations)[-1] == "from-disk"
+    await cc.get_or_create_conversation("b")
+    assert await _cached(cc, "a", "from-disk", "b") == {"from-disk", "b"}
 
 
 async def test_resume_returns_empty_snapshot_without_persisted_events(cc) -> None:
@@ -212,7 +208,7 @@ async def test_resume_returns_empty_snapshot_without_persisted_events(cc) -> Non
 
     assert "messages" not in result.model_dump()
     assert result.events == []
-    assert "just-reserved" in cc._conversations
+    assert await cc.evict_conversation("just-reserved")
 
 
 async def test_resume_returns_complete_persisted_event_log(cc, files) -> None:
@@ -333,12 +329,11 @@ async def test_nested_conversation_leases_survive_inner_exit_and_release_on_fail
     cc = make_store(1)
     with pytest.raises(RuntimeError, match="owner failed"):
         async with cc.acquire("leased"):
-            await cc.get_or_create_conversation("leased")
+            leased = await cc.get_or_create_conversation("leased")
             async with cc.acquire("leased"):
                 await cc.get_or_create_conversation("other")
             await cc.get_or_create_conversation("third")
-            assert "leased" in cc._conversations
+            assert await cc.get_or_create_conversation("leased") is leased
             raise RuntimeError("owner failed")
     await cc.get_or_create_conversation("last")
-    assert "leased" not in cc._conversations
-    assert "leased" not in cc._leases
+    assert not await cc.evict_conversation("leased")

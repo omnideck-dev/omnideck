@@ -54,7 +54,8 @@ async def test_transient_conversation_waits_for_its_last_nested_lease(tmp_path):
             inner.resources.push_async_callback(cleanup)
         cleanup.assert_not_awaited()
     cleanup.assert_awaited_once()
-    assert not store._conversations and not store._leases
+    assert not await store.evict_conversation("conversation")
+    await store.close()
 
 
 async def test_shutdown_cleans_other_conversations_even_when_one_cleanup_fails(tmp_path):
@@ -69,7 +70,8 @@ async def test_shutdown_cleans_other_conversations_even_when_one_cleanup_fails(t
         await store.close()
     failing.assert_awaited_once()
     succeeding.assert_awaited_once()
-    assert not store._conversations
+    assert not await store.evict_conversation("first")
+    assert not await store.evict_conversation("second")
 
 
 async def test_cancelled_owner_releases_lease_after_another_eviction_unlocks(tmp_path):
@@ -101,8 +103,9 @@ async def test_cancelled_owner_releases_lease_after_another_eviction_unlocks(tmp
     await asyncio.sleep(0)
     task.cancel()
     release_eviction.set()
-    await asyncio.wait_for(eviction, 5)
+    assert await asyncio.wait_for(eviction, 5)
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, 5)
     cleanup.assert_awaited_once()
-    assert not store._leases and not store._conversations
+    assert not await store.evict_conversation("transient")
+    await store.close()

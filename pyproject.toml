@@ -57,8 +57,7 @@ dev = [
 target-version = "py312"
 line-length = 120
 extend-exclude = [
-    "tests",
-    "tests/**",
+    "desktop/tests",
     "repls",
     "repls/**",
 ]
