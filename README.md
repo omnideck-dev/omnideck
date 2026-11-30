@@ -269,6 +269,7 @@ Full documentation is available at **[omnideck.dev](https://omnideck.dev)**:
 
 Developer references maintained in this repository:
 
+- [Data migrations](docs/migrations.md) — upgrading persisted application and vault data
 - [Integration testing](tests/integration/integrations/README.md) — local fake services and test-suite boundaries
 - [Design language](docs/design/design_language.md) — shared UI patterns and components
 
