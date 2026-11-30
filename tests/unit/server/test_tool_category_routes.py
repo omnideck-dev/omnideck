@@ -4,9 +4,9 @@ Each category carries its id, label, description, the tool names it grants,
 and per-integration connection state (null for a static category).
 """
 
-import pytest
+import asyncio
 
-from integrations import IntegrationConnectionCache
+import pytest
 
 from tests.unit.server.support import FakeIntegrationService
 
@@ -22,18 +22,19 @@ class CountingService(FakeIntegrationService):
     def __init__(self, connections) -> None:
         super().__init__(connections)
         self.calls = 0
+        self.listed = asyncio.Event()
 
     async def list_connections(self) -> list[dict]:
         self.calls += 1
+        self.listed.set()
         return await super().list_connections()
 
 
 @pytest.fixture
 async def catalog(start_server):
     service = CountingService([WORK_GMAIL])
-    cache = IntegrationConnectionCache(service, poll_interval=60)
-    client = await start_server(integration_cache=cache)
-    await cache.wait_loaded()
+    client = await start_server(integrations=service)
+    await asyncio.wait_for(service.listed.wait(), 2)
     response = await client.get("/api/tool-categories")
     assert response.status == 200
     return {category["id"]: category for category in await response.json()}, service

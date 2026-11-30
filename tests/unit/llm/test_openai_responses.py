@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -83,15 +83,20 @@ def _client(response: Any = None) -> AsyncMock:
     return client
 
 
+def _provider(client: Any) -> Any:
+    with patch("openai.AsyncOpenAI", return_value=client):
+        return OpenAIResponsesProvider()
+
+
 async def _convert_messages(messages: list[dict[str, Any]]) -> tuple[str | None, list[dict[str, Any]]]:
     client = _client()
-    await OpenAIResponsesProvider(client=client).chat(model="m", messages=messages)
+    await _provider(client).chat(model="m", messages=messages)
     kwargs = client.responses.create.call_args.kwargs
     return kwargs.get("instructions"), kwargs["input"]
 
 
 async def _normalize_response(raw: Any) -> ChatResponse:
-    return await OpenAIResponsesProvider(client=_client(raw)).chat(model="m", messages=[{"role": "user", "content": "hi"}])
+    return await _provider(_client(raw)).chat(model="m", messages=[{"role": "user", "content": "hi"}])
 
 
 async def _extract_usage(usage: Any):
@@ -110,7 +115,7 @@ async def _build_tool_calls(tc_accum: dict[int, dict[str, str]]):
         events.append(_FakeEvent(type="response.output_item.added", output_index=index, item=item))
         events.append(_FakeEvent(type="response.function_call_arguments.delta", delta=tool_call["arguments"], output_index=index))
     events.append(_FakeEvent(type="response.completed", response=_FakeResponse()))
-    provider = OpenAIResponsesProvider(client=_client(_stream(events)))
+    provider = _provider(_client(_stream(events)))
     chunks = [chunk async for chunk in provider.chat_stream(model="m", messages=[])]
     return chunks[-1].message.tool_calls
 
@@ -407,7 +412,7 @@ async def test_stream_arguments_preserved_when_delta_arrives_first():
             yield ev
 
     # Create a provider instance and inject a mock client
-    provider = OpenAIResponsesProvider(client=_client(_fake_stream()))
+    provider = _provider(_client(_fake_stream()))
 
     # Collect all deltas and the final response
     deltas = []
@@ -468,7 +473,7 @@ async def test_stream_arguments_preserved_when_partial_delta_before_added():
         for ev in events:
             yield ev
 
-    provider = OpenAIResponsesProvider(client=_client(_fake_stream()))
+    provider = _provider(_client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(
@@ -520,7 +525,7 @@ async def test_stream_normal_order_still_works():
         for ev in events:
             yield ev
 
-    provider = OpenAIResponsesProvider(client=_client(_fake_stream()))
+    provider = _provider(_client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(
@@ -583,7 +588,7 @@ async def test_stream_multiple_tool_calls_out_of_order():
         for ev in events:
             yield ev
 
-    provider = OpenAIResponsesProvider(client=_client(_fake_stream()))
+    provider = _provider(_client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(

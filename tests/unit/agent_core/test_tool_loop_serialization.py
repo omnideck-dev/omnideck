@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from tests.no_skills import no_skills
 from tests.unit.agent_core._execution_inputs import execution_inputs
 
 from conversations import ConversationHistory
@@ -90,7 +91,7 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch])),
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -126,7 +127,7 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch])),
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -152,7 +153,7 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([explode])),
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([explode], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -177,7 +178,7 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([run_bash_cmd])),
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([run_bash_cmd], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -206,7 +207,7 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
         provider="ollama", model="dummy", options={},
     )
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([])),
+        history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 

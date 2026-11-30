@@ -55,16 +55,13 @@ class ConversationHistory:
 
     def __init__(
         self,
-        system_message: str | None = None,
         *,
         conversation_id: str | None = None,
         agent_id: str | None = None,
     ) -> None:
         # The system message is the one part of the LLM view that isn't an
         # event; everything else is reconstructed from the event log.
-        self._system_message: dict[str, Any] | None = (
-            {"role": "system", "content": system_message} if system_message else None
-        )
+        self._system_message: dict[str, Any] | None = None
         self._conversation_id = conversation_id
         # None = root view (depth-0 agents only). Set explicitly for sub-agents.
         self._agent_id = agent_id

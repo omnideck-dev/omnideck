@@ -62,13 +62,9 @@ def test_repr_reflects_message_count():
     assert "len=2" in repr(h)
 
 
-def test_system_message_from_constructor():
-    h = ConversationHistory(system_message="sys")
-    assert h.system_message == {"role": "system", "content": "sys"}
-
-
 def test_set_system_message_replaces():
-    h = ConversationHistory(system_message="old")
+    h = ConversationHistory()
+    h.set_system_message("old")
     h.set_system_message("new")
     assert h.system_message == {"role": "system", "content": "new"}
 
@@ -80,7 +76,8 @@ def test_set_system_message_when_absent():
 
 
 def test_system_message_returns_copy():
-    h = ConversationHistory(system_message="sys")
+    h = ConversationHistory()
+    h.set_system_message("sys")
     s = h.system_message
     s["content"] = "tampered"
     assert h.system_message["content"] == "sys"
@@ -88,7 +85,8 @@ def test_system_message_returns_copy():
 
 def test_derived_returns_empty_without_conversation_id():
     """No conversation_id = nothing to derive against; safe empty list."""
-    h = ConversationHistory(system_message="sys")
+    h = ConversationHistory()
+    h.set_system_message("sys")
     h.seed_events([_agent_started(), _user("hi"), _iter("hello")])
     # No conversation_id, so derived is empty even though events were seeded.
     assert h.non_system_messages == []
@@ -105,7 +103,8 @@ def test_derived_view_after_seeding():
 
 
 def test_messages_prepends_system_to_derived():
-    h = ConversationHistory(system_message="sys", conversation_id="test")
+    h = ConversationHistory(conversation_id="test")
+    h.set_system_message("sys")
     h.seed_events([_agent_started(), _user("hi"), _iter("hello")])
     assert h.messages[0] == {"role": "system", "content": "sys"}
     assert len(h.messages) == 3

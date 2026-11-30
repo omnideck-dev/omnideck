@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -51,7 +51,8 @@ async def _async_iter(items):
 
 
 def _provider(client: Any) -> Any:
-    return OllamaProvider(client=client)
+    with patch("ollama.AsyncClient", return_value=client):
+        return OllamaProvider()
 
 
 async def _normalize_response(raw: _FakeOllamaResponse):

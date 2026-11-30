@@ -22,13 +22,12 @@ class GoalWorkSource:
 
     def __init__(
         self, store: GoalStore, runtime: AgentRuntime, *, enabled: Callable[[], bool],
-        on_change: Callable[[], None] | None = None,
+        on_change: Callable[[], None],
     ) -> None:
         self._store = store
         self._runtime = runtime
         self._enabled = enabled
-        if on_change is not None:
-            store.subscribe(lambda _goal, _entries: on_change())
+        store.subscribe(lambda _goal, _entries: on_change())
 
     @property
     def enabled(self) -> bool:

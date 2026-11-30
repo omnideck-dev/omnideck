@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -65,16 +65,21 @@ def _client() -> MagicMock:
     return client
 
 
+def _provider(client: Any) -> Any:
+    with patch("openai.AsyncOpenAI", return_value=client):
+        return OpenAIProvider()
+
+
 async def _convert_messages_for_openai(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     client = _client()
-    await OpenAIProvider(client=client).chat(model="m", messages=messages)
+    await _provider(client).chat(model="m", messages=messages)
     return client.chat.completions.create.call_args.kwargs["messages"]
 
 
 async def _normalize_response(raw: Any):
     client = _client()
     client.chat.completions.create.return_value = raw
-    return await OpenAIProvider(client=client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
+    return await _provider(client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
 
 
 async def _async_iter(items):
@@ -98,7 +103,7 @@ async def _build_tool_calls(tc_accum: dict[int, dict[str, str]]):
     client.chat.completions.create.return_value = _async_iter(
         [_tool_call_chunk(index, tool_call) for index, tool_call in tc_accum.items()]
     )
-    chunks = [chunk async for chunk in OpenAIProvider(client=client).chat_stream(model="m", messages=[])]
+    chunks = [chunk async for chunk in _provider(client).chat_stream(model="m", messages=[])]
     return chunks[-1].message.tool_calls
 
 
@@ -106,7 +111,7 @@ async def _wrap_error(exc: Exception) -> ProviderError:
     client = _client()
     client.chat.completions.create.side_effect = exc
     with pytest.raises(ProviderError) as caught:
-        await OpenAIProvider(client=client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
+        await _provider(client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
     return caught.value
 
 
@@ -329,7 +334,7 @@ async def test_model_cache_first_call_fetches_from_client():
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("gpt-4"), _model("gpt-3.5-turbo")])
 
-    result = await OpenAIProvider(client=client).list_models()
+    result = await _provider(client).list_models()
 
     assert [m.name for m in result] == ["gpt-4", "gpt-3.5-turbo"]
     assert all(isinstance(m, ModelInfo) for m in result)
@@ -340,7 +345,7 @@ async def test_model_cache_hit_skips_client():
     """A fresh cached result is returned without calling the client again."""
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("gpt-4")])
-    provider = OpenAIProvider(client=client)
+    provider = _provider(client)
 
     await provider.list_models()
     result = await provider.list_models()
@@ -354,7 +359,7 @@ async def test_model_cache_invalidate_then_fetch():
     """After invalidation, next list_models call fetches fresh data."""
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("old-model")])
-    provider = OpenAIProvider(client=client)
+    provider = _provider(client)
     await provider.list_models()
 
     provider.invalidate_model_cache()

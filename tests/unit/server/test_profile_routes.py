@@ -109,7 +109,7 @@ async def test_null_browser_profile_disables_browser_capability(client, profiles
     assert (await response.json())["browser_profile_id"] is None
 
 
-async def test_usage_reads_the_routine_store_given_to_the_app(
+async def test_usage_reads_the_app_routine_store(
     start_server, profiles, routine_store: FileRoutineStore, tmp_path,
 ):
     profiles.save(AgentProfile(id="writer", name="Writer", model="m"))
@@ -117,7 +117,7 @@ async def test_usage_reads_the_routine_store_given_to_the_app(
     task = routine_store.create_task(routine.id, "Draft", "Write the report", agent_profile="writer")
     other = FileRoutineStore(tmp_path / "other_routines", delete_history=ConversationFiles(tmp_path / "other").delete_conversation)
     other.create_task(other.create_routine("Other").id, "Elsewhere", "Do it", agent_profile="writer")
-    client = await start_server(routine_store=routine_store)
+    client = await start_server()
     response = await client.get("/api/profiles/writer/usage")
     assert response.status == 200
     assert (await response.json())["usage"] == [{

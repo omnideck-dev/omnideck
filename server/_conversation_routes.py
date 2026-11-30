@@ -17,7 +17,6 @@ Endpoints:
 """
 
 import json
-import logging
 import re
 from collections.abc import Awaitable, Callable
 
@@ -29,7 +28,6 @@ from goals import GoalStore
 from server._goals import GOAL_STORE_KEY
 from server._stores import CONVERSATION_FILES_KEY
 
-logger = logging.getLogger(__name__)
 
 TITLE_GENERATOR_KEY: web.AppKey[Callable[[str], Awaitable[str]]] = web.AppKey("title_generator")
 
@@ -222,12 +220,7 @@ async def generate_title_handler(request: Request) -> Response:
     if isinstance(existing, str) and existing.strip():
         return web.json_response({"title": existing})
 
-    try:
-        title = await request.app[TITLE_GENERATOR_KEY](first_message)
-    except Exception:
-        logger.exception("Failed to generate title for conversation %s", conversation_id)
-        return web.json_response({"error": "Title generation failed"}, status=502)
-
+    title = await request.app[TITLE_GENERATOR_KEY](first_message)
     files.save_conversation_title(conversation_id, title)
     return web.json_response({"title": title})
 

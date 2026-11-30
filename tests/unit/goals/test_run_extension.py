@@ -105,7 +105,7 @@ def tool_results(tmp_path, conversation_id: str) -> dict[str, list[str]]:
 async def wake(runtime: AgentRuntime, store: GoalStore, goal):
     """Start the goal's due wake the way the scheduler does and wait for its run."""
     runtime.conversations.files.save_conversation_profile(goal.conversation_id, "profile-1")
-    source = GoalWorkSource(store, runtime, enabled=lambda: True)
+    source = GoalWorkSource(store, runtime, enabled=lambda: True, on_change=lambda: None)
     (work,) = [item for item in source.pending(datetime.now(timezone.utc)) if item.target == goal.conversation_id]
     return await (await work.dispatch())
 

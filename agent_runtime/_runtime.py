@@ -23,6 +23,8 @@ from ._session import RunSession
 
 logger = logging.getLogger(__name__)
 
+_SHUTDOWN_TIMEOUT = 5.0
+
 
 class RunConflictError(RuntimeError):
     """A conversation already belongs to another active run."""
@@ -100,8 +102,7 @@ class AgentRuntime:
         conversations: ConversationStore,
         artifacts: ArtifactStore,
         browser_runtime: BrowserRuntime,
-        integration_cache: IntegrationConnectionCache | None = None,
-        shutdown_timeout: float = 5.0,
+        integration_cache: IntegrationConnectionCache,
         extensions: Sequence[RunExtension] = (),
     ) -> None:
         self._resolve_profile = resolve_profile
@@ -110,7 +111,6 @@ class AgentRuntime:
         self._browser = browser_runtime
         self._runner = runner
         self._extensions = tuple(extensions)
-        self._shutdown_timeout = shutdown_timeout
         self._integration_cache = integration_cache
         self._active_by_conversation: dict[str, RunSession] = {}
         self._runs_by_id: dict[str, RunSession] = {}
@@ -119,7 +119,7 @@ class AgentRuntime:
         self._event_observers: set[Callable[[str, AgentEvent], None]] = set()
 
     def resolve_profile(self, profile_id: str | None) -> AgentProfile:
-        """Return the profile a run would use, or raise ``ProfileUnavailableError``."""
+        """Return the profile a run would use, or raise ValueError when it is missing or cannot run."""
         return self._resolve_profile(profile_id)
 
     async def start(self, request: AgentRunRequest) -> RunHandle:
@@ -133,7 +133,7 @@ class AgentRuntime:
         # Reserve before the first await so concurrent starts cannot both enter.
         session = RunSession(
             request, f"run_{uuid4().hex}", self.conversations, self._artifacts,
-            profile=profile, integration_connections=self._integration_cache.snapshot() if self._integration_cache else (),
+            profile=profile, integration_connections=self._integration_cache.snapshot(),
             event_observers=self._event_observers,
         )
         self._active_by_conversation[session.conversation_id] = session
@@ -195,7 +195,7 @@ class AgentRuntime:
             session.stop_event.set()
         tasks = tuple(session.task for session in sessions if session.task is not None and not session.task.done())
         if tasks:
-            _, pending = await asyncio.wait(tasks, timeout=self._shutdown_timeout)
+            _, pending = await asyncio.wait(tasks, timeout=_SHUTDOWN_TIMEOUT)
             for task in pending:
                 task.cancel()
             if pending:

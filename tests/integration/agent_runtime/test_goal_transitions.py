@@ -9,6 +9,7 @@ from agent_runtime import AgentRunner, AgentRuntime
 from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStateError, GoalStep, GoalWorkSource
 
+from tests.no_integrations import no_integrations
 from tests.no_browser import NoBrowser
 
 from ._support import call, reply
@@ -49,7 +50,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     h.provider.plan('leaf', hold, reply(calls=[call(
         'choose_next_action', action='complete', note='Verified every date.', outcome='Calendar verified',
     )]), reply('Done.'))
-    source = GoalWorkSource(store, h.manager, enabled=lambda: True)
+    source = GoalWorkSource(store, h.manager, enabled=lambda: True, on_change=lambda: None)
     completion = await source.pending(when + timedelta(seconds=1))[0].dispatch()
     await asyncio.wait_for(entered.wait(), 3)
     handle = h.manager.active_for_conversation('transitions')
@@ -77,7 +78,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
             container_home=h.home, max_parallel_tools=1, spill_dir=h.home,
         ),
         resolve_profile=h.factory.resolve_profile, conversations=ConversationStore(h.files), artifacts=h.artifacts,
-        browser_runtime=browser,
+        browser_runtime=browser, integration_cache=no_integrations(),
         extensions=[GoalRunExtension(store, enabled=lambda: True)],
     )
     cold = await h.manager.conversations.load_conversation_resume_state('transitions')

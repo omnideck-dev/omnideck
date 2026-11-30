@@ -11,6 +11,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from tests.no_skills import no_skills
 from tests.unit.agent_core._execution_inputs import execution_inputs
 
 from agent_core import Agent
@@ -158,7 +159,7 @@ def published_spy(_events_first_test_bridge):
 
 
 def _inputs(provider, max_parallel_tools=1, tools=(_dummy_tool,)):
-    return execution_inputs(provider, max_parallel_tools, capabilities=AgentCapabilities(base_tools=list(tools)))
+    return execution_inputs(provider, max_parallel_tools, capabilities=AgentCapabilities(base_tools=list(tools), skill_resolver=no_skills))
 
 
 # ---------------------------------------------------------------------------

@@ -60,12 +60,10 @@ def main() -> None:
     os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
     external_url = os.environ.get("OMNIDECK_EXTERNAL_URL") or None
     config = load_config()
-    settings = SettingsFile(Path(config.settings.home_dir))
     app = build_app(
         config,
-        settings=settings,
         providers=ProviderRegistry(
-            settings,
+            SettingsFile(Path(config.settings.home_dir)),
             sockets_dir=Path(config.integrations.sockets_dir), use_fake=_env_flag("MOCK_LLM"),
         ),
         integrations=IntegrationService(Path(config.integrations.app_sock_path)),

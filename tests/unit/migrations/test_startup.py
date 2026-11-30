@@ -1,11 +1,11 @@
 """Upgrade/history regression tests for the one pre-service migration barrier."""
 
+import errno
 import json
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
-from unittest.mock import Mock
 
 import pytest
 
@@ -25,57 +25,64 @@ def _save_applied(directory, applied):
     (directory / ".migrations.json").write_text(json.dumps(sorted(applied), indent=2))
 
 
-def test_concurrent_startup_attempts_do_not_execute_the_same_step_twice(tmp_path):
-    entered, release = Event(), Event()
-    calls = []
+def _all_but(*names):
+    return set(MIGRATION_NAMES) - set(names)
 
-    def migrate(_state):
-        calls.append("ran")
-        entered.set()
-        assert release.wait(5)
 
-    def plan(_vault):
-        return [("once", migrate)]
+def _open_reader_pipe(path, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return os.fdopen(os.open(path, os.O_WRONLY | os.O_NONBLOCK), "w")
+        except OSError as error:
+            if error.errno != errno.ENXIO or time.monotonic() > deadline:
+                raise
+            time.sleep(0.01)
+
+
+def _break_vault(vault):
+    (vault / "creds").mkdir(parents=True, exist_ok=True)
+    (vault / "creds" / "broken.meta").write_text("not json")
+
+
+def test_concurrent_startup_attempts_do_not_execute_the_same_step_twice(tmp_path, ran):
+    vault = tmp_path / "vault"
+    _save_applied(tmp_path, _all_but("014_software_updates_setting"))
+    settings = tmp_path / "settings.json"
+    os.mkfifo(settings)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(run_migrations, tmp_path, tmp_path / "vault", plan=plan)
-        try:
-            assert entered.wait(5)
-            second = pool.submit(run_migrations, tmp_path, tmp_path / "vault", plan=plan)
-        finally:
-            release.set()
+        first = pool.submit(run_migrations, tmp_path, vault)
+        with _open_reader_pipe(settings) as blocked_reader:
+            second = pool.submit(run_migrations, tmp_path, vault)
+            blocked_reader.write(json.dumps({"software_updates_automatic": True, "software_updates_notify": True}))
         first.result(timeout=5)
         second.result(timeout=5)
-    assert calls == ["ran"]
+    assert ran == ["014_software_updates_setting"]
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory write permissions")
-def test_interrupted_history_import_never_executes_old_steps(tmp_path):
+def test_interrupted_history_import_never_executes_old_steps(tmp_path, ran):
     vault = tmp_path / "vault"
     vault.mkdir()
-    _save_applied(tmp_path, {"old_app"})
+    _save_applied(tmp_path, _all_but("014_software_updates_setting"))
     _save_applied(vault, {"old_broker"})
-    old = Mock(side_effect=AssertionError("replayed"))
-    new = Mock()
-    def plan(_vault):
-        return [("old_app", old), ("broker:old_broker", old), ("new", new)]
 
     (tmp_path / ".migrations.lock").touch()
     tmp_path.chmod(0o555)
     try:
         with pytest.raises(OSError):
-            run_migrations(tmp_path, vault, plan=plan)
+            run_migrations(tmp_path, vault)
     finally:
         tmp_path.chmod(0o755)
-    old.assert_not_called()
-    new.assert_not_called()
-    assert _load_applied(tmp_path) == {"old_app"}
-    run_migrations(tmp_path, vault, plan=plan)
-    old.assert_not_called()
-    new.assert_called_once()
+    assert ran == []
+    assert _load_applied(tmp_path) == _all_but("014_software_updates_setting")
+    run_migrations(tmp_path, vault)
+    assert ran == ["014_software_updates_setting"]
+    assert _load_applied(tmp_path) == set(MIGRATION_NAMES) | {"broker:old_broker"}
 
 
-def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path):
+def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path, ran):
     vault = tmp_path / "vault"
     vault.mkdir()
     app_ids = _HISTORICAL_APP_IDS
@@ -83,21 +90,11 @@ def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path):
     _save_applied(tmp_path, set(app_ids) | {"unknown_old_app_step"})
     _save_applied(vault, {"001_operation_grants", "unknown_old_broker_step"})
     old_vault_bytes = (vault / ".migrations.json").read_bytes()
-    completed = Mock(side_effect=AssertionError("Completed migration replayed"))
-    new_calls = []
-    def plan(_vault):
-        return [
-            *[(name, completed) for name in app_ids],
-            ("broker:001_operation_grants", completed),
-            ("016_connection_tool_categories", lambda _state: new_calls.append("categories")),
-            ("016_connection_tool_categories_cleanup", lambda _state: new_calls.append("cleanup")),
-        ]
 
-    run_migrations(tmp_path, vault, plan=plan)
+    run_migrations(tmp_path, vault)
     snapshot = (tmp_path / ".migrations.json").read_bytes()
-    run_migrations(tmp_path, vault, plan=plan)
-    assert new_calls == ["categories", "cleanup"]
-    completed.assert_not_called()
+    run_migrations(tmp_path, vault)
+    assert ran == ["016_connection_tool_categories", "016_connection_tool_categories_cleanup"]
     assert (tmp_path / ".migrations.json").read_bytes() == snapshot
     assert (vault / ".migrations.json").read_bytes() == old_vault_bytes
     assert {"unknown_old_app_step", "broker:unknown_old_broker_step"} <= _load_applied(tmp_path)
@@ -105,38 +102,33 @@ def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path):
 
 @pytest.mark.parametrize("store", ["app", "vault"])
 @pytest.mark.parametrize("raw", ["broken", "{}", '"one"', "[1]", "[null]", '[""]'])
-def test_corrupt_history_never_runs_any_migration(tmp_path, store, raw):
+def test_corrupt_history_never_runs_any_migration(tmp_path, ran, store, raw):
     vault = tmp_path / "vault"
     vault.mkdir()
     path = (tmp_path if store == "app" else vault) / ".migrations.json"
     path.write_text(raw)
-    migration = Mock()
     with pytest.raises(ValueError):
-        run_migrations(tmp_path, vault, plan=lambda _vault: [("old", migration)])
-    migration.assert_not_called()
+        run_migrations(tmp_path, vault)
+    assert ran == []
     assert path.read_text() == raw
 
 
-def test_failed_cross_store_step_preserves_import_and_retries_only_pending(tmp_path):
+def test_failed_cross_store_step_preserves_import_and_retries_only_pending(tmp_path, ran):
     vault = tmp_path / "vault"
     vault.mkdir()
-    _save_applied(tmp_path, {"old_app"})
+    pending = ("014_software_updates_setting", "broker:001_operation_grants")
+    _save_applied(tmp_path, _all_but(*pending))
     _save_applied(vault, {"old_broker"})
-    old = Mock(side_effect=AssertionError("replayed"))
-    first = Mock()
-    failing = Mock(side_effect=RuntimeError("interrupted"))
-    def plan(_vault):
-        return [("old_app", old), ("broker:old_broker", old), ("new_first", first), ("new_second", failing)]
+    _break_vault(vault)
 
-    with pytest.raises(RuntimeError, match="interrupted"):
-        run_migrations(tmp_path, vault, plan=plan)
-    assert _load_applied(tmp_path) == {"old_app", "broker:old_broker", "new_first"}
-    failing.side_effect = None
-    run_migrations(tmp_path, vault, plan=plan)
-    run_migrations(tmp_path, vault, plan=plan)
-    old.assert_not_called()
-    first.assert_called_once()
-    assert failing.call_count == 2
+    with pytest.raises(ValueError, match="Cannot migrate connection metadata"):
+        run_migrations(tmp_path, vault)
+    assert _load_applied(tmp_path) == _all_but("broker:001_operation_grants") | {"broker:old_broker"}
+    (vault / "creds" / "broken.meta").unlink()
+    run_migrations(tmp_path, vault)
+    run_migrations(tmp_path, vault)
+    assert ran == [*pending, "broker:001_operation_grants"]
+    assert _load_applied(tmp_path) == set(MIGRATION_NAMES) | {"broker:old_broker"}
 
 
 def test_real_vault_then_category_migration_without_running_broker(tmp_path):
@@ -175,19 +167,19 @@ def test_bootstrap_restores_separate_owners_even_after_failure(tmp_path, monkeyp
     external = tmp_path / "outside"
     external.mkdir()
     (external / "untouched").touch()
-
-    def migrate(state, vault):
-        (state / "skill.json").write_text("{}")
-        (vault / "meta").write_text("{}")
-        (state / "link").symlink_to(external, target_is_directory=True)
-        if fail:
-            raise RuntimeError("stop startup")
+    vault.mkdir(parents=True)
+    _save_applied(state, _all_but("broker:001_operation_grants"))
+    (state / "skill.json").write_text("{}")
+    (vault / "meta").write_text("{}")
+    (state / "link").symlink_to(external, target_is_directory=True)
+    if fail:
+        _break_vault(vault)
 
     chowns = []
     monkeypatch.setattr(os, "chown", lambda path, uid, gid, **kw: chowns.append((Path(path), uid, gid, kw)))
-    kwargs = dict(app_uid=1000, app_gid=1000, broker_uid=1001, broker_gid=1001, run=migrate)
+    kwargs = dict(app_uid=1000, app_gid=1000, broker_uid=1001, broker_gid=1001)
     if fail:
-        with pytest.raises(RuntimeError, match="stop startup"):
+        with pytest.raises(ValueError, match="Cannot migrate connection metadata"):
             bootstrap(state, vault, **kwargs)
     else:
         bootstrap(state, vault, **kwargs)

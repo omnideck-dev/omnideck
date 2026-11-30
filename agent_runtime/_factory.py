@@ -29,7 +29,7 @@ class ProfileUnavailableError(ValueError):
 
 def profile_agent_name(profile: AgentProfile) -> str:
     """The name an agent run from this profile goes by."""
-    return profile.name.upper()
+    return profile.name
 
 
 @dataclass(frozen=True)

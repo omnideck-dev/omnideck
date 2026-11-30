@@ -38,7 +38,7 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
     h = harness
     h.profile()
     store = h.goals
-    h.manager.observe_events(GoalAnswerRecorder(store).handle_event)
+    h.manager.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     scheduled = setup_scheduled_goal(h, "scheduled-answer")
     submission = GoalAnswerSubmission(goal_id=scheduled.id, answers=[{
         "question_id": "place", "question_revision": 1, "answer": "Library entrance",
@@ -47,7 +47,7 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
     if cause == "scheduled":
         h.files.save_conversation_profile("scheduled-answer", "leaf")
         due = datetime.fromisoformat(scheduled.next.at)
-        (work,) = GoalWorkSource(store, h.manager, enabled=lambda: True).pending(due)
+        (work,) = GoalWorkSource(store, h.manager, enabled=lambda: True, on_change=lambda: None).pending(due)
         result = await (await work.dispatch())
     else:
         message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
@@ -78,7 +78,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     h = harness
     h.profile()
     store = h.goals
-    h.manager.observe_events(GoalAnswerRecorder(store).handle_event)
+    h.manager.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     goal = h.goal("answer-context", "Plan a cleanup", 'leaf')
     store.claim_for_turn(goal.id, "setup")
     questions = [GoalQuestionChange(id="start_time", question="When should the cleanup start?")]

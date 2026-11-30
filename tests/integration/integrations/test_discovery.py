@@ -10,6 +10,7 @@ from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
+from tests.fast_discovery_polls import fast_discovery_polls
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -32,7 +33,8 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             assert response.status == 201, await response.text()
             connection_id = (await response.json())["id"]
             h.skills.save(SkillRecord(id="mail", name="Mail", tool_categories=[f"integration:{connection_id}"]))
-            snapshot = h.cache.snapshot()
+            snapshot = await h.discover()
+            assert (await h.categories())[f"integration:{connection_id}"]["tools"]
             memory = MemoryStore(Path(h.config.settings.home_dir) / "memory.json")
             catalog = ToolCatalog(
                 container_home=Path(h.config.virtual_computer.home_dir), current_browser=_no_browser,
@@ -63,20 +65,23 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
                 f"/api/integrations/{connection_id}", json={"operation_grants": []},
             )
             assert response.status == 200, await response.text()
-            assert h.cache.snapshot()[0].operation_grants == frozenset()
+            assert (await h.categories())[f"integration:{connection_id}"]["tools"] == []
+            fresh = await h.discover()
+            assert fresh[0].operation_grants == frozenset()
             load_skill = next(t for t in dynamic.tools if t.__name__ == "load_skill")
             assert "Loaded skill" in await load_skill("Mail")
             assert any(t.__name__.startswith("list_email_folders_") for t in dynamic.tools)
             assert any(t.__name__.startswith("list_email_folders_") for t in initial.tools)
 
             next_run = await factory.build_capabilities(
-                profile, spawn_agent=spawn_agent, connections=h.cache.snapshot(),
+                profile, spawn_agent=spawn_agent, connections=fresh,
             )
             assert not any(t.__name__.startswith("list_email_folders_") for t in next_run.tools)
 
             response = await h.client.delete(f"/api/integrations/{connection_id}")
             assert response.status == 204
-            assert h.cache.snapshot() == ()
+            assert not any(category.startswith("integration:") for category in await h.categories())
+            assert await h.discover() == ()
     finally:
         await fake.stop()
 
@@ -85,23 +90,29 @@ async def test_background_poll_observes_supervisor_changes_without_http_or_agent
     fake = FakeEmail()
     await fake.start()
     try:
-        async with integration_app(make_fake_email_catalog(fake)) as h:
-            response = await h.client.post("/api/integrations", json={
-                "slug": "icloud", "label": "Local", "auth_blob": {
-                    "email": fake.user, "password": fake.password,
-                }, "operation_grants": ["email.mailboxes.list"],
-            })
-            assert response.status == 201, await response.text()
-            connection_id = (await response.json())["id"]
-            before = h.cache.snapshot()
-            # Bypass the app routes: only periodic discovery can observe this.
-            await call_supervisor(
-                "remove", {"id": connection_id}, app_sock_path=h.supervisor.app_sock_path,
-            )
-            async with asyncio.timeout(2):
-                while h.cache.snapshot():
-                    await asyncio.sleep(.01)
-            assert before[0].id == connection_id
-            assert h.cache.available
+        with fast_discovery_polls():
+            async with integration_app(make_fake_email_catalog(fake)) as h:
+                body = {
+                    "slug": "icloud", "label": "Local", "auth_blob": {
+                        "email": fake.user, "password": fake.password,
+                    }, "operation_grants": ["email.mailboxes.list"],
+                }
+                response = await h.client.post("/api/integrations", json=body)
+                assert response.status == 201, await response.text()
+                removed = f"integration:{(await response.json())['id']}"
+                assert removed in await h.categories()
+
+                async def supervisor(verb, args):
+                    return await call_supervisor(verb, args, app_sock_path=h.supervisor.app_sock_path)
+
+                # Bypass the app routes: only periodic discovery can observe these.
+                await supervisor("remove", {"id": removed.removeprefix("integration:")})
+                async with asyncio.timeout(2):
+                    while removed in await h.categories():
+                        await asyncio.sleep(.01)
+                added = await supervisor("add", {**body, "kind": "integration", "user_suffix": "again"})
+                async with asyncio.timeout(2):
+                    while f"integration:{added['id']}" not in await h.categories():
+                        await asyncio.sleep(.01)
     finally:
         await fake.stop()

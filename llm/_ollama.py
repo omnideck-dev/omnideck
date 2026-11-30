@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator, Callable
 from typing import Any
 
 import httpx
-from ollama import AsyncClient
+import ollama
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
@@ -67,8 +67,8 @@ def _convert_messages_for_ollama(messages: list[dict[str, Any]]) -> list[dict[st
 class OllamaProvider:
     """LLM provider backed by an Ollama server."""
 
-    def __init__(self, host: str | None = None, *, client: Any | None = None) -> None:
-        self._client = client if client is not None else AsyncClient(host=host, timeout=_DEFAULT_TIMEOUT)
+    def __init__(self, host: str | None = None) -> None:
+        self._client = ollama.AsyncClient(host=host, timeout=_DEFAULT_TIMEOUT)
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
 

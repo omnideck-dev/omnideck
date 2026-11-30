@@ -8,7 +8,7 @@ from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
 from server._oauth_setup._adapters import GoogleOAuthAdapter
 from ._models import NewConnection, Reconnect
-from ._app_keys import GOOGLE_CALLBACK_PATH, GOOGLE_ENDPOINTS_KEY, SETUP_KEY
+from ._app_keys import GOOGLE_CALLBACK_PATH, SETUP_KEY
 
 _GOOGLE_IDENTITY_SCOPES = frozenset({"openid", "email", "profile"})
 
@@ -106,12 +106,10 @@ async def start(request: web.Request) -> web.Response:
     ):
         return error_response("BAD_REQUEST", "Connection to reconnect is invalid.")
 
-    auth_uri, token_uri = request.app[GOOGLE_ENDPOINTS_KEY]
     try:
         adapter = GoogleOAuthAdapter(
             client_id=_require_str(body, "client_id"),
             client_secret=_require_str(body, "client_secret"), scopes=scopes,
-            auth_uri=auth_uri, token_uri=token_uri,
         )
         label = _require_str(body, "label")
         target: NewConnection | Reconnect

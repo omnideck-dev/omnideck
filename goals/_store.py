@@ -159,11 +159,6 @@ class GoalStore:
         with self._lock:
             return self._files.read_history(self._require(goal_id), query.strip(), before)
 
-    def question(self, goal_id: str, question_id: str) -> GoalQuestion | None:
-        with self._lock:
-            goal = self._require(goal_id)
-            return next((question for question in goal.questions if question.id == question_id), None)
-
     def history(self, conversation_id: str) -> builtins.list[Goal]:
         """A chat's goals, newest first, read from that chat's folder only."""
         with self._lock:
@@ -422,14 +417,6 @@ class GoalStore:
                 continue
             accepted.append(AcceptedGoalAnswer(**answer.model_dump(), question=question.question))
         return accepted
-
-    def due(self, now: datetime | str | None = None) -> builtins.list[Goal]:
-        """Unpaused, unclaimed wakes whose time has come."""
-        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else self._now())
-        with self._lock:
-            return [goal.model_copy(deep=True) for goal in self._open().values()
-                    if goal.next.kind == "wake" and not goal.paused and goal.claim is None
-                    and datetime.fromisoformat(goal.next.at) <= timestamp]
 
     def wakes(self) -> builtins.list[Goal]:
         """Every unpaused, unclaimed goal with a planned wake, due or not."""

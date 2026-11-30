@@ -2,112 +2,77 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from agent_core import ContextStats
 from events import CompactionPayload
-from llm import ChatMessage, ChatResponse
-from conversations import ConversationHistory
-from agent_runtime import LLMCompactionStrategy
-from tests.recording_sink import RecordingSink
-
-ROOT = "root.helper.1"
+from tests.unit.agent_runtime.compaction_support import (
+    MainModel, SummaryModel, completed, configure_summary_model, run_turns, save_profile, seed, started, step, tool, user,
+)
 
 
-class _Summarizer:
-    def __init__(self) -> None:
-        self.texts: list[str] = []
-
-    async def chat(self, **kwargs: Any) -> ChatResponse:
-        self.texts.append(kwargs["messages"][1]["content"])
-        return ChatResponse(message=ChatMessage(content=f"summary {len(self.texts)}"), done_reason="stop")
+def _results(step_id: str, *names: str) -> list[dict[str, Any]]:
+    return [tool(f"{step_id}-r{n}", name, f"output of {name} " * 5, 10, f"{step_id}-{name}") for n, name in enumerate(names)]
 
 
-def _event(type_: str, evt_id: str, **fields: Any) -> dict[str, Any]:
-    return {
-        "id": evt_id, "type": type_, "timestamp": "2026-01-01T00:00:00",
-        "conversation_id": "c1", "agent_id": ROOT, "depth": 0, **fields,
-    }
-
-
-def _user(evt_id: str, content: str) -> dict[str, Any]:
-    return _event("user_message", evt_id, content=content, attachments=[])
-
-
-def _step(evt_id: str, content: str = "", tools: tuple[str, ...] = ()) -> dict[str, Any]:
-    calls = [{"id": f"{evt_id}-{name}", "name": name, "arguments": {}} for name in tools]
-    return _event("iteration", evt_id, content=content or None, tool_calls=calls)
-
-
-def _tool(evt_id: str, name: str) -> dict[str, Any]:
-    return _event("tool_result", evt_id, tool_name=name, tool_call_id=f"{name}-call", content=f"output of {name} " * 5)
-
-
-async def _compact(*body: dict[str, Any], num_ctx: int = 100) -> tuple[_Summarizer, CompactionPayload]:
-    settings = {
-        "compaction_provider": "summary-provider",
-        "compaction_model": "summary-model",
-        "compaction_options": {"num_ctx": num_ctx},
-    }
-    history = ConversationHistory("system", conversation_id="c1")
-    history.seed_events([
-        _event("agent_started", "as1", agent_name="Helper", parent_agent_id=None),
-        _user("u1", "Audit the repo"),
+async def _compact(stores, *body: dict[str, Any], num_ctx: int = 100) -> tuple[list[str], CompactionPayload]:
+    configure_summary_model(stores, {"num_ctx": num_ctx})
+    save_profile(stores)
+    seed(
+        stores,
+        started("as1"),
+        user("u1", "Audit the repo", 1),
         *body,
-        _step("last", content="Done"),
-        _step("final", content="Reported"),
-    ])
-    summarizer = _Summarizer()
-    sink = RecordingSink()
-    strategy = LLMCompactionStrategy(
-        threshold=0.5, get_provider=lambda _: summarizer,
-        settings=SimpleNamespace(load=lambda: settings), publish=sink.add_event,
+        step("last", 20, content="Done"),
+        step("final", 21, content="Reported"),
+        completed("ac1", 22),
     )
-    await strategy.apply(history, ContextStats(context_used=900, context_limit=1000))
-    (payload,) = [event.payload for event in sink.events if isinstance(event.payload, CompactionPayload)]
-    return summarizer, payload
+    summary = SummaryModel()
+    (turn,) = await run_turns(stores, MainModel(), summary, "Anything else?")
+    (payload,) = turn.payloads("compaction")
+    return summary.summary_texts(), payload
 
 
 @pytest.mark.unit
-async def test_short_input_is_summarized_in_one_call():
-    summarizer, payload = await _compact(_step("i1", content="Read the readme"), num_ctx=32768)
+async def test_short_input_is_summarized_in_one_call(stores):
+    texts, payload = await _compact(stores, step("i1", 5, content="Read the readme"), num_ctx=32768)
 
-    assert len(summarizer.texts) == 1
+    assert len(texts) == 1
     assert payload.summary_text == "summary 1"
 
 
 @pytest.mark.unit
-async def test_long_input_is_chunked_then_merged():
-    summarizer, payload = await _compact(
-        _step("i1", content="a" * 80),
-        _step("i2", content="b" * 80),
-        _step("i3", content="c" * 80),
-        _step("i4", content="d" * 80),
+async def test_long_input_is_chunked_then_merged(stores):
+    texts, payload = await _compact(
+        stores,
+        step("i1", 5, content="a" * 80),
+        step("i2", 6, content="b" * 80),
+        step("i3", 7, content="c" * 80),
+        step("i4", 8, content="d" * 80),
     )
 
-    *chunks, merge = summarizer.texts
+    *chunks, merge = texts
     assert len(chunks) >= 2
     assert all(f"[Summary of part {n}/{len(chunks)}]" in merge for n in range(1, len(chunks) + 1))
-    assert payload.summary_text == f"summary {len(summarizer.texts)}"
+    assert payload.summary_text == f"summary {len(texts)}"
     joined = "".join(chunks)
     assert all(letter * 80 in joined for letter in "abcd")
 
 
 @pytest.mark.unit
-async def test_tool_results_stay_in_the_chunk_of_their_call():
-    summarizer, _ = await _compact(
-        _step("i1", content="x" * 80),
-        _step("i2", tools=("t1", "t2", "t3", "t4", "t5")),
-        *[_tool(f"r{n}", f"t{n}") for n in range(1, 6)],
-        _step("i3", content="y" * 80),
-        _step("i4", tools=("grep",)),
-        _tool("r6", "grep"),
+async def test_tool_results_stay_in_the_chunk_of_their_call(stores):
+    texts, _ = await _compact(
+        stores,
+        step("i1", 5, content="x" * 80),
+        step("i2", 6, tools=("t1", "t2", "t3", "t4", "t5")),
+        *_results("i2", "t1", "t2", "t3", "t4", "t5"),
+        step("i3", 11, content="y" * 80),
+        step("i4", 12, tools=("grep",)),
+        *_results("i4", "grep"),
     )
 
-    *chunks, _merge = summarizer.texts
+    *chunks, _merge = texts
     assert len(chunks) >= 2
     for chunk in chunks:
         if "Tool (" in chunk:

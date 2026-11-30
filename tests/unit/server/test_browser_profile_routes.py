@@ -1,56 +1,73 @@
-"""Security and lifecycle checks for Browser-profile HTTP routes."""
+"""Security and lifecycle checks for Browser-profile HTTP routes.
 
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+The real Browser runtime runs over a fake Playwright driver. Saved profiles are
+checked on disk, and live Browser bindings through the takeover preview.
+"""
 
 import pytest
 
 from agents import AgentProfile
-from browser import BrowserProfile, BrowserProfileSite
+from browser import BrowserProfileStore
+from providers import FakeProvider
+from tests.e2e._protocol import call_tool, say
+from tests.unit.server.fake_playwright import install_fake_playwright
+from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
 
-TAKEOVER = "/api/browser/conversations/conversation-1/save"
+CONVERSATION = "conversation-1"
+TAKEOVER = f"/api/browser/conversations/{CONVERSATION}/save"
+TAKEOVER_PREVIEW = f"/api/browser/conversations/{CONVERSATION}/preview"
+EMPTY_STATE = {"cookies": [], "origins": []}
 
 
-def _profile(profile_id: str = "work") -> BrowserProfile:
-    return BrowserProfile(
-        id=profile_id,
-        name="Work",
-        icon="bi-briefcase",
-        created_at="2026-08-28T00:00:00+00:00",
-        updated_at="2026-08-28T00:00:00+00:00",
-    )
+def _cookie(domain: str) -> dict:
+    return {"name": "sid", "value": "1", "domain": domain, "path": "/"}
 
 
-def _runtime(*, binding_profile_id: str | None = "work") -> MagicMock:
-    runtime = MagicMock()
-    runtime.close = AsyncMock()
-    runtime.profiles = MagicMock()
-    runtime.get_conversation_browser = AsyncMock(return_value=MagicMock())
-    runtime.get_conversation_binding = AsyncMock(return_value=SimpleNamespace(
-        agent_profile_id="agent-a",
-        browser_profile_id=binding_profile_id,
-        browser_access_enabled=binding_profile_id is not None,
+def _state(*domains: str) -> dict:
+    return {"cookies": [_cookie(domain) for domain in domains], "origins": []}
+
+
+@pytest.fixture
+def playwright(monkeypatch):
+    return install_fake_playwright(monkeypatch)
+
+
+@pytest.fixture
+def browser_profiles(tmp_path) -> BrowserProfileStore:
+    return BrowserProfileStore(tmp_path / "browser" / "profiles")
+
+
+@pytest.fixture
+def work(browser_profiles):
+    return browser_profiles.create(name="Work", icon="bi-briefcase", storage_state=_state("work.test"))
+
+
+@pytest.fixture
+async def client(start_server, playwright):
+    return await start_server(providers=StubProviders(provider_for=lambda _name: FakeProvider()))
+
+
+async def _open_agent_browser(client, profiles, settings, *, browser_profile_id: str, agent_id: str = "agent-a",
+                              agent_name: str = "Agent A") -> None:
+    """Run one agent turn that opens the conversation's Browser, then leave it live."""
+    profiles.save(AgentProfile(
+        id=agent_id, name=agent_name, provider="fake", model="fake-model", browser_profile_id=browser_profile_id,
     ))
-    runtime.save_browser_to_existing = AsyncMock(return_value=_profile())
-    runtime.save_browser_as_new = AsyncMock(return_value=_profile("new-profile"))
-    runtime.save_user_browser_to_existing = AsyncMock(return_value=_profile("default"))
-    runtime.preview_user_browser = AsyncMock(return_value=[BrowserProfileSite(domain="example.test", cookies=1)])
-    runtime.agent_profiles_using_live_profile = AsyncMock(return_value=set())
-    runtime.assign_profile_to_live_conversation = AsyncMock()
-    runtime.user_browser_profile_id = None
-    return runtime
+    settings.save({"default_agent": agent_id})
+    response = await client.post("/api/chat", json={
+        "conversation_id": CONVERSATION, "profile_id": agent_id,
+        "message": call_tool("close_tab", tab="1") + say("ready"),
+    })
+    assert response.status == 200
+    assert "ready" in await response.text()
 
 
-@pytest.fixture
-def runtime():
-    return _runtime()
-
-
-@pytest.fixture
-async def client(start_server, runtime):
-    return await start_server(browser_runtime=runtime)
+async def _live_binding(client) -> str | None:
+    response = await client.get(TAKEOVER_PREVIEW)
+    assert response.status == 200
+    return (await response.json())["browser_profile_id"]
 
 
 async def test_request_validation_rejects_non_text_profile_name(client):
@@ -61,102 +78,127 @@ async def test_load_browser_session_requires_an_explicit_profile_id(client):
     assert (await client.post("/api/browser/session/load", json={})).status == 400
 
 
-async def test_empty_takeover_cannot_overwrite_an_existing_profile(start_server):
-    runtime = _runtime(binding_profile_id="empty")
-    client = await start_server(browser_runtime=runtime)
+async def test_empty_takeover_cannot_overwrite_an_existing_profile(client, playwright, profiles, settings,
+                                                                   browser_profiles):
+    await _open_agent_browser(client, profiles, settings, browser_profile_id="empty")
+    playwright.contexts[-1].state = _state("agent.test")
     response = await client.post(TAKEOVER, json={"profile_id": "default"})
     assert response.status == 409
     assert "loaded profile" in (await response.json())["error"]
-    runtime.save_browser_to_existing.assert_not_awaited()
+    assert browser_profiles.load_state("default") == EMPTY_STATE
 
 
-async def test_takeover_can_only_update_its_loaded_profile(client, runtime):
-    response = await client.post(TAKEOVER, json={"profile_id": "personal"})
+async def test_takeover_can_only_update_its_loaded_profile(client, playwright, profiles, settings, browser_profiles,
+                                                           work):
+    personal = browser_profiles.create(name="Personal", icon="bi-person", storage_state=EMPTY_STATE)
+    await _open_agent_browser(client, profiles, settings, browser_profile_id=work.id)
+    playwright.contexts[-1].state = _state("agent.test")
+    response = await client.post(TAKEOVER, json={"profile_id": personal.id})
     assert response.status == 409
-    runtime.save_browser_to_existing.assert_not_awaited()
+    assert browser_profiles.load_state(personal.id) == EMPTY_STATE
+    assert browser_profiles.load_state(work.id) == _state("work.test")
 
 
-async def test_takeover_updates_its_loaded_profile(client, runtime):
-    browser = await runtime.get_conversation_browser("conversation-1")
-    response = await client.post(TAKEOVER, json={"profile_id": "work"})
+async def test_takeover_updates_its_loaded_profile(client, playwright, profiles, settings, browser_profiles, work):
+    await _open_agent_browser(client, profiles, settings, browser_profile_id=work.id)
+    (agent_context,) = playwright.contexts
+    assert agent_context.options["storage_state"] == _state("work.test")
+    agent_context.state = _state("work.test", "agent.test")
+    response = await client.post(TAKEOVER, json={"profile_id": work.id})
     assert response.status == 200
-    runtime.save_browser_to_existing.assert_awaited_once_with(browser, "work")
+    assert browser_profiles.load_state(work.id) == _state("work.test", "agent.test")
 
 
-async def test_new_takeover_snapshot_does_not_rebind_without_confirmation(client, runtime, profiles):
-    profiles.save(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
+async def test_new_takeover_snapshot_does_not_rebind_without_confirmation(client, playwright, profiles, settings,
+                                                                          browser_profiles, work):
+    await _open_agent_browser(client, profiles, settings, browser_profile_id=work.id)
+    playwright.contexts[-1].state = _state("agent.test")
     response = await client.post(TAKEOVER, json={"name": "Snapshot", "assign_to_agent": False})
     assert response.status == 200
-    assert (await response.json())["assigned_to_agent"] is False
-    assert profiles.get("agent-a").browser_profile_id == "work"
-    runtime.assign_profile_to_live_conversation.assert_not_awaited()
+    body = await response.json()
+    assert body["assigned_to_agent"] is False
+    assert browser_profiles.load_state(body["profile"]["id"]) == _state("agent.test")
+    assert profiles.get("agent-a").browser_profile_id == work.id
+    assert await _live_binding(client) == work.id
 
 
-async def test_new_takeover_snapshot_rebinds_only_when_assigned(client, runtime, profiles):
-    profiles.save(AgentProfile(id="agent-a", name="Agent A", browser_profile_id="work"))
+async def test_new_takeover_snapshot_rebinds_only_when_assigned(client, profiles, settings, work):
+    await _open_agent_browser(client, profiles, settings, browser_profile_id=work.id)
     response = await client.post(TAKEOVER, json={"name": "Snapshot", "assign_to_agent": True})
     assert response.status == 200
-    assert (await response.json())["assigned_to_agent"] is True
-    assert profiles.get("agent-a").browser_profile_id == "new-profile"
-    runtime.assign_profile_to_live_conversation.assert_awaited_once_with("conversation-1", "new-profile")
+    body = await response.json()
+    assert body["assigned_to_agent"] is True
+    snapshot_id = body["profile"]["id"]
+    assert snapshot_id != work.id
+    assert profiles.get("agent-a").browser_profile_id == snapshot_id
+    assert await _live_binding(client) == snapshot_id
 
 
-async def test_save_captures_current_user_browser_state_at_confirmation(client, runtime):
+async def test_save_captures_current_user_browser_state_at_confirmation(client, playwright, browser_profiles):
+    assert (await client.get("/api/browser/session")).status == 200
+    playwright.contexts[-1].state = _state("example.test")
     response = await client.post("/api/browser/session/save", json={"profile_id": "default"})
     assert response.status == 200
-    runtime.save_user_browser_to_existing.assert_awaited_once_with("default")
+    assert browser_profiles.load_state("default") == _state("example.test")
 
 
-async def test_preview_returns_loaded_profile_and_site_summary(client, runtime):
-    runtime.user_browser_profile_id = "work"
+async def test_preview_returns_loaded_profile_and_site_summary(client, playwright, work):
+    assert (await client.post("/api/browser/session/load", json={"profile_id": work.id})).status == 200
+    playwright.contexts[-1].state = _state("example.test")
     response = await client.get("/api/browser/session/preview")
     assert response.status == 200
     assert await response.json() == {
-        "browser_profile_id": "work",
+        "browser_profile_id": work.id,
         "sites": [{"domain": "example.test", "cookies": 1, "local_storage": False, "indexed_db": False}],
     }
 
 
-async def test_remove_sites_requires_a_non_empty_domain_list(client):
-    assert (await client.delete("/api/browser/profiles/work/sites", json={"domains": []})).status == 400
+async def test_remove_sites_requires_a_non_empty_domain_list(client, work):
+    assert (await client.delete(f"/api/browser/profiles/{work.id}/sites", json={"domains": []})).status == 400
 
 
-async def test_remove_sites_updates_the_saved_profile(client, runtime):
-    runtime.profiles.remove_domains.return_value = _profile()
-    response = await client.delete("/api/browser/profiles/work/sites", json={"domains": ["example.test", "auth.example.test"]})
+async def test_remove_sites_updates_the_saved_profile(client, browser_profiles):
+    saved = browser_profiles.create(
+        name="Work", icon="bi-briefcase", storage_state=_state("example.test", "auth.example.test", "other.test"),
+    )
+    response = await client.delete(
+        f"/api/browser/profiles/{saved.id}/sites", json={"domains": ["example.test", "auth.example.test"]},
+    )
     assert response.status == 200
-    runtime.profiles.remove_domains.assert_called_once_with("work", ["example.test", "auth.example.test"])
+    assert [site["domain"] for site in (await response.json())["sites"]] == ["other.test"]
+    assert browser_profiles.load_state(saved.id) == _state("other.test")
 
 
-async def test_clear_state_updates_the_saved_profile(client, runtime):
-    runtime.profiles.clear_state.return_value = _profile()
-    response = await client.delete("/api/browser/profiles/work/state")
+async def test_clear_state_updates_the_saved_profile(client, browser_profiles, work):
+    response = await client.delete(f"/api/browser/profiles/{work.id}/state")
     assert response.status == 200
-    runtime.profiles.clear_state.assert_called_once_with("work")
+    assert (await response.json())["sites"] == []
+    assert browser_profiles.load_state(work.id) == EMPTY_STATE
 
 
-async def test_delete_rejects_profile_loaded_in_user_browser(client, runtime):
-    runtime.user_browser_profile_id = "work"
-    response = await client.delete("/api/browser/profiles/work")
+async def test_delete_rejects_profile_loaded_in_user_browser(client, browser_profiles, work):
+    assert (await client.post("/api/browser/session/load", json={"profile_id": work.id})).status == 200
+    response = await client.delete(f"/api/browser/profiles/{work.id}")
     assert response.status == 409
     assert await response.json() == {
         "error": "This browser profile is in use",
         "usage": {"loaded_in_browser": True, "agents": []},
     }
-    runtime.profiles.delete.assert_not_called()
+    assert browser_profiles.get(work.id) == work
 
 
-async def test_delete_rejects_assigned_or_live_agent_profiles(client, runtime, profiles):
-    runtime.agent_profiles_using_live_profile.return_value = {"live-agent"}
-    profiles.save(AgentProfile(id="assigned-agent", name="Recruiting", browser_profile_id="work"))
+async def test_delete_rejects_assigned_or_live_agent_profiles(client, profiles, settings, browser_profiles, work):
+    await _open_agent_browser(client, profiles, settings, browser_profile_id=work.id, agent_id="live-agent",
+                              agent_name="Research")
+    profiles.save(AgentProfile(id="assigned-agent", name="Recruiting", browser_profile_id=work.id))
     profiles.save(AgentProfile(id="live-agent", name="Research", browser_profile_id="default", enabled=False))
-    response = await client.delete("/api/browser/profiles/work")
+    response = await client.delete(f"/api/browser/profiles/{work.id}")
     assert response.status == 409
     assert (await response.json())["usage"] == {"loaded_in_browser": False, "agents": ["Recruiting", "Research"]}
-    runtime.profiles.delete.assert_not_called()
+    assert browser_profiles.get(work.id) == work
 
 
-async def test_delete_succeeds_after_profile_is_no_longer_in_use(client, runtime):
-    response = await client.delete("/api/browser/profiles/work")
+async def test_delete_succeeds_after_profile_is_no_longer_in_use(client, browser_profiles, work):
+    response = await client.delete(f"/api/browser/profiles/{work.id}")
     assert response.status == 204
-    runtime.profiles.delete.assert_called_once_with("work")
+    assert work.id not in {profile.id for profile in browser_profiles.list()}

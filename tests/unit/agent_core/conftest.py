@@ -110,10 +110,9 @@ def _events_first_test_bridge(monkeypatch):
             (m.get("content", "") for m in (messages or []) if m.get("role") == "system"),
             None,
         )
-        original_init(
-            self, system_message,
-            conversation_id=conversation_id, agent_id=agent_id,
-        )
+        original_init(self, conversation_id=conversation_id, agent_id=agent_id)
+        if system_message:
+            self.set_system_message(system_message)
         if messages and not explicit:
             self.seed_events(_seed_events_from_messages(messages))
         if not explicit:

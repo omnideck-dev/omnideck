@@ -14,6 +14,7 @@ from ._history import ConversationHistory
 from ._models import ConversationResumeState
 from ._store import ConversationFiles
 
+_MAX_CACHED = 25
 
 @dataclass
 class ConversationScope:
@@ -31,11 +32,8 @@ class ConversationStore:
     browsers or other concrete resource types. Disk remains authoritative for resume.
     """
 
-    def __init__(self, files: ConversationFiles, *, max_cached: int = 25) -> None:
-        if max_cached < 1:
-            raise ValueError("max_cached must be positive")
+    def __init__(self, files: ConversationFiles) -> None:
         self.files = files
-        self._max_cached = max_cached
         self._conversations: OrderedDict[str, ConversationScope] = OrderedDict()
         self._leases: Counter[str] = Counter()
         self._lock = asyncio.Lock()
@@ -125,7 +123,7 @@ class ConversationStore:
         return True
 
     async def _evict_lru(self, *, exclude: str) -> None:
-        while len(self._conversations) > self._max_cached:
+        while len(self._conversations) > _MAX_CACHED:
             candidate = next((cid for cid in self._conversations if cid != exclude and not self._leases[cid]), None)
             if candidate is None:
                 return  # Temporary overflow while every other conversation is leased.

@@ -6,6 +6,8 @@ from goals import GoalChoice, GoalStep, GoalStore, GoalWorkSource
 from scheduling import Scheduler
 from routine_runner import TaskExecutor
 from routines import RoutineWorkSource
+from tests.short_waits import short_waits
+from tests.unit.goals.support import due_goals
 
 from ._support import reply
 
@@ -13,8 +15,8 @@ from ._support import reply
 def make_scheduler(h, tmp_path, *, capacity=1, enabled=lambda: True):
     store = h.goals
     scheduler = Scheduler(limits={"goals": capacity, "routines": capacity}, poll_interval=0.01, shutdown_timeout=0)
-    scheduler.register(GoalWorkSource(store, h.manager, enabled=enabled))
-    routines = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=capacity)
+    scheduler.register(GoalWorkSource(store, h.manager, enabled=enabled, on_change=lambda: None))
+    routines = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=capacity, notifier=None)
     scheduler.register(routines)
     return store, scheduler, routines
 
@@ -196,12 +198,13 @@ async def test_scheduler_shutdown_preserves_goal_claim_for_runtime_restart(harne
     await asyncio.wait_for(entered.wait(), 3)
     await scheduler.stop()
     assert store.get(goal.id).claim is not None
-    await h.manager.close()
+    with short_waits(50):
+        await h.manager.close()
     restored = GoalStore(h.files.root)
     assert restored.get(goal.id).claim is not None
     assert len(restored.recover_claims()) == 1
     recovered = restored.get(goal.id)
     assert recovered.claim is None
     assert recovered.next.id == goal.next.id and recovered.next.reason == 'interrupted'
-    assert [item.id for item in restored.due()] == [goal.id]
+    assert [item.id for item in due_goals(restored)] == [goal.id]
     assert restored.recover_claims() == []

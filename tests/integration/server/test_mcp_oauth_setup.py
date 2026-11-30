@@ -218,20 +218,15 @@ async def test_discovery_limit_reaches_setup_status_without_commit(start_server,
     assert supervisor.calls == []
 
 
-async def test_unknown_setup_error_is_sanitized(start_server):
-    def failing_adapter(_settings):
-        async def prepare(_browser):
-            raise ValueError("secret token")
-
-        return SimpleNamespace(prepare=prepare)
-
+async def test_unknown_setup_error_is_sanitized(start_server, oauth):
+    """The provider's tool list fails the SDK's own parsing with an error that quotes the provider's text."""
+    oauth["schemas"]["read_value"] = "secret token"
     supervisor = FakeSupervisor()
-    client = await start_server(
-        supervisor=supervisor, mcp_oauth_adapter=failing_adapter, integration_catalog=CATALOG, external_url=EXTERNAL_URL,
-    )
-    attempt = await start(client, endpoint="https://provider.example/mcp")
-    status = await outcome(client, attempt)
+    client = await start_server(supervisor=supervisor, integration_catalog=CATALOG, external_url=EXTERNAL_URL)
+    attempt = await start(client, endpoint=oauth["endpoint"])
+    status = await consent(client, oauth, attempt)
     assert status["status"] == "error", status
     assert status["error"]["code"] == "AUTH"
+    assert oauth["exchanges"] == 1
     assert "secret" not in str(status)
     assert supervisor.calls == []

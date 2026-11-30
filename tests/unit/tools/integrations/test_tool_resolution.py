@@ -6,6 +6,7 @@ import pytest
 
 from brokering import OPERATIONS_BY_GROUP
 from integrations import IntegrationConnection, IntegrationService
+from tests.unit.integrations.fake_sockets import fake_integration_sockets, socket_dir
 from tools import connection_tools
 
 
@@ -94,11 +95,12 @@ def test_non_integration_connections_do_not_expose_tools() -> None:
 async def test_agent_tool_calls_the_broker_on_the_service_socket() -> None:
     seen = []
 
-    async def broker(connection_id, operation_id, arguments, *, app_sock_path):
-        seen.append((connection_id, operation_id, app_sock_path))
-        return {"calendars": [{"name": "Work", "calendar_ref": "c1"}]}
+    async def broker(verb, arguments):
+        seen.append(verb)
+        return {"result": {"calendars": [{"name": "Work", "calendar_ref": "c1"}]}}
 
-    service = IntegrationService(Path("/run/test/app.sock"), call_broker=broker)
-    [tool] = connection_tools(_integration("calendar.calendars.list"), invoke=service.invoke)
-    assert "Work" in await tool()
-    assert seen == [("acct-1", "calendar.calendars.list", Path("/run/test/app.sock"))]
+    with socket_dir() as folder:
+        async with fake_integration_sockets(folder, broker) as app_sock:
+            [tool] = connection_tools(_integration("calendar.calendars.list"), invoke=IntegrationService(app_sock).invoke)
+            assert "Work" in await tool()
+    assert seen == ["calendar.calendars.list"]

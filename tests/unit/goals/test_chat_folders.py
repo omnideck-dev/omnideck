@@ -8,7 +8,7 @@ import pytest
 
 from goals import GoalNotFoundError, GoalStore
 
-from tests.unit.goals.support import claim_wake, create
+from tests.unit.goals.support import claim_wake, create, due_goals
 
 
 @pytest.fixture
@@ -68,10 +68,10 @@ def test_archive_drops_chat_goals_from_memory(store, tmp_path):
     store.archive_conversation("chat", lambda: archive(tmp_path, "chat"))
     assert store.get(goal.id) is None
     assert store.current("chat") is None
-    assert store.due() == []
+    assert due_goals(store) == []
     assert store.latest_goals() == []
     assert not (tmp_path / "chat").exists()
-    assert GoalStore(tmp_path).due() == []
+    assert due_goals(GoalStore(tmp_path)) == []
 
 
 def test_unarchive_adds_chat_goals_back_paused(store, tmp_path):
@@ -80,7 +80,7 @@ def test_unarchive_adds_chat_goals_back_paused(store, tmp_path):
     store.unarchive_conversation("chat", lambda: unarchive(tmp_path, "chat"))
     restored = store.current("chat")
     assert restored is not None and restored.id == goal.id and restored.paused
-    assert store.due() == []
+    assert due_goals(store) == []
     assert [item.id for item in store.latest_goals()] == [goal.id]
 
 
@@ -124,7 +124,7 @@ def test_load_keeps_good_goals_when_one_file_is_broken(store, caplog, tmp_path):
     fresh = GoalStore(tmp_path)
     with caplog.at_level(logging.ERROR):
         fresh.load()
-    assert [goal.id for goal in fresh.due()] == [good.id]
+    assert [goal.id for goal in due_goals(fresh)] == [good.id]
     assert fresh.current("chat").id == good.id
     assert str(path) in caplog.text
 

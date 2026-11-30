@@ -3,27 +3,22 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent_runtime import RunSnapshot
-from conversations import ConversationFiles, ConversationResumeState
+from conversations import ConversationFiles
 from goals import GoalStore
+
+from tests.unit.server.conversation_providers import (
+    TITLE_PROVIDER, HeldProvider, TitleModel, model_providers, next_record, remaining_records, send_chat,
+    use_test_agent,
+)
+from tests.unit.server.support import ActivityStream
 
 pytestmark = pytest.mark.unit
 
 SESSIONS = "/api/conversations/sessions"
 FOLDERS = "/api/conversations/folders"
-
-
-def _runtime() -> MagicMock:
-    runtime = MagicMock()
-    runtime.active_for_conversation.return_value = None
-    runtime.close = AsyncMock()
-    runtime.conversations.evict_conversation = AsyncMock()
-    runtime.conversations.load_conversation_resume_state = AsyncMock()
-    return runtime
 
 
 def _seed(files: ConversationFiles, conv_id: str) -> None:
@@ -41,87 +36,97 @@ def _seed(files: ConversationFiles, conv_id: str) -> None:
     }) + "\n")
 
 
-def _running(runtime: MagicMock, run_id: str = "run-1", last_seq: int = 0, sequences: dict | None = None):
-    handle = runtime.active_for_conversation.return_value = MagicMock()
-    handle.run_id = run_id
-    handle.snapshot.return_value = RunSnapshot(
-        status="running", run_id=run_id, conversation_id="conversation-1", last_seq=last_seq,
-    )
-    handle.sequence_for_event.side_effect = (sequences or {}).get
-    return handle
-
-
 @pytest.fixture
-def runtime():
-    return _runtime()
-
-
-@pytest.fixture
-def goals(conversation_files):
-    return GoalStore(conversation_files.root)
+def model():
+    return HeldProvider()
 
 
 @pytest.fixture
 def title():
-    return AsyncMock(return_value="A Snappy Title")
+    return TitleModel()
 
 
 @pytest.fixture
-async def client(start_server, runtime, goals, title):
-    return await start_server(agent_runtime=runtime, goal_store=goals, generate_title=title)
+def start_app(start_server, settings, profiles, model, title):
+    """Start the app with the test agent and a title model. Goals saved before this call are loaded."""
+    use_test_agent(settings, profiles, title_provider=TITLE_PROVIDER, title_model="small")
+
+    async def start():
+        return await start_server(providers=model_providers(model, title))
+
+    return start
 
 
-def _resume_state(events: list[dict], **fields) -> ConversationResumeState:
-    return ConversationResumeState(**{
-        "events": events, "browser_tabs": [], "terminal": {}, "preview_state": {}, "profile_id": None, **fields,
-    })
+@pytest.fixture
+async def client(start_app):
+    return await start_app()
+
+
+async def _hold_run(client, model: HeldProvider, conversation_id: str):
+    """Start a chat whose model call stays open, and return its event stream."""
+    run = await send_chat(client, conversation_id)
+    await model.waiting(conversation_id)
+    return run
+
+
+async def _goal(client, conversation_id: str) -> dict | None:
+    response = await client.get(f"{SESSIONS}/{conversation_id}/goal")
+    assert response.status == 200
+    return (await response.json())["goal"]
 
 
 # ── Resume ──────────────────────────────────────────────────────────
 
 
-async def test_resume_route_returns_workspace_sidecars(client, runtime, conversation_files) -> None:
+async def test_resume_route_returns_workspace_sidecars(client, conversation_files) -> None:
     _seed(conversation_files, "conversation-1")
-    runtime.conversations.load_conversation_resume_state.return_value = _resume_state(
-        [{"id": "event-1", "type": "agent_started"}],
-        browser_tabs=[{"tab_id": 1, "agent_id": "root-1"}],
-        terminal={"root-1": [{"cmd_id": "command-1"}]},
-        preview_state={"active_tab": "browser"},
-        profile_id="general",
-    )
+    conversation_files.save_browser_tabs("conversation-1", {"1": {"tab_id": 1, "agent_id": "root-1"}})
+    conversation_files.save_terminal("conversation-1", {"root-1": [{"cmd_id": "command-1"}]})
+    conversation_files.save_preview_state("conversation-1", {"active_tab": "browser"})
+    conversation_files.save_conversation_profile("conversation-1", "general")
     body = await (await client.post(f"{SESSIONS}/conversation-1/resume")).json()
     assert "messages" not in body
-    assert body["events"] == [{"id": "event-1", "type": "agent_started"}]
+    assert [event["id"] for event in body["events"]] == ["evt_conversation-1"]
     assert body["browser_tabs"] == [{"tab_id": 1, "agent_id": "root-1"}]
     assert body["terminal"] == {"root-1": [{"cmd_id": "command-1"}]}
+    assert body["preview_state"] == {"active_tab": "browser"}
+    assert body["profile_id"] == "general"
     assert body["active_run"] is None
-    runtime.conversations.load_conversation_resume_state.assert_awaited_once_with("conversation-1")
 
 
-async def test_resume_route_returns_404_for_unknown_conversation(client, runtime) -> None:
+async def test_resume_route_returns_404_for_unknown_conversation(client, conversation_files) -> None:
     assert (await client.post(f"{SESSIONS}/missing/resume")).status == 404
-    runtime.conversations.load_conversation_resume_state.assert_not_awaited()
+    assert not (conversation_files.root / "missing").exists()
 
 
-async def test_resume_route_returns_active_run_at_persisted_cursor(client, runtime) -> None:
+async def test_resume_route_returns_active_run_at_persisted_cursor(client, model) -> None:
     """The cursor identifies the newest snapshot event from the active run."""
-    runtime.conversations.load_conversation_resume_state.return_value = _resume_state([
-        {"id": "old-event", "type": "iteration", "timestamp": "2026-01-01T00:00:00+00:00"},
-        {"id": "run-started", "type": "agent_started", "timestamp": "2026-01-01T00:00:01+00:00"},
-        {"id": "run-user", "type": "user_message", "timestamp": "2026-01-01T00:00:02+00:00"},
-    ], profile_id="general")
-    _running(runtime, last_seq=8, sequences={"run-user": 3, "run-started": 1})
+    model.release("conversation-1")
+    await remaining_records(await send_chat(client, "conversation-1", "first"))
+    model.hold("conversation-1")
+    run = await _hold_run(client, model, "conversation-1")
+    started, user = await next_record(run), await next_record(run)
+    assert user["payload"]["type"] == "user_message"
+    queued = await client.post("/api/chat", json={
+        "message": "also this", "conversation_id": "conversation-1", "profile_id": "test",
+    })
+    assert queued.status == 202
     body = await (await client.post(f"{SESSIONS}/conversation-1/resume")).json()
-    assert body["active_run"] == {"run_id": "run-1", "status": "running", "last_seq": 8, "resume_after_seq": 3}
+    assert body["active_run"] == {
+        "run_id": started["run_id"], "status": "running", "last_seq": user["seq"] + 1, "resume_after_seq": user["seq"],
+    }
 
 
-async def test_resume_route_returns_active_run_before_first_persisted_event(client, runtime) -> None:
-    """A just-reserved run is discoverable with a cursor of zero."""
-    runtime.conversations.load_conversation_resume_state.return_value = _resume_state([])
-    _running(runtime, run_id="run-new")
-    body = await (await client.post(f"{SESSIONS}/conversation-new/resume")).json()
-    assert body["active_run"]["run_id"] == "run-new"
-    assert body["active_run"]["resume_after_seq"] == 0
+async def test_resume_route_returns_active_run_before_first_persisted_event(client, model, conversation_files) -> None:
+    """An active run with nothing on disk yet is discoverable with a cursor of zero."""
+    run = await _hold_run(client, model, "conversation-new")
+    started = await next_record(run)
+    (conversation_files.root / "conversation-new" / "events.jsonl").unlink()
+    response = await client.post(f"{SESSIONS}/conversation-new/resume")
+    assert response.status == 200
+    active = (await response.json())["active_run"]
+    assert active["run_id"] == started["run_id"]
+    assert active["resume_after_seq"] == 0
 
 
 # ── Rename / pin ────────────────────────────────────────────────────
@@ -259,12 +264,14 @@ async def test_patch_conversation_clears_folder(client, conversation_files) -> N
 # ── Archive / delete ────────────────────────────────────────────────
 
 
-async def test_archive_moves_conversation_and_releases_live_resources(client, runtime, conversation_files) -> None:
-    _seed(conversation_files, "c1")
+async def test_archive_moves_conversation_and_releases_live_resources(client, model, conversation_files) -> None:
+    model.release("c1")
+    await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
     assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
     assert conversation_files.conversation_exists("c1") is False
     assert [s.conversation_id for s in conversation_files.list_archived_conversations()] == ["c1"]
-    runtime.conversations.evict_conversation.assert_awaited_once_with("c1")
+    await remaining_records(await send_chat(client, "c1", "hello"))
+    assert "Plan the reunion" not in json.dumps(model.requests[-1])
 
 
 async def test_archive_missing_404(client) -> None:
@@ -274,10 +281,9 @@ async def test_archive_missing_404(client) -> None:
 @pytest.mark.parametrize("method,path,verb", [
     ("post", "/c1/archive", "archiving"), ("delete", "/c1", "deleting"),
 ])
-async def test_archive_or_delete_while_running_409(client, runtime, method, path, verb, conversation_files) -> None:
+async def test_archive_or_delete_while_running_409(client, model, method, path, verb, conversation_files) -> None:
     """Storage cannot move while its run is still writing."""
-    _seed(conversation_files, "c1")
-    runtime.active_for_conversation.return_value = object()
+    await _hold_run(client, model, "c1")
     resp = await getattr(client, method)(SESSIONS + path)
     assert resp.status == 409
     assert await resp.json() == {"error": f"This conversation is still running. Stop it before {verb}."}
@@ -305,50 +311,66 @@ async def test_list_archived(client, conversation_files) -> None:
     assert [row["conversation_id"] for row in await resp.json()] == ["c1"]
 
 
-async def test_delete_releases_live_conversation_resources(client, runtime, conversation_files) -> None:
-    _seed(conversation_files, "c1")
+async def test_delete_releases_live_conversation_resources(client, model, conversation_files) -> None:
+    model.release("c1")
+    await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
     assert (await client.delete(f"{SESSIONS}/c1")).status == 204
     assert conversation_files.conversation_exists("c1") is False
-    runtime.conversations.evict_conversation.assert_awaited_once_with("c1")
+    await remaining_records(await send_chat(client, "c1", "hello"))
+    assert "Plan the reunion" not in json.dumps(model.requests[-1])
 
 
 @pytest.mark.parametrize("method,path", [("delete", "/c1"), ("post", "/c1/archive")])
 async def test_delete_and_archive_with_a_goal_run_return_409_with_the_goal_sentence(
-    client, runtime, goals, method, path, conversation_files,
+    start_app, model, method, path, conversation_files,
 ) -> None:
     _seed(conversation_files, "c1")
-    runtime.active_for_conversation.return_value = object()
-    goals.create("c1", "Plan the reunion")
+    GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    client = await start_app()
+    await _hold_run(client, model, "c1")
     resp = await getattr(client, method)(SESSIONS + path)
     assert resp.status == 409
     assert await resp.json() == {"error": "This chat's goal is working. Pause the goal first, then try again."}
     assert conversation_files.conversation_exists("c1") is True
 
 
-async def test_delete_of_a_goal_chat_leaves_no_goal_file_and_clears_memory(client, goals, conversation_files) -> None:
+async def test_delete_of_a_goal_chat_leaves_no_goal_file_and_clears_memory(
+    start_app, settings, conversation_files,
+) -> None:
     _seed(conversation_files, "c1")
-    goals.create("c1", "Plan the reunion")
+    GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    settings.save({"goals_enabled": True})
+    client = await start_app()
+    assert (await _goal(client, "c1")) is not None
     assert (await client.delete(f"{SESSIONS}/c1")).status == 204
-    assert goals.current("c1") is None and goals.due() == [] and goals.latest_goals() == []
+    assert (await _goal(client, "c1")) is None
+    stream = await ActivityStream.open(client)
+    await stream.next(skip=("conversation_resync",))
+    assert await stream.next(skip=("conversation_resync",)) == {"type": "goal_snapshot", "goals": []}
     assert not (conversation_files.root / "c1").exists()
+    assert GoalStore(conversation_files.root).latest_goals() == []
 
 
-async def test_archive_then_restore_leaves_the_goal_paused_and_open(client, goals, conversation_files) -> None:
+async def test_archive_then_restore_leaves_the_goal_paused_and_open(start_app, settings, conversation_files) -> None:
     _seed(conversation_files, "c1")
-    goal = goals.create("c1", "Plan the reunion")
+    goal = GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    settings.save({"goals_enabled": True})
+    client = await start_app()
     assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
-    assert goals.current("c1") is None
+    assert (await _goal(client, "c1")) is None
     assert (await client.post(f"{SESSIONS}/c1/unarchive")).status == 204
-    restored = goals.current("c1")
-    assert restored is not None and restored.id == goal.id and restored.paused
-    assert goals.due() == []
+    restored = await _goal(client, "c1")
+    assert restored is not None and restored["id"] == goal.id and restored["paused"] is True
+    assert restored["next"]["kind"] == "wake"
 
 
-def test_archived_chat_error_says_restore_first(conversation_files) -> None:
+async def test_archived_chat_error_says_restore_first(client, settings, conversation_files) -> None:
     _seed(conversation_files, "c1")
-    conversation_files.archive_conversation("c1")
-    with pytest.raises(ValueError, match="This conversation is archived. Restore it first."):
-        conversation_files.ensure_conversation("c1", title="Plan", profile_id="assistant")
+    settings.save({"goals_enabled": True})
+    assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
+    resp = await client.post(f"{SESSIONS}/c1/goal", json={"objective": "Plan", "profile_id": "test"})
+    assert resp.status == 400
+    assert await resp.json() == {"error": "This conversation is archived. Restore it first."}
 
 
 # ── Title generation ────────────────────────────────────────────────
@@ -363,7 +385,8 @@ async def test_title_is_generated_saved_and_returned(client, title, conversation
     assert resp.status == 200
     assert (await resp.json())["title"] == "A Snappy Title"
     assert conversation_files.load_conversation_metadata("c1")["title"] == "A Snappy Title"
-    title.assert_awaited_once_with("how do I flush the muxer")
+    assert len(title.requests) == 1
+    assert "how do I flush the muxer" in title.requests[0][-1]["content"]
 
 
 async def test_existing_title_is_returned_not_regenerated(client, title, conversation_files) -> None:
@@ -372,17 +395,18 @@ async def test_existing_title_is_returned_not_regenerated(client, title, convers
     assert resp.status == 200
     assert (await resp.json())["title"] == "User Named This"
     assert conversation_files.load_conversation_metadata("c1")["title"] == "User Named This"
-    title.assert_not_awaited()
+    assert title.requests == []
 
 
 @pytest.mark.parametrize("body", [{"first_message": "   "}, {}, ["nope"]])
 async def test_title_needs_a_first_message_400(client, title, body) -> None:
     assert (await _generate(client, body)).status == 400
-    title.assert_not_awaited()
+    assert title.requests == []
 
 
-async def test_title_generation_failure_502_writes_nothing(client, title, conversation_files) -> None:
-    title.side_effect = RuntimeError("model unavailable")
-    resp = await _generate(client, {"first_message": "hello"})
-    assert resp.status == 502
-    assert conversation_files.load_conversation_metadata("c1") == {}
+async def test_title_model_failure_falls_back_to_the_first_message(client, title, conversation_files) -> None:
+    title.error = RuntimeError("model unavailable")
+    resp = await _generate(client, {"first_message": "  how do I\n flush the muxer  "})
+    assert resp.status == 200
+    assert (await resp.json())["title"] == "how do I flush the muxer"
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "how do I flush the muxer"

@@ -17,7 +17,7 @@ class StopRequestedError(Exception):
 class ExecutionControl:
     """A shared stop signal and an execution-local nudge inbox."""
 
-    stop_event: asyncio.Event = field(default_factory=asyncio.Event)
+    stop_event: asyncio.Event
     nudges: list[UserMessagePayload] = field(default_factory=list)
     model_texts: dict[str, str] = field(default_factory=dict)
     accepting_nudges: bool = True

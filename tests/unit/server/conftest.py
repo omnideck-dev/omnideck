@@ -1,4 +1,7 @@
-"""Build the real server app with fakes for the services it reaches outside the process."""
+"""Build the real server app with fakes for the services it reaches outside the process.
+
+The store fixtures open the same folders the app uses, so a test can set up and check state on disk.
+"""
 
 from __future__ import annotations
 
@@ -59,12 +62,12 @@ def artifacts(tmp_path: Path, vc_dir: Path) -> ArtifactStore:
 
 @pytest.fixture
 def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> FileRoutineStore:
-    return FileRoutineStore(tmp_path / "routine_store", delete_history=conversation_files.delete_conversation)
+    return FileRoutineStore(tmp_path / "routines", delete_history=conversation_files.delete_conversation)
 
 
 @pytest.fixture
-def start_server(aiohttp_client, config, settings, profiles, skills, conversation_files, artifacts, routine_store):
-    """Start the app with test doubles and every store on the test's temp folder."""
+def start_server(aiohttp_client, config):
+    """Start the app with test doubles. The app keeps its stores in the config's temp folders."""
 
     async def start(config=config, **dependencies):
         dependencies.setdefault("ollama_host", None)
@@ -74,12 +77,6 @@ def start_server(aiohttp_client, config, settings, profiles, skills, conversatio
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
         dependencies.setdefault("providers", StubProviders())
-        dependencies.setdefault("settings", settings)
-        dependencies.setdefault("profiles", profiles)
-        dependencies.setdefault("skills", skills)
-        dependencies.setdefault("conversation_files", conversation_files)
-        dependencies.setdefault("artifacts", artifacts)
-        dependencies.setdefault("routine_store", routine_store)
         return await aiohttp_client(build_app(config, **dependencies), headers=HEADERS)
 
     return start

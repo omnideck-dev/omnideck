@@ -23,7 +23,7 @@ def test_basic_conversion():
     """Profile fields flow through to the Agent."""
     p = _make_profile(temperature=0.5, top_k=40, think=True, context_window=16000)
     agent = AgentFactory.build_agent(p)
-    assert agent.name == "TEST"
+    assert agent.name == "Test"
     assert agent.model == "test-model:7b"
     assert agent.think is True
     assert agent.instruction == "You are a test agent."

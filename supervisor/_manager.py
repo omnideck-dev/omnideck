@@ -49,7 +49,7 @@ from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._operation_metadata import bind_mcp_catalog, connection_operations
 from mcp_protocol import DiscoveredOperation
 from supervisor._mcp_refresh import refresh_mcp_authorization
-from supervisor._google_refresh import GOOGLE_TOKEN_ENDPOINTS, refresh_google_authorization
+from supervisor._google_refresh import refresh_google_authorization
 from supervisor._spawn import BrokerHandle, BrokerSpawnError, connection_fields, spawn_broker
 from supervisor._store import delete_connection, read_raw_meta, read_secrets, write_meta, write_secrets
 from supervisor._types import ConnectionMeta, HostPath, IntegrationConnectionMeta, ModelProviderConnectionMeta, connection_meta_from_dict
@@ -96,7 +96,6 @@ class BrokerManager:
         master_key: bytes,
         catalog: dict[str, CatalogEntry],
         registry: Registry,
-        google_token_endpoints: frozenset[str] = GOOGLE_TOKEN_ENDPOINTS,
     ) -> None:
         self._vault_dir = vault_dir
         self._sockets_dir = sockets_dir
@@ -105,7 +104,6 @@ class BrokerManager:
         self._catalog = catalog
         self._registry = registry
         self._watchers: dict[str, asyncio.Task[None]] = {}
-        self._google_token_endpoints = google_token_endpoints
 
     # --- public lifecycle ---------------------------------------------------
 
@@ -346,9 +344,7 @@ class BrokerManager:
             if entry.driver_id == "remote.mcp":
                 refresh = refresh_mcp_authorization(fields, persist, force=force)
             else:
-                refresh = refresh_google_authorization(
-                    fields, persist, force=force, token_endpoints=self._google_token_endpoints,
-                )
+                refresh = refresh_google_authorization(fields, persist, force=force)
             task = asyncio.create_task(refresh)
             try:
                 return await asyncio.shield(task)

@@ -14,6 +14,7 @@ from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
 from conversations import ConversationStore
 from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool
 from routine_runner import TaskExecutor
+from tests.no_integrations import no_integrations
 from tests.e2e._protocol import call_tool, fail, say, spawn
 
 from ._support import fake_provider
@@ -68,7 +69,7 @@ async def browsers(harness, monkeypatch, tmp_path):
         )
         runtime = AgentRuntime(
             runner, resolve_profile=harness.factory.resolve_profile, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
-            browser_runtime=browser, shutdown_timeout=0.01,
+            browser_runtime=browser, integration_cache=no_integrations(),
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)

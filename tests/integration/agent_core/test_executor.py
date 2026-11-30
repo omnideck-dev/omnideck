@@ -13,6 +13,7 @@ from conversations import ConversationHistory
 from events import AgentEvent, AgentStartedPayload, UserMessagePayload
 from tool_schemas import Skill
 from providers import FakeProvider
+from tests.no_skills import no_skills
 from tests.e2e._protocol import call_tool, say
 
 
@@ -41,15 +42,16 @@ class RecordingProvider:
 
 def prepare(prompt, capabilities=None, *, identity="standalone"):
     agent = Agent(name=identity, description="", instruction="system", provider="fake", model="fake-model", options={})
-    capabilities = capabilities or AgentCapabilities([])
-    history = ConversationHistory(system_message=agent.instruction, conversation_id=identity, agent_id=identity)
+    capabilities = capabilities or AgentCapabilities([], skill_resolver=no_skills)
+    history = ConversationHistory(conversation_id=identity, agent_id=identity)
+    history.set_system_message(agent.instruction)
     context = ExecutionContext(
         execution_id=identity,
         agent_name=agent.name,
         run_id=identity,
         conversation_id=identity,
         event_sink=history,
-        control=ExecutionControl(),
+        control=ExecutionControl(asyncio.Event()),
     )
     # A caller supplies accepted input and lifecycle; the executor owns only
     # model/tool iterations. These are input events, not fabricated responses.
@@ -81,7 +83,7 @@ async def test_standalone_executor_loads_tools_and_guidance_for_next_request():
         )
         return "enabled"
 
-    capabilities = AgentCapabilities([enable_skill])
+    capabilities = AgentCapabilities([enable_skill], skill_resolver=no_skills)
     inputs = prepare(call_tool("enable_skill") + call_tool("echo", value="verified") + say("done"), capabilities)
     provider = RecordingProvider()
     result = await AgentExecutor().execute(**inputs, provider=provider)
@@ -108,7 +110,7 @@ async def test_same_executor_keeps_concurrent_capabilities_control_and_events_is
         await release.wait()
         return "released"
 
-    first = prepare(call_tool("pause") + say("first"), AgentCapabilities([pause]), identity="first")
+    first = prepare(call_tool("pause") + say("first"), AgentCapabilities([pause], skill_resolver=no_skills), identity="first")
     second = prepare(say("second"), identity="second")
     first_provider, second_provider = RecordingProvider(), RecordingProvider()
     first_task = asyncio.create_task(executor.execute(**first, provider=first_provider))
@@ -166,7 +168,7 @@ async def test_cancellation_restores_the_bound_execution():
         await asyncio.Event().wait()
         return "unreachable"
 
-    inputs = prepare(call_tool("pause"), AgentCapabilities([pause]))
+    inputs = prepare(call_tool("pause"), AgentCapabilities([pause], skill_resolver=no_skills))
 
     async def execute_and_verify_cleanup():
         try:

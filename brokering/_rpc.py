@@ -184,8 +184,6 @@ async def _serve_connection(
 async def serve_rpc(
     socket_path: Path | str,
     handler: VerbHandler,
-    *,
-    socket_mode: int = SOCKET_MODE,
 ) -> asyncio.AbstractServer:
     """Bind a UDS listener at ``socket_path`` and serve RPC frames.
 
@@ -194,11 +192,6 @@ async def serve_rpc(
         handler: Async callable invoked once per request frame. Return the ``result``
             dict or raise ``RpcError`` for a structured error. Any other exception
             becomes an ``INTERNAL`` error frame.
-        socket_mode: chmod applied to the socket file after bind. Default
-            comes from :data:`brokering._perms.SOCKET_MODE` (``0o660``)
-            so the ``broker`` group — including ``omnideck`` via group
-            membership — can connect; other UIDs hit ``EACCES`` at the
-            kernel before reaching our code.
 
     Returns:
         The asyncio Server. Typical use::
@@ -225,5 +218,5 @@ async def serve_rpc(
     # process umask (0o077 in our broker processes), which is tighter than
     # we want for sockets. Setting the mode explicitly opens group access so
     # the app server can connect.
-    path.chmod(socket_mode)
+    path.chmod(SOCKET_MODE)
     return server

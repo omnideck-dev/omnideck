@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from goals import Goal, GoalConflictError, GoalStateError, GoalStep, GoalStepChange, GoalStore
 
-from tests.unit.goals.support import claim_wake, completed, create, failed, future, scheduled, waiting, with_plan
+from tests.unit.goals.support import claim_wake, completed, create, due_goals, failed, future, scheduled, waiting, with_plan
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def test_new_goal_is_saved_with_a_planned_wake_due_now(store, tmp_path):
     assert not {"status", "status_reason", "next_action", "resume_at", "wake_id", "known_facts"} & saved.keys()
     fresh = GoalStore(tmp_path / "session-goals")
     assert fresh.current("chat") == goal
-    assert fresh.due() == [goal]
+    assert due_goals(fresh) == [goal]
     with pytest.raises(GoalConflictError):
         create(fresh)
 
@@ -154,10 +154,10 @@ def test_due_and_wakes_list_only_unpaused_unclaimed_wakes(store):
     asking = waiting(store, create(store, "asking"))
     broken = failed(store, create(store, "broken"))
     done = completed(store, create(store, "done"))
-    assert [goal.id for goal in store.due()] == [due.id]
+    assert [goal.id for goal in due_goals(store)] == [due.id]
     assert {goal.id for goal in store.wakes()} == {due.id, later.id}
-    assert {goal.id for goal in store.due(future(days=2))} == {due.id, later.id}
-    assert not {paused.id, asking.id, broken.id, done.id} & {goal.id for goal in store.due(future(days=2))}
+    assert {goal.id for goal in due_goals(store, future(days=2))} == {due.id, later.id}
+    assert not {paused.id, asking.id, broken.id, done.id} & {goal.id for goal in due_goals(store, future(days=2))}
 
 
 def test_due_does_not_read_ended_goals(store, monkeypatch, tmp_path):
@@ -177,7 +177,7 @@ def test_due_does_not_read_ended_goals(store, monkeypatch, tmp_path):
     assert len(reads) == 6
     reads.clear()
     for _ in range(20):
-        assert [goal.id for goal in fresh.due()] == [open_goal.id]
+        assert [goal.id for goal in due_goals(fresh)] == [open_goal.id]
         assert [goal.id for goal in fresh.wakes()] == [open_goal.id]
     assert reads == []
 

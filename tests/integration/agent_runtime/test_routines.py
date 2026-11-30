@@ -56,7 +56,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     }])[0]
     run = h.store.queue_run(routine.id)
     scheduler = Scheduler(limits={"routines": 2}, poll_interval=0.01, shutdown_timeout=60)
-    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=2)
+    runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=2, notifier=None)
     scheduler.register(runner)
     try:
         await scheduler.start()

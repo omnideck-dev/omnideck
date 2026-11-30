@@ -13,7 +13,7 @@ from agent_runtime import AgentRunRequest, RunSession
 from goals import GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
 from scheduling import Scheduler
 
-from tests.unit.goals.support import completed, create, make_runtime, scheduled, waiting
+from tests.unit.goals.support import completed, create, due_goals, make_runtime, scheduled, waiting
 
 
 class StoppableRunner:
@@ -56,7 +56,7 @@ async def test_turn_off_marks_wake_run_interrupted(setup):
     store, runtime, runner, enabled = setup
     goal = create(store)
     scheduler = Scheduler(limits={"goals": 2, "routines": 2}, poll_interval=0.01, shutdown_timeout=0)
-    scheduler.register(GoalWorkSource(store, runtime, enabled=lambda: enabled["value"]))
+    scheduler.register(GoalWorkSource(store, runtime, enabled=lambda: enabled["value"], on_change=lambda: None))
     await scheduler.tick()
     await runner.entered.wait()
     handle = runtime.active_for_conversation(goal.conversation_id)
@@ -68,7 +68,7 @@ async def test_turn_off_marks_wake_run_interrupted(setup):
     assert current.next.id == goal.next.id and current.next.reason == "interrupted"
     assert current.paused is False
     enabled["value"] = True
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 async def test_turn_off_stops_a_chat_turn_and_leaves_its_goal_unchanged(setup):

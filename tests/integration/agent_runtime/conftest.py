@@ -21,6 +21,7 @@ from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
+from tests.no_integrations import no_integrations
 from tests.unit.server.support import FakeIntegrationService, app_config
 
 from ._support import Harness, ScriptedProvider
@@ -101,8 +102,8 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
             spill_dir=state,
         ),
         resolve_profile=factory.resolve_profile, conversations=ConversationStore(files), artifacts=artifacts,
-        browser_runtime=browser,
-        shutdown_timeout=0.1, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
+        browser_runtime=browser, integration_cache=no_integrations(),
+        extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
     h = Harness(
         manager, provider, home,

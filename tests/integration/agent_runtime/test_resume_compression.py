@@ -8,7 +8,7 @@ import zlib
 import pytest
 from aiohttp.compression_utils import ZLibBackendWrapper
 
-from ._support import SAME_ORIGIN, app_for, reply
+from ._support import SAME_ORIGIN, app_for, chat, reply
 
 
 _RESUME_PATH = "/api/conversations/sessions/contract/resume"
@@ -18,11 +18,10 @@ _RESUME_PATH = "/api/conversations/sessions/contract/resume"
 async def resume_http(harness, aiohttp_client):
     harness.profile()
     harness.provider.plan("leaf", reply("Saved answer: résumé 🧭\n" * 4000))
-    await harness.run(message="Keep the full answer when reopening this conversation.")
-    app = app_for(harness)
     client = await aiohttp_client(
-        app, auto_decompress=False, skip_auto_headers={"Accept-Encoding"}, headers=SAME_ORIGIN,
+        app_for(harness), auto_decompress=False, skip_auto_headers={"Accept-Encoding"}, headers=SAME_ORIGIN,
     )
+    await chat(client, message="Keep the full answer when reopening this conversation.")
     response = await client.post(_RESUME_PATH, headers={"Accept-Encoding": "identity"})
     assert response.status == 200
     plain = await response.read()

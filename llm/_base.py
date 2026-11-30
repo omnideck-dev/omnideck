@@ -13,8 +13,7 @@ class BaseAPIProvider:
     ``chat()`` and ``list_models()`` when implementing the provider.
     """
 
-    def __init__(self, api_key: str | None = None, base_url: str | None = None) -> None:
-        self._api_key = api_key
+    def __init__(self, base_url: str | None = None) -> None:
         self._base_url = base_url
 
     @classmethod

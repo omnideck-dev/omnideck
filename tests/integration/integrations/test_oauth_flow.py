@@ -17,6 +17,7 @@ from aiohttp.test_utils import TestServer
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationPermissionDenied, call_broker, call_supervisor
 from supervisor import Supervisor
 from brokering import STANDARD_INTEGRATIONS
+from tests.integration.fake_google import redirect_google
 from tests.integration.supervisor.support import broker_pid
 
 READ = "https://www.googleapis.com/auth/gmail.readonly"
@@ -76,7 +77,7 @@ async def oauth_provider(monkeypatch):
     app.router.add_post("/token", token)
     async with TestServer(app) as server:
         monkeypatch.setenv("OAUTHLIB_INSECURE_TRANSPORT", "1")
-        state["endpoints"] = (str(server.make_url("/authorize")), str(server.make_url("/token")))
+        redirect_google(monkeypatch, auth_url=str(server.make_url("/authorize")), token_url=str(server.make_url("/token")))
         yield state
 
 
@@ -84,13 +85,12 @@ async def connections(supervisor):
     return (await call_supervisor("list", {}, app_sock_path=supervisor.app_sock_path))["connections"]
 
 
-async def saved_connections(supervisor, oauth_provider):
+async def saved_connections(supervisor):
     """List what a second supervisor reloads from the same vault after the first one stops."""
     await supervisor.stop()
     reloaded = Supervisor(
         vault_dir=supervisor.vault_dir, app_sock_path=supervisor.app_sock_path,
         sockets_dir=supervisor.sockets_dir, host_paths=supervisor.host_paths, catalog=supervisor.catalog,
-        google_token_endpoints=frozenset({oauth_provider["endpoints"][1]}),
     )
     await reloaded.start()
     try:
@@ -125,7 +125,7 @@ async def authorize(client, *, reconnect=False):
 
 async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(integration_app, oauth_provider, monkeypatch):
     monkeypatch.setenv("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
         status = await authorize(h.client)
         assert status["status"] == "success", status
         record_socket = (await connections(h.supervisor))[0]["socket"]
@@ -170,14 +170,14 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
         assert oauth_provider["calls"].count("authorization_code") == 2
         # Fresh setup/reconnect tokens do not need redundant renewal.
         assert oauth_provider["calls"].count("refresh_token") == 0
-        saved = await saved_connections(h.supervisor, oauth_provider)
+        saved = await saved_connections(h.supervisor)
         assert [record["operation_grants"] for record in saved] == [["email.messages.get"]]
 
 
 async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_credentials(integration_app, oauth_provider):
     # One-second tokens expire before the agent's next call.
     oauth_provider["expires_in"] = 1
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
@@ -188,12 +188,12 @@ async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_
         oauth_provider["reject_refresh"] = False
         oauth_provider["expires_in"] = 3600
         # The rejected renewal kept the saved refresh token; a restart renews with it.
-        assert [saved["state"] for saved in await saved_connections(h.supervisor, oauth_provider)] == ["running"]
+        assert [saved["state"] for saved in await saved_connections(h.supervisor)] == ["running"]
 
 
 async def test_rejected_runtime_refresh_recovers_through_reconnect(integration_app, oauth_provider):
     oauth_provider["expires_in"] = 1
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
@@ -212,18 +212,18 @@ async def test_oauth_failure_leaves_no_registered_or_persisted_connection(
     failure,
 ):
     oauth_provider[failure] = True
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
         status = await authorize(h.client)
         assert status["status"] == ("denied" if failure == "deny" else "error")
         if failure == "reject_exchange":
             assert status["error"]["code"] == "AUTH"
         assert (await (await h.client.get("/api/integrations")).json())["connections"] == []
-        assert await saved_connections(h.supervisor, oauth_provider) == []
+        assert await saved_connections(h.supervisor) == []
 
 
 async def test_cancel_during_real_token_exchange_prevents_late_registration(integration_app, oauth_provider):
     oauth_provider["pause_exchange"] = True
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}, google_endpoints=oauth_provider["endpoints"]) as h:
+    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
         response = await h.client.post(
             "/api/integrations/oauth/start",
             json={
@@ -248,5 +248,5 @@ async def test_cancel_during_real_token_exchange_prevents_late_registration(inte
             completed = await asyncio.wait_for(callback, timeout=5)
             await completed.read()
         assert (await (await h.client.get("/api/integrations")).json())["connections"] == []
-        assert await saved_connections(h.supervisor, oauth_provider) == []
+        assert await saved_connections(h.supervisor) == []
         assert oauth_provider["calls"] == ["authorization_code"]

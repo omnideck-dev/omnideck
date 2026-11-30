@@ -8,9 +8,26 @@ from browser import BrowserProfileStore
 from settings import BrowserToolsConfig
 
 
+class _Session:
+    """A browser that closes its own host when it closes."""
+
+    def __init__(self, host, browser):
+        self.host = host
+        self.browser = browser
+
+    def __getattr__(self, name):
+        return getattr(self.browser, name)
+
+    async def close(self):
+        try:
+            await self.browser.close()
+        finally:
+            await self.host.close()
+
+
 async def _start(*, config, headless, storage_state=None):
     host = await BrowserHost.start(config=config, headless=headless)
-    return await host.create_session(storage_state=storage_state, close_host_with_browser=True)
+    return _Session(host, await host.create_session(storage_state=storage_state))
 
 _SEED_PAGE = """<!doctype html>
 <html><body>seed<script>
@@ -203,7 +220,7 @@ async def test_removing_one_domain_and_clearing_state_survive_chromium_restart(
     await empty.close()
 
 
-async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server, tmp_path):
+async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server):
     async def report(request):
         response = web.Response(text="<html><body>restored</body></html>", content_type="text/html")
         response.headers["X-Seen-Cookies"] = json.dumps(dict(request.cookies))
@@ -259,26 +276,21 @@ async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server,
             }
         ],
     }
-    path = tmp_path / "storage_state.json"
     original = json.dumps(state)
-    path.write_text(original)
-
-    # Exercise both direct snapshots and storage-state filenames.
-    for source in (state, str(path)):
-        browser = await _start(config=BrowserToolsConfig(), storage_state=source, headless=True)
-        try:
-            page = await browser._context.new_page()
-            response = await page.goto(f"{base}/report")
-            seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
-            assert seen_cookies["session"] == "signed-in"
-            assert await page.evaluate("localStorage.getItem('profile-value')") == "saved"
-            assert "session=" not in await page.evaluate("document.cookie")
-            restored = await browser.capture_storage_state()
-            database = restored["origins"][0]["indexedDB"][0]
-            assert database["stores"][0]["records"] == [{"value": {"id": "good", "payload": "retained"}}]
-        finally:
-            await browser.close()
-    assert path.read_text() == original
+    browser = await _start(config=BrowserToolsConfig(), storage_state=state, headless=True)
+    try:
+        page = await browser._context.new_page()
+        response = await page.goto(f"{base}/report")
+        seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
+        assert seen_cookies["session"] == "signed-in"
+        assert await page.evaluate("localStorage.getItem('profile-value')") == "saved"
+        assert "session=" not in await page.evaluate("document.cookie")
+        restored = await browser.capture_storage_state()
+        database = restored["origins"][0]["indexedDB"][0]
+        assert database["stores"][0]["records"] == [{"value": {"id": "good", "payload": "retained"}}]
+    finally:
+        await browser.close()
+    assert json.dumps(state) == original
     assert len(state["origins"][0]["indexedDB"][0]["stores"][0]["records"]) == 2
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,21 +15,13 @@ from brokering import SupervisorError
 class IntegrationService:
     """Structured discovery and invocation with broker-enforced connection grants."""
 
-    def __init__(
-        self,
-        app_sock_path: Path,
-        *,
-        call_broker: Callable[..., Awaitable[Any]] = call_broker,
-        call_supervisor: Callable[..., Awaitable[Any]] = call_supervisor,
-    ) -> None:
+    def __init__(self, app_sock_path: Path) -> None:
         self._app_sock_path = app_sock_path
-        self._call_broker = call_broker
-        self._call_supervisor = call_supervisor
 
     async def list_connections(self) -> list[dict[str, Any]]:
         """List non-secret connections, including available operations and grants."""
         try:
-            result = await self._call_supervisor(
+            result = await call_supervisor(
                 "list",
                 {"kind": "integration"},
                 app_sock_path=self._app_sock_path,
@@ -60,7 +51,7 @@ class IntegrationService:
         if not isinstance(arguments, dict):
             raise IntegrationError("integration operation arguments must be an object")
         try:
-            return await self._call_broker(
+            return await call_broker(
                 connection_id,
                 operation_id,
                 arguments,

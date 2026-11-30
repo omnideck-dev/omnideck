@@ -10,30 +10,37 @@ from aiohttp.test_utils import TestServer
 
 from brokering import SupervisorError
 from brokering import STANDARD_INTEGRATIONS
+from tests.integration.fake_google import GOOGLE_TOKEN_URI, redirect_google
 from tests.integration.supervisor.support import ask, broker_pid, running
 
 SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 
 
+@pytest.fixture
+def token_server(monkeypatch):
+    @asynccontextmanager
+    async def serve(responses):
+        requests = []
+
+        async def token(request):
+            requests.append(dict(await request.post()))
+            status, body = responses(len(requests))
+            return web.json_response(body, status=status)
+
+        app = web.Application()
+        app.router.add_post("/token", token)
+        async with TestServer(app) as server:
+            local = str(server.make_url("/token"))
+            redirect_google(monkeypatch, auth_url=local, token_url=local)
+            yield GOOGLE_TOKEN_URI, requests, local
+
+    return serve
+
+
 @asynccontextmanager
-async def token_server(responses):
-    requests = []
-
-    async def token(request):
-        requests.append(dict(await request.post()))
-        status, body = responses(len(requests))
-        return web.json_response(body, status=status)
-
-    app = web.Application()
-    app.router.add_post("/token", token)
-    async with TestServer(app) as server:
-        yield str(server.make_url("/token")), requests
-
-
-@asynccontextmanager
-async def google_supervisor(tmp_path, endpoint):
+async def google_supervisor(tmp_path):
     catalog = {entry.slug: entry for entry in STANDARD_INTEGRATIONS if entry.slug == "google_workspace"}
-    async with running(tmp_path, catalog, google_token_endpoints=frozenset({endpoint})) as sup:
+    async with running(tmp_path, catalog) as sup:
         yield sup
 
 
@@ -54,7 +61,7 @@ async def add_google(sup, endpoint, **overrides):
 
 @pytest.mark.parametrize("expiry", [None, 5, 3600])
 @pytest.mark.parametrize("rotate", [False, True])
-async def test_rotation_and_optional_expiry_are_persisted(tmp_path, expiry, rotate):
+async def test_rotation_and_optional_expiry_are_persisted(tmp_path, token_server, expiry, rotate):
     def respond(count):
         body = {"access_token": f"access-{count}", "token_type": "Bearer"}
         if expiry is not None:
@@ -63,8 +70,8 @@ async def test_rotation_and_optional_expiry_are_persisted(tmp_path, expiry, rota
             body["refresh_token"] = f"refresh-{count}"
         return 200, body
 
-    async with token_server(respond) as (endpoint, requests):
-        async with google_supervisor(tmp_path, endpoint) as sup:
+    async with token_server(respond) as (endpoint, requests, _local):
+        async with google_supervisor(tmp_path) as sup:
             await add_google(sup, endpoint)
             assert requests == [{
                 "grant_type": "refresh_token", "refresh_token": "refresh-0",
@@ -76,16 +83,16 @@ async def test_rotation_and_optional_expiry_are_persisted(tmp_path, expiry, rota
                               generation=resolved["authorization_generation"]))["renewed"] is True
             assert len(requests) == 2
             assert requests[1]["refresh_token"] == ("refresh-1" if rotate else "refresh-0")
-        async with google_supervisor(tmp_path, endpoint) as sup:
+        async with google_supervisor(tmp_path) as sup:
             await ask(sup, "resolve", id="google_workspace")
             assert len(requests) == 2
 
 
-async def test_untrusted_endpoint_never_receives_credentials(tmp_path):
-    async with token_server(lambda count: (200, {"access_token": "new"})) as (endpoint, requests):
-        async with google_supervisor(tmp_path, "https://oauth2.googleapis.com/token") as sup:
+async def test_untrusted_endpoint_never_receives_credentials(tmp_path, token_server):
+    async with token_server(lambda count: (200, {"access_token": "new"})) as (_endpoint, requests, local):
+        async with google_supervisor(tmp_path) as sup:
             with pytest.raises(SupervisorError) as rejected:
-                await add_google(sup, endpoint)
+                await add_google(sup, local)
             assert rejected.value.code == "AUTH"
             assert requests == []
             assert (await ask(sup, "list"))["connections"] == []
@@ -95,9 +102,9 @@ async def test_untrusted_endpoint_never_receives_credentials(tmp_path):
     (400, {"error": "invalid_grant", "secret": "never echo"}),
     (200, {"access_token": "new", "expires_in": -1, "secret": "never echo"}),
 ])
-async def test_refresh_failure_is_not_saved_or_exposed(tmp_path, status, payload):
-    async with token_server(lambda count: (status, payload)) as (endpoint, requests):
-        async with google_supervisor(tmp_path, endpoint) as sup:
+async def test_refresh_failure_is_not_saved_or_exposed(tmp_path, token_server, status, payload):
+    async with token_server(lambda count: (status, payload)) as (endpoint, requests, _local):
+        async with google_supervisor(tmp_path) as sup:
             with pytest.raises(SupervisorError) as rejected:
                 await add_google(sup, endpoint)
             assert "never echo" not in str(rejected.value)
@@ -106,13 +113,13 @@ async def test_refresh_failure_is_not_saved_or_exposed(tmp_path, status, payload
             assert not list(sup.vault_dir.rglob("google_workspace*"))
 
 
-async def test_supervisor_rotates_vault_and_keeps_live_access_only_broker(tmp_path):
+async def test_supervisor_rotates_vault_and_keeps_live_access_only_broker(tmp_path, token_server):
     def respond(count):
         return 200, {"access_token": f"access-{count}", "refresh_token": f"refresh-{count}",
                      "expires_in": 0.001 if count == 1 else 3600}
 
-    async with token_server(respond) as (endpoint, requests):
-        async with google_supervisor(tmp_path, endpoint) as sup:
+    async with token_server(respond) as (endpoint, requests, _local):
+        async with google_supervisor(tmp_path) as sup:
             added = await add_google(sup, endpoint)
             pid = broker_pid(added["socket"])
             env = Path(f"/proc/{pid}/environ").read_bytes()
@@ -132,6 +139,6 @@ async def test_supervisor_rotates_vault_and_keeps_live_access_only_broker(tmp_pa
             assert len(requests) == 3
             assert [r["refresh_token"] for r in requests] == ["refresh-0", "refresh-1", "refresh-2"]
             assert (await ask(sup, "resolve", id="google_workspace"))["operation_grants"] == ["email.messages.send"]
-        async with google_supervisor(tmp_path, endpoint) as sup:
+        async with google_supervisor(tmp_path) as sup:
             await ask(sup, "resolve", id="google_workspace")
             assert len(requests) == 3

@@ -15,7 +15,6 @@ from playwright.async_api import (
     BrowserContext,
     Frame,
     Page,
-    Playwright,
     Response,
 )
 from playwright.async_api import Error as PlaywrightError
@@ -49,20 +48,19 @@ class Browser:
 
     Example:
         host = await BrowserHost.start(config=config)
-        browser = await host.create_session(storage_state=saved_state, close_host_with_browser=True)
+        browser = await host.create_session(storage_state=saved_state)
         tab = await browser.new_tab()
         await browser.navigate("https://example.com", tab=tab)
         ...
         await browser.close()
+        await host.close()
     """
 
     def __init__(
         self,
         context: BrowserContext,
         extra_headers: dict[str, str] | None = None,
-        pw: Playwright | None = None,
         downloads_dir: str = "",
-        on_close: Callable[[], Awaitable[None]] | None = None,
         *,
         config: BrowserToolsConfig,
     ) -> None:
@@ -71,15 +69,11 @@ class Browser:
         Args:
             context: The Playwright browser context.
             extra_headers: Default HTTP headers applied to all requests.
-            pw: The Playwright driver instance used to launch the browser.
             downloads_dir: Directory where captured downloads are stored.
-            on_close: Called after the context closes, for a browser that owns its host.
             config: The tab limit, waits and human input timings.
         """
         self._context: BrowserContext = context
         self._extra_headers: dict[str, str] = extra_headers or {}
-        self._pw: Playwright | None = pw
-        self._on_close = on_close
         self._config = config
         self._closed: bool = False
         self._tabs_by_id: dict[int, Tab] = {}
@@ -187,12 +181,7 @@ class Browser:
         return downloads
 
     async def close_session(self) -> None:
-        """Close only this session's context, leaving its shared host running.
-
-        Used for ephemeral sub-agent contexts that share the root's Chromium
-        process.  The ``close()`` method is inappropriate here because it also
-        stops the Playwright driver, which would kill the shared process.
-        """
+        """Close only this session's context, leaving its shared host running."""
         if self._closed:
             return
         self._closed = True
@@ -373,16 +362,12 @@ class Browser:
     # well-behaved pages but prevent indefinite hangs when Chromium is stuck.
     _PAGE_CLOSE_TIMEOUT_S: float = 3.0
     _CONTEXT_CLOSE_TIMEOUT_S: float = 5.0
-    _PW_STOP_TIMEOUT_S: float = 5.0
 
     async def close(self) -> None:
-        """Close the browser context and stop the Playwright driver.
+        """Close the browser's pages and context.
 
-        Each shutdown step (page close, context close, driver stop) is guarded
-        by a timeout so that a hung Chromium process cannot block the caller
-        indefinitely.  Stopping the Playwright driver (the last step) kills its
-        subprocess which also terminates the browser, so even if the earlier
-        steps time out the browser is cleaned up.
+        Each shutdown step is guarded by a timeout so that a hung Chromium
+        process cannot block the caller indefinitely.
 
         The method is idempotent and safe to call multiple times.
         """
@@ -415,7 +400,7 @@ class Browser:
         except asyncio.TimeoutError:
             context_exc = asyncio.TimeoutError("BrowserContext.close() timed out")
             logger.warning(
-                "Timed out closing BrowserContext after %.1fs — will force-stop driver",
+                "Timed out closing BrowserContext after %.1fs",
                 self._CONTEXT_CLOSE_TIMEOUT_S,
             )
         except PlaywrightError as exc:  # pragma: no cover - relies on Playwright internals
@@ -432,31 +417,6 @@ class Browser:
                 type(exc).__name__,
                 exc,
             )
-        finally:
-            if self._on_close is not None:
-                await self._on_close()
-            try:
-                if self._pw is not None:
-                    logger.debug("Stopping Playwright driver ...")
-                    await asyncio.wait_for(self._pw.stop(), timeout=self._PW_STOP_TIMEOUT_S)
-                    logger.debug("Playwright driver stopped")
-            except asyncio.TimeoutError:
-                logger.warning(
-                    "Timed out stopping Playwright driver after %.1fs",
-                    self._PW_STOP_TIMEOUT_S,
-                )
-            except PlaywrightError as exc:  # pragma: no cover - defensive
-                logger.warning(
-                    "Suppressed exception while stopping Playwright driver: %s: %s",
-                    type(exc).__name__,
-                    exc,
-                )
-            except Exception as exc:  # noqa: BLE001  pragma: no cover - highly defensive
-                logger.warning(
-                    "Suppressed unexpected exception while stopping Playwright driver: %s: %s",
-                    type(exc).__name__,
-                    exc,
-                )
 
         if context_exc:
             logger.debug("Browser.close completed with suppressed context exception")

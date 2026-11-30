@@ -7,7 +7,7 @@ import pytest
 
 from goals import GoalAnswerSubmission, GoalQuestionChange, GoalStep, GoalStore
 
-from tests.unit.goals.support import ask, claim_wake
+from tests.unit.goals.support import ask, claim_wake, question
 
 
 def save_summary(store, goal_id, summary):
@@ -205,7 +205,7 @@ def test_unpublished_question_update_is_invisible_after_restart(tmp_path):
     with read_only(goal_dir(tmp_path, goal)), pytest.raises(OSError):
         change_question(store, goal.id, GoalQuestionChange(id='time', status='resolved'))
     restored = GoalStore(tmp_path)
-    assert restored.question(goal.id, 'time').status == 'open'
+    assert question(restored, goal.id, 'time').status == 'open'
     assert not any(entry['data'].get('status') == 'resolved' for entry in pages(restored, goal.id))
     change_question(restored, goal.id, GoalQuestionChange(id='time', status='withdrawn'))
-    assert restored.question(goal.id, 'time').status == 'withdrawn'
+    assert question(restored, goal.id, 'time').status == 'withdrawn'

@@ -57,7 +57,7 @@ from server._feature_routes import register_feature_routes
 from server._goal_routes import register_goal_routes
 from server._goals import GOAL_STORE_KEY, setup_goals, start_goals
 from server._run_activity import ACTIVITY_FEEDS_KEY
-from server._oauth_setup import GOOGLE_AUTH_URI, GOOGLE_TOKEN_URI, MCPOAuthAdapter, OAuthAdapter, register_oauth_routes
+from server._oauth_setup import register_oauth_routes
 from server._integrations_routes import register_integrations_routes
 from server._memory_routes import register_memory_routes
 from server._model_routes import register_model_routes
@@ -149,16 +149,11 @@ def create_app(
     routine_notifier: TelegramNotifier | None,
     supervisor: SupervisorCall,
     generate_title: Callable[[str], Awaitable[str]],
-    mcp_oauth_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
-    google_auth_uri: str = GOOGLE_AUTH_URI,
-    google_token_uri: str = GOOGLE_TOKEN_URI,
-    ui_dist_dir: Path = UI_DIST_DIR,
 ) -> web.Application:
     """Create and configure the aiohttp application.
 
     Every service is required. The agent runtime must run on the given browser,
-    integration cache and goal store. Only the size limit, the sign-in adapter,
-    the Google addresses and the UI folder have defaults.
+    integration cache and goal store. Only the size limit has a default.
 
     Args:
         config: The application configuration.
@@ -186,10 +181,6 @@ def create_app(
         routine_notifier: Sends routine run results to the user, or None when notifications are off.
         supervisor: Sends one request to the connection supervisor.
         generate_title: Turns a chat's first message into its title.
-        mcp_oauth_adapter: Builds the sign-in adapter for an MCP server's settings.
-        google_auth_uri: Google's address where the user grants access.
-        google_token_uri: Google's address that trades a sign-in code for tokens.
-        ui_dist_dir: Folder holding the built browser application.
 
     Returns:
         Configured aiohttp web.Application instance.
@@ -269,17 +260,14 @@ def create_app(
 
     # Integrations (supervisor / brokers)
     register_integrations_routes(app, supervisor=supervisor, catalog=integration_catalog)
-    register_oauth_routes(
-        app, supervisor=supervisor, mcp_adapter=mcp_oauth_adapter, catalog=integration_catalog,
-        external_url=external_url, google_auth_uri=google_auth_uri, google_token_uri=google_token_uri,
-    )
+    register_oauth_routes(app, supervisor=supervisor, catalog=integration_catalog, external_url=external_url)
 
     # Container file serving — lets the frontend (and agent-authored HTML) reference
     # container files by their real path instead of base64-encoding them.
     register_container_file_routes(app, home=Path(config.virtual_computer.home_dir))
 
     # UI routes
-    register_ui_routes(app, dist_dir=ui_dist_dir, custom_css=Path(config.settings.home_dir) / "custom.css")
+    register_ui_routes(app, dist_dir=UI_DIST_DIR, custom_css=Path(config.settings.home_dir) / "custom.css")
 
     # Phase 1: Configure services. Data migrations already completed in bootstrap.
     app.on_startup.append(partial(

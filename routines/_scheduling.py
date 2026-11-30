@@ -39,7 +39,7 @@ class RoutineWorkSource:
     name = "routines"
 
     def __init__(self, store: RoutineStore, executor: TaskExecutorProtocol, config: RoutinesConfig, *,
-                 max_concurrent: int, notifier: TelegramNotifier | None = None) -> None:
+                 max_concurrent: int, notifier: TelegramNotifier | None) -> None:
         self._store = store
         self._executor = executor
         self._config = config

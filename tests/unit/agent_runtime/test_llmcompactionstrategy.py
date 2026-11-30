@@ -1,159 +1,88 @@
-"""LLM compaction: what the summarizer is asked, and what the strategy publishes."""
+"""LLM compaction during real turns: what the summary model is asked, and what the run publishes."""
 
 from __future__ import annotations
 
-from typing import Any
-from types import SimpleNamespace
-
 import pytest
 
-from agent_core import ContextStats
-from events import CompactionPayload
-from llm import ChatMessage, ChatResponse, ProviderError
-from conversations import ConversationHistory
-from agent_runtime import LLMCompactionStrategy
-from tests.recording_sink import RecordingSink
-
-ROOT = "root.helper.1"
-OPTIONS = {"num_ctx": 32768, "temperature": 0.3}
+from llm import ProviderError
+from tests.unit.agent_runtime.compaction_support import (
+    CONVERSATION, SUMMARY_OPTIONS, MainModel, Providers, SummaryModel, completed, compaction,
+    configure_summary_model, notice, reply, run_turns, save_profile, seed, started, step, tool, user,
+)
 
 
+@pytest.fixture(autouse=True)
+def _profile(stores) -> None:
+    save_profile(stores)
 
 
-class _Summarizer:
-    def __init__(self, *replies: str, error: Exception | None = None) -> None:
-        self.replies = list(replies)
-        self.error = error
-        self.requests: list[dict[str, Any]] = []
-
-    async def chat(self, **kwargs: Any) -> ChatResponse:
-        self.requests.append(kwargs)
-        if self.error is not None:
-            raise self.error
-        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-        return ChatResponse(message=ChatMessage(content=reply), done_reason="stop")
-
-    def texts(self) -> list[str]:
-        return [request["messages"][1]["content"] for request in self.requests]
-
-
-def _event(type_: str, evt_id: str, second: int, agent_id: str = ROOT, **fields: Any) -> dict[str, Any]:
-    return {
-        "id": evt_id, "type": type_, "timestamp": f"2026-01-01T00:{second // 60:02d}:{second % 60:02d}",
-        "conversation_id": "c1", "agent_id": agent_id, "depth": 0, **fields,
-    }
-
-
-def started(evt_id: str, second: int = 0, agent_id: str = ROOT) -> dict[str, Any]:
-    return _event("agent_started", evt_id, second, agent_id, agent_name="Helper", parent_agent_id=None)
-
-
-def user(evt_id: str, content: str, second: int, agent_id: str = ROOT) -> dict[str, Any]:
-    return _event("user_message", evt_id, second, agent_id, content=content, attachments=[])
-
-
-def step(evt_id: str, second: int, content: str = "", tools: tuple[str, ...] = (), agent_id: str = ROOT) -> dict[str, Any]:
-    calls = [{"id": f"{evt_id}-{name}", "name": name, "arguments": {}} for name in tools]
-    return _event("iteration", evt_id, second, agent_id, content=content or None, tool_calls=calls)
-
-
-def tool(evt_id: str, name: str, content: str, second: int) -> dict[str, Any]:
-    return _event("tool_result", evt_id, second, tool_name=name, tool_call_id=None, content=content)
-
-
-def notice(evt_id: str, text: str, second: int) -> dict[str, Any]:
-    return _event("goal", evt_id, second, content="", model_text=text)
-
-
-def compaction(evt_id: str, summary: str, kept_from_id: str, kept_to_id: str, second: int) -> dict[str, Any]:
-    return _event(
-        "compaction", evt_id, second, kept_from_id=kept_from_id, kept_to_id=kept_to_id,
-        summary_text=summary, user_intent_summary=None,
+def _planning_turn() -> MainModel:
+    return MainModel(
+        reply("Looked at the calendar", ("lookup", {"topic": "venues"})),
+        reply("Here is the plan", ("lookup", {"topic": "dates"})),
+        reply("Booked the venue", ("lookup", {"topic": "booking"})),
+        reply("Invites are ready."),
     )
 
 
-def _history(*events: dict[str, Any]) -> ConversationHistory:
-    history = ConversationHistory("You are helpful.", conversation_id="c1")
-    history.seed_events(list(events))
-    return history
-
-
-def _configured() -> SimpleNamespace:
-    data = {
-        "compaction_provider": "summary-provider",
-        "compaction_model": "settings-model",
-        "compaction_options": OPTIONS,
-    }
-    return SimpleNamespace(load=lambda: dict(data))
-
-
-async def _apply(
-    history: ConversationHistory,
-    summarizer: _Summarizer,
-    *,
-    settings: SimpleNamespace | None = None,
-) -> tuple[RecordingSink, list[str]]:
-    sink = RecordingSink()
-    providers: list[str] = []
-
-    def get_provider(name: str) -> Any:
-        providers.append(name)
-        return summarizer
-
-    strategy = LLMCompactionStrategy(
-        threshold=0.5,
-        get_provider=get_provider,
-        settings=settings if settings is not None else _configured(),
-        publish=sink.add_event,
-    )
-    await strategy.apply(history, ContextStats(context_used=20000, context_limit=30000))
-    return sink, providers
-
-
-def _one_task_history() -> ConversationHistory:
-    return _history(
+def _seed_one_task(stores) -> list[dict]:
+    return seed(
+        stores,
         started("as1"),
         user("u1", "Plan the reunion", 1),
         step("i1", 5, content="Looked at the calendar"),
-        step("i2", 10, tools=("run_bash_cmd",)),
-        tool("t2", "run_bash_cmd", "venues.csv has 12 rows", 15),
+        step("i2", 10, tools=("lookup",)),
+        tool("t2", "lookup", "venues.csv has 12 rows", 15, "i2-lookup"),
         step("i3", 65, content="Here is the plan"),
         step("i4", 70, content="Booked the venue"),
+        completed("ac1", 71),
     )
 
 
 @pytest.mark.unit
-async def test_compaction_summarizes_old_steps_with_the_configured_model():
-    summarizer = _Summarizer("The user is planning a reunion.")
+async def test_compaction_summarizes_old_steps_with_the_configured_model(stores):
+    configure_summary_model(stores)
+    main, summary = _planning_turn(), SummaryModel("The user is planning a reunion.")
+    providers = Providers(main, summary)
 
-    sink, providers = await _apply(_one_task_history(), summarizer)
+    (turn,) = await run_turns(stores, main, summary, "Plan the reunion", providers=providers)
 
-    (request,) = summarizer.requests
-    assert providers == ["summary-provider"]
+    (request,) = summary.requests
+    assert "summary-provider" in providers.asked
     assert request["model"] == "settings-model"
-    assert request["options"] == OPTIONS
+    assert request["options"] == SUMMARY_OPTIONS
     assert request["think"] is False
-    text = summarizer.texts()[0]
+    text = summary.texts()[0]
     assert "Assistant: Looked at the calendar" in text
-    assert "[Called: run_bash_cmd" in text
-    assert "Tool (run_bash_cmd): venues.csv has 12 rows" in text
+    assert "[Called: lookup" in text
+    assert "Tool (lookup): venues.csv has 12 rows" in text
     assert "Here is the plan" not in text
     assert "Plan the reunion" not in text
 
-    (payload,) = sink.payloads("compaction")
+    (payload,) = turn.payloads("compaction")
     assert payload.summary_text == "The user is planning a reunion."
-    assert payload.kept_from_id == "i3"
-    assert payload.kept_to_id == "i4"
+    assert payload.kept_from_id == turn.ids("iteration")[1]
+    assert payload.kept_to_id == turn.ids("tool_result")[-1]
     assert payload.user_intent_summary is None
+    persisted = [event for event in stores.files.load_events(CONVERSATION) if event["type"] == "compaction"]
+    assert [event["id"] for event in persisted] == turn.ids("compaction")
+
+    after = main.sees(-1)
+    assert "The user is planning a reunion." in after
+    assert "Here is the plan" in after
+    assert "Hall A is booked" in after
+    assert "venues.csv has 12 rows" not in after
 
 
 @pytest.mark.unit
-async def test_compaction_payload_reports_what_was_compacted():
-    summary = "line one\nline two\nline three"
+async def test_compaction_payload_reports_what_was_compacted(stores):
+    configure_summary_model(stores)
+    _seed_one_task(stores)
+    summary_text = "line one\nline two\nline three"
 
-    sink, _ = await _apply(_one_task_history(), _Summarizer(summary))
+    (turn,) = await run_turns(stores, MainModel(), SummaryModel(summary_text, "Intent."), "Send the invites")
 
-    stats = sink.payloads("compaction")[0].stats
+    stats = turn.payloads("compaction")[0].stats
     assert stats.scope.user_messages == 1
     assert stats.scope.iterations == 2
     assert stats.scope.tool_results == 1
@@ -162,52 +91,65 @@ async def test_compaction_payload_reports_what_was_compacted():
     assert stats.input_char_count == len("Looked at the calendar") + len("venues.csv has 12 rows")
     assert stats.elapsed_seconds >= 0
     assert (stats.summary_chars, stats.summary_tokens, stats.summary_lines) == (28, 7, 3)
-    assert stats.context_before == 20000
-    assert stats.context_limit == 30000
-    assert stats.context_after == 20000 - stats.input_char_count // 4 + 7
-    assert stats.saved_tokens == 20000 - stats.context_after
+    assert stats.context_limit == 1000
+    assert stats.context_before >= stats.context_limit * 0.01
+    assert stats.context_after == stats.context_before - stats.input_char_count // 4 + 7
+    assert stats.saved_tokens == stats.context_before - stats.context_after
 
 
 @pytest.mark.unit
-async def test_compaction_never_writes_to_history_directly():
-    history = _one_task_history()
-    before = history.recorded_events
+async def test_compaction_only_adds_its_event_to_history(stores):
+    """Compaction publishes one event; it never rewrites or drops what the conversation already holds."""
+    configure_summary_model(stores)
+    seeded = _seed_one_task(stores)
 
-    await _apply(history, _Summarizer("Summary."))
+    (turn,) = await run_turns(stores, MainModel(), SummaryModel("Summary.", "Intent."), "Send the invites")
 
-    assert history.recorded_events == before
-
-
-@pytest.mark.unit
-async def test_compaction_without_a_configured_model_does_nothing():
-    summarizer = _Summarizer("Summary.")
-
-    sink, providers = await _apply(
-        _one_task_history(), summarizer, settings=SimpleNamespace(load=dict),
-    )
-
-    assert summarizer.requests == []
-    assert providers == []
-    assert sink.events == []
+    persisted = stores.files.load_events(CONVERSATION)
+    assert persisted[:len(seeded)] == seeded
+    published = {event.id for event in turn.events}
+    assert all(event["id"] in published for event in persisted[len(seeded):])
+    assert [event["type"] for event in persisted].count("compaction") == 1
 
 
 @pytest.mark.unit
-async def test_compaction_failure_raises_with_user_facing_message():
-    summarizer = _Summarizer(error=ProviderError("rate limited (status code: 429)", retryable=True))
+async def test_compaction_without_a_configured_model_does_nothing(stores):
+    _seed_one_task(stores)
+    main, summary = MainModel(), SummaryModel("Summary.")
+    providers = Providers(main, summary)
 
-    with pytest.raises(ProviderError) as excinfo:
-        await _apply(_one_task_history(), summarizer)
+    (turn,) = await run_turns(stores, main, summary, "Send the invites", providers=providers)
 
-    assert excinfo.value.retryable is True
-    message = str(excinfo.value)
-    assert "settings-model" in message
-    assert "rate limited" in message
-    assert "Settings" in message
+    assert summary.requests == []
+    assert "summary-provider" not in providers.asked
+    assert turn.payloads("compaction") == []
+    assert all(event["type"] != "compaction" for event in stores.files.load_events(CONVERSATION))
+    assert "Looked at the calendar" in main.sees(0)
 
 
 @pytest.mark.unit
-async def test_prior_summary_is_passed_once_and_not_counted_again():
-    history = _history(
+async def test_compaction_failure_ends_the_turn_with_a_user_facing_message(stores):
+    configure_summary_model(stores)
+    _seed_one_task(stores)
+    main = MainModel()
+    summary = SummaryModel(error=ProviderError("rate limited (status code: 429)", retryable=True))
+
+    (turn,) = await run_turns(stores, main, summary, "Send the invites")
+
+    (error,) = turn.payloads("error")
+    assert error.retryable is True
+    assert "settings-model" in error.message
+    assert "rate limited" in error.message
+    assert "Settings" in error.message
+    assert main.requests == []
+    assert turn.payloads("compaction") == []
+
+
+@pytest.mark.unit
+async def test_prior_summary_is_passed_once_and_not_counted_again(stores):
+    configure_summary_model(stores)
+    seed(
+        stores,
         started("as1"),
         user("u1", "Plan the reunion", 1),
         step("i1", 5, content="Old step"),
@@ -216,12 +158,13 @@ async def test_prior_summary_is_passed_once_and_not_counted_again():
         step("i3", 20, content="Newer step"),
         step("i4", 30, content="Latest step"),
         step("i5", 40, content="Final step"),
+        completed("ac1", 41),
     )
-    summarizer = _Summarizer("Merged summary.")
+    main, summary = MainModel(), SummaryModel("Merged summary.", "Intent.")
 
-    sink, _ = await _apply(history, summarizer)
+    (turn,) = await run_turns(stores, main, summary, "Send the invites")
 
-    text = summarizer.texts()[0]
+    (text,) = summary.summary_texts()
     assert text.startswith("PRIOR SUMMARY")
     assert text.count("Earlier work on venues.") == 1
     new_part = text.split("NEW MESSAGES since last compaction:")[1]
@@ -229,38 +172,50 @@ async def test_prior_summary_is_passed_once_and_not_counted_again():
     assert "Assistant: Kept step" in new_part
     assert "Assistant: Newer step" in new_part
     assert "Old step" not in text
-    (payload,) = sink.payloads("compaction")
+    (payload,) = turn.payloads("compaction")
     assert payload.kept_from_id == "i4"
     assert payload.stats.scope.iterations == 1
     assert payload.stats.scope.user_messages == 0
+    assert "Merged summary." in main.sees(0)
+    assert "Earlier work on venues." not in main.sees(0)
 
 
 @pytest.mark.unit
-async def test_kept_bounds_and_scope_span_turns_and_profile_switches():
-    history = _history(
-        started("as1", 0, "root.code_expert.1"),
-        user("u1", "Fix the bug", 1, "root.code_expert.1"),
-        step("i1", 5, content="Found it", agent_id="root.code_expert.1"),
-        started("as2", 60, "root.small_window.2"),
-        user("u2", "Now add a test", 60, "root.small_window.2"),
-        step("i2", 65, content="Added the test", agent_id="root.small_window.2"),
-        started("as3", 120, "root.small_window.3"),
-        user("u3", "Run it", 120, "root.small_window.3"),
-        step("i3", 125, content="It passes", agent_id="root.small_window.3"),
+async def test_kept_bounds_and_scope_span_turns_and_profile_switches(stores):
+    configure_summary_model(stores)
+    save_profile(stores, "small_window")
+    seed(
+        stores,
+        started("as1", 0, "root.agent.turn1", "CODE_EXPERT"),
+        user("u1", "Fix the bug", 1, "root.agent.turn1"),
+        step("i1", 5, content="Found it", agent_id="root.agent.turn1"),
+        completed("ac1", 6, "root.agent.turn1", "CODE_EXPERT"),
+        started("as2", 60, "root.agent.turn2", "SMALL_WINDOW"),
+        user("u2", "Now add a test", 60, "root.agent.turn2"),
+        step("i2", 65, content="Added the test", agent_id="root.agent.turn2"),
+        completed("ac2", 66, "root.agent.turn2", "SMALL_WINDOW"),
+        started("as3", 120, "root.agent.turn3", "SMALL_WINDOW"),
+        user("u3", "Run it", 120, "root.agent.turn3"),
+        step("i3", 125, content="It passes", agent_id="root.agent.turn3"),
+        completed("ac3", 126, "root.agent.turn3", "SMALL_WINDOW"),
     )
 
-    sink, _ = await _apply(history, _Summarizer("Summary.", "Intent."))
+    (turn,) = await run_turns(
+        stores, MainModel(), SummaryModel("Summary.", "Intent."), "Ship it", profile_id="small_window",
+    )
 
-    (payload,) = sink.payloads("compaction")
+    (payload,) = turn.payloads("compaction")
     assert payload.kept_from_id == "i2"
-    assert payload.kept_to_id == "i3"
+    assert payload.kept_to_id == turn.ids("user_message")[-1]
     assert payload.stats.scope.user_messages == 2
     assert payload.stats.scope.iterations == 1
 
 
 @pytest.mark.unit
-async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
-    history = _history(
+async def test_intent_merge_reads_user_messages_only_and_skips_app_notices(stores):
+    configure_summary_model(stores)
+    seed(
+        stores,
         started("as1"),
         user("u1", "Plan the reunion", 1),
         notice("n1", "A run started.", 2),
@@ -268,16 +223,20 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices():
         user("u2", "Use the park", 10),
         step("i2", 15, content="Booked the park"),
         step("i3", 20, content="All set"),
+        completed("ac1", 21),
     )
-    summarizer = _Summarizer("Summary.", "The user wants a reunion in the park.")
+    main, summary = MainModel(), SummaryModel("Summary.", "The user wants a reunion in the park.")
 
-    sink, _ = await _apply(history, summarizer)
+    (turn,) = await run_turns(stores, main, summary, "Send the invites")
 
-    assert len(summarizer.requests) == 2
-    intent_text = summarizer.texts()[1]
+    assert len(summary.requests) == 2
+    (intent_text,) = summary.intent_texts()
+    assert intent_text == summary.texts()[1]
     assert "--- Message 1 ---\nPlan the reunion" in intent_text
     assert "--- Message 2 ---\nUse the park" in intent_text
-    assert "Message 3" not in intent_text
+    assert "--- Message 3 ---\nSend the invites" in intent_text
+    assert "Message 4" not in intent_text
     assert "A run started." not in intent_text
-    assert summarizer.requests[1]["options"]["temperature"] == 0
-    assert sink.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
+    assert summary.requests[1]["options"]["temperature"] == 0
+    assert turn.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
+    assert "[User intent history]\\nThe user wants a reunion in the park." in main.sees(0)

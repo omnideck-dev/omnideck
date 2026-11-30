@@ -7,10 +7,11 @@ import pytest
 from agent_core import ContextManager, TriggerPoint
 from conversations import ConversationHistory
 from agent_core import AgentCapabilities
+from tests.no_skills import no_skills
 
 
 def _empty_state() -> AgentCapabilities:
-    return AgentCapabilities([])
+    return AgentCapabilities([], skill_resolver=no_skills)
 
 
 @pytest.mark.unit
@@ -73,10 +74,10 @@ def test_stats_includes_tools_from_agent_capabilities():
 
     history = ConversationHistory()
     cm_no_tools = ContextManager(
-        history=history, agent_capabilities=AgentCapabilities([]), context_limit=100_000, publish=MagicMock(),
+        history=history, agent_capabilities=AgentCapabilities([], skill_resolver=no_skills), context_limit=100_000, publish=MagicMock(),
     )
     cm_with_tools = ContextManager(
-        history=history, agent_capabilities=AgentCapabilities([some_tool]), context_limit=100_000, publish=MagicMock(),
+        history=history, agent_capabilities=AgentCapabilities([some_tool], skill_resolver=no_skills), context_limit=100_000, publish=MagicMock(),
     )
     assert cm_with_tools.stats.context_used > cm_no_tools.stats.context_used
 

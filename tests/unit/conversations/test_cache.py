@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import pytest
@@ -32,8 +33,16 @@ def _seed_events_jsonl(conv_dir: Path, conv_id: str, user_content: str = "hi") -
     (d / "events.jsonl").write_text("\n".join(lines) + "\n")
 
 
+CAPACITY = 25
+
+
 async def _cached(store: ConversationStore, *conversation_ids: str) -> set[str]:
     return {cid for cid in conversation_ids if await store.evict_conversation(cid)}
+
+
+async def _fill(store: ConversationStore, count: int) -> None:
+    for index in range(count):
+        await store.get_or_create_conversation(f"filler-{index}")
 
 
 @pytest.fixture()
@@ -46,19 +55,6 @@ async def cc(files: ConversationFiles) -> AsyncIterator[ConversationStore]:
     store = ConversationStore(files)
     yield store
     await store.close()
-
-
-@pytest.fixture()
-async def make_store(files: ConversationFiles) -> AsyncIterator[Callable[[int], ConversationStore]]:
-    stores: list[ConversationStore] = []
-
-    def make(max_cached: int) -> ConversationStore:
-        stores.append(ConversationStore(files, max_cached=max_cached))
-        return stores[-1]
-
-    yield make
-    for store in stores:
-        await store.close()
 
 
 async def test_get_conversation_cold_cache_no_disk_creates_empty(cc) -> None:
@@ -115,75 +111,67 @@ async def test_get_conversation_corrupted_history_falls_back_to_empty(cc, files)
     assert len(conv) == 0
 
 
-async def test_lru_evicts_oldest_when_cap_exceeded(make_store) -> None:
+async def test_lru_evicts_oldest_when_cap_exceeded(cc) -> None:
     """Inserting beyond the cap evicts the least-recently-used entry."""
-    cc = make_store(3)
-
     await cc.get_or_create_conversation("a")
-    await cc.get_or_create_conversation("b")
-    await cc.get_or_create_conversation("c")
+    await _fill(cc, CAPACITY - 1)
     await cc.get_or_create_conversation("d")
 
-    assert await _cached(cc, "a", "b", "c", "d") == {"b", "c", "d"}
+    assert await _cached(cc, "a", "filler-0", "d") == {"filler-0", "d"}
 
 
-async def test_lru_access_promotes_to_most_recently_used(make_store) -> None:
+async def test_lru_access_promotes_to_most_recently_used(cc) -> None:
     """A cache hit moves the entry to the end so it survives the next eviction."""
-    cc = make_store(3)
-
     await cc.get_or_create_conversation("a")
     await cc.get_or_create_conversation("b")
-    await cc.get_or_create_conversation("c")
+    await _fill(cc, CAPACITY - 2)
 
-    # Touch 'a' — should become most-recently-used.
     await cc.get_or_create_conversation("a")
 
-    # Inserting a fourth should now evict 'b', not 'a'.
     await cc.get_or_create_conversation("d")
-    assert await _cached(cc, "a", "b", "c", "d") == {"a", "c", "d"}
+    assert await _cached(cc, "a", "b", "d") == {"a", "d"}
 
 
-async def test_lru_skips_active_turn(make_store) -> None:
+async def test_lru_skips_active_turn(cc) -> None:
     """Conversations whose turn is in flight are not evicted."""
-    cc = make_store(2)
     async with cc.acquire("a"):
         await cc.get_or_create_conversation("a")
         await cc.get_or_create_conversation("b")
+        await _fill(cc, CAPACITY - 2)
 
-        # Inserting 'c' would normally evict 'a' (oldest). Pinning skips
-        # over 'a' and evicts 'b' instead.
         await cc.get_or_create_conversation("c")
     assert await _cached(cc, "a", "b", "c") == {"a", "c"}
 
 
-async def test_lru_overflow_when_all_active(make_store) -> None:
+async def test_lru_overflow_when_all_active(cc) -> None:
     """When every cached conv is mid-turn, the cache temporarily overflows."""
-    cc = make_store(2)
-    async with cc.acquire("a"), cc.acquire("b"), cc.acquire("c"):
-        await cc.get_or_create_conversation("a")
-        await cc.get_or_create_conversation("b")
-        await cc.get_or_create_conversation("c")
+    names = [f"active-{index}" for index in range(CAPACITY + 1)]
+    async with AsyncExitStack() as leases:
+        for name in names:
+            await leases.enter_async_context(cc.acquire(name))
+            await cc.get_or_create_conversation(name)
 
-    assert await _cached(cc, "a", "b", "c") == {"a", "b", "c"}
+    assert await _cached(cc, *names) == set(names)
 
 
-async def test_lru_does_not_evict_just_inserted_when_others_active(make_store) -> None:
+async def test_lru_does_not_evict_just_inserted_when_others_active(cc) -> None:
     """Just-inserted conv survives even when every existing entry is mid-turn."""
-    cc = make_store(2)
-    async with cc.acquire("a"), cc.acquire("b"):
-        await cc.get_or_create_conversation("a")
-        await cc.get_or_create_conversation("b")
+    names = [f"active-{index}" for index in range(CAPACITY)]
+    async with AsyncExitStack() as leases:
+        for name in names:
+            await leases.enter_async_context(cc.acquire(name))
+            await cc.get_or_create_conversation(name)
         await cc.get_or_create_conversation("c")
 
-    assert await _cached(cc, "a", "b", "c") == {"a", "b", "c"}
+    assert await _cached(cc, *names, "c") == {*names, "c"}
 
 
-async def test_load_resume_state_marks_conversation_most_recently_used(make_store, files) -> None:
+async def test_load_resume_state_marks_conversation_most_recently_used(cc, files) -> None:
     """Loading resume state places the conversation at the LRU tail."""
-    cc = make_store(2)
     conv_root = files.root
 
     await cc.get_or_create_conversation("a")
+    await _fill(cc, CAPACITY - 2)
 
     conv_dir = conv_root / "from-disk"
     conv_dir.mkdir(parents=True, exist_ok=True)
@@ -325,15 +313,16 @@ async def test_warm_resume_reads_complete_log_from_disk(cc, files) -> None:
     ]
 
 
-async def test_nested_conversation_leases_survive_inner_exit_and_release_on_failure(make_store) -> None:
-    cc = make_store(1)
+async def test_nested_conversation_leases_survive_inner_exit_and_release_on_failure(cc) -> None:
     with pytest.raises(RuntimeError, match="owner failed"):
         async with cc.acquire("leased"):
             leased = await cc.get_or_create_conversation("leased")
+            await _fill(cc, CAPACITY - 1)
             async with cc.acquire("leased"):
                 await cc.get_or_create_conversation("other")
             await cc.get_or_create_conversation("third")
             assert await cc.get_or_create_conversation("leased") is leased
             raise RuntimeError("owner failed")
-    await cc.get_or_create_conversation("last")
+    for index in range(CAPACITY):
+        await cc.get_or_create_conversation(f"last-{index}")
     assert not await cc.evict_conversation("leased")

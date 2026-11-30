@@ -5,7 +5,7 @@ import pytest
 from goals import GoalConflictError, GoalStateError, GoalStore
 
 from tests.unit.goals.support import (
-    ask, chat_turn, choose, claim_wake, completed, create, failed, future, past, scheduled, waiting, with_plan,
+    ask, chat_turn, choose, claim_wake, completed, create, due_goals, failed, future, past, scheduled, waiting, with_plan,
 )
 
 
@@ -19,7 +19,7 @@ def test_claim_keeps_the_wake_in_place(store):
     claimed = claim_wake(store, goal)
     assert claimed.next == goal.next
     assert claimed.claim.id == "claim" and claimed.claim.wake_id == goal.next.id
-    assert store.due() == []
+    assert due_goals(store) == []
     assert store.claim(goal.id, goal.next.id, "duplicate") is None
 
 
@@ -51,7 +51,7 @@ def test_wake_run_without_choice_waits_for_user(store):
     assert finished.next.kind == "wait" and finished.next.question_ids == []
     assert finished.claim is None
     assert finished.last_run_id == "run-1"
-    assert store.due() == []
+    assert due_goals(store) == []
 
 
 def test_wake_run_with_choice_keeps_choice(store):
@@ -84,10 +84,10 @@ def test_chat_turn_keeps_waiting_goal_waiting(store):
 def test_chat_turn_leaves_due_wake_to_run_after(store):
     goal = create(store)
     chat_turn(store, goal)
-    assert store.due() == []
+    assert due_goals(store) == []
     finished = store.finish_run(goal.id, "turn", "run-1", "success")
     assert finished.next == goal.next
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_failed_wake_run_without_choice_sets_error(store):
@@ -144,12 +144,12 @@ def test_chat_turn_choice_replaces_error(store):
     choose(store, goal, "turn", action="continue")
     finished = store.finish_run(goal.id, "turn", "run-1", "success")
     assert finished.next.kind == "wake" and finished.next.reason == "planned"
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_due_skips_error_goals(store):
     goal = failed(store, create(store))
-    assert store.due(future(days=30)) == []
+    assert due_goals(store, future(days=30)) == []
     assert store.wakes() == []
     assert store.get(goal.id).next.kind == "error"
 
@@ -172,7 +172,7 @@ def test_release_keeps_revision_and_wake(store):
     assert released.claim is None
     assert released.revision == goal.revision
     assert released.next == goal.next
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_release_and_finish_by_another_claim_do_nothing(store):
@@ -202,7 +202,7 @@ def test_recover_claims_marks_held_wake_interrupted(store, tmp_path):
     assert current.next.id == goal.next.id and current.next.at == goal.next.at
     assert current.next.reason == "interrupted"
     assert current.revision == goal.revision + 1
-    assert [item.id for item in restarted.due()] == [goal.id]
+    assert [item.id for item in due_goals(restarted)] == [goal.id]
     assert restarted.recover_claims() == []
 
 

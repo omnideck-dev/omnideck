@@ -6,6 +6,7 @@ the final reply — using the same code path the app uses.
 """
 
 import pytest
+from tests.no_skills import no_skills
 from tests.unit.agent_core._execution_inputs import execution_inputs, fake_provider
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
@@ -42,7 +43,7 @@ async def test_directive_drives_tool_then_reply():
         {"role": "user", "content": bash('echo "hi"') + say("finished")},
     ])
 
-    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd]))
+    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
     execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output
@@ -64,7 +65,7 @@ async def test_plain_prompt_without_directives_echoes():
         {"role": "user", "content": "hello world"},
     ])
 
-    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[]))
+    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
     execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output

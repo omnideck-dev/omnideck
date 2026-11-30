@@ -18,6 +18,7 @@ from events import AgentEvent, ExecutionControl
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
 from providers import FakeProvider
+from tests.no_skills import no_skills
 from tests.recording_sink import RecordingSink
 
 TEST_AGENT_ID = "test-agent"
@@ -74,7 +75,7 @@ def make_context(
     return ExecutionContext(
         run_id="test", conversation_id="test", execution_id=execution_id, agent_name=agent_name,
         parent=parent,
-        event_sink=sink, control=control or ExecutionControl(),
+        event_sink=sink, control=control or ExecutionControl(asyncio.Event()),
     )
 
 
@@ -97,7 +98,7 @@ def execution_inputs(provider, max_parallel_tools=1, *, capabilities: AgentCapab
     sink = _TeeSink(outer.event_sink, bridge) if outer is not None else bridge
     return dict(
         provider=provider,
-        capabilities=capabilities if capabilities is not None else AgentCapabilities([]),
+        capabilities=capabilities if capabilities is not None else AgentCapabilities([], skill_resolver=no_skills),
         max_parallel_tools=max_parallel_tools,
         context=make_context(
             sink,
@@ -146,7 +147,7 @@ async def call_tool(tool: Callable[..., Any], arguments: dict[str, Any], *, name
     provider = ScriptedProvider([tool_call_response(name or tool.__name__, arguments), text_response("done")])
     agent = Agent(name="tool-runner", description="", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
-        history=history, agent=agent, capabilities=AgentCapabilities([tool]), provider=provider,
+        history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
         context=make_context(history, execution_id="tool-runner", agent_name="tool-runner"),
     )
     result.raise_for_status()

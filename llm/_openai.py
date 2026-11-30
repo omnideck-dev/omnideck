@@ -31,18 +31,13 @@ class OpenAIProvider(BaseAPIProvider):
 
     def __init__(
         self,
-        api_key: str | None = None,
         base_url: str | None = None,
         *,
         proxy_socket: Path | None = None,
-        client: Any | None = None,
     ) -> None:
-        super().__init__(api_key, base_url)
+        super().__init__(base_url)
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
-        if client is not None:
-            self._client = client
-            return
         # Lazy import — the openai package is an optional heavy dep.
         import openai
 
@@ -64,7 +59,7 @@ class OpenAIProvider(BaseAPIProvider):
                 kwargs["base_url"] = base_url
             # Many OpenAI-compatible servers require a non-empty api_key even when
             # auth is disabled; use a placeholder so the SDK doesn't complain.
-            kwargs["api_key"] = api_key or "not-required"
+            kwargs["api_key"] = "not-required"
             self._client = openai.AsyncOpenAI(**kwargs)
 
     @classmethod

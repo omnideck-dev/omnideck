@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from agent_runtime import AgentRuntime, AgentRunRequest, ProfileUnavailableError, RunAdditions, RunAttachment
+from agent_runtime import AgentRuntime, AgentRunRequest, RunAdditions, RunAttachment
 from agents import AgentProfile
 from events import (
     AgentCompletedPayload,
@@ -128,7 +128,7 @@ async def test_manager_stop_before_concrete_runner_starts_skips_setup(stores) ->
 async def test_start_rejects_a_missing_profile_without_a_run(stores) -> None:
     runtime = _runtime(stores)
     try:
-        with pytest.raises(ProfileUnavailableError, match="'missing' not found"):
+        with pytest.raises(ValueError, match="'missing' not found"):
             await runtime.start(AgentRunRequest(
                 conversation_id="runner-missing-profile", message="hello", attachments=None, profile_id="missing",
             ))
@@ -225,7 +225,7 @@ async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     root_completed = [
         event
         for event in seen
-        if isinstance(event.payload, AgentCompletedPayload) and event.payload.agent_name == "TEST"
+        if isinstance(event.payload, AgentCompletedPayload) and event.payload.agent_name == "Test"
     ]
 
     assert root_completed[-1].payload.status == "stopped"
@@ -322,7 +322,7 @@ async def test_closing_events_publish_before_turn_end(stores) -> None:
     kinds = [event.payload.type for event in seen]
     assert kinds[-2:] == ["error", "turn_end"]
     closed = seen[-2]
-    assert closed.depth == 0 and closed.agent_name == "TEST"
+    assert closed.depth == 0 and closed.agent_name == "Test"
     assert any(event["type"] == "error" and event["message"] == "Closed"
                for event in stores.files.load_events("runner-closing"))
 

@@ -2,7 +2,6 @@
 
 import html
 import secrets
-from collections.abc import Callable
 
 from aiohttp import web
 
@@ -10,13 +9,12 @@ from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response
-from server._oauth_setup._adapters import GOOGLE_AUTH_URI, GOOGLE_TOKEN_URI, MCP_CALLBACK_PATH, MCPOAuthAdapter, callback_uri
+from server._oauth_setup._adapters import MCP_CALLBACK_PATH, callback_uri
 from ._callback import CallbackReply, OAuthCallback
-from ._app_keys import GOOGLE_CALLBACK_PATH, GOOGLE_ENDPOINTS_KEY, MCP_ADAPTER_KEY, MCP_REDIRECT_KEY, SETUP_KEY
+from ._app_keys import GOOGLE_CALLBACK_PATH, MCP_REDIRECT_KEY, SETUP_KEY
 from ._coordinator import OAuthSetupCoordinator
 from ._google_routes import start as start_google
 from ._mcp_routes import connection_settings, start as start_mcp
-from ._models import OAuthAdapter
 
 
 def callback_response(reply: CallbackReply) -> web.Response:
@@ -66,19 +64,14 @@ def register_oauth_routes(
     app: web.Application,
     *,
     supervisor: SupervisorCall,
-    mcp_adapter: Callable[[dict[str, str]], OAuthAdapter] = MCPOAuthAdapter,
     catalog: IntegrationCatalog,
     external_url: str | None,
-    google_auth_uri: str = GOOGLE_AUTH_URI,
-    google_token_uri: str = GOOGLE_TOKEN_URI,
 ) -> None:
     async def refresh() -> bool:
         return await app[INTEGRATION_CACHE_KEY].refresh()
 
     app[SUPERVISOR_CALL_KEY] = supervisor
-    app[MCP_ADAPTER_KEY] = mcp_adapter
     app[INTEGRATION_CATALOG_KEY] = catalog
-    app[GOOGLE_ENDPOINTS_KEY] = (google_auth_uri, google_token_uri)
     app[SETUP_KEY] = OAuthSetupCoordinator(commit=supervisor, refresh=refresh)
     app.router.add_post("/api/integrations/oauth/start", start_google)
     app.router.add_get(GOOGLE_CALLBACK_PATH, callback, allow_head=False)

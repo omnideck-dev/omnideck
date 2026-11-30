@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, List
 
 import pytest
+from tests.no_skills import no_skills
 from tests.unit.agent_core._execution_inputs import make_context
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
@@ -95,7 +96,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     history.subscribe(_handler)
     try:
         execution = await AgentExecutor().execute(
-            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool]),
+            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
             provider=provider, context=make_context(history),
         )
         execution.raise_for_status()
@@ -167,7 +168,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     history.subscribe(_handler)
     try:
         execution = await AgentExecutor().execute(
-            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool]),
+            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
             provider=provider, context=make_context(history),
         )
         execution.raise_for_status()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from pathlib import Path
 
 from migrations._runner import run_migrations
@@ -34,7 +33,6 @@ def bootstrap(
     app_gid: int,
     broker_uid: int,
     broker_gid: int,
-    run: Callable[[Path, Path], None] = run_migrations,
 ) -> None:
     """Run once before privilege drop, repairing write ownership even on failure."""
     state_dir, vault_dir = state_dir.resolve(), vault_dir.resolve()
@@ -45,7 +43,7 @@ def bootstrap(
     vault_dir.chmod(0o700)
     try:
         with report_migrations():
-            run(state_dir, vault_dir)
+            run_migrations(state_dir, vault_dir)
     finally:
         # Atomic replacements and new backups created as root must remain usable
         # by the service that owns each store. Do not follow links outside them.

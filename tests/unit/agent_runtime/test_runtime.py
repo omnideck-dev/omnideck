@@ -19,6 +19,7 @@ from agent_runtime import (
     SequencedEvent,
 )
 from events import AgentEvent, ErrorPayload, TurnEndPayload
+from tests.short_waits import short_waits
 from tests.unit.agent_runtime.support import make_runtime
 
 
@@ -121,7 +122,7 @@ async def test_run_admission_captures_snapshot_before_execution_and_next_run_see
         "id": "work", "slug": "gmail", "state": "running",
         "operation_grants": ["email.messages.search"],
     }]
-    cache = IntegrationConnectionCache(service, poll_interval=60)
+    cache = IntegrationConnectionCache(service)
     cache.start()
     entered, release = asyncio.Event(), asyncio.Event()
     observed = []
@@ -417,11 +418,40 @@ async def test_close_cancels_runner_after_shutdown_timeout(stores) -> None:
             cancelled.set()
             raise
 
-    manager = make_runtime(CallbackRunner(stuck_runner), stores, shutdown_timeout=0.001)
+    manager = make_runtime(CallbackRunner(stuck_runner), stores)
     await manager.start(_request())
     await started.wait()
 
-    await manager.close()
+    with short_waits():
+        await manager.close()
 
     assert cancelled.is_set()
     assert manager.active_for_conversation("conversation-1") is None
+
+
+class _StoppableRunner:
+    async def run(self, request, session) -> ExecutionResult:
+        await session.stop_event.wait()
+        return ExecutionResult("stopped")
+
+
+async def test_run_observation_failure_cannot_fail_start_and_unsubscribes(stores) -> None:
+    runtime = make_runtime(_StoppableRunner(), stores)
+    seen = []
+
+    def broken(handle):
+        seen.append(handle.conversation_id)
+        raise ValueError("observer failure")
+
+    try:
+        with runtime.observe_runs(broken) as active:
+            assert active == ()
+            handle = await runtime.start(AgentRunRequest("one", "hello", None, None))
+        second = await runtime.start(AgentRunRequest("two", "hello", None, None))
+        assert seen == ["one"]
+        handle.stop()
+        second.stop()
+        await handle.wait()
+        await second.wait()
+    finally:
+        await runtime.close()

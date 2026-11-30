@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 
 from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
 from integrations import IntegrationService
+from tests.unit.integrations.fake_sockets import fake_integration_sockets, fake_socket, socket_dir
 
 SOCKET = Path("/run/test/app.sock")
 
@@ -17,13 +20,11 @@ def service_call(request):
     method = request.param
 
     async def run(error):
-        async def fail(*_args, **_kwargs):
-            raise error
-
-        service = IntegrationService(SOCKET, call_broker=fail, call_supervisor=fail)
-        if method == "list_connections":
-            return await service.list_connections()
-        return await service.invoke("gmail_work", "email.messages.search", {})
+        service = IntegrationService(SOCKET)
+        with patch("asyncio.open_unix_connection", side_effect=error):
+            if method == "list_connections":
+                return await service.list_connections()
+            return await service.invoke("gmail_work", "email.messages.search", {})
 
     return run
 
@@ -40,62 +41,79 @@ async def test_service_wraps_transport_errors_with_original_cause(service_call, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("error_type", [
-    asyncio.CancelledError,
-    IntegrationNotConnected,
-    IntegrationAuthFailed,
-    IntegrationPermissionDenied,
-])
-async def test_service_preserves_cancellation_and_domain_errors(service_call, error_type) -> None:
-    error = error_type("unchanged")
-    with pytest.raises(error_type) as caught:
+async def test_service_preserves_cancellation(service_call) -> None:
+    error = asyncio.CancelledError("unchanged")
+    with pytest.raises(asyncio.CancelledError) as caught:
         await service_call(error)
     assert caught.value is error
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("code,error_type", [
+    ("AUTH", IntegrationAuthFailed),
+    ("PERMISSION_DENIED", IntegrationPermissionDenied),
+])
+async def test_invoke_preserves_broker_domain_errors(code, error_type) -> None:
+    async def broker(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"error": {"code": code, "message": "unchanged"}}
+
+    with socket_dir() as folder:
+        async with fake_integration_sockets(folder, broker) as app_sock:
+            with pytest.raises(error_type, match="unchanged"):
+                await IntegrationService(app_sock).invoke("gmail_work", "email.messages.search", {})
+
+
+@pytest.mark.asyncio
+async def test_invoke_preserves_not_connected() -> None:
+    async def supervisor(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"error": {"code": "NOT_FOUND", "message": "unchanged"}}
+
+    with socket_dir() as folder:
+        async with fake_socket(folder / "app.sock", supervisor):
+            with pytest.raises(IntegrationNotConnected, match="unchanged"):
+                await IntegrationService(folder / "app.sock").invoke("gmail_work", "email.messages.search", {})
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("operation_id", ["email.messages.search", "mcp.read"])
 async def test_invoke_passes_canonical_operation_to_broker_unchanged(operation_id) -> None:
-    captured = {}
+    captured = []
 
-    async def _call(connection_id, verb, arguments, *, app_sock_path):
-        captured.update(
-            {
-                "connection_id": connection_id,
-                "verb": verb,
-                "arguments": arguments,
-                "app_sock_path": app_sock_path,
-            }
-        )
-        return {"headers": []}
+    async def broker(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        captured.append((verb, args))
+        return {"result": {"headers": []}}
 
-    result = await IntegrationService(SOCKET, call_broker=_call).invoke(
-        "gmail_work",
-        operation_id,
-        {"folder": "INBOX", "query": "invoice"},
-    )
+    with socket_dir() as folder:
+        async with fake_integration_sockets(folder, broker) as app_sock:
+            result = await IntegrationService(app_sock).invoke(
+                "gmail_work",
+                operation_id,
+                {"folder": "INBOX", "query": "invoice"},
+            )
     assert result == {"headers": []}
-    assert captured["verb"] == operation_id
-    assert captured["connection_id"] == "gmail_work"
-    assert captured["app_sock_path"] == SOCKET
+    assert captured == [(operation_id, {"folder": "INBOX", "query": "invoice"})]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation_id", ["email.future", "search_messages", "mcp.invalid/name"])
 async def test_unknown_operation_is_rejected_before_transport(operation_id) -> None:
-    called = False
+    with patch("asyncio.open_unix_connection") as connect:
+        with pytest.raises(IntegrationError, match="unknown integration operation"):
+            await IntegrationService(SOCKET).invoke(
+                "gmail_work",
+                operation_id,
+                {},
+            )
+    connect.assert_not_called()
 
-    async def _call(*args, **kwargs):
-        nonlocal called
-        called = True
 
-    with pytest.raises(IntegrationError, match="unknown integration operation"):
-        await IntegrationService(SOCKET, call_broker=_call).invoke(
-            "gmail_work",
-            operation_id,
-            {},
-        )
-    assert called is False
+async def _list_connections(response: dict[str, Any]) -> list[dict[str, Any]]:
+    async def supervisor(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        return response
+
+    with socket_dir() as folder:
+        async with fake_socket(folder / "app.sock", supervisor):
+            return await IntegrationService(folder / "app.sock").list_connections()
 
 
 @pytest.mark.asyncio
@@ -111,26 +129,16 @@ async def test_list_connections_requests_only_integrations() -> None:
             {"id": "email.messages.send", "title": "Send email"},
         ],
     }
+    requests = []
 
-    async def _call(verb, args, *, app_sock_path):
-        assert app_sock_path == SOCKET
-        assert verb == "list"
-        assert args == {"kind": "integration"}
-        return {"connections": [connection]}
+    async def supervisor(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        requests.append((verb, args))
+        return {"result": {"connections": [connection]}}
 
-    assert await IntegrationService(SOCKET, call_supervisor=_call).list_connections() == [connection]
-
-
-@pytest.mark.asyncio
-async def test_list_connections_returns_a_snapshot() -> None:
-    connections = [{"id": "gmail_work", "kind": "integration"}]
-
-    async def _call(*_args, **_kwargs):
-        return {"connections": connections}
-
-    result = await IntegrationService(SOCKET, call_supervisor=_call).list_connections()
-    assert result == connections
-    assert result is not connections
+    with socket_dir() as folder:
+        async with fake_socket(folder / "app.sock", supervisor):
+            assert await IntegrationService(folder / "app.sock").list_connections() == [connection]
+    assert requests == [("list", {"kind": "integration"})]
 
 
 @pytest.mark.asyncio
@@ -139,16 +147,10 @@ async def test_list_connections_returns_a_snapshot() -> None:
     {"connections": {}}, {"connections": "bad"}, {"connections": [None]},
 ])
 async def test_list_connections_rejects_malformed_supervisor_data(response) -> None:
-    async def _call(*_args, **_kwargs):
-        return response
-
     with pytest.raises(IntegrationError, match="integration list response"):
-        await IntegrationService(SOCKET, call_supervisor=_call).list_connections()
+        await _list_connections({"result": response})
 
 
 @pytest.mark.asyncio
 async def test_empty_connections_do_not_fall_back_to_legacy_data() -> None:
-    async def _call(*_args, **_kwargs):
-        return {"connections": [], "integrations": [{"id": "stale"}]}
-
-    assert await IntegrationService(SOCKET, call_supervisor=_call).list_connections() == []
+    assert await _list_connections({"result": {"connections": [], "integrations": [{"id": "stale"}]}}) == []

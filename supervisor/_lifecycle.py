@@ -23,7 +23,6 @@ from brokering import serve_rpc
 from brokering import CatalogEntry, validate_catalog
 from supervisor._app_sock import AppSockHandler
 from supervisor._crypto import load_or_init_master_key
-from supervisor._google_refresh import GOOGLE_TOKEN_ENDPOINTS
 from supervisor._manager import BrokerManager, ReconcileError
 from supervisor._registry import Registry
 from supervisor._store import list_connection_ids
@@ -60,14 +59,12 @@ class Supervisor:
         sockets_dir: Path,
         host_paths: dict[str, HostPath],
         catalog: dict[str, CatalogEntry],
-        google_token_endpoints: frozenset[str] = GOOGLE_TOKEN_ENDPOINTS,
     ) -> None:
         self.vault_dir = vault_dir
         self.app_sock_path = app_sock_path
         self.sockets_dir = sockets_dir
         self.host_paths = host_paths
         self.catalog = catalog
-        self._google_token_endpoints = google_token_endpoints
 
         self._master_key: bytes | None = None
         self._registry: Registry | None = None
@@ -101,7 +98,6 @@ class Supervisor:
             master_key=self._master_key,
             catalog=self.catalog,
             registry=self._registry,
-            google_token_endpoints=self._google_token_endpoints,
         )
 
         await self._reconcile_from_disk()

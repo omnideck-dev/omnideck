@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 from dataclasses import replace
 from types import SimpleNamespace
@@ -12,8 +13,10 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from tests.no_skills import no_skills
 from tests.fake_profiles import any_profile
 from tests.no_browser import NoBrowser
+from tests.no_integrations import no_integrations
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
@@ -27,6 +30,7 @@ def conversation_files(root: Path) -> ConversationFiles:
 def make_runtime(runner: Any, root: Path, **kwargs: Any) -> AgentRuntime:
     """An AgentRuntime whose chats and artifacts live under *root*."""
     kwargs.setdefault("browser_runtime", NoBrowser())
+    kwargs.setdefault("integration_cache", no_integrations())
     return AgentRuntime(
         runner,
         resolve_profile=any_profile,
@@ -124,7 +128,7 @@ def failed(store: GoalStore, goal: Goal, message: str = "Rate limit reached (429
 def root_context(conversation: str = "chat", run_id: str = "run") -> ExecutionContext:
     return ExecutionContext(
         execution_id="root.agent", agent_name="Agent", conversation_id=conversation, run_id=run_id,
-        event_sink=ConversationHistory(conversation_id=conversation), control=ExecutionControl(),
+        event_sink=ConversationHistory(conversation_id=conversation), control=ExecutionControl(asyncio.Event()),
     )
 
 
@@ -133,6 +137,7 @@ def _run_session(conversation: str, run_id: str, request: AgentRunRequest | None
     return RunSession(
         request or AgentRunRequest(conversation, "How is it going?", None, "test"), run_id,
         ConversationStore(ConversationFiles(unused)), ArtifactStore(unused, unused), profile=any_profile("test"),
+        integration_connections=(), event_observers=set(),
     )
 
 
@@ -164,7 +169,7 @@ async def _finished() -> None:
 async def wake_tools(store: GoalStore, goal: Goal, *, enabled=lambda: True) -> dict:
     """The goal tools the root agent of the goal's due wake run gets, after the scheduler claims it."""
     runtime = _StartRecorder()
-    source = GoalWorkSource(store, runtime, enabled=enabled)
+    source = GoalWorkSource(store, runtime, enabled=enabled, on_change=lambda: None)
     (work,) = [item for item in source.pending(datetime.now(timezone.utc)) if item.target == goal.conversation_id]
     await (await work.dispatch())
     (request,) = runtime.requests
@@ -203,7 +208,7 @@ async def run_tool(tool, arguments: dict) -> str:
     ])
     agent = Agent(name="Agent", description="", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
-        history=history, agent=agent, capabilities=AgentCapabilities([tool]), provider=provider,
+        history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
         context=replace(bound, event_sink=history),
     )
     result.raise_for_status()
@@ -232,3 +237,16 @@ async def received_arguments(tool, arguments: dict) -> dict:
     if text != "ran":
         raise ValueError(text)
     return received
+
+
+def due_goals(store: GoalStore, now: datetime | str | None = None) -> list[Goal]:
+    """The planned wakes whose time has come, as the scheduler would see them."""
+    moment = datetime.fromisoformat(now) if isinstance(now, str) else now or datetime.now(timezone.utc)
+    return [goal for goal in store.wakes() if datetime.fromisoformat(goal.next.at) <= moment]
+
+
+def question(store: GoalStore, goal_id: str, question_id: str):
+    """One of a goal's questions, read through the goal."""
+    goal = store.get(goal_id)
+    assert goal is not None
+    return next((item for item in goal.questions if item.id == question_id), None)

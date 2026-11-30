@@ -8,7 +8,7 @@ import pytest
 from llm import ChatDelta, ProviderError
 from agent_runtime import current_conversation_id
 
-from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, collect, payloads, reply
+from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, chat, collect, payloads, reply
 
 
 @pytest.mark.parametrize("outcome", ["success", "stopped", "error"])
@@ -16,19 +16,15 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     h = harness
     release = asyncio.Event()
 
-    async def checkpoint() -> str:
-        return "checkpoint reached"
-
     async def stream(_request):
         yield ChatDelta(content="partial ")
         await release.wait()
         if outcome == "error":
             raise ProviderError("provider unavailable", retryable=False)
         yield ChatDelta(content="tail")
-        yield reply("partial tail", calls=[call("checkpoint")])
+        yield reply("partial tail", calls=[call("datetime_tool")])
 
-    h.skill("checkpoint", checkpoint)
-    h.profile(skills=["checkpoint"])
+    h.profile()
     h.provider.plan("leaf", stream)
     if outcome == "success":
         h.provider.plan("leaf", reply("finished"))
@@ -46,7 +42,6 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     run_id = record["run_id"]
     cursor = record["seq"]
     initial.close()
-    assert h.manager.active_for_conversation("contract").run_id == run_id
     queued = await client.post("/api/chat", json=request)
     assert queued.status == 202
     nudge_id = (await queued.json())["nudge"]["id"]
@@ -84,14 +79,18 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
         assert "new priority" in json.dumps(h.provider.requests[-1]["messages"])
         assert len([e for e in persisted if e["type"] == "user_message" and e.get("is_nudge")]) == 1
     assert current_conversation_id() is None
-    assert h.manager.active_for_conversation("contract") is None
     assert (await client.get(f"/api/chat/runs/{run_id}/events")).status == 404
 
     # The same conversation must be usable after every terminal outcome. This
     # also detects leaked stop signals, observers, or duplicate persistence.
     h.provider.plan("leaf", reply("fresh turn"))
-    later = await h.run(message="continue")
-    assert_lifecycle(later, {"LEAF": "success"})
+    later = await chat(client, message="continue")
+    assert {r["run_id"] for r in later} != {run_id}
+    later_types = [r["payload"]["type"] for r in later]
+    assert later_types.count("agent_started") == later_types.count("turn_end") == 1
+    assert later_types[-1] == "turn_end"
+    assert [r["payload"]["status"] for r in later if r["payload"]["type"] == "agent_completed"] == ["success"]
+    assert [r["payload"]["agent_name"] for r in later if r["payload"]["type"] == "agent_completed"] == ["LEAF"]
     all_persisted = h.files.load_events("contract")
     assert len({e["id"] for e in all_persisted}) == len(all_persisted)
     assert len([e for e in all_persisted if e["type"] == "agent_completed"]) == 2

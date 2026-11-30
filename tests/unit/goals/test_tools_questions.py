@@ -6,7 +6,7 @@ import pytest
 
 from goals import GoalAnswerSubmission, GoalStore
 
-from tests.unit.goals.support import call, create, wake_tools
+from tests.unit.goals.support import call, create, question, wake_tools
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ async def test_question_status_change_keeps_text_and_choices(owned):
     await change(tools, {"id": "day", "question": "Which Saturday works?", "choices": ["June 14", "June 21"]})
     await change(tools, {"id": "budget", "question": "What is the budget?"})
     await change(tools, {"id": "day", "status": "resolved"})
-    resolved = store.question(goal.id, "day")
+    resolved = question(store, goal.id, "day")
     assert resolved.status == "resolved"
     assert resolved.question == "Which Saturday works?"
     assert resolved.choices == ["June 14", "June 21"]

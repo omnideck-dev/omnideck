@@ -13,6 +13,9 @@ from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 
 logger = logging.getLogger(__name__)
 
+_POLL_INTERVAL = 5.0
+_REQUEST_TIMEOUT = 5.0
+
 
 @dataclass(frozen=True)
 class IntegrationConnection:
@@ -38,15 +41,8 @@ class IntegrationConnectionCache:
     remain unchanged. No credentials or persisted state belong here.
     """
 
-    def __init__(
-        self, service: IntegrationService, *, poll_interval: float = 5.0,
-        request_timeout: float = 5.0,
-    ) -> None:
-        if poll_interval <= 0 or request_timeout <= 0:
-            raise ValueError("Polling interval and request timeout must be positive")
+    def __init__(self, service: IntegrationService) -> None:
         self._service = service
-        self._poll_interval = poll_interval
-        self._request_timeout = request_timeout
         self._snapshot: ConnectionSnapshot = ()
         self._available = False
         self._loaded = asyncio.Event()
@@ -127,7 +123,7 @@ class IntegrationConnectionCache:
                         waiter.set_result(self._available)
                 active_waiters = []
                 try:
-                    await asyncio.wait_for(self._wake.wait(), self._poll_interval)
+                    await asyncio.wait_for(self._wake.wait(), _POLL_INTERVAL)
                 except TimeoutError:
                     pass
         finally:
@@ -138,7 +134,7 @@ class IntegrationConnectionCache:
 
     async def _poll(self) -> None:
         try:
-            async with asyncio.timeout(self._request_timeout):
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
                 entries = await self._service.list_connections()
             snapshot = _project_connections(entries)
         except Exception as exc:  # noqa: BLE001

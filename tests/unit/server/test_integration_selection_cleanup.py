@@ -8,7 +8,6 @@ import pytest
 
 from agents import AgentProfile, AgentProfileStore
 from brokering import SupervisorError
-from integrations import IntegrationConnectionCache
 from skills import SkillRecord, SkillStore
 
 from tests.unit.server.support import FakeIntegrationService, FakeSupervisor
@@ -22,9 +21,11 @@ class CountingService(FakeIntegrationService):
     def __init__(self) -> None:
         super().__init__()
         self.calls = 0
+        self.listed = asyncio.Event()
 
     async def list_connections(self) -> list[dict]:
         self.calls += 1
+        self.listed.set()
         return []
 
 
@@ -40,9 +41,8 @@ def records(profiles, skills):
 def server(start_server):
     async def start(supervisor):
         service = CountingService()
-        cache = IntegrationConnectionCache(service, poll_interval=60)
-        client = await start_server(supervisor=supervisor, integration_cache=cache)
-        await cache.wait_loaded()
+        client = await start_server(supervisor=supervisor, integrations=service)
+        await asyncio.wait_for(service.listed.wait(), 2)
         return client, service
     return start
 

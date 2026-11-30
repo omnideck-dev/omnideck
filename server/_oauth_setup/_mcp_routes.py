@@ -10,7 +10,8 @@ from server._brokering import SUPERVISOR_CALL_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
 from ._models import NewConnection, Reconnect
-from ._app_keys import MCP_ADAPTER_KEY, MCP_REDIRECT_KEY, SETUP_KEY
+from server._oauth_setup._adapters import MCPOAuthAdapter
+from ._app_keys import MCP_REDIRECT_KEY, SETUP_KEY
 
 
 async def connection_settings(request: web.Request) -> web.Response:
@@ -58,7 +59,7 @@ async def start(request: web.Request) -> web.Response:
         target = (Reconnect(body["reconnect_id"]) if body.get("reconnect_id") else
                   NewConnection(entry.slug, body["label"], secrets.token_hex(8), ()))
         pending = await request.app[SETUP_KEY].start(
-            request.app[MCP_ADAPTER_KEY](body), target,
+            MCPOAuthAdapter(body), target,
             redirect_uri=request.app[MCP_REDIRECT_KEY],
         )
     except (ValueError, json.JSONDecodeError):

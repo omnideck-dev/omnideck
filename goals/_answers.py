@@ -29,9 +29,9 @@ def answer_message(
 class GoalAnswerRecorder:
     """Save answers on the goal once the agent receives the message carrying them."""
 
-    def __init__(self, store: GoalStore, enabled: Callable[[], bool] | None = None) -> None:
+    def __init__(self, store: GoalStore, enabled: Callable[[], bool]) -> None:
         self._store = store
-        self._enabled = enabled if enabled is not None else lambda: True
+        self._enabled = enabled
 
     def handle_event(self, conversation_id: str, event: AgentEvent) -> None:
         """Save any goal answers in a published user message. Logs a refused save."""

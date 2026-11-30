@@ -29,12 +29,11 @@ class AnthropicProvider(BaseAPIProvider):
 
     def __init__(
         self,
-        api_key: str | None = None,
         base_url: str | None = None,
         *,
         proxy_socket: Path | None = None,
     ) -> None:
-        super().__init__(api_key, base_url)
+        super().__init__(base_url)
         import anthropic
 
         if proxy_socket is not None:
@@ -52,8 +51,6 @@ class AnthropicProvider(BaseAPIProvider):
             )
         else:
             kwargs: dict[str, Any] = {}
-            if api_key:
-                kwargs["api_key"] = api_key
             if base_url:
                 kwargs["base_url"] = base_url
             self._client = anthropic.AsyncAnthropic(**kwargs)

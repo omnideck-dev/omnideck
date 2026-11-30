@@ -66,18 +66,13 @@ class OpenAIResponsesProvider(BaseAPIProvider):
 
     def __init__(
         self,
-        api_key: str | None = None,
         base_url: str | None = None,
         *,
         proxy_socket: Path | None = None,
-        client: Any | None = None,
     ) -> None:
-        super().__init__(api_key, base_url)
+        super().__init__(base_url)
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
-        if client is not None:
-            self._client = client
-            return
         import openai
 
         if proxy_socket is not None:
@@ -93,7 +88,7 @@ class OpenAIResponsesProvider(BaseAPIProvider):
             kwargs: dict[str, Any] = {}
             if base_url:
                 kwargs["base_url"] = base_url
-            kwargs["api_key"] = api_key or "not-required"
+            kwargs["api_key"] = "not-required"
             self._client = openai.AsyncOpenAI(**kwargs)
 
     @classmethod

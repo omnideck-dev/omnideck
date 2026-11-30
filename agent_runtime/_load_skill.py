@@ -94,8 +94,6 @@ def make_load_skill_tool(
         """
         agent_capabilities = capabilities()
         resolver = agent_capabilities.skill_resolver
-        if resolver is None:
-            return "Error: no skill resolver for this agent (internal error)"
 
         record = skills.get_by_name(name)
         if record is not None and is_reserved_skill_id(record.id):

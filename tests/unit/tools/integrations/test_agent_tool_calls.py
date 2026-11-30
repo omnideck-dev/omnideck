@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import tempfile
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -16,9 +11,8 @@ import pytest
 from mcp_protocol import parse_discovered_operations
 from integrations import IntegrationConnection, IntegrationService
 from tests.unit.agent_core._execution_inputs import call_tool
+from tests.unit.integrations.fake_sockets import fake_socket, socket_dir
 from tools import connection_tools
-
-Reply = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 def _count_tool(invoke: AsyncMock) -> Any:
@@ -60,31 +54,6 @@ async def test_valid_agent_arguments_reach_the_remote_mcp_tool():
     invoke.assert_awaited_once_with("fixture", "mcp.record_count", {"count": 2})
 
 
-def _frame(payload: dict[str, Any]) -> bytes:
-    body = json.dumps(payload).encode()
-    return len(body).to_bytes(4, "big") + body
-
-
-@asynccontextmanager
-async def _socket(path: Path, reply: Reply) -> AsyncIterator[None]:
-    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        try:
-            while True:
-                try:
-                    length = int.from_bytes(await reader.readexactly(4), "big")
-                except asyncio.IncompleteReadError:
-                    return
-                request = json.loads(await reader.readexactly(length))
-                writer.write(_frame({"id": request["id"], **await reply(request["verb"], request["args"])}))
-                await writer.drain()
-        finally:
-            writer.close()
-
-    server = await asyncio.start_unix_server(serve, path=str(path))
-    async with server:
-        yield
-
-
 @pytest.mark.parametrize("renewal,notice", [
     ("renewed", "Authorization was renewed."),
     ("newer", "Newer authorization is already available."),
@@ -93,8 +62,7 @@ async def _socket(path: Path, reply: Reply) -> AsyncIterator[None]:
 async def test_send_email_shows_renewal_guidance_after_broker_auth_failure(renewal, notice):
     sent: list[str] = []
     renewals: list[dict[str, Any]] = []
-    with tempfile.TemporaryDirectory(prefix="od-") as folder:
-        sockets = Path(folder)
+    with socket_dir() as sockets:
 
         async def broker(verb: str, args: dict[str, Any]) -> dict[str, Any]:
             sent.append(verb)
@@ -112,7 +80,7 @@ async def test_send_email_shows_renewal_guidance_after_broker_auth_failure(renew
             "google", "google", label="Work mail", operation_grants=frozenset({"email.messages.send"}),
         )
         [tool] = connection_tools(connection, invoke=IntegrationService(sockets / "app.sock").invoke)
-        async with _socket(sockets / "broker.sock", broker), _socket(sockets / "app.sock", supervisor):
+        async with fake_socket(sockets / "broker.sock", broker), fake_socket(sockets / "app.sock", supervisor):
             _call, result = await call_tool(
                 tool, {"to": "a@example.test", "subject": "Hello", "body": "Hi"}, name=tool.__name__,
             )

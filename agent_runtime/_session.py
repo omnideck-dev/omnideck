@@ -27,8 +27,8 @@ class RunSession:
 
     def __init__(
         self, request: AgentRunRequest, run_id: str, conversations: ConversationStore, artifacts: ArtifactStore,
-        *, profile: AgentProfile, integration_connections: ConnectionSnapshot = (),
-        event_observers: set[Callable[[str, AgentEvent], None]] | None = None,
+        *, profile: AgentProfile, integration_connections: ConnectionSnapshot,
+        event_observers: set[Callable[[str, AgentEvent], None]],
     ) -> None:
         self.integration_connections = integration_connections
         self.profile = profile
@@ -46,7 +46,7 @@ class RunSession:
         self.started = False
         self._resources = AsyncExitStack()
         self.additions: list[RunAdditions] = []
-        self.events = RunEvents(run_id, self.conversation_id, event_observers if event_observers is not None else set())
+        self.events = RunEvents(run_id, self.conversation_id, event_observers)
         # Preserve the dotted identity contract used by persisted conversation readers.
         root = ExecutionContext(
             execution_id=f"root.agent.{uuid4().hex}",

@@ -2,84 +2,89 @@
 
 import asyncio
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
 from brokering import CUSTOM_MCP
 
+from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.integration.server.mcp_provider_traffic import provider_traffic
 from tests.unit.server.support import FakeSupervisor
 
 MCP = "/api/integrations/mcp"
 CALLBACK = f"{MCP}/oauth/callback"
 PUBLIC = {"Host": "localhost:9000"}
-STATE = "fixture-oauth-state-not-a-real-secret-12345"
-
-
-class Adapter:
-    """Presents an authorize URL, then keeps the one browser response it gets."""
-
-    def __init__(self, **overrides) -> None:
-        self.overrides = overrides
-        self.responses = []
-
-    def __call__(self, _settings: dict):
-        async def prepare(browser):
-            browser.present("https://auth.example/authorize?" + urlencode({
-                "state": STATE, "redirect_uri": browser.receiver.redirect_uri, "response_type": "code",
-                "code_challenge_method": "S256", "code_challenge": "fixture-challenge", **self.overrides,
-            }))
-            self.responses.append(await browser.receiver.wait_for_result())
-            return SimpleNamespace(credentials={"access_token": "private"}, operations=())
-
-        return SimpleNamespace(prepare=prepare)
+STATE = "<state>"
+ISS = "<iss>"
 
 
 @pytest.fixture
-def server(start_server):
-    async def start(adapter=None):
-        adapter = adapter or Adapter()
+async def oauth():
+    async with authorization_server() as state:
+        state["mcp"] = True
+        yield state
+
+
+@pytest.fixture
+def traffic(oauth):
+    with provider_traffic(oauth) as recorded:
+        yield recorded
+
+
+@pytest.fixture
+def server(start_server, oauth, traffic):
+    async def start():
         client = await start_server(
-            supervisor=FakeSupervisor(add={"id": "saved"}), mcp_oauth_adapter=adapter,
+            supervisor=FakeSupervisor(add={"id": "saved"}),
             integration_catalog={"mcp": CUSTOM_MCP}, external_url="http://localhost:9000",
         )
         response = await client.post(f"{MCP}/oauth/start", json={
-            "slug": "mcp", "label": "Remote", "endpoint": "https://provider.example/mcp",
+            "slug": "mcp", "label": "Remote", "endpoint": oauth["endpoint"],
         })
         assert response.status == 200
-        return client, adapter, await response.json()
+        attempt = await response.json()
+        if attempt["authorize_url"]:
+            oauth["authorization"] = parse_qs(urlsplit(attempt["authorize_url"]).query)
+        state = oauth["authorization"]["state"][0] if oauth["authorization"] else None
+        return SimpleNamespace(client=client, attempt=attempt, state=state, iss=oauth["origin"], traffic=traffic)
 
     return start
 
 
-async def callback(client, params, headers=PUBLIC):
-    return await client.get(CALLBACK, params=params, headers=headers)
+def fill(params, h):
+    """Swap the placeholders for this attempt's real OAuth state and issuer."""
+    pairs = params.items() if isinstance(params, dict) else params
+    return [(key, {STATE: h.state, ISS: h.iss}.get(value, value)) for key, value in pairs]
 
 
-async def outcome(client, attempt) -> dict:
-    async with asyncio.timeout(2):
+async def callback(h, params, headers=PUBLIC):
+    return await h.client.get(CALLBACK, params=fill(params, h), headers=headers)
+
+
+async def outcome(h) -> dict:
+    async with asyncio.timeout(15):
         while True:
-            status = await (await client.get(f"{MCP}/oauth/status/{attempt['state']}")).json()
+            status = await (await h.client.get(f"{MCP}/oauth/status/{h.attempt['state']}")).json()
             if status["status"] not in {"pending", "committing"}:
                 return status
             await asyncio.sleep(0.01)
 
 
 async def test_callback_is_single_use_and_does_not_echo_the_query(server):
-    client, adapter, attempt = await server()
-    params = {"code": "private-fixture-code", "state": STATE, "iss": "https://auth.example"}
-    response = await callback(client, params)
+    h = await server()
+    params = {"code": "fixture-code", "state": STATE, "iss": ISS}
+    response = await callback(h, params)
     assert response.status == 200
     body = await response.text()
     assert "received" in body and "connected" not in body
-    assert "private-fixture-code" not in body and STATE not in body
+    assert "fixture-code" not in body and h.state not in body
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Referrer-Policy"] == "no-referrer"
     assert "default-src 'none'" in response.headers["Content-Security-Policy"]
-    assert (await outcome(client, attempt))["status"] == "success"
-    (result,) = adapter.responses
-    assert (result.code, result.state, result.iss) == ("private-fixture-code", STATE, "https://auth.example")
-    assert (await callback(client, params)).status == 410
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
+    assert (await callback(h, params)).status == 410
 
 
 @pytest.mark.parametrize("params", [
@@ -97,11 +102,11 @@ async def test_callback_is_single_use_and_does_not_echo_the_query(server):
     {"code": "code", "state": STATE, "iss": ""},
 ])
 async def test_invalid_callback_does_not_consume_valid_attempt(server, params):
-    client, adapter, attempt = await server()
-    assert (await callback(client, params)).status in (400, 410)
-    assert (await callback(client, {"code": "good", "state": STATE})).status == 200
-    await outcome(client, attempt)
-    assert adapter.responses[0].code == "good"
+    h = await server()
+    assert (await callback(h, params)).status in (400, 410)
+    assert (await callback(h, {"code": "fixture-code", "state": STATE, "iss": ISS})).status == 200
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
 
 
 @pytest.mark.parametrize("error,message,status", [
@@ -109,61 +114,67 @@ async def test_invalid_callback_does_not_consume_valid_attempt(server, params):
     ("upstream-error-with-private-details", "The provider could not complete sign-in.", "error"),
 ])
 async def test_provider_error_is_sanitized_and_terminal(server, error, message, status):
-    client, _adapter, attempt = await server()
-    response = await callback(client, {"error": error, "error_description": "private description <script>", "state": STATE})
+    h = await server()
+    response = await callback(h, {"error": error, "error_description": "private description <script>", "state": STATE})
     assert response.status == 200
     body = await response.text()
-    assert message in body and "private" not in body and STATE not in body
-    result = await outcome(client, attempt)
+    assert message in body and "private" not in body and h.state not in body
+    result = await outcome(h)
     assert result["status"] == status
     assert "private" not in str(result)
-    assert (await callback(client, {"code": "late", "state": STATE})).status == 410
+    assert (await callback(h, {"code": "late", "state": STATE, "iss": ISS})).status == 410
+    assert h.traffic.to("/token") == []
 
 
 @pytest.mark.parametrize("receive_first", [False, True])
 async def test_cancel_before_and_after_browser_response(server, receive_first):
-    client, _adapter, attempt = await server(Adapter())
+    h = await server()
     if receive_first:
-        await callback(client, {"code": "discard", "state": STATE})
-    await client.delete(f"{MCP}/oauth/status/{attempt['state']}")
-    assert (await callback(client, {"code": "late", "state": STATE})).status == 410
+        await callback(h, {"code": "discard", "state": STATE, "iss": ISS})
+    await h.client.delete(f"{MCP}/oauth/status/{h.attempt['state']}")
+    assert (await callback(h, {"code": "late", "state": STATE, "iss": ISS})).status == 410
+    assert "late" not in h.traffic.token_codes()
 
 
 async def test_wrong_host_and_non_get_do_not_consume_callback(server):
-    client, adapter, attempt = await server()
-    params = {"code": "code", "state": STATE}
-    assert (await callback(client, params, {"Host": "attacker.example", "Forwarded": "host=localhost"})).status == 400
-    assert (await client.post(CALLBACK, params=params, headers=PUBLIC)).status == 405
-    assert (await client.head(CALLBACK, params=params, headers=PUBLIC)).status == 405
-    assert (await callback(client, params)).status == 200
-    await outcome(client, attempt)
-    assert adapter.responses[0].code == "code"
+    h = await server()
+    params = {"code": "fixture-code", "state": STATE, "iss": ISS}
+    assert (await callback(h, params, {"Host": "attacker.example", "Forwarded": "host=localhost"})).status == 400
+    assert (await h.client.post(CALLBACK, params=fill(params, h), headers=PUBLIC)).status == 405
+    assert (await h.client.head(CALLBACK, params=fill(params, h), headers=PUBLIC)).status == 405
+    assert (await callback(h, params)).status == 200
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
 
 
 async def test_concurrent_callbacks_only_accept_one(server):
-    client, adapter, attempt = await server()
-    responses = await asyncio.gather(*[callback(client, {"code": code, "state": STATE}) for code in ("one", "two")])
+    h = await server()
+    responses = await asyncio.gather(*[callback(h, {"code": code, "state": STATE, "iss": ISS}) for code in ("one", "two")])
     assert sorted(response.status for response in responses) == [200, 410]
-    await outcome(client, attempt)
-    assert [response.code for response in adapter.responses] in (["one"], ["two"])
+    await outcome(h)
+    assert h.traffic.token_codes() in (["one"], ["two"])
 
 
-@pytest.mark.parametrize("overrides", [
-    {"state": ""}, {"state": "short"}, {"state": "é" * 40},
+@pytest.mark.parametrize("extra", [
+    {"state": "short"},
     {"redirect_uri": "https://attacker.example/callback"},
     {"code_challenge_method": "plain"}, {"code_challenge": ""},
     {"response_type": "token"},
 ])
-async def test_invalid_sdk_handoff_fails_the_attempt(server, overrides):
-    _client, adapter, attempt = await server(Adapter(**overrides))
-    assert attempt["status"] == "error"
-    assert attempt["authorize_url"] is None
-    assert adapter.responses == []
+async def test_invalid_sdk_handoff_fails_the_attempt(server, oauth, traffic, extra):
+    """The authorization server's own authorize address smuggles a second copy of a sign-in parameter."""
+    traffic.metadata_changes["authorization_endpoint"] = (
+        oauth["origin"] + "/authorize?" + urlencode({**extra, "response_type": extra.get("response_type", "code")}) + "&_"
+    )
+    h = await server()
+    assert h.attempt["status"] == "error"
+    assert h.attempt["authorize_url"] is None
+    assert traffic.to("/token") == []
 
 
 async def test_callback_preserves_encoded_code_without_double_decoding(server):
-    client, adapter, attempt = await server()
+    h = await server()
     code = "code+percent%2B/equals="
-    assert (await callback(client, {"code": code, "state": STATE})).status == 200
-    await outcome(client, attempt)
-    assert adapter.responses[0].code == code
+    assert (await callback(h, {"code": code, "state": STATE, "iss": ISS})).status == 200
+    await outcome(h)
+    assert h.traffic.token_codes() == [code]

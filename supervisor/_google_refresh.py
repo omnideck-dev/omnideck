@@ -9,12 +9,11 @@ import aiohttp
 from brokering import BrokerConnectionData
 
 
-GOOGLE_TOKEN_ENDPOINTS = frozenset({"https://oauth2.googleapis.com/token", "https://www.googleapis.com/oauth2/v4/token"})
+_GOOGLE_TOKEN_ENDPOINTS = frozenset({"https://oauth2.googleapis.com/token", "https://www.googleapis.com/oauth2/v4/token"})
 
 
 async def refresh_google_authorization(
     fields: BrokerConnectionData, persist: Callable[[BrokerConnectionData], None], *, force: bool,
-    token_endpoints: frozenset[str] = GOOGLE_TOKEN_ENDPOINTS,
 ) -> BrokerConnectionData:
     expiry = float(fields["expires_at"])
     lifetime = float(fields.get("expires_in", "600"))
@@ -24,7 +23,7 @@ async def refresh_google_authorization(
         return fields
     # Google is a fixed provider. Never send its refresh/client secrets to an
     # arbitrary token URI supplied in saved connection data.
-    if fields["token_uri"] not in token_endpoints:
+    if fields["token_uri"] not in _GOOGLE_TOKEN_ENDPOINTS:
         raise ValueError("Unsupported Google token endpoint; sign in again.")
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=False) as http:
         async with http.post(fields["token_uri"], allow_redirects=False, data={

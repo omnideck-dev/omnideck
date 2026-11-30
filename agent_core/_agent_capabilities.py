@@ -20,7 +20,7 @@ class AgentCapabilities:
 
     def __init__(
         self, base_tools: list[Callable[..., Any]], *,
-        skill_resolver: Callable[[str], Awaitable[Skill | None]] | None = None,
+        skill_resolver: Callable[[str], Awaitable[Skill | None]],
     ) -> None:
         # Application-supplied resolver binds dynamic skill loads to the same
         # tool catalog as initial preparation, without importing app discovery.

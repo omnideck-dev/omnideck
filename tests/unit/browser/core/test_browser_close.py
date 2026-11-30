@@ -31,22 +31,6 @@ class DummyContext:
             raise PlaywrightError("simulated close failure")
 
 
-class DummyPW:
-    def __init__(self, fail: bool = False, hang: bool = False) -> None:
-        self.stopped: bool = False
-        self._fail = fail
-        self._hang = hang
-
-    async def stop(self) -> None:  # type: ignore[override]
-        if self._hang:
-            await asyncio.sleep(9999)
-        self.stopped = True
-        if self._fail:
-            from playwright.async_api import Error as PlaywrightError
-
-            raise PlaywrightError("simulated stop failure")
-
-
 class DummyPage:
     """Fake page that can simulate a hanging close."""
 
@@ -70,33 +54,16 @@ class DummyPage:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_close_swallows_context_exception(caplog: pytest.LogCaptureFixture) -> None:
-    """Browser.close should suppress context close errors and still attempt driver stop."""
+    """Browser.close should suppress context close errors."""
     ctx = DummyContext(fail_once=True)
-    pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
     with caplog.at_level(logging.WARNING):
         await browser.close()
     # Warning logged
     assert any("Suppressed exception while closing BrowserContext" in m for m in caplog.text.splitlines())
-    # stop called
-    assert pw.stopped is True
     # Second close is a no-op
     await browser.close()
     assert ctx._closed_calls == 1  # still only one attempt
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_close_swallows_driver_exception(caplog: pytest.LogCaptureFixture) -> None:
-    """Browser.close should suppress driver stop errors."""
-    ctx = DummyContext()
-    pw = DummyPW(fail=True)
-    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
-    with caplog.at_level(logging.WARNING):
-        await browser.close()
-    assert any("Suppressed exception while stopping Playwright driver" in m for m in caplog.text.splitlines())
-    # context closed exactly once
-    assert ctx._closed_calls == 1
 
 
 @pytest.mark.unit
@@ -122,8 +89,7 @@ async def test_close_browser_function_idempotent() -> None:
 async def test_close_timeout(caplog: pytest.LogCaptureFixture) -> None:
     """Browser.close should not hang when context.close() blocks indefinitely."""
     ctx = DummyContext(hang=True)
-    pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
     # Shorten timeouts so the test is fast.
     browser._CONTEXT_CLOSE_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
 
@@ -131,8 +97,6 @@ async def test_close_timeout(caplog: pytest.LogCaptureFixture) -> None:
         await asyncio.wait_for(browser.close(), timeout=2.0)
 
     assert any("Timed out closing BrowserContext" in m for m in caplog.text.splitlines())
-    # Driver stop should still have been called.
-    assert pw.stopped is True
 
 
 @pytest.mark.unit
@@ -142,30 +106,11 @@ async def test_close_page_timeout(caplog: pytest.LogCaptureFixture) -> None:
     hanging_page = DummyPage(hang=True)
     ctx = DummyContext()
     ctx.pages = [hanging_page]  # type: ignore[assignment]
-    pw = DummyPW()
-    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
     browser._PAGE_CLOSE_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
 
     with caplog.at_level(logging.WARNING):
         await asyncio.wait_for(browser.close(), timeout=2.0)
 
     assert any("Timed out closing page" in m for m in caplog.text.splitlines())
-    # Context and driver still closed.
-    assert ctx._closed_calls == 1
-    assert pw.stopped is True
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_close_driver_timeout(caplog: pytest.LogCaptureFixture) -> None:
-    """Browser.close should not hang when pw.stop() blocks."""
-    ctx = DummyContext()
-    pw = DummyPW(hang=True)
-    browser = Browser(context=ctx, extra_headers={}, pw=pw, config=BrowserToolsConfig())  # type: ignore[arg-type]
-    browser._PW_STOP_TIMEOUT_S = 0.1  # type: ignore[attr-defined]
-
-    with caplog.at_level(logging.WARNING):
-        await asyncio.wait_for(browser.close(), timeout=2.0)
-
-    assert any("Timed out stopping Playwright driver" in m for m in caplog.text.splitlines())
     assert ctx._closed_calls == 1

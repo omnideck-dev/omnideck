@@ -11,8 +11,8 @@ from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 from brokering import BrokerConnectionData
 from .._models import BrowserAuthorization, PreparedConnection, SetupError
 
-GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
-GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+_GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
+_GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 
 
 @dataclass(repr=False)
@@ -20,15 +20,13 @@ class GoogleOAuthAdapter:
     client_id: str
     client_secret: str
     scopes: list[str]
-    auth_uri: str = GOOGLE_AUTH_URI
-    token_uri: str = GOOGLE_TOKEN_URI
 
     async def prepare(self, browser: BrowserAuthorization) -> PreparedConnection:
         if not self.client_id or not self.client_secret or not self.scopes:
             raise SetupError("BAD_REQUEST", "Client credentials and provider access are required.")
         flow = Flow.from_client_config({"installed": {
             "client_id": self.client_id, "client_secret": self.client_secret,
-            "auth_uri": self.auth_uri, "token_uri": self.token_uri,
+            "auth_uri": _GOOGLE_AUTH_URI, "token_uri": _GOOGLE_TOKEN_URI,
             "redirect_uris": [browser.receiver.redirect_uri],
         }}, scopes=list(self.scopes), autogenerate_code_verifier=True)
         flow.redirect_uri = browser.receiver.redirect_uri

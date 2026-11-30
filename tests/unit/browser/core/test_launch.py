@@ -34,7 +34,8 @@ class _FakePlaywright:
 async def _launch(monkeypatch: pytest.MonkeyPatch) -> _FakePlaywright:
     monkeypatch.setattr("platform.machine", lambda: "x86_64")
     playwright = _FakePlaywright()
-    await BrowserHost.start(config=BrowserToolsConfig(), headless=False, playwright=lambda: playwright)
+    monkeypatch.setattr("playwright.async_api.async_playwright", lambda: playwright)
+    await BrowserHost.start(config=BrowserToolsConfig(), headless=False)
     return playwright
 
 
@@ -46,7 +47,7 @@ async def anti_bot_script(monkeypatch: pytest.MonkeyPatch) -> str:
     context.set_extra_http_headers = AsyncMock()
     context.add_init_script = AsyncMock()
     playwright.browser.new_context = AsyncMock(return_value=context)
-    host = await BrowserHost.start(config=BrowserToolsConfig(), playwright=lambda: playwright)
+    host = await BrowserHost.start(config=BrowserToolsConfig())
     await host.create_session()
     return context.add_init_script.await_args_list[0].args[0]
 

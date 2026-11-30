@@ -17,8 +17,6 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 from google_auth_oauthlib.flow import Flow
 
-from integrations import IntegrationConnectionCache
-
 from tests.unit.server.support import FakeIntegrationService, FakeSupervisor
 
 pytestmark = pytest.mark.unit
@@ -305,22 +303,22 @@ async def test_cancel_after_success_keeps_the_connection(start_server, google):
 
 
 async def test_success_is_visible_before_discovery_refresh_and_survives_its_failure(start_server, google):
-    refreshing, release = asyncio.Event(), asyncio.Event()
+    loaded, refreshing, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     class SlowDiscovery(FakeIntegrationService):
         calls = 0
 
         async def list_connections(self):
             self.calls += 1
+            loaded.set()
             if self.calls > 1:
                 refreshing.set()
                 await release.wait()
                 raise OSError("secret cache failure")
             return []
 
-    cache = IntegrationConnectionCache(SlowDiscovery(), poll_interval=60)
-    client = await start_server(supervisor=FakeSupervisor(add=added), integration_cache=cache)
-    await cache.wait_loaded()
+    client = await start_server(supervisor=FakeSupervisor(add=added), integrations=SlowDiscovery())
+    await asyncio.wait_for(loaded.wait(), 2)
     attempt = await start(client)
     await deliver(client, attempt)
     await asyncio.wait_for(refreshing.wait(), 2)

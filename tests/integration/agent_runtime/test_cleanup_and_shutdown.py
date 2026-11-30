@@ -11,6 +11,7 @@ from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictE
 from conversations import TerminalWriter
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
+from tests.short_waits import short_waits
 
 from ._support import fake_provider
 
@@ -299,7 +300,8 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
         assert {context.conversation_id for context in contexts} == {chat.conversation_id, stored.conversation_id}
         assert all(len(context.frames) == 3 for context in contexts)
 
-        await asyncio.wait_for(h.manager.close(), 5)
+        with short_waits(50):
+            await asyncio.wait_for(h.manager.close(), 5)
         with pytest.raises(StopRequestedError):
             await asyncio.wait_for(owner, 5)
 
@@ -371,13 +373,14 @@ async def test_forced_shutdown_awaits_cancellation_of_pending_event_writers(harn
             if record.event.payload.type == "agent_completed":
                 break
         assert {await asyncio.wait_for(entered.get(), 5) for _ in range(2)} == pending_types
-        close_task = asyncio.create_task(h.manager.close())
-        assert {await asyncio.wait_for(cancelled.get(), 5) for _ in range(2)} == pending_types
-        assert not close_task.done()
-        assert not finished
-        assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
-        release_cleanup.set()
-        await asyncio.wait_for(close_task, 5)
+        with short_waits(50):
+            close_task = asyncio.create_task(h.manager.close())
+            assert {await asyncio.wait_for(cancelled.get(), 5) for _ in range(2)} == pending_types
+            assert not close_task.done()
+            assert not finished
+            assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
+            release_cleanup.set()
+            await asyncio.wait_for(close_task, 5)
         assert finished == pending_types
         assert (await handle.wait()).status == "stopped"
         _assert_released(h.manager, handle)

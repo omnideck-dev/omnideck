@@ -14,7 +14,8 @@ from goals import GoalRunExtension, GoalStep
 from goals import GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
-from tests.unit.goals.support import choose, conversation_files, create, failed, make_runtime, scheduled, with_plan
+from tests.short_waits import short_waits
+from tests.unit.goals.support import choose, conversation_files, create, due_goals, failed, make_runtime, scheduled, with_plan
 
 
 class GoalRunner:
@@ -41,7 +42,7 @@ def store(tmp_path: Path) -> GoalStore:
 
 def make_scheduler(store: GoalStore, runtime: AgentRuntime, enabled=lambda: True) -> Scheduler:
     scheduler = Scheduler(limits={"goals": 2, "routines": 2}, poll_interval=0.01, shutdown_timeout=0)
-    scheduler.register(GoalWorkSource(store, runtime, enabled=enabled))
+    scheduler.register(GoalWorkSource(store, runtime, enabled=enabled, on_change=lambda: None))
     return scheduler
 
 
@@ -204,10 +205,11 @@ async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Pa
     goal = create(store, "goal-chat")
     runner = GoalRunner()
     runner.release.clear()
-    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)], shutdown_timeout=0.01)
+    runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     await make_scheduler(store, runtime).tick()
     await runner.entered.wait()
-    await runtime.close()
+    with short_waits():
+        await runtime.close()
     assert store.get(goal.id).claim is not None
     restarted = GoalStore(tmp_path / "goals")
     recovered = restarted.recover_claims()
@@ -215,7 +217,7 @@ async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Pa
     assert recovered[0].next.id == goal.next.id
     assert recovered[0].next.reason == "interrupted"
     assert restarted.recover_claims() == []
-    assert [item.id for item in restarted.due()] == [goal.id]
+    assert [item.id for item in due_goals(restarted)] == [goal.id]
 
 
 async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Path, store: GoalStore) -> None:
@@ -225,7 +227,7 @@ async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Pat
     runner = GoalRunner()
     runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     try:
-        GoalWorkSource(store, runtime, enabled=lambda: True).recover()
+        GoalWorkSource(store, runtime, enabled=lambda: True, on_change=lambda: None).recover()
         await make_scheduler(store, runtime).tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
         assert runner.requests[0].trigger.reason == "interrupted"

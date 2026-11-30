@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import defaultdict, deque
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -51,7 +52,7 @@ class ScriptedProvider:
         request = {
             "run_id": execution.run_id if execution is not None else None,
             "parent_execution_id": execution.parent.execution_id if execution is not None and execution.parent is not None else None,
-            **deepcopy(kwargs),
+            **deepcopy({key: value for key, value in kwargs.items() if key != "tools"}),
             "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
             "agent_id": execution.execution_id if execution is not None else None,
             "conversation_id": current_conversation_id(),
@@ -136,16 +137,6 @@ class Harness:
     exited_agents: list = field(default_factory=list)
     exited_conversations: list = field(default_factory=list)
 
-    def stores(self):
-        """The harness stores as application service arguments."""
-        return dict(
-            settings=self.settings, profiles=self.profiles, skills=self.skills,
-            conversation_files=self.files, artifacts=self.artifacts, routine_store=self.store, memory=self.memory,
-            providers=HarnessProviders(self), integrations=FakeIntegrationService(),
-            integration_catalog={}, external_url=None, ollama_host=None,
-            routine_notifier=None, supervisor=supervisor_not_running,
-        )
-
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):
         """Start a goal in a new chat the way the goal dialog does."""
         self.files.ensure_conversation(conversation_id, title=objective, profile_id=profile_id)
@@ -187,11 +178,23 @@ class Harness:
         return [r.event for r in records]
 
 
-def app_for(h, **services):
-    """The real application wired to the harness runtime and stores."""
-    services.setdefault("agent_runtime", h.manager)
-    services.setdefault("goal_store", h.goals)
-    return build_app(h.config, **{**h.stores(), **services})
+def app_for(h):
+    """The real application with its state in the harness folders and the harness provider for every model."""
+    config = h.config.model_copy(update={
+        "routines": h.config.routines.model_copy(update={"routines_dir": str(h.home.parent / "routines")}),
+    })
+    return build_app(
+        config, providers=HarnessProviders(h), integrations=FakeIntegrationService(),
+        supervisor=supervisor_not_running, integration_catalog={}, external_url=None,
+        ollama_host=None, routine_notifier=None,
+    )
+
+
+async def chat(client, **request):
+    """Send one chat message and read every record of the run it starts."""
+    response = await client.post("/api/chat", json={"conversation_id": "contract", "profile_id": "leaf", **request})
+    assert response.status == 200, await response.text()
+    return [json.loads(line) for line in (await asyncio.wait_for(response.text(), 5)).splitlines()]
 
 
 SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}

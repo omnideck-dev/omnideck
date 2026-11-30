@@ -9,12 +9,13 @@ import pytest
 from types import SimpleNamespace
 
 from agent_core import AgentCapabilities, ContextManager
+from tests.no_skills import no_skills
 
 
 def estimate_tokens(messages, tools=()):
     """The context manager's token estimate for these exact messages and tools."""
     manager = ContextManager(
-        history=SimpleNamespace(messages=list(messages)), agent_capabilities=AgentCapabilities(list(tools)),
+        history=SimpleNamespace(messages=list(messages)), agent_capabilities=AgentCapabilities(list(tools), skill_resolver=no_skills),
         context_limit=1, publish=lambda _event: None,
     )
     return manager.stats.context_used

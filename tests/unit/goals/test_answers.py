@@ -57,7 +57,7 @@ def answer_request(store, answers):
 
 def runtime_for(tmp_path, store, runner):
     runtime = make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=lambda: True)])
-    runtime.observe_events(GoalAnswerRecorder(store).handle_event)
+    runtime.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     return runtime
 
 

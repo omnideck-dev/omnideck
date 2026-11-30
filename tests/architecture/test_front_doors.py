@@ -281,6 +281,6 @@ def test_tests_do_not_patch_private_code():
             if any(_private_path(text) for text in strings) or (len(node.args) > 1 and _private_attribute(node.args[1])):
                 problems.append(_where(path, node))
     assert problems == [], (
-        "Tests never patch private code. Make the code take the dependency as an argument "
-        "that defaults to the real one, and pass a fake from the test:\n" + "\n".join(problems)
+        "Tests never patch private code. Inject app-owned dependencies, or patch the OS, clock, "
+        "subprocess or HTTP library call the code makes:\n" + "\n".join(problems)
     )
