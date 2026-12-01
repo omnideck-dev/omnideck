@@ -17,11 +17,12 @@ from server._profile_routes import (
     handle_list_profiles,
     handle_update_profile,
 )
+from tasks._file_store import FileTaskStore
 
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
-    """Point profiles and settings at temp paths."""
+    """Point profiles, settings and routines at temp paths."""
     monkeypatch.setattr(
         "agents._agent_profiles._profiles_dir",
         lambda: tmp_path / "agent_profiles",
@@ -30,6 +31,8 @@ def _isolate(tmp_path, monkeypatch):
         "settings._settings_path",
         lambda: tmp_path / "settings.json",
     )
+    # Deleting a profile checks which routines use it.
+    monkeypatch.setattr("tasks._singleton._store", FileTaskStore(tmp_path / "routines"))
 
 
 def _make_request(*, match_info=None, json_body=None, query=None):
