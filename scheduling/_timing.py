@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, available_timezones
 
-from croniter import croniter
+from croniter import CroniterError, croniter
 
 
 def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, now: datetime) -> bool:
@@ -43,4 +43,34 @@ def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, n
     return next_fire_utc <= now
 
 
-__all__ = ["cron_has_fired_since"]
+def next_cron_fire(cron_expr: str, tz_name: str = "UTC", *, now: datetime) -> datetime | None:
+    """Return the first instant after ``now`` at which the cron expression fires.
+
+    The expression is evaluated in ``tz_name`` (an unknown zone falls back to
+    UTC), so day, month and weekday fields follow that zone's calendar.
+
+    Args:
+        cron_expr: A standard five-field cron expression.
+        tz_name: IANA timezone name (e.g., "America/Chicago", "UTC").
+        now: Explicit clock instant. A naive value is read as UTC.
+
+    Returns:
+        The next fire time as an aware UTC datetime, or None when the
+        expression is not valid cron or can never fire.
+    """
+    if not croniter.is_valid(cron_expr):
+        return None
+    tz = ZoneInfo(tz_name) if tz_name in available_timezones() else ZoneInfo("UTC")
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    try:
+        next_fire = croniter(cron_expr, now.astimezone(tz)).get_next(datetime)
+    except CroniterError:
+        # Valid syntax that can never match, such as February 31st.
+        return None
+    if next_fire.tzinfo is None:
+        next_fire = next_fire.replace(tzinfo=tz)
+    return next_fire.astimezone(timezone.utc)
+
+
+__all__ = ["cron_has_fired_since", "next_cron_fire"]

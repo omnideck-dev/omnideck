@@ -76,6 +76,24 @@ export function formatTimeUntil(timestamp) {
     return `in ${diffDay}d`;
 }
 
+// Format a scheduled instant as an absolute date and time in the given IANA
+// timezone, e.g. "Jan 1, 2027, 12:00 AM UTC" in an English locale. The browser's
+// locale sets the layout, and an unknown zone falls back to the browser's own.
+export function formatScheduledTime(timestamp, timeZone) {
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return '';
+    const options = {
+        year: 'numeric', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    };
+    try {
+        return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date);
+    } catch {
+        return new Intl.DateTimeFormat(undefined, options).format(date);
+    }
+}
+
 const _DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function _isNum(s) {
