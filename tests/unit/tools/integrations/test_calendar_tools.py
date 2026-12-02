@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from brokering import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
 
 from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
 

@@ -7,8 +7,8 @@ from typing import Any
 from mcp import Client
 from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult
 
-from brokering import RpcError
-from brokering import UNKNOWN_OUTCOME
+from broker_protocol import RpcError
+from broker_protocol import UNKNOWN_OUTCOME
 from mcp_protocol import TOOL_CALL_SECONDS, MCPFailure, MCPRequestError, mcp_error_boundary, request_failure
 from mcp_protocol import DiscoveredOperation
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.brokering.broker_process import BrokerProcess, encode, running_broker, start_broker
+from tests.integration.broker_runtime.broker_process import BrokerProcess, encode, running_broker, start_broker
 
 MODULE = "brokers._test_broker"
 GET, SET = "test.value.get", "test.value.set"

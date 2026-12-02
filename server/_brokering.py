@@ -6,7 +6,7 @@ from typing import Any
 
 from aiohttp import web
 
-from brokering import call_supervisor
+from integrations import call_supervisor
 
 SupervisorCall = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 

@@ -13,15 +13,15 @@ from google.oauth2.credentials import Credentials
 from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 
-from brokering import RpcError
-from brokering import UNKNOWN_OUTCOME
+from broker_protocol import RpcError
+from broker_protocol import UNKNOWN_OUTCOME
 from brokers._common import OperationHandler, dispatch_granted_operation
 from brokers._google_workspace_broker._calendar_client import CalendarClient
 from brokers._google_workspace_broker._contacts_client import ContactsClient
 from brokers._google_workspace_broker._drive_client import DriveClient, _run_sync
 from brokers._google_workspace_broker._gmail_client import GmailClient
 from brokers._common import CalendarTarget, InvalidCalendarRef, decode_event_ref, decode_series_ref, encode_event_ref, encode_series_ref
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 
 logger = logging.getLogger(__name__)
 

@@ -88,13 +88,15 @@ root_packages = [
     "agent_runtime",
     "agents",
     "artifacts",
-    "brokering",
+    "broker_protocol",
+    "broker_runtime",
     "brokers",
     "browser",
     "conversations",
     "custom_apps",
     "events",
     "goals",
+    "integration_catalog",
     "integrations",
     "llm",
     "mcp_protocol",
@@ -125,8 +127,8 @@ layers = [
     "conversations | tools",
     "agent_core | integrations | providers",
     "brokers | supervisor",
-    "brokering | llm | mcp_protocol | skills",
-    "agents | artifacts | browser | tool_schemas",
+    "broker_runtime | llm | mcp_protocol | skills",
+    "agents | artifacts | broker_protocol | browser | integration_catalog | tool_schemas",
     "custom_apps | events | scheduling | settings",
 ]
 
@@ -135,6 +137,12 @@ name = "Only agent_runtime may import agent_core"
 type = "protected"
 protected_modules = ["agent_core"]
 allowed_importers = ["agent_runtime"]
+
+[[tool.importlinter.contracts]]
+name = "Only brokers and supervisor may import broker_runtime"
+type = "protected"
+protected_modules = ["broker_runtime"]
+allowed_importers = ["brokers", "supervisor"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -202,13 +210,15 @@ include = [
     "agent_runtime*",
     "agents*",
     "artifacts*",
-    "brokering*",
+    "broker_protocol*",
+    "broker_runtime*",
     "brokers*",
     "browser*",
     "conversations*",
     "custom_apps*",
     "events*",
     "goals*",
+    "integration_catalog*",
     "integrations*",
     "llm*",
     "mcp_protocol*",

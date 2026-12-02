@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from brokering import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected
 
 logger = logging.getLogger(__name__)
 

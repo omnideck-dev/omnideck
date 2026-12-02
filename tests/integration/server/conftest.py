@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from brokering import STANDARD_INTEGRATIONS
+from tests.catalog_entries import STANDARD_INTEGRATIONS
 from server import build_app
 
 from tests.unit.server.support import (
@@ -20,7 +20,7 @@ def start_server(aiohttp_client, tmp_path: Path):
         dependencies.setdefault("ollama_host", None)
         dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
-        dependencies.setdefault("integration_catalog", {entry.slug: entry for entry in STANDARD_INTEGRATIONS})
+        dependencies.setdefault("integration_catalog", dict(STANDARD_INTEGRATIONS))
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
         dependencies.setdefault("providers", StubProviders())

@@ -43,7 +43,7 @@ def _invoke(
 import asyncio
 import json
 from pathlib import Path
-from brokering import IntegrationError
+from integrations import IntegrationError
 from integrations import IntegrationService
 from settings import load_config
 

@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from brokering import OPERATIONS_BY_GROUP
-from tests.integration.brokering.broker_process import BrokerProcess, running_broker, start_broker
+from integration_catalog import OPERATIONS_BY_GROUP
+from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker, start_broker
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 
 MODULE = "brokers._email_broker"

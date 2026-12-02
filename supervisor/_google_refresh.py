@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import aiohttp
 
-from brokering import BrokerConnectionData
+from supervisor._connection_data import BrokerConnectionData
 
 
 _GOOGLE_TOKEN_ENDPOINTS = frozenset({"https://oauth2.googleapis.com/token", "https://www.googleapis.com/oauth2/v4/token"})

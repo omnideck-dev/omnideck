@@ -18,7 +18,7 @@ import logging
 import os
 import sys
 
-from brokering import GENERIC_ERROR
+from broker_runtime import GENERIC_ERROR
 
 logger = logging.getLogger(__name__)
 

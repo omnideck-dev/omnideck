@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
-from brokering import RpcError
-from brokering import OperationGrants
-from brokering import operation_for_id
+from broker_protocol import RpcError
+from integration_catalog import OperationGrants
+from integration_catalog import is_native_operation
 
 OperationHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -30,7 +30,7 @@ async def dispatch_granted_operation(
     grant, and only then inspect implementation details. A caller without a
     grant therefore cannot use handler availability as an information oracle.
     """
-    if operation_for_id(operation_id) is None:
+    if not is_native_operation(operation_id):
         raise RpcError("BAD_REQUEST", f"unknown operation: {operation_id}")
 
     if operation_id not in operation_grants:

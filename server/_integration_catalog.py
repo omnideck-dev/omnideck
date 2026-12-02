@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from aiohttp import web
 
-from brokering import IntegrationCatalogEntry
+from integration_catalog import IntegrationCatalogEntry
 
 IntegrationCatalog = Mapping[str, IntegrationCatalogEntry]
 

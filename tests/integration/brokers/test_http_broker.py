@@ -13,7 +13,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from tests.integration.brokering.broker_process import BrokerProcess, running_broker, start_broker
+from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker, start_broker
 
 MODULE = "brokers._http_broker"
 REQUEST = "http.request"

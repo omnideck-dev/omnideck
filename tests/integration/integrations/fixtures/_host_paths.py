@@ -9,12 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from brokering import HostPathBinding
 from supervisor import HostPath
-
-EMAIL_BROKER_HOST_PATHS: tuple[HostPathBinding, ...] = (
-    HostPathBinding(role="downloads", env_var="ATTACHMENTS_DIR", mode="write"),
-)
 
 
 def make_host_paths(tmp_path: Path) -> dict[str, HostPath]:

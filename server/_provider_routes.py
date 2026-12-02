@@ -22,7 +22,7 @@ import re
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from brokering import SupervisorError
+from integrations import SupervisorError
 from llm import ProviderError
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY

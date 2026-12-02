@@ -46,10 +46,10 @@ import json
 import logging
 from typing import Any
 
-from brokering import RpcError
-from brokering import BrokerConnectionData
-from brokering import OperationGrants
-from brokering import operation_descriptors
+from broker_protocol import RpcError
+from supervisor._connection_data import BrokerConnectionData
+from integration_catalog import OperationGrants
+from integration_catalog import operation_descriptors
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 from supervisor._manager import BrokerManager
 from supervisor._registry import BrokeredConnectionRecord, Registry

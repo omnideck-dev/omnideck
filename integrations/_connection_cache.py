@@ -7,7 +7,7 @@ import logging
 import json
 from dataclasses import dataclass
 
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 from integrations._service import IntegrationService
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 

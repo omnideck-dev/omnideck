@@ -3,8 +3,8 @@
 import hashlib
 import json
 
-from brokering import CatalogEntry
-from brokering import BrokerConnectionData
+from integration_catalog import CatalogEntry
+from supervisor._connection_data import BrokerConnectionData
 from mcp_protocol import DiscoveredOperation
 
 

@@ -37,13 +37,15 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from brokering import AUTH_FAIL, RpcError
-from brokering import CredentialRejected, credential_command, update_broker_grants
-from brokering import BrokerConnectionData
-from brokering import CatalogEntry
-from brokering import IntegrationCatalogEntry
-from brokering import ModelProviderCatalogEntry
-from brokering import OperationGrants
+from broker_runtime import AUTH_FAIL
+from broker_protocol import RpcError
+from broker_runtime import CredentialRejected
+from supervisor._broker_control import credential_command, update_broker_grants
+from supervisor._connection_data import BrokerConnectionData
+from integration_catalog import CatalogEntry
+from integration_catalog import IntegrationCatalogEntry
+from integration_catalog import ModelProviderCatalogEntry
+from integration_catalog import OperationGrants
 from supervisor._crypto import DecryptError
 from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._operation_metadata import bind_mcp_catalog, connection_operations

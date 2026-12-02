@@ -29,22 +29,14 @@ import signal
 import sys
 from pathlib import Path
 
-from brokering import (
-    CUSTOM_MCP,
-    PROCESS_UMASK,
-    SLACK_MCP,
-    STANDARD_INTEGRATIONS,
-    TEST_INTEGRATION,
-    CatalogEntry,
-    disable_core_dumps,
-    model_provider_catalog,
-)
+from broker_runtime import PROCESS_UMASK, disable_core_dumps
+from integration_catalog import CatalogEntry, enabled_integrations, model_provider_catalog
 from supervisor._lifecycle import Supervisor
 from supervisor._types import HostPath
 
 # Owner-only by default for everything this process creates. Specific call
 # sites still set explicit modes (e.g. 0o660 sockets), but anything created
-# without an explicit mode lands at 0o700 / 0o600 — see brokering/_perms.py.
+# without an explicit mode lands at 0o700 / 0o600.
 os.umask(PROCESS_UMASK)
 
 # No core dumps — the supervisor holds the master key in memory while
@@ -78,12 +70,12 @@ def _build_host_paths() -> dict[str, HostPath]:
 
 
 def _build_catalog() -> dict[str, CatalogEntry]:
-    entries = list(STANDARD_INTEGRATIONS)
-    if os.environ.get("OMNIDECK_ENABLE_TEST_INTEGRATIONS", "").strip().lower() in {"1", "true", "yes", "on"}:
-        entries.append(TEST_INTEGRATION)
-    if os.environ.get("OMNIDECK_EXTERNAL_URL"):
-        entries += [SLACK_MCP, CUSTOM_MCP]
-    return {**{entry.slug: entry for entry in entries}, **model_provider_catalog()}
+    integrations = enabled_integrations(
+        test_integrations=os.environ.get("OMNIDECK_ENABLE_TEST_INTEGRATIONS", "").strip().lower()
+        in {"1", "true", "yes", "on"},
+        external_url=os.environ.get("OMNIDECK_EXTERNAL_URL"),
+    )
+    return {**integrations, **model_provider_catalog()}
 
 
 async def _run() -> int:

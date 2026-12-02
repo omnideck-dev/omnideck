@@ -5,10 +5,10 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
-from brokering import run_with_control
-from brokering import BrokerSessionSlot
-from brokering import serve_rpc
-from brokering import OperationGrants
+from broker_runtime import run_with_control
+from broker_runtime import BrokerSessionSlot
+from broker_runtime import serve_rpc
+from integration_catalog import OperationGrants
 
 
 class Dispatcher(Protocol):

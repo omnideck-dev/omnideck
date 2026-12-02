@@ -1,12 +1,12 @@
 """Internal Slack registration is user supplied; protocol policy is pinned."""
 
 import asyncio
+from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from brokering import CUSTOM_MCP, SLACK_MCP, IntegrationCatalogEntry, MCPPreset
-
+from tests.catalog_entries import EVERY_INTEGRATION
 from tests.integration.mcp_protocol.fixtures import authorization_server
 from tests.integration.server.mcp_provider_traffic import METADATA_PATH, provider_traffic
 from tests.unit.server.support import FakeSupervisor
@@ -14,6 +14,8 @@ from tests.unit.server.support import FakeSupervisor
 MCP = "/api/integrations/mcp"
 CALLBACK = f"{MCP}/oauth/callback"
 SECRETS = ("fixture-access", "fixture-refresh")
+SLACK_MCP = EVERY_INTEGRATION["slack"]
+CUSTOM_MCP = EVERY_INTEGRATION["mcp"]
 SLACK_MCP_SCOPES = SLACK_MCP.mcp_preset.scopes
 
 
@@ -89,11 +91,12 @@ async def test_integration_without_a_manifest_builder_gets_no_manifest(server):
 
 
 async def test_setup_pins_the_preset_of_the_given_entry(start_server, oauth):
-    preset = MCPPreset(
+    preset = replace(
+        SLACK_MCP.mcp_preset,
         endpoint="https://mcp.example.com/mcp", issuer="https://mcp.example.com", scopes=("read", "write"),
-        client_id_pattern=r"ex-[0-9]+", client_id_help="Enter your Example client ID.",
+        client_id_pattern=r"ex-[0-9]+", client_id_help="Enter your Example client ID.", manifest=None,
     )
-    entry = IntegrationCatalogEntry("example", "Example", "", "Custom", CUSTOM_MCP.driver, mcp_preset=preset)
+    entry = replace(CUSTOM_MCP, slug="example", title="Example", mcp_preset=preset)
     oauth["preregistered"] = True
     with provider_traffic(oauth, host="mcp.example.com") as traffic:
         http = await start_server(

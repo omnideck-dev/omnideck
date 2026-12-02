@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from brokering import OPERATIONS_BY_GROUP
-from tests.integration.brokering.broker_process import running_broker
+from integration_catalog import OPERATIONS_BY_GROUP
+from tests.integration.broker_runtime.broker_process import running_broker
 from tests.integration.brokers.fake_google import MODULE, SCOPE_PREFIX, SCOPES_BY_GROUP, fake_google, google
 
 PROBES = {

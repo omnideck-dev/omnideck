@@ -2,7 +2,7 @@
 
 import pytest
 
-from brokering import SupervisorError
+from integrations import SupervisorError
 from tests.integration.supervisor.support import CREDS, GET, SET, add_test, ask, broker_pids, call, connection, fixture_catalog, read_only, running, vault_snapshot
 
 REPLACEMENT = {**CREDS, "marker": "replacement"}

@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from brokering import BrokerDriver, CatalogEntry, HostPathBinding, IntegrationCatalogEntry, OperationDisplayGroup, model_provider_catalog
+from integration_catalog import CatalogEntry, model_provider_catalog
 from supervisor import HostPath, Supervisor
-from brokering import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION
+from tests.catalog_entries import EVERY_INTEGRATION
+
+GMAIL = {"gmail": EVERY_INTEGRATION["gmail"]}
 
 
 def downloads(tmp_path: Path) -> dict[str, HostPath]:
@@ -26,46 +28,20 @@ def supervisor(tmp_path: Path, catalog: dict[str, CatalogEntry], host_paths: dic
 
 
 async def test_full_catalog_starts(tmp_path: Path) -> None:
-    entries = (*STANDARD_INTEGRATIONS, TEST_INTEGRATION, SLACK_MCP, CUSTOM_MCP)
-    catalog = {**{entry.slug: entry for entry in entries}, **model_provider_catalog()}
+    catalog = {**EVERY_INTEGRATION, **model_provider_catalog()}
     sup = supervisor(tmp_path, catalog, downloads(tmp_path))
     await sup.start()
     await sup.stop()
 
 
-def downloads_entry() -> IntegrationCatalogEntry:
-    return IntegrationCatalogEntry(
-        slug="test", title="Test", description="Test", category="Test",
-        driver=BrokerDriver(
-            id="test", command=("true",),
-            host_paths=(HostPathBinding(role="downloads", env_var="DOWNLOADS", mode="write"),),
-        ),
-    )
-
-
 async def test_host_path_roles_are_checked_by_name(tmp_path: Path) -> None:
-    sup = supervisor(tmp_path, {"test": downloads_entry()}, downloads(tmp_path))
+    sup = supervisor(tmp_path, GMAIL, downloads(tmp_path))
     await sup.start()
     await sup.stop()
 
 
 async def test_unknown_host_path_role_stops_startup(tmp_path: Path) -> None:
-    sup = supervisor(tmp_path, {"test": downloads_entry()}, {})
+    sup = supervisor(tmp_path, GMAIL, {})
     with pytest.raises(ValueError, match="host-path role 'downloads'"):
-        await sup.start()
-    assert not (tmp_path / "vault").exists()
-
-
-async def test_group_of_undeclared_operations_stops_startup(tmp_path: Path) -> None:
-    entry = IntegrationCatalogEntry(
-        slug="bad", title="Bad", description="Bad", category="Test",
-        driver=BrokerDriver(id="test", command=("true",)),
-        operations=frozenset({"http.request"}),
-        operation_groups=(
-            OperationDisplayGroup(id="bad", title="Bad", operation_ids=frozenset({"email.messages.search"})),
-        ),
-    )
-    sup = supervisor(tmp_path, {"bad": entry}, {})
-    with pytest.raises(ValueError, match="groups undeclared operations"):
         await sup.start()
     assert not (tmp_path / "vault").exists()

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from agent_runtime import AgentFactory
 from agents import AgentProfile
-from brokering import call_supervisor
+from integrations import call_supervisor
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from brokering import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
 from integrations import IntegrationService
 from tests.unit.integrations.fake_sockets import fake_integration_sockets, fake_socket, socket_dir
 

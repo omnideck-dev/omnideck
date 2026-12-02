@@ -14,9 +14,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import IntegrationAuthFailed, IntegrationError, IntegrationPermissionDenied, call_broker, call_supervisor
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationPermissionDenied, IntegrationService, call_supervisor
 from supervisor import Supervisor
-from brokering import STANDARD_INTEGRATIONS
+from tests.catalog_entries import STANDARD_INTEGRATIONS
 from tests.integration.fake_google import redirect_google
 from tests.integration.supervisor.support import broker_pid
 
@@ -125,7 +125,7 @@ async def authorize(client, *, reconnect=False):
 
 async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(integration_app, oauth_provider, monkeypatch):
     monkeypatch.setenv("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
+    async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         status = await authorize(h.client)
         assert status["status"] == "success", status
         record_socket = (await connections(h.supervisor))[0]["socket"]
@@ -158,7 +158,7 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
         # Reaches argument validation, proving the broker received the saved
         # send grant. Empty args avoid any request to Google's actual API.
         with pytest.raises(IntegrationError, match="BAD_REQUEST"):
-            await call_broker(ID, "email.messages.send", {}, app_sock_path=h.supervisor.app_sock_path)
+            await IntegrationService(h.supervisor.app_sock_path).invoke(ID, "email.messages.send", {})
         # Explicit configuration still accepts only scope-available choices.
         saved = await h.client.patch(
             f"/api/integrations/{ID}", json={"operation_grants": selected},
@@ -166,7 +166,7 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
         assert saved.status == 200, await saved.text()
         assert (await saved.json())["operation_grants"] == ["email.messages.get"]
         with pytest.raises(IntegrationPermissionDenied):
-            await call_broker(ID, "email.messages.send", {}, app_sock_path=h.supervisor.app_sock_path)
+            await IntegrationService(h.supervisor.app_sock_path).invoke(ID, "email.messages.send", {})
         assert oauth_provider["calls"].count("authorization_code") == 2
         # Fresh setup/reconnect tokens do not need redundant renewal.
         assert oauth_provider["calls"].count("refresh_token") == 0
@@ -177,12 +177,12 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
 async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_credentials(integration_app, oauth_provider):
     # One-second tokens expire before the agent's next call.
     oauth_provider["expires_in"] = 1
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
+    async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
         with pytest.raises(IntegrationAuthFailed):
-            await call_broker(ID, "email.messages.send", {}, app_sock_path=h.supervisor.app_sock_path)
+            await IntegrationService(h.supervisor.app_sock_path).invoke(ID, "email.messages.send", {})
         [record] = await connections(h.supervisor)
         assert record["state"] == "broken" and record["socket"] is None
         oauth_provider["reject_refresh"] = False
@@ -193,12 +193,12 @@ async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_
 
 async def test_rejected_runtime_refresh_recovers_through_reconnect(integration_app, oauth_provider):
     oauth_provider["expires_in"] = 1
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
+    async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         assert (await authorize(h.client))["status"] == "success"
         await asyncio.sleep(1.2)
         oauth_provider["reject_refresh"] = True
         with pytest.raises(IntegrationAuthFailed):
-            await call_broker(ID, "email.messages.send", {}, app_sock_path=h.supervisor.app_sock_path)
+            await IntegrationService(h.supervisor.app_sock_path).invoke(ID, "email.messages.send", {})
         oauth_provider["reject_refresh"] = False
         oauth_provider["expires_in"] = 3600
         assert (await authorize(h.client, reconnect=True))["status"] == "success"
@@ -212,7 +212,7 @@ async def test_oauth_failure_leaves_no_registered_or_persisted_connection(
     failure,
 ):
     oauth_provider[failure] = True
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
+    async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         status = await authorize(h.client)
         assert status["status"] == ("denied" if failure == "deny" else "error")
         if failure == "reject_exchange":
@@ -223,7 +223,7 @@ async def test_oauth_failure_leaves_no_registered_or_persisted_connection(
 
 async def test_cancel_during_real_token_exchange_prevents_late_registration(integration_app, oauth_provider):
     oauth_provider["pause_exchange"] = True
-    async with integration_app({entry.slug: entry for entry in STANDARD_INTEGRATIONS}) as h:
+    async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         response = await h.client.post(
             "/api/integrations/oauth/start",
             json={

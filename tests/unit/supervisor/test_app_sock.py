@@ -1,16 +1,18 @@
 """The supervisor socket rejects malformed requests before any broker or vault work."""
 
+from dataclasses import replace
+
 import pytest
 
-from brokering import BrokerDriver, IntegrationCatalogEntry, CUSTOM_MCP, SupervisorError, call_supervisor
+from integrations import SupervisorError, call_supervisor
 from supervisor import Supervisor
+from tests.catalog_entries import EVERY_INTEGRATION
 
+TEST = EVERY_INTEGRATION["test"]
 CATALOG = {
-    "mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", CUSTOM_MCP.driver),
-    "missing": IntegrationCatalogEntry(
-        "missing", "Missing", "", "Test",
-        BrokerDriver(id="test.missing", command=("omnideck-command-that-does-not-exist",), env_injection={"token": "TOKEN"}),
-    ),
+    "test": TEST,
+    "mcp": EVERY_INTEGRATION["mcp"],
+    "missing": replace(TEST, slug="missing", driver=replace(TEST.driver, command=("omnideck-command-that-does-not-exist",))),
 }
 
 
@@ -40,16 +42,18 @@ def vault_is_empty(sup):
 @pytest.mark.parametrize("verb", ["add", "update"])
 @pytest.mark.parametrize("legacy", [{"permissions": {"email": "rw"}}, {"write_allowed": True}])
 async def test_old_policy_requests_require_refresh(supervisor, verb, legacy):
-    error = await rejected(supervisor, verb, id="gmail_example", slug="missing", label="x", auth_blob={}, **legacy)
+    error = await rejected(supervisor, verb, id="test_example", slug="test", label="x", auth_blob={}, **legacy)
     assert error.code == "BAD_REQUEST"
     assert "Refresh the app, then try again" in error.message
     assert vault_is_empty(supervisor)
 
 
 @pytest.mark.parametrize("verb", ["add", "reconnect"])
-@pytest.mark.parametrize("auth_blob", [None, [], {"token": None}, {"token": {"secret": "hidden-secret"}}])
+@pytest.mark.parametrize("auth_blob", [
+    None, [], {"token": None}, {"token": {"secret": "hidden-secret"}}, {"scopes": ["hidden-secret", 42]},
+])
 async def test_invalid_authentication_is_rejected(supervisor, verb, auth_blob):
-    error = await rejected(supervisor, verb, id="missing", slug="missing", label="x", auth_blob=auth_blob)
+    error = await rejected(supervisor, verb, id="test", slug="test", label="x", auth_blob=auth_blob)
     assert error.code == "BAD_REQUEST"
     assert "hidden-secret" not in error.message
     assert vault_is_empty(supervisor)
@@ -74,7 +78,7 @@ async def test_invalid_or_legacy_tool_catalog_is_rejected(supervisor, verb, payl
     {"label": None},
 ])
 async def test_add_rejects_malformed_fields(supervisor, args):
-    request = {"slug": "missing", "user_suffix": "alice", "label": "x", "auth_blob": {}, "operation_grants": [], **args}
+    request = {"slug": "test", "user_suffix": "alice", "label": "x", "auth_blob": {}, "operation_grants": [], **args}
     assert (await rejected(supervisor, "add", **request)).code == "BAD_REQUEST"
     assert vault_is_empty(supervisor)
 

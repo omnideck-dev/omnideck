@@ -9,14 +9,15 @@ auth-fail (``77``) from a generic failure (``1``) and respond accordingly.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from brokering import CatalogEntry
-from brokering import BrokerConnectionData
-from brokering import OperationGrants, operation_grants_to_env
+from integration_catalog import CatalogEntry, OperationGrants
+from supervisor._connection_data import BrokerConnectionData
 from supervisor._types import HostPath
 
 logger = logging.getLogger(__name__)
@@ -103,7 +104,7 @@ async def spawn_broker(
         env[binding.env_var] = str(spec.path)
     env["INTEGRATION_ID"] = connection_id
     env["BROKER_SOCKET"] = str(socket_path)
-    env["OPERATION_GRANTS"] = operation_grants_to_env(operation_grants)
+    env["OPERATION_GRANTS"] = _operation_grants_to_env(operation_grants)
 
     logger.info("spawning broker for %s at %s", connection_id, socket_path)
 
@@ -168,3 +169,8 @@ async def _wait_for_ready(proc: asyncio.subprocess.Process) -> None:
         # Any pre-READY chatter (shouldn't happen under our broker's contract but
         # costs little to log) ends up in the supervisor's own logs.
         logger.info("broker stdout pre-READY: %s", text)
+
+
+def _operation_grants_to_env(grants: Iterable[str]) -> str:
+    """Serialize exact grants for the supervisor-to-broker environment."""
+    return json.dumps(sorted(set(grants)), separators=(",", ":"))

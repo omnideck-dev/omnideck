@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agents import ProfileLookup
-from brokering import operation_for_id
+from integration_catalog import operation_descriptors
 from integrations import ConnectionSnapshot
 from providers import VisionModel
 from routines import RoutineStore, make_routine_tools
@@ -142,11 +142,7 @@ class ToolCatalog:
             if connection.kind != "integration":
                 continue
             cid = f"integration:{connection.id}"
-            operations = []
-            for operation_id in sorted(connection.operation_grants):
-                operation = operation_for_id(operation_id)
-                if operation is not None:
-                    operations.append(operation.public_dict())
+            operations = operation_descriptors(connection.operation_grants)
             operations.extend(
                 {"id": op.id, "title": op.title, "description": op.description}
                 for op in connection.discovered_operations

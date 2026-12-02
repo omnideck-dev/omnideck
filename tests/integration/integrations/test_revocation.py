@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from brokering import IntegrationPermissionDenied
+from integrations import IntegrationPermissionDenied
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 

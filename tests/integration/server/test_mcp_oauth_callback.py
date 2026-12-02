@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from brokering import CUSTOM_MCP
+from tests.catalog_entries import EVERY_INTEGRATION
 
 from tests.integration.mcp_protocol.fixtures import authorization_server
 from tests.integration.server.mcp_provider_traffic import provider_traffic
@@ -37,7 +37,7 @@ def server(start_server, oauth, traffic):
     async def start():
         client = await start_server(
             supervisor=FakeSupervisor(add={"id": "saved"}),
-            integration_catalog={"mcp": CUSTOM_MCP}, external_url="http://localhost:9000",
+            integration_catalog={"mcp": EVERY_INTEGRATION["mcp"]}, external_url="http://localhost:9000",
         )
         response = await client.post(f"{MCP}/oauth/start", json={
             "slug": "mcp", "label": "Remote", "endpoint": oauth["endpoint"],

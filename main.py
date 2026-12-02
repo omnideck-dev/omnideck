@@ -11,7 +11,7 @@ import aiohttp.web
 from dotenv import load_dotenv
 
 from logging_config import setup_logging
-from brokering import CUSTOM_MCP, SLACK_MCP, STANDARD_INTEGRATIONS, TEST_INTEGRATION, IntegrationCatalogEntry
+from integration_catalog import enabled_integrations
 from integrations import IntegrationService
 from providers import ProviderRegistry
 from routines import TelegramNotifier
@@ -25,15 +25,6 @@ PORT = int(os.getenv("PORT", "8080"))
 
 def _env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _integration_catalog(external_url: str | None) -> dict[str, IntegrationCatalogEntry]:
-    entries = list(STANDARD_INTEGRATIONS)
-    if _env_flag("OMNIDECK_ENABLE_TEST_INTEGRATIONS"):
-        entries.append(TEST_INTEGRATION)
-    if external_url:
-        entries += [SLACK_MCP, CUSTOM_MCP]
-    return {entry.slug: entry for entry in entries}
 
 
 def _routine_notifier(config: NotificationsConfig) -> TelegramNotifier | None:
@@ -68,7 +59,9 @@ def main() -> None:
         ),
         integrations=IntegrationService(Path(config.integrations.app_sock_path)),
         supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),
-        integration_catalog=_integration_catalog(external_url),
+        integration_catalog=enabled_integrations(
+            test_integrations=_env_flag("OMNIDECK_ENABLE_TEST_INTEGRATIONS"), external_url=external_url,
+        ),
         external_url=external_url,
         ollama_host=os.environ.get("OLLAMA_HOST", "").strip() or None,
         routine_notifier=_routine_notifier(config.routines.notifications),

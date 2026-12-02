@@ -7,7 +7,7 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from agents import AgentProfileStore
-from brokering import call_supervisor
+from integrations import call_supervisor
 from conversations import ConversationFiles
 from routines import FileRoutineStore
 from skills import SkillStore

@@ -19,8 +19,8 @@ import logging
 from collections.abc import Collection, Mapping
 from pathlib import Path
 
-from brokering import serve_rpc
-from brokering import CatalogEntry, validate_catalog
+from broker_runtime import serve_rpc
+from integration_catalog import CatalogEntry, validate_catalog
 from supervisor._app_sock import AppSockHandler
 from supervisor._crypto import load_or_init_master_key
 from supervisor._manager import BrokerManager, ReconcileError

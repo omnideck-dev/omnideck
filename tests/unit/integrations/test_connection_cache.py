@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from brokering import IntegrationError
+from integrations import IntegrationError
 from integrations import IntegrationConnectionCache, IntegrationService
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]

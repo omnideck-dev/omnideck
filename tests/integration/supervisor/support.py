@@ -12,9 +12,11 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
-from brokering import STANDARD_INTEGRATIONS, TEST_INTEGRATION, CatalogEntry, call_supervisor
+from integration_catalog import CatalogEntry
+from integrations import call_supervisor
+from tests.catalog_entries import EVERY_INTEGRATION
 from supervisor import HostPath, Supervisor
-from tests.integration.brokering.broker_process import rpc
+from tests.integration.broker_runtime.broker_process import rpc
 
 GET = "test.value.get"
 SET = "test.value.set"
@@ -23,11 +25,11 @@ CREDS = {"token": TEST_TOKEN}
 
 
 def fixture_catalog() -> dict[str, CatalogEntry]:
-    return {"test": TEST_INTEGRATION}
+    return {"test": EVERY_INTEGRATION["test"]}
 
 
 def http_catalog() -> dict[str, CatalogEntry]:
-    return {entry.slug: entry for entry in STANDARD_INTEGRATIONS if entry.slug == "http"}
+    return {"http": EVERY_INTEGRATION["http"]}
 
 
 def host_paths(tmp_path: Path) -> dict[str, HostPath]:

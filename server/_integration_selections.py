@@ -8,7 +8,7 @@ from typing import TypeVar
 from aiohttp import web
 
 from agents import AgentProfile, AgentProfileStore
-from brokering import SupervisorError
+from integrations import SupervisorError
 from server._brokering import SUPERVISOR_CALL_KEY
 from skills import SkillRecord, SkillStore
 

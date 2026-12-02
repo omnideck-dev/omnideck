@@ -121,12 +121,9 @@ fi
 # restart. Both are owned by `broker` so the agent (running as `omnideck`)
 # can't read decrypted credentials. `omnideck` is in the `broker` group, so
 # the runtime dir is traversable and app.sock is connectable.
-#
-# Modes here MUST stay in sync with brokering/_perms.py — that module is
-# the canonical reference and the in-process chmod calls reference it.
 mkdir -p /run/cvault
 chown broker:broker /run/cvault
-chmod 0750 /run/cvault                # RUNTIME_DIR_MODE
+chmod 0750 /run/cvault
 
 # ── Long-lived services ──────────────────────────────────────────────────────
 # Two execution models:

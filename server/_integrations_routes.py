@@ -15,9 +15,9 @@ from typing import Any
 
 from aiohttp import web
 
-from brokering import model_provider_catalog
-from brokering import operation_descriptors
-from brokering import SupervisorError
+from integration_catalog import model_provider_catalog
+from integration_catalog import operation_descriptors
+from integrations import SupervisorError
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response

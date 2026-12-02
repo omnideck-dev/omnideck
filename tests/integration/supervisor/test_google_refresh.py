@@ -8,8 +8,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import SupervisorError
-from brokering import STANDARD_INTEGRATIONS
+from integrations import SupervisorError
+from tests.catalog_entries import STANDARD_INTEGRATIONS
 from tests.integration.fake_google import GOOGLE_TOKEN_URI, redirect_google
 from tests.integration.supervisor.support import ask, broker_pid, running
 
@@ -39,7 +39,7 @@ def token_server(monkeypatch):
 
 @asynccontextmanager
 async def google_supervisor(tmp_path):
-    catalog = {entry.slug: entry for entry in STANDARD_INTEGRATIONS if entry.slug == "google_workspace"}
+    catalog = {"google_workspace": STANDARD_INTEGRATIONS["google_workspace"]}
     async with running(tmp_path, catalog) as sup:
         yield sup
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from brokering import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected
 
 from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
 

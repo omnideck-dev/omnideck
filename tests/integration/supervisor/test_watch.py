@@ -8,7 +8,8 @@ import signal
 
 import pytest
 
-from brokering import OPERATIONS_BY_GROUP, SupervisorError
+from integration_catalog import OPERATIONS_BY_GROUP
+from integrations import SupervisorError
 from tests.integration.supervisor.support import ask, broker_pid, call, connection, running, state_is, wait_for
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures.fake_email import FakeEmail

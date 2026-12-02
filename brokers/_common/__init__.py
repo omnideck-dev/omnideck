@@ -1,6 +1,6 @@
 """Startup and operation dispatch shared by the brokers.
 
-Process readiness and exit conventions belong to ``brokering``. Reading the
+Process readiness and exit conventions belong to ``broker_runtime``. Reading the
 spawn environment and dispatching granted operations happen here.
 """
 

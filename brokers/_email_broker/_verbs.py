@@ -2,7 +2,7 @@
 
 Bridges two layers with different vocabularies:
 
-- The RPC layer (``brokering._rpc``) speaks frames: ``(verb_name, args_dict)
+- The RPC layer speaks frames: ``(verb_name, args_dict)
   -> result_dict``. It has no idea what verbs exist or what they do.
 - The client layer (``_imap_client``, ``_smtp_client``) speaks email: typed
   method calls, typed returns.
@@ -20,15 +20,15 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from brokering import ATTACHMENT_FILE_MODE
-from brokering import RpcError
+from broker_runtime import ATTACHMENT_FILE_MODE
+from broker_protocol import RpcError
 from brokers._common import OperationHandler, dispatch_granted_operation
 from brokers._email_broker._caldav_client import CalDavClient
 from brokers._email_broker._imap_client import ImapClient
 from brokers._email_broker._smtp_client import SmtpClient
 from brokers._email_broker._types import Calendar, Event, OutboundAttachment
 from brokers._common import CalendarTarget, InvalidCalendarRef, decode_event_ref, decode_series_ref, encode_event_ref, encode_series_ref
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 
 # Total raw byte cap across all outbound attachments in one send. Above this
 # we refuse rather than try — provider SMTP limits land near 25MB and we want

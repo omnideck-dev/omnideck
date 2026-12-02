@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from agents import AgentProfile, AgentProfileStore
-from brokering import SupervisorError
+from integrations import SupervisorError
 from skills import SkillRecord, SkillStore
 
 from tests.unit.server.support import FakeIntegrationService, FakeSupervisor

@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from brokering import call_broker, call_supervisor
-from brokering import IntegrationError
-from brokering import operation_for_id
+from integration_catalog import is_native_operation
+from integrations._broker_client import call_broker
+from integrations._errors import IntegrationError
+from integrations._supervisor_client import call_supervisor
+from integrations._supervisor_errors import SupervisorError
 from mcp_protocol import is_operation_id
-from brokering import SupervisorError
 
 
 class IntegrationService:
@@ -46,7 +47,7 @@ class IntegrationService:
         arguments: dict[str, Any],
     ) -> Any:
         """Invoke one canonical operation and return its structured result."""
-        if operation_for_id(operation_id) is None and not is_operation_id(operation_id):
+        if not is_native_operation(operation_id) and not is_operation_id(operation_id):
             raise IntegrationError(f"unknown integration operation: {operation_id}")
         if not isinstance(arguments, dict):
             raise IntegrationError("integration operation arguments must be an object")

@@ -23,8 +23,8 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from brokering import VAULT_FILE_MODE
-from brokering import BrokerConnectionData
+from supervisor._perms import VAULT_FILE_MODE
+from supervisor._connection_data import BrokerConnectionData
 from supervisor._crypto import DecryptError, decrypt_secrets, encrypt_secrets
 from supervisor._types import ConnectionMeta
 
@@ -54,7 +54,7 @@ def enc_path(vault_dir: Path, connection_id: str) -> Path:
 def atomic_write(path: Path, data: bytes, *, mode: int = VAULT_FILE_MODE) -> None:
     """Write ``data`` to ``path`` atomically, then apply ``mode``.
 
-    Default ``mode`` is :data:`brokering._perms.VAULT_FILE_MODE`
+    Default ``mode`` is :data:`VAULT_FILE_MODE`
     (``0o600``) — both ``.meta`` and ``.enc`` are owner-only.
 
     Writes to a ``.tmp`` sibling, fsyncs, chmods, then renames. ``rename``

@@ -6,7 +6,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from brokering import SupervisorError
+from integrations import SupervisorError
 from tests.integration.supervisor.support import CREDS, GET, SET, add_test, ask, broker_pid, broker_pids, call, connection, fixture_catalog, http_catalog, paused, read_only, running
 
 

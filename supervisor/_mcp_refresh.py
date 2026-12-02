@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 
-from brokering import BrokerConnectionData
+from supervisor._connection_data import BrokerConnectionData
 from mcp_protocol import OAuthStorage, PersistentOAuthProvider, mcp_http_client
 
 

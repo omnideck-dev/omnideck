@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from brokering import OPERATIONS_BY_GROUP
+from integration_catalog import OPERATIONS_BY_GROUP
 from supervisor import migrate
 from tests.integration.supervisor.support import GET, add_test, ask, call, connection, fixture_catalog, make_supervisor, running
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
@@ -42,7 +42,7 @@ def meta_file(tmp_path, connection_id):
 async def test_startup_preserves_grants_despite_narrower_scope_availability(tmp_path, fake, version):
     base = make_fake_email_catalog(fake)["icloud"]
     readable = frozenset({"email.mailboxes.list"})
-    scoped = {"icloud": replace(base, operations=frozenset(), scope_operations={
+    scoped = {"icloud": replace(base, operations=frozenset(), operation_groups=(), scope_operations={
         "full": OPERATIONS_BY_GROUP["email"], "limited": readable,
     })}
     selected = OPERATIONS_BY_GROUP["email"] if version == 2 else frozenset({"email.mailboxes.list", "email.messages.send"})

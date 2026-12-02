@@ -8,7 +8,6 @@ from datetime import UTC
 from google_auth_oauthlib.flow import Flow
 from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 
-from brokering import BrokerConnectionData
 from .._models import BrowserAuthorization, PreparedConnection, SetupError
 
 _GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
@@ -41,7 +40,7 @@ class GoogleOAuthAdapter:
             # stop the worker, but the cancelled adapter can never commit it.
             async with asyncio.timeout(60):
                 await asyncio.to_thread(flow.fetch_token, code=response.code, timeout=30)
-            return PreparedConnection(dict(build_auth_blob(flow, fallback_scopes=self.scopes)))
+            return PreparedConnection(build_auth_blob(flow, fallback_scopes=self.scopes))
         except TimeoutError as exc:
             raise SetupError("UPSTREAM", "The provider took too long to complete authorization.") from exc
         except OAuth2Error as exc:
@@ -50,7 +49,7 @@ class GoogleOAuthAdapter:
             raise SetupError("AUTH", "The provider did not return reusable credentials. Try authorizing again.") from exc
 
 
-def build_auth_blob(flow: Flow, *, fallback_scopes: list[str]) -> BrokerConnectionData:
+def build_auth_blob(flow: Flow, *, fallback_scopes: list[str]) -> dict[str, str]:
     """Convert ``Credentials`` to the auth_blob shape the supervisor's ``add`` verb expects."""
     creds = flow.credentials
     # google-auth commonly returns a naive UTC datetime but can also
@@ -90,4 +89,4 @@ def build_auth_blob(flow: Flow, *, fallback_scopes: list[str]) -> BrokerConnecti
         raise ValueError(
             f"token response missing string fields: {', '.join(sorted(missing))}",
         )
-    return BrokerConnectionData.from_wire(auth_blob)
+    return auth_blob

@@ -12,8 +12,8 @@ import pytest
 from icalendar import Calendar as ICalendar
 from icalendar import Event as ICalendarEvent
 
-from brokering import OPERATIONS_BY_GROUP
-from tests.integration.brokering.broker_process import BrokerProcess, running_broker
+from integration_catalog import OPERATIONS_BY_GROUP
+from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker
 from tests.integration.brokers.fake_caldav import FakeCalDav, fake_caldav
 from tests.integration.brokers.fake_google import google
 from tests.integration.integrations.fixtures.fake_email import FakeEmail

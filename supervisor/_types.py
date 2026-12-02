@@ -10,7 +10,7 @@ from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, field_serializer, field_validator
 
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 
 

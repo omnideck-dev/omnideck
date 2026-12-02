@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from brokering import RpcError
+from broker_protocol import RpcError
 from brokers._common import OperationHandler, dispatch_granted_operation
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 
 
 class VerbDispatcher:

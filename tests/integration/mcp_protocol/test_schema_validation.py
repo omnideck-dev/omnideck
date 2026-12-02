@@ -2,12 +2,13 @@
 
 import json
 
-from brokering import CUSTOM_MCP, IntegrationCatalogEntry, call_supervisor
+from integrations import call_supervisor
 from mcp_protocol import parse_discovered_operations
 from supervisor import Supervisor
 from integrations import IntegrationConnection, IntegrationService
 from tools import connection_tools
-from tests.integration.brokering.broker_process import rpc
+from tests.catalog_entries import EVERY_INTEGRATION
+from tests.integration.broker_runtime.broker_process import rpc
 from tests.integration.mcp_protocol.fixtures import authorization_server
 from tests.integration.mcp_protocol.test_oauth_lifecycle import discovered
 
@@ -18,7 +19,7 @@ async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect
         supervisor = Supervisor(
             vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock",
             sockets_dir=tmp_path / "s", host_paths={},
-            catalog={"mcp": IntegrationCatalogEntry("mcp", "MCP", "", "Custom", CUSTOM_MCP.driver)},
+            catalog={"mcp": EVERY_INTEGRATION["mcp"]},
         )
         auth = {"endpoint": state["endpoint"], "access_token": state["accepted_access"], "oauth_state": ""}
 

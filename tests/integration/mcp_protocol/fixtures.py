@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from tests.integration.brokering.broker_process import running_broker
+from tests.integration.broker_runtime.broker_process import running_broker
 
 
 @asynccontextmanager

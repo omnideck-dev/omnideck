@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from brokering import OPERATIONS_BY_GROUP
+from integration_catalog import OPERATIONS_BY_GROUP
 from supervisor import migrate
 
 EMAIL_READ = {

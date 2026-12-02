@@ -31,10 +31,10 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 
-from brokering import ATTACHMENT_FILE_MODE
-from brokering import RpcError
+from broker_runtime import ATTACHMENT_FILE_MODE
+from broker_protocol import RpcError
 from brokers._common import OperationHandler, dispatch_granted_operation
-from brokering import OperationGrants
+from integration_catalog import OperationGrants
 
 logger = logging.getLogger(__name__)
 

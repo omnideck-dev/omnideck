@@ -7,7 +7,7 @@ import time
 from typing import Any
 from collections.abc import Awaitable, Callable
 
-from brokering import SupervisorError
+from integrations import SupervisorError
 from ._callback import OAuthCallback, OAuthCallbackError
 from ._models import (
     BrowserAuthorization, Commit, NewConnection, OAuthAdapter, Reconnect,

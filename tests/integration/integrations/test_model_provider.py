@@ -1,12 +1,14 @@
 """Real SDK completion and streaming requests through a live-updated LLM broker."""
 
 import json
+from dataclasses import replace
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from llm import ChatDelta, ChatResponse, provider_adapter
-from brokering import BrokerDriver, ModelProviderCatalogEntry, call_supervisor
+from integration_catalog import model_provider_catalog
+from integrations import call_supervisor
 from tests.integration.supervisor.support import broker_pid
 
 
@@ -51,15 +53,8 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
     app = web.Application()
     app.router.add_post("/v1/chat/completions", completion)
     async with TestServer(app) as upstream:
-        entry = ModelProviderCatalogEntry(
-            slug="llm_openai",
-            title="Local model",
-            provider_protocol="openai",
-            driver=BrokerDriver(
-                id="test.llm",
-                command=("python", "-m", "brokers._llm_proxy"),
-                env_injection={"api_key": "LLM_API_KEY"},
-            ),
+        entry = replace(
+            model_provider_catalog()["llm_openai"],
             driver_config={"LLM_PROVIDER": "openai", "LLM_BASE_URL": str(upstream.make_url("/"))},
         )
         async with integration_app({entry.slug: entry}) as h:

@@ -5,11 +5,11 @@ import os
 import sys
 from pathlib import Path
 
-from brokering import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
+from broker_runtime import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
 from brokers._common import capture_connection_fields, env_required
-from brokering import PROCESS_UMASK, disable_core_dumps
+from broker_runtime import PROCESS_UMASK, disable_core_dumps
 from brokers._common import run_integration_broker
-from brokering import operation_grants_from_env
+from broker_runtime import operation_grants_from_env
 from ._session import create_session
 
 

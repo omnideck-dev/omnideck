@@ -8,9 +8,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from mcp.server import MCPServer
 
-from brokering import call_broker, call_supervisor
+from integrations import IntegrationService, call_supervisor
 from supervisor import Supervisor
-from brokering import CUSTOM_MCP, SLACK_MCP
+from tests.catalog_entries import EVERY_INTEGRATION
 
 from tests.integration.mcp_protocol.fixtures import authorization_server
 from tests.integration.mcp_protocol.test_sdk_transport import serve_sdk
@@ -22,7 +22,8 @@ PUBLIC = {"Host": "localhost:9000"}
 SECRETS = ("fixture-access", "fixture-refresh")
 
 
-CATALOG = {"slack": SLACK_MCP, "mcp": CUSTOM_MCP}
+SLACK_MCP = EVERY_INTEGRATION["slack"]
+CATALOG = {"slack": SLACK_MCP, "mcp": EVERY_INTEGRATION["mcp"]}
 EXTERNAL_URL = "http://localhost:9000"
 
 
@@ -42,7 +43,7 @@ def app(start_server, tmp_path_factory):
         supervisor = Supervisor(
             vault_dir=root / "vault", app_sock_path=root / "app.sock", sockets_dir=root / "s",
             host_paths={},
-            catalog={"mcp": CUSTOM_MCP},
+            catalog={"mcp": EVERY_INTEGRATION["mcp"]},
         )
 
         async def ask(verb, args):
@@ -134,7 +135,7 @@ async def test_browser_callback_setup_then_reconnect(app, oauth, registration):
         [record] = (await h.ask("list", {}))["connections"]
         assert record["operation_grants"] == ["mcp.read_value"]
         assert "mcp.new_tool" in record["available_operation_ids"]
-        result = await call_broker(connection_id, "mcp.read_value", {}, app_sock_path=h.supervisor.app_sock_path)
+        result = await IntegrationService(h.supervisor.app_sock_path).invoke(connection_id, "mcp.read_value", {})
         assert result["content"][0]["text"] == "fixture value"
 
 
@@ -176,7 +177,7 @@ async def test_local_mcp_server_without_oauth_connects_without_a_browser(app):
         assert record["available_operation_ids"] == ["mcp.local_status"]
         granted = await h.client.patch(f"/api/integrations/{record['id']}", json={"operation_grants": ["mcp.local_status"]})
         assert granted.status == 200, await granted.text()
-        result = await call_broker(record["id"], "mcp.local_status", {}, app_sock_path=h.supervisor.app_sock_path)
+        result = await IntegrationService(h.supervisor.app_sock_path).invoke(record["id"], "mcp.local_status", {})
         assert result["content"][0]["text"] == "ready"
 
 

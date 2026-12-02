@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import os
 import signal
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from brokering import BrokerDriver, ModelProviderCatalogEntry, OPERATIONS_BY_GROUP, SupervisorError
+from integration_catalog import OPERATIONS_BY_GROUP, model_provider_catalog
+from integrations import SupervisorError
 from tests.integration.supervisor.support import ask, broker_pid, broker_pids, call, connection, running, state_is, wait_for
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
@@ -205,12 +207,8 @@ async def test_failed_reconnect_does_not_retry_old_credentials(supervisor, fake)
 
 
 async def test_list_filters_by_kind_and_model_provider_reconnect_keeps_process(tmp_path, fake):
-    entry = ModelProviderCatalogEntry(
-        slug="llm_openai", title="OpenAI", provider_protocol="openai",
-        driver=BrokerDriver(
-            id="test.llm_proxy", command=("python", "-m", "brokers._llm_proxy"),
-            env_injection={"api_key": "LLM_API_KEY"},
-        ),
+    entry = replace(
+        model_provider_catalog()["llm_openai"],
         driver_config={"LLM_PROVIDER": "openai", "LLM_BASE_URL": "http://127.0.0.1:1"},
     )
     async with running(tmp_path, {**make_fake_email_catalog(fake), entry.slug: entry}) as sup:

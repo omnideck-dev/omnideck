@@ -6,7 +6,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from brokering import IntegrationNotConnected
+from integrations import IntegrationNotConnected
 from settings import AppConfig
 
 HEADERS = {"X-Requested-With": "XMLHttpRequest"}
