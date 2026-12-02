@@ -12,7 +12,7 @@ from agent_runtime import AgentRunRequest
 from agents import AgentProfile
 from tests.e2e._protocol import say, spawn
 from tests.recording_provider import RecordingProvider
-from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
+from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
 
 
@@ -26,8 +26,7 @@ async def _spawn(stores: Stores, profile: str) -> str:
 async def _run_parent(stores: Stores, message: str, provider: RecordingProvider) -> list:
     """Run a parent agent that is allowed to spawn sub agents."""
     stores.profiles.save(AgentProfile(id="parent", name="Parent", provider="ollama", model="m", allow_spawn=True))
-    runner = make_runner(stores, factory=make_factory(stores, provider=provider))
-    runtime = make_runtime(runner, stores)
+    runtime = make_runtime(stores, factory=make_factory(stores, provider=provider))
     try:
         handle = await runtime.start(AgentRunRequest(
             conversation_id="conversation", message=message, attachments=None, profile_id="parent",

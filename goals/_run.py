@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunSession
+from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunView
 from events import AgentEvent, StopRequestedError
 
 from ._events import GoalEventPayload, GoalTransitionData, GoalWakeupData
@@ -88,18 +88,12 @@ def outcome_divider(goal_id: str, before: GoalNext, after: GoalNext) -> AgentEve
     return AgentEvent(payload=GoalEventPayload(type="goal", goal_id=goal_id, data=data))
 
 
-def _latest_compaction(run: RunSession) -> str | None:
-    history = run.history
-    if history is None:
-        return None
-    return next((event["id"] for event in reversed(history.scoped_events) if event["type"] == "compaction"), None)
+def _latest_compaction(run: RunView) -> str | None:
+    return next((event["id"] for event in reversed(run.chat_events()) if event["type"] == "compaction"), None)
 
 
-def _previous_run_start(run: RunSession) -> str | None:
-    history = run.history
-    if history is None:
-        return None
-    return next((event["timestamp"] for event in reversed(history.scoped_events)
+def _previous_run_start(run: RunView) -> str | None:
+    return next((event["timestamp"] for event in reversed(run.chat_events())
                  if event["type"] == "agent_started"), None)
 
 
@@ -111,7 +105,7 @@ class GoalRunExtension:
         self._enabled = enabled
         self._owned: dict[str, _OwnedRun] = {}
 
-    async def before_run(self, request: AgentRunRequest, run: RunSession) -> RunAdditions | None:
+    async def before_run(self, request: AgentRunRequest, run: RunView) -> RunAdditions | None:
         trigger = request.trigger if isinstance(request.trigger, GoalRunTrigger) else None
         if not self._enabled():
             if trigger is not None:
@@ -143,14 +137,14 @@ class GoalRunExtension:
         if trigger is not None:
             opening.append(_wakeup_event(trigger))
         skill = goal_skill(
-            self._store, goal.id, conversation_id=run.conversation_id, control=run.root_context.control,
+            self._store, goal.id, conversation_id=run.conversation_id, check_stop=run.check_stop,
             claim_id=claim_id, enabled=self._enabled, tracker=GoalRevisionTracker(),
             latest_compaction=lambda: _latest_compaction(run), read_only=claim_id is None,
         )
         return RunAdditions(skills=(skill,), opening_events=tuple(opening))
 
     def after_run(
-        self, request: AgentRunRequest, run: RunSession, result: ExecutionResult, *, shutting_down: bool,
+        self, request: AgentRunRequest, run: RunView, result: ExecutionResult, *, shutting_down: bool,
     ) -> Sequence[AgentEvent]:
         owned = self._owned.pop(run.run_id, None)
         if owned is None or shutting_down:

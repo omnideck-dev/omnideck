@@ -6,7 +6,8 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
 from contextlib import contextmanager
-from typing import Protocol
+from dataclasses import dataclass
+from pathlib import Path
 from uuid import uuid4
 from integrations import IntegrationConnectionCache
 
@@ -16,9 +17,12 @@ from conversations import ConversationStore
 from browser import BrowserRuntime
 from events import AgentEvent, ErrorPayload, StopRequestedError
 from agent_core import ExecutionResult
+from settings import SettingsReader
 
 from ._extensions import RunExtension
+from ._factory import AgentFactory
 from ._models import AgentRunRequest, QueuedMessage, RunResult, RunSnapshot, SequencedEvent
+from ._runner import AgentRunner
 from ._session import RunSession
 
 logger = logging.getLogger(__name__)
@@ -38,17 +42,19 @@ class AttachmentsWhileRunningError(ValueError):
     """Files cannot be queued for an agent that is already working."""
 
 
-class RunExecutor(Protocol):
-    """Runs the root agent of one accepted request inside its session."""
-
-    async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult: ...
+@dataclass(slots=True)
+class _ActiveRun:
+    session: RunSession
+    task: asyncio.Task[RunResult] | None = None
+    started: bool = False
 
 
 class RunHandle:
     """Observe and control a run without owning its background task."""
 
-    def __init__(self, session: RunSession) -> None:
-        self._session = session
+    def __init__(self, run: _ActiveRun) -> None:
+        self._run = run
+        self._session = run.session
 
     @property
     def run_id(self) -> str:
@@ -68,7 +74,7 @@ class RunHandle:
         return self._session.events.sequence(event_id)
 
     async def wait(self) -> RunResult:
-        task = self._session.task
+        task = self._run.task
         if task is None:
             raise RuntimeError("Run task has not been started")
         # Cancelling a subscriber's wait must never cancel runtime-owned work.
@@ -80,8 +86,8 @@ class RunHandle:
     def cancel(self) -> None:
         """Explicit owner cancellation, used when an owning routine is cancelled."""
         self.stop()
-        if self._session.started and self._session.task is not None and not self._session.task.done():
-            self._session.task.cancel()
+        if self._run.started and self._run.task is not None and not self._run.task.done():
+            self._run.task.cancel()
 
     def nudge(self, message: str, *, execution_id: str | None = None) -> str:
         return self._session.nudge(message, execution_id)
@@ -96,24 +102,32 @@ class AgentRuntime:
 
     def __init__(
         self,
-        runner: RunExecutor,
         *,
+        factory: AgentFactory,
+        settings: SettingsReader,
         resolve_profile: Callable[[str | None], AgentProfile],
         conversations: ConversationStore,
         artifacts: ArtifactStore,
         browser_runtime: BrowserRuntime,
         integration_cache: IntegrationConnectionCache,
+        container_home: Path,
+        max_parallel_tools: int,
+        spill_dir: Path,
         extensions: Sequence[RunExtension] = (),
     ) -> None:
         self._resolve_profile = resolve_profile
         self.conversations = conversations
         self._artifacts = artifacts
         self._browser = browser_runtime
-        self._runner = runner
+        self._runner = AgentRunner(
+            factory=factory, conversation_files=conversations.files, settings=settings,
+            browser_runtime=browser_runtime, container_home=container_home,
+            max_parallel_tools=max_parallel_tools, spill_dir=spill_dir,
+        )
         self._extensions = tuple(extensions)
         self._integration_cache = integration_cache
-        self._active_by_conversation: dict[str, RunSession] = {}
-        self._runs_by_id: dict[str, RunSession] = {}
+        self._active_by_conversation: dict[str, _ActiveRun] = {}
+        self._runs_by_id: dict[str, _ActiveRun] = {}
         self._closed = False
         self._run_observers: set[Callable[[RunHandle], None]] = set()
         self._event_observers: set[Callable[[str, AgentEvent], None]] = set()
@@ -136,10 +150,11 @@ class AgentRuntime:
             profile=profile, integration_connections=self._integration_cache.snapshot(),
             event_observers=self._event_observers,
         )
-        self._active_by_conversation[session.conversation_id] = session
-        self._runs_by_id[session.run_id] = session
-        session.task = asyncio.create_task(self._drive(session), name=f"agent-run-{session.run_id[4:12]}")
-        handle = RunHandle(session)
+        run = _ActiveRun(session)
+        self._active_by_conversation[session.conversation_id] = run
+        self._runs_by_id[session.run_id] = run
+        run.task = asyncio.create_task(self._drive(run), name=f"agent-run-{session.run_id[4:12]}")
+        handle = RunHandle(run)
         for observer in tuple(self._run_observers):
             try:
                 observer(handle)
@@ -152,23 +167,24 @@ class AgentRuntime:
         """Observe new runs and capture the currently active handles atomically."""
         self._run_observers.add(on_start)
         try:
-            yield tuple(RunHandle(session) for session in self._active_by_conversation.values())
+            yield tuple(RunHandle(run) for run in self._active_by_conversation.values())
         finally:
             self._run_observers.discard(on_start)
 
     async def send(self, request: AgentRunRequest) -> RunHandle | QueuedMessage:
         """Send a user message: queue it for a working agent, or start a run."""
         while True:
-            session = self._active_by_conversation.get(request.conversation_id)
-            if session is None:
+            run = self._active_by_conversation.get(request.conversation_id)
+            if run is None:
                 return await self.start(request)
+            session = run.session
             if session.accepts_root_messages():
                 if request.attachments:
                     raise AttachmentsWhileRunningError("Files can be sent after the agent finishes.")
                 nudge_id = session.queue_root_message(request.message, request.context, request.model_text)
                 return QueuedMessage(nudge_id, session.run_id)
-            assert session.task is not None  # start() creates the task before returning.
-            await asyncio.wait({session.task})
+            assert run.task is not None  # start() creates the task before returning.
+            await asyncio.wait({run.task})
 
     def observe_events(self, handler: Callable[[str, AgentEvent], None]) -> Callable[[], None]:
         """Call handler with the conversation ID and each event any run publishes.
@@ -179,21 +195,21 @@ class AgentRuntime:
         return lambda: self._event_observers.discard(handler)
 
     def get(self, run_id: str) -> RunHandle | None:
-        session = self._runs_by_id.get(run_id)
-        return RunHandle(session) if session is not None else None
+        run = self._runs_by_id.get(run_id)
+        return RunHandle(run) if run is not None else None
 
     def active_for_conversation(self, conversation_id: str) -> RunHandle | None:
-        session = self._active_by_conversation.get(conversation_id)
-        return RunHandle(session) if session is not None else None
+        run = self._active_by_conversation.get(conversation_id)
+        return RunHandle(run) if run is not None else None
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        sessions = tuple(self._runs_by_id.values())
-        for session in sessions:
-            session.stop_event.set()
-        tasks = tuple(session.task for session in sessions if session.task is not None and not session.task.done())
+        runs = tuple(self._runs_by_id.values())
+        for run in runs:
+            run.session.stop_event.set()
+        tasks = tuple(run.task for run in runs if run.task is not None and not run.task.done())
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=_SHUTDOWN_TIMEOUT)
             for task in pending:
@@ -206,8 +222,9 @@ class AgentRuntime:
         finally:
             await self._browser.close()
 
-    async def _drive(self, session: RunSession) -> RunResult:
-        session.started = True
+    async def _drive(self, run: _ActiveRun) -> RunResult:
+        run.started = True
+        session = run.session
         root = ExecutionResult("stopped")
         ran: list[RunExtension] = []
         try:

@@ -7,8 +7,6 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from events import ExecutionControl
-
 from ._context import goal_context, next_action_view
 from ._models import Goal, GoalChoice, GoalQuestionChange, GoalStepChange
 from ._store import GoalConflictError, GoalNotFoundError, GoalRevisionError, GoalStateError, GoalStore
@@ -38,7 +36,7 @@ def _error_text(exc: Exception) -> str:
 
 
 def make_goal_tools(
-    store: GoalStore, goal_id: str, *, conversation_id: str, control: ExecutionControl, claim_id: str | None,
+    store: GoalStore, goal_id: str, *, conversation_id: str, check_stop: Callable[[], None], claim_id: str | None,
     enabled: Callable[[], bool], tracker: GoalRevisionTracker, latest_compaction: Callable[[], str | None],
     read_only: bool,
 ) -> list[GoalTool]:
@@ -52,7 +50,7 @@ def make_goal_tools(
     def read_check() -> Goal:
         if not enabled():
             raise _GoalToolError("Goals are turned off")
-        control.check_stop()
+        check_stop()
         goal = store.get(goal_id)
         if goal is None or goal.conversation_id != conversation_id:
             raise _GoalToolError("This chat's goal no longer exists")

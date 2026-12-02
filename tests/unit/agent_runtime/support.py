@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_runtime import AgentFactory, AgentRunner, AgentRuntime
+from agent_runtime import AgentFactory, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
@@ -65,25 +65,16 @@ def make_factory(
     )
 
 
-def make_runner(stores: Stores, **kwargs: Any) -> AgentRunner:
-    kwargs.setdefault("browser_runtime", NoBrowser())
-    kwargs.setdefault("container_home", stores.artifacts.files_root)
-    kwargs.setdefault("max_parallel_tools", 1)
-    kwargs.setdefault("spill_dir", stores.files.root.parent)
-    kwargs.setdefault("factory", make_factory(stores))
-    return AgentRunner(
-        conversation_files=stores.files,
-        settings=stores.settings,
-        **kwargs,
-    )
-
-
 def make_runtime(
-    runner: Any, stores: Stores, *, resolve_profile: Callable[[str | None], AgentProfile] = any_profile, **kwargs: Any,
+    stores: Stores, *, factory: AgentFactory | None = None,
+    resolve_profile: Callable[[str | None], AgentProfile] = any_profile, **kwargs: Any,
 ) -> AgentRuntime:
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("integration_cache", no_integrations())
+    kwargs.setdefault("container_home", stores.artifacts.files_root)
+    kwargs.setdefault("max_parallel_tools", 1)
+    kwargs.setdefault("spill_dir", stores.files.root.parent)
     return AgentRuntime(
-        runner, resolve_profile=resolve_profile, conversations=stores.conversations, artifacts=stores.artifacts,
-        **kwargs,
+        factory=factory if factory is not None else make_factory(stores), settings=stores.settings,
+        resolve_profile=resolve_profile, conversations=stores.conversations, artifacts=stores.artifacts, **kwargs,
     )

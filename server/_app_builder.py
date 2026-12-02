@@ -8,7 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from agent_runtime import AgentFactory, AgentRunner, AgentRuntime, current_conversation_id, publish_current
+from agent_runtime import AgentFactory, AgentRuntime, current_conversation_id, publish_current
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from browser import BrowserHost, BrowserProfileStore, BrowserRuntime, BrowserSessionPool
@@ -91,15 +91,12 @@ def build_app(
         profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
         memory=memory, get_provider=providers.get,
     )
-    runner = AgentRunner(
-        factory=factory, conversation_files=conversation_files, settings=settings,
-        browser_runtime=browser_runtime, container_home=container_home,
+    agent_runtime = AgentRuntime(
+        factory=factory, settings=settings, resolve_profile=factory.resolve_profile,
+        conversations=ConversationStore(conversation_files), artifacts=artifacts, browser_runtime=browser_runtime,
+        integration_cache=integration_cache, container_home=container_home,
         max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
         spill_dir=Path(tempfile.gettempdir()),
-    )
-    agent_runtime = AgentRuntime(
-        runner, resolve_profile=factory.resolve_profile, conversations=ConversationStore(conversation_files),
-        artifacts=artifacts, browser_runtime=browser_runtime, integration_cache=integration_cache,
         extensions=[GoalRunExtension(goal_store, enabled=settings.goals_enabled)],
     )
     scheduler = Scheduler(

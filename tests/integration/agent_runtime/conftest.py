@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import pytest_asyncio
 
-from agent_runtime import AgentFactory, AgentRuntime, AgentRunner, current_conversation_id, publish_current
+from agent_runtime import AgentFactory, AgentRuntime, current_conversation_id, publish_current
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from settings import BrowserToolsConfig, SettingsFile
@@ -96,14 +96,10 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
 
     browser = BrowserService()
     manager = AgentRuntime(
-        AgentRunner(
-            factory=factory, conversation_files=files, settings=settings,
-            browser_runtime=browser, container_home=home, max_parallel_tools=max_parallel_tools,
-            spill_dir=state,
-        ),
-        resolve_profile=factory.resolve_profile, conversations=ConversationStore(files), artifacts=artifacts,
-        browser_runtime=browser, integration_cache=no_integrations(),
-        extensions=[GoalRunExtension(goals, enabled=lambda: True)],
+        factory=factory, settings=settings, resolve_profile=factory.resolve_profile,
+        conversations=ConversationStore(files), artifacts=artifacts, browser_runtime=browser,
+        integration_cache=no_integrations(), container_home=home, max_parallel_tools=max_parallel_tools,
+        spill_dir=state, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
     h = Harness(
         manager, provider, home,

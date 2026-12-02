@@ -7,8 +7,9 @@ import pytest
 
 from goals import GoalStore
 
+from tests.held_provider import HeldProvider
 from tests.unit.server.conversation_providers import (
-    HeldProvider, completion, model_providers, next_record, remaining_records, send_chat, use_test_agent,
+    completion, model_providers, next_record, remaining_records, send_chat, use_test_agent,
 )
 from tests.unit.server.support import ActivityStream
 

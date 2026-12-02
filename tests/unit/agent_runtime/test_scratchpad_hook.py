@@ -8,7 +8,7 @@ from agent_runtime import AgentRunRequest, current_conversation_id
 from agents import AgentProfile
 from tools import Scratchpad
 from tests.e2e._protocol import call_tool
-from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
+from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
 
 
@@ -31,8 +31,7 @@ async def _tool_results(stores: Stores, capsys, *turns: str) -> list[str]:
 
     scratchpad = Scratchpad(stores.files.root, conversation_id=current_conversation_id)
     tools = [open_url, scratchpad.save_to_scratchpad, scratchpad.recall_from_scratchpad]
-    runner = make_runner(stores, factory=make_factory(stores, base_tools=tools))
-    runtime = make_runtime(runner, stores)
+    runtime = make_runtime(stores, factory=make_factory(stores, base_tools=tools))
     try:
         for turn in turns:
             capsys.readouterr()

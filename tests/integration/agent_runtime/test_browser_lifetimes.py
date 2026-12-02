@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent_core import get_execution_context
-from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
+from agent_runtime import AgentRunRequest, AgentRuntime
 from conversations import ConversationStore
 from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool
 from routine_runner import TaskExecutor
@@ -62,14 +62,11 @@ async def browsers(harness, monkeypatch, tmp_path):
 
         pool = BrowserSessionPool(start_host=start_host)
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
-        runner = AgentRunner(
-            factory=harness.factory, conversation_files=harness.files, settings=harness.settings,
-            browser_runtime=browser, container_home=harness.home, max_parallel_tools=1,
-            spill_dir=harness.home,
-        )
         runtime = AgentRuntime(
-            runner, resolve_profile=harness.factory.resolve_profile, conversations=ConversationStore(harness.files), artifacts=harness.artifacts,
-            browser_runtime=browser, integration_cache=no_integrations(),
+            factory=harness.factory, settings=harness.settings, resolve_profile=harness.factory.resolve_profile,
+            conversations=ConversationStore(harness.files), artifacts=harness.artifacts, browser_runtime=browser,
+            integration_cache=no_integrations(), container_home=harness.home, max_parallel_tools=1,
+            spill_dir=harness.home,
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)

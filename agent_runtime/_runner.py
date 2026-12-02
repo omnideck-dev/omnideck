@@ -84,7 +84,7 @@ class AgentRunner:
                     request.message, request.attachments, self._container_home,
                 )
             self._files.save_conversation_profile(request.conversation_id, profile.id)
-            return await self.execute(
+            return await self._execute(
                 session=session,
                 context=session.root_context,
                 history=session.history,
@@ -110,7 +110,7 @@ class AgentRunner:
             )
             return ExecutionResult("error", error=str(exc))
 
-    async def execute(
+    async def _execute(
         self,
         *,
         session: RunSession,
@@ -265,7 +265,7 @@ class AgentRunner:
         child, history = session.executions.create_child(parent, agent_name or profile_agent_name(agent_profile))
         correlation_id = uuid4().hex
         parent.publish(AgentEvent(payload=SpawnRequestedPayload(type="spawn_requested", correlation_id=correlation_id)))
-        result = await self.execute(
+        result = await self._execute(
             session=session,
             context=child,
             history=history,

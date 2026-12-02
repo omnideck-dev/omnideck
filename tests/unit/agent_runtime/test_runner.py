@@ -22,7 +22,7 @@ from tool_catalog import ToolCategory
 from tool_schemas import Skill
 from tests.e2e._protocol import call_tool, model_script, model_tool, provider_fail, say, spawn
 from tests.recording_provider import RecordingProvider
-from tests.unit.agent_runtime.support import Stores, make_factory, make_runner, make_runtime
+from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
 
 class _Browser:
@@ -48,9 +48,8 @@ def _runtime(
     factory = make_factory(
         stores, categories, base_tools=base_tools, provider=provider if provider is not None else RecordingProvider(),
     )
-    runner = make_runner(stores, browser_runtime=browser, factory=factory)
     return make_runtime(
-        runner, stores, resolve_profile=factory.resolve_profile, browser_runtime=browser, extensions=extensions,
+        stores, factory=factory, resolve_profile=factory.resolve_profile, browser_runtime=browser, extensions=extensions,
     )
 
 

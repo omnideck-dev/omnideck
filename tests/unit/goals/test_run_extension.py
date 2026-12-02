@@ -11,18 +11,14 @@ import pytest
 from events import APP_TEXT_PREFIX
 from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
-from agent_runtime import AgentFactory, AgentRunner, AgentRunRequest, AgentRuntime
+from agent_runtime import AgentRunRequest, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
-from settings import SettingsFile
-from skills import SkillStore
-from tools import MemoryStore
 from goals import GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
 from providers import FakeProvider
 
 from tests.e2e._protocol import call_tool, fail, say, spawn
-from tests.no_browser import NoBrowser
 from tests.recording_provider import RecordingProvider
-from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, failed, make_runtime
+from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, failed, make_factory, make_runtime
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
@@ -69,24 +65,9 @@ class Script:
         )]), usage=TokenUsage(completion_tokens=1))
 
 
-async def no_tool_categories(_connections):
-    return {}
-
-
 def runtime_for(tmp_path, store, enabled=lambda: True, base_tools=()) -> AgentRuntime:
-    factory = AgentFactory(
-        profiles=AgentProfileStore(tmp_path / "agent_profiles"),
-        skills=SkillStore(tmp_path / "skills"),
-        tool_categories=no_tool_categories,
-        base_tools=base_tools,
-        memory=MemoryStore(tmp_path / "memory.json"),
-        get_provider=lambda _provider: PROVIDER["current"],
-    )
-    runner = AgentRunner(
-        factory=factory, conversation_files=conversation_files(tmp_path), settings=SettingsFile(tmp_path),
-        browser_runtime=NoBrowser(), container_home=tmp_path / "vc", max_parallel_tools=1, spill_dir=tmp_path,
-    )
-    return make_runtime(runner, tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)])
+    factory = make_factory(tmp_path, lambda _provider: PROVIDER["current"], base_tools=base_tools)
+    return make_runtime(tmp_path, factory=factory, extensions=[GoalRunExtension(store, enabled=enabled)])
 
 
 async def chat(runtime: AgentRuntime, conversation_id: str, message: str = "How is it going?"):

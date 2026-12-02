@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,7 +12,12 @@ from typing import Any
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
-from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
+from agent_runtime import AgentFactory, AgentRunRequest, AgentRuntime, RunView
+from agents import AgentProfileStore
+from providers import FakeProvider
+from settings import SettingsFile
+from skills import SkillStore
+from tools import MemoryStore
 from tests.no_skills import no_skills
 from tests.fake_profiles import any_profile
 from tests.no_browser import NoBrowser
@@ -27,15 +32,36 @@ def conversation_files(root: Path) -> ConversationFiles:
     return ConversationFiles(root / "conversations")
 
 
-def make_runtime(runner: Any, root: Path, **kwargs: Any) -> AgentRuntime:
-    """An AgentRuntime whose chats and artifacts live under *root*."""
+async def no_tool_categories(_connections: Any) -> dict:
+    return {}
+
+
+def make_factory(root: Path, get_provider: Any, base_tools: Any = ()) -> AgentFactory:
+    """An AgentFactory whose profiles live under *root*."""
+    return AgentFactory(
+        profiles=AgentProfileStore(root / "agent_profiles"),
+        skills=SkillStore(root / "skills"),
+        tool_categories=no_tool_categories,
+        base_tools=base_tools,
+        memory=MemoryStore(root / "memory.json"),
+        get_provider=get_provider,
+    )
+
+
+def make_runtime(root: Path, *, provider: Any = None, **kwargs: Any) -> AgentRuntime:
+    """An AgentRuntime whose chats and artifacts live under *root*, answering with *provider*."""
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("integration_cache", no_integrations())
+    kwargs.setdefault("resolve_profile", any_profile)
+    model = provider if provider is not None else FakeProvider()
+    kwargs.setdefault("factory", make_factory(root, lambda _provider: model))
     return AgentRuntime(
-        runner,
-        resolve_profile=any_profile,
+        settings=SettingsFile(root),
         conversations=ConversationStore(conversation_files(root)),
         artifacts=ArtifactStore(root / "artifacts", root / "vc"),
+        container_home=root / "vc",
+        max_parallel_tools=1,
+        spill_dir=root,
         **kwargs,
     )
 
@@ -132,16 +158,19 @@ def root_context(conversation: str = "chat", run_id: str = "run") -> ExecutionCo
     )
 
 
-def _run_session(conversation: str, run_id: str, request: AgentRunRequest | None = None) -> RunSession:
-    unused = Path("/unused")
-    return RunSession(
-        request or AgentRunRequest(conversation, "How is it going?", None, "test"), run_id,
-        ConversationStore(ConversationFiles(unused)), ArtifactStore(unused, unused), profile=any_profile("test"),
-        integration_connections=(), event_observers=set(),
-    )
+@dataclass(frozen=True)
+class _Run:
+    run_id: str
+    conversation_id: str
+
+    def check_stop(self) -> None:
+        return None
+
+    def chat_events(self) -> list[dict[str, Any]]:
+        return []
 
 
-async def _tools(store: GoalStore, request: AgentRunRequest, run: RunSession, enabled) -> dict:
+async def _tools(store: GoalStore, request: AgentRunRequest, run: RunView, enabled) -> dict:
     additions = await GoalRunExtension(store, enabled=enabled).before_run(request, run)
     if additions is None:
         return {}
@@ -173,13 +202,13 @@ async def wake_tools(store: GoalStore, goal: Goal, *, enabled=lambda: True) -> d
     (work,) = [item for item in source.pending(datetime.now(timezone.utc)) if item.target == goal.conversation_id]
     await (await work.dispatch())
     (request,) = runtime.requests
-    return await _tools(store, request, _run_session(goal.conversation_id, "wake-run", request), enabled)
+    return await _tools(store, request, _Run("wake-run", goal.conversation_id), enabled)
 
 
 async def goal_tools(store: GoalStore, goal: Goal, claim_id: str = "claim", *, enabled=lambda: True) -> dict:
     """The goal tools a chat turn's root agent gets. The turn claims the goal as *claim_id*."""
-    run = _run_session(goal.conversation_id, claim_id)
-    return await _tools(store, run.request, run, enabled)
+    request = AgentRunRequest(goal.conversation_id, "How is it going?", None, "test")
+    return await _tools(store, request, _Run(claim_id, goal.conversation_id), enabled)
 
 
 class _ScriptedProvider:

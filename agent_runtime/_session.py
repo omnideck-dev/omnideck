@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import AsyncExitStack
+from typing import Any
 from uuid import uuid4
 from integrations import ConnectionSnapshot
 
@@ -40,10 +41,8 @@ class RunSession:
         self.conversation: ConversationScope | None = None
         self.stop_event = asyncio.Event()
         self.history: ConversationHistory | None = None
-        self.task: asyncio.Task[RunResult] | None = None
-        self.result: RunResult | None = None
-        self.completed = False
-        self.started = False
+        self._result: RunResult | None = None
+        self._completed = False
         self._resources = AsyncExitStack()
         self.additions: list[RunAdditions] = []
         self.events = RunEvents(run_id, self.conversation_id, event_observers)
@@ -61,6 +60,14 @@ class RunSession:
     @property
     def root_context(self) -> ExecutionContext:
         return self.executions.root
+
+    def check_stop(self) -> None:
+        self.root_context.control.check_stop()
+
+    def chat_events(self) -> list[dict[str, Any]]:
+        if self.history is None:
+            raise RuntimeError("The run has not opened its chat")
+        return self.history.scoped_events
 
     async def __aenter__(self) -> RunSession:
         try:
@@ -98,14 +105,14 @@ class RunSession:
     def nudge(self, message: str, execution_id: str | None = None) -> str:
         """Queue a message for any execution in this run and return its nudge ID."""
         target = self.executions.running.get(execution_id or self.root_context.execution_id)
-        if target is None or self.completed:
+        if target is None or self._completed:
             raise ValueError("No active execution with that identity in this run")
         return target.control.nudge(message)
 
     def accepts_root_messages(self) -> bool:
         """Whether a message queued now will reach the root agent."""
         return (
-            not self.completed and not self.stop_event.is_set()
+            not self._completed and not self.stop_event.is_set()
             and self.root_context.execution_id in self.executions.running
             and self.root_context.control.accepting_nudges
         )
@@ -138,12 +145,12 @@ class RunSession:
     def finish(self, root: ExecutionResult) -> RunResult:
         self.events.end()
         usage, results = self.executions.close(root)
-        self.result = RunResult(self.run_id, self.conversation_id, root, usage, self.events.artifacts, results)
-        self.completed = True
+        self._result = RunResult(self.run_id, self.conversation_id, root, usage, self.events.artifacts, results)
+        self._completed = True
         self.events.close()
-        return self.result
+        return self._result
 
     def snapshot(self) -> RunSnapshot:
         return RunSnapshot(
-            self.run_id, self.conversation_id, len(self.events.records), self.result.status if self.result else "running"
+            self.run_id, self.conversation_id, len(self.events.records), self._result.status if self._result else "running"
         )

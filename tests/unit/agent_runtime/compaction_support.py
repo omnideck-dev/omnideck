@@ -13,7 +13,7 @@ from agents import AgentProfile
 from events import AgentEvent
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from tools import MemoryStore
-from tests.unit.agent_runtime.support import Stores, fixed_categories, make_runner, make_runtime
+from tests.unit.agent_runtime.support import Stores, fixed_categories, make_runtime
 
 CONVERSATION = "c1"
 SUMMARY_OPTIONS = {"num_ctx": 32768, "temperature": 0.3}
@@ -150,7 +150,7 @@ async def run_turns(
         profiles=stores.profiles, skills=stores.skills, tool_categories=fixed_categories(), base_tools=tools,
         memory=MemoryStore(stores.files.root.parent / "memory.json"), get_provider=providers.get,
     )
-    runtime = make_runtime(make_runner(stores, factory=factory), stores, resolve_profile=factory.resolve_profile)
+    runtime = make_runtime(stores, factory=factory, resolve_profile=factory.resolve_profile)
     turns = []
     try:
         for message in messages:

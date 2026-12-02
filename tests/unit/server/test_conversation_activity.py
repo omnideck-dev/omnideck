@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from tests.held_provider import HeldProvider
 from tests.unit.server.conversation_providers import (
-    HeldProvider, model_providers, remaining_records, send_chat, use_test_agent,
+    model_providers, remaining_records, send_chat, use_test_agent,
 )
 from tests.unit.server.support import ActivityStream
 
