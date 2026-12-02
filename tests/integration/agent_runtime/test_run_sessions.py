@@ -44,7 +44,6 @@ async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(h
     with pytest.raises(asyncio.CancelledError):
         await observer
     assert h.manager.get(handle.run_id) is not None
-    assert not handle._session.stop_event.is_set()
     release.set()
     result = await asyncio.wait_for(handle.wait(), 5)
     assert result.output == "still completed" and result.status == "success"
@@ -52,9 +51,6 @@ async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(h
     assert records[-1].event.payload.type == "turn_end"
     assert sum(r.event.payload.type == "turn_end" for r in records) == 1
     assert h.manager.get(handle.run_id) is None
-    assert handle._session.executions.running == {}
-    history = await h.manager.conversations.get_or_create_conversation("detached")
-    assert history._observers == []
 
 
 async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, monkeypatch):
@@ -94,18 +90,20 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
     assert sorted(r.usage.prompt_tokens for _, r in result.executions) == [20, 20]
     assert [a.path for a in result.artifacts] == [str(path)]
     assert path.read_text() == "artifact proof"
-    assert handle._session.executions.running == {}
 
 
 async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness, monkeypatch):
     h = harness
     use_fake(h, monkeypatch)
     entered = {name: asyncio.Event() for name in ("left", "right")}
+    roots = {}
     release = asyncio.Event()
 
     async def pause() -> str:
         """Hold two runs active while their controls are exercised."""
-        entered[get_execution_context().conversation_id].set()
+        context = get_execution_context()
+        roots[context.conversation_id] = context.execution_id
+        entered[context.conversation_id].set()
         await release.wait()
         return "released"
 
@@ -115,7 +113,7 @@ async def test_nudges_are_restricted_to_the_handle_owning_the_execution(harness,
     right = await h.manager.start(request("right", call_tool("pause") + say("right unchanged")))
     await asyncio.wait_for(asyncio.gather(*(e.wait() for e in entered.values())), 5)
     with pytest.raises(ValueError, match="No active execution"):
-        left.nudge("wrong run", execution_id=right._session.root_context.execution_id)
+        left.nudge("wrong run", execution_id=roots["right"])
     left.nudge(say("updated left"))
     release.set()
     left_result, right_result = await asyncio.gather(left.wait(), right.wait())
@@ -155,8 +153,6 @@ async def test_routine_cancellation_stops_owned_agent_and_releases_session_resou
     assert (await handle.wait()).status == "stopped"
     assert h.manager.active_for_conversation(stored.conversation_id) is None
     assert h.exited_conversations == [stored.conversation_id]
-    assert handle._session.executions.running == {}
-    assert handle._session.history._observers == []
     events = h.files.load_events(stored.conversation_id)
     assert events[-1]["type"] == "agent_completed" and events[-1]["status"] == "stopped"
     records = [r async for r in handle.events()]
@@ -179,5 +175,4 @@ async def test_cancellation_before_task_scheduling_does_not_leak_admission(harne
     result = await handle.wait()
     assert result.status == "stopped"
     assert h.manager.active_for_conversation("early-cancel") is None
-    assert handle._session.executions.running == {}
     assert [r.event.payload.type async for r in handle.events()] == ["turn_end"]

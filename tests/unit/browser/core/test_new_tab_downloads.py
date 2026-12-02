@@ -346,7 +346,7 @@ async def test_response_listeners_cleaned_up() -> None:
         wait_for_navigation=False,
     )
 
-    assert not new_page._listeners.get("response", [])
+    assert not new_page.listeners.get("response", [])
 
 
 async def _download(

@@ -12,7 +12,7 @@ from typing import cast
 
 import pytest
 from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import Frame, Locator, Page
+from playwright.async_api import Frame, Page
 
 from browser import BrowserToolError, Document, ResolvedElement
 from settings import BrowserHumanConfig
@@ -62,10 +62,14 @@ class DummyElementHandle:
 
 class DummyLocator:
     def __init__(self, handle: DummyElementHandle | None):
-        self._handle = handle
+        self.handle = handle
+        self.first = self
+
+    async def count(self) -> int:
+        return 1
 
     async def element_handle(self, timeout: int | None = None):
-        return self._handle
+        return self.handle
 
 
 class DummyContext:
@@ -82,12 +86,17 @@ class DummyFrame:
         self.page = page
         self.parent_frame = None
 
+    def locator(self, selector: str) -> DummyLocator:
+        ref = selector.removeprefix('[data-ct-ref="').removesuffix('"]')
+        return DummyLocator(self.page.handles[ref])
+
 
 class DummyPage:
     def __init__(self, mouse=None, keyboard=None):
         self.mouse = mouse
         self.keyboard = keyboard
         self.context = DummyContext()
+        self.handles: dict[str, DummyElementHandle | None] = {}
         self.main_frame = DummyFrame(page=self)
 
 
@@ -102,9 +111,9 @@ def _document(page: DummyPage, frame: DummyFrame | None = None) -> Document:
     return Document(frame=cast(Frame, frame or DummyFrame(page=page)), page=cast(Page, page), human=BrowserHumanConfig())
 
 
-def _element(document: Document, box: dict | None, ref: str = "1") -> ResolvedElement:
-    handle = DummyElementHandle(bounding_box=box) if box is not None else None
-    return ResolvedElement(ref, document, cast(Locator, DummyLocator(handle)))
+async def _element(document: Document, page: DummyPage, box: dict | None, ref: str = "1") -> ResolvedElement:
+    page.handles[ref] = DummyElementHandle(bounding_box=box) if box is not None else None
+    return await document.resolve_ref(ref, tool_name="test")
 
 
 @pytest.mark.unit
@@ -114,7 +123,7 @@ async def test_click_moves_to_element_center_then_presses() -> None:
     frame = DummyFrame(page=page)
     document = _document(page, frame)
 
-    await document.click(_element(document, {"x": 10.0, "y": 20.0, "width": 100.0, "height": 40.0}))
+    await document.click(await _element(document, page, {"x": 10.0, "y": 20.0, "width": 100.0, "height": 40.0}))
 
     assert page.context.cdp_targets == [page.main_frame]
     moves = [entry for entry in recorder if entry.startswith("move:")]
@@ -130,7 +139,7 @@ async def test_click_rejects_stale_element_before_pointer_input() -> None:
     document = _document(page)
 
     with pytest.raises(BrowserToolError, match="Unable to resolve element handle"):
-        await document.click(_element(document, None))
+        await document.click(await _element(document, page, None))
     assert recorder == []
 
 
@@ -141,7 +150,7 @@ async def test_click_rejects_element_from_another_document() -> None:
     other = _document(page)
 
     with pytest.raises(BrowserToolError, match="no longer selected"):
-        await document.click(_element(other, {"x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0}))
+        await document.click(await _element(other, page, {"x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0}))
 
 
 @pytest.mark.unit
@@ -151,8 +160,8 @@ async def test_drag_presses_on_source_and_releases_on_target() -> None:
     document = _document(page)
 
     await document.drag(
-        _element(document, {"x": 10.0, "y": 20.0, "width": 80.0, "height": 40.0}, ref="1"),
-        _element(document, {"x": 200.0, "y": 160.0, "width": 60.0, "height": 60.0}, ref="2"),
+        await _element(document, page, {"x": 10.0, "y": 20.0, "width": 80.0, "height": 40.0}, ref="1"),
+        await _element(document, page, {"x": 200.0, "y": 160.0, "width": 60.0, "height": 60.0}, ref="2"),
     )
 
     assert recorder.count("down") == 1
@@ -171,13 +180,17 @@ async def test_drag_rejects_target_without_geometry_or_mouse() -> None:
 
     with pytest.raises(BrowserToolError):
         await document.drag(
-            _element(document, source_box, ref="1"),
-            _element(document, {"x": 0, "y": 0, "width": 0, "height": 0}, ref="2"),
+            await _element(document, page, source_box, ref="1"),
+            await _element(document, page, {"x": 0, "y": 0, "width": 0, "height": 0}, ref="2"),
         )
 
-    no_mouse = _document(DummyPage(mouse=None))
+    no_mouse_page = DummyPage(mouse=None)
+    no_mouse = _document(no_mouse_page)
     with pytest.raises(BrowserToolError):
-        await no_mouse.drag(_element(no_mouse, source_box, ref="1"), _element(no_mouse, source_box, ref="2"))
+        await no_mouse.drag(
+            await _element(no_mouse, no_mouse_page, source_box, ref="1"),
+            await _element(no_mouse, no_mouse_page, source_box, ref="2"),
+        )
 
 
 @pytest.mark.unit
@@ -185,7 +198,7 @@ async def test_type_text_clears_then_types_each_character() -> None:
     recorder: list[str] = []
     page = DummyPage(keyboard=DummyKeyboard(recorder))
     document = _document(page)
-    element = _element(document, None)
+    element = await _element(document, page, None)
 
     await document.type_text(element, "ab", clear_existing=True)
     assert recorder == ["press:Control+A:0", "press:Backspace:0", "type:a", "type:b"]
@@ -222,7 +235,7 @@ async def test_press_and_hold_moves_presses_then_releases() -> None:
     document = _document(page)
 
     await document.press_and_hold(
-        _element(document, {"x": 50.0, "y": 60.0, "width": 120.0, "height": 50.0}),
+        await _element(document, page, {"x": 50.0, "y": 60.0, "width": 120.0, "height": 50.0}),
         duration_ms=50,
     )
 
@@ -239,17 +252,18 @@ async def test_press_and_hold_rejects_stale_element_before_pointer_input() -> No
     document = _document(page, page.main_frame)
 
     with pytest.raises(BrowserToolError, match="Unable to resolve element handle"):
-        await document.press_and_hold(_element(document, None), duration_ms=100)
+        await document.press_and_hold(await _element(document, page, None), duration_ms=100)
 
     assert recorder == []
 
 
 @pytest.mark.unit
 async def test_press_and_hold_requires_a_mouse() -> None:
-    document = _document(DummyPage(mouse=None))
+    page = DummyPage(mouse=None)
+    document = _document(page)
 
     with pytest.raises(BrowserToolError):
         await document.press_and_hold(
-            _element(document, {"x": 10.0, "y": 10.0, "width": 40.0, "height": 40.0}),
+            await _element(document, page, {"x": 10.0, "y": 10.0, "width": 40.0, "height": 40.0}),
             duration_ms=100,
         )

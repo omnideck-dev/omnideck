@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from browser import Browser
@@ -9,10 +11,15 @@ _MAX_OPEN_TABS = BrowserToolsConfig().max_open_tabs
 
 
 class FakePage(EventEmitterStub):
-    def __init__(self, closed: bool = False) -> None:
+    def __init__(self, closed: bool = False, url: str = "") -> None:
         super().__init__()
         self._closed = closed
-        self.url = ""
+        self.url = url
+        self.goto_started = asyncio.Event()
+
+    async def goto(self, url: str, **_kwargs: object) -> None:
+        self.goto_started.set()
+        await asyncio.Event().wait()
 
     def is_closed(self) -> bool:
         return self._closed
@@ -42,11 +49,15 @@ class FakeContext(EventEmitterStub):
 @pytest.mark.asyncio
 async def test_tabs_filters_closed() -> None:
     """tabs returns only non-closed tabs in browser order."""
-    pages = [FakePage(closed=False), FakePage(closed=True), FakePage(closed=False)]
+    pages = [
+        FakePage(closed=False, url="https://one.test"),
+        FakePage(closed=True, url="https://two.test"),
+        FakePage(closed=False, url="https://three.test"),
+    ]
     ctx = FakeContext(pages)
     browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
-    assert [tab._page_for_browser() for tab in browser.tabs()] == [pages[0], pages[2]]
+    assert [tab.url for tab in browser.tabs()] == ["https://one.test", "https://three.test"]
 
 
 @pytest.mark.unit
@@ -169,7 +180,12 @@ async def test_concurrent_goto_on_same_tab_errors() -> None:
     browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab = await browser.new_tab()
-    tab._begin_navigation()
+    first = asyncio.create_task(browser.navigate("https://first.test", tab=tab))
+    await asyncio.wait_for(ctx.pages[-1].goto_started.wait(), 5)
 
-    with pytest.raises(BrowserToolError, match="in flight"):
-        await browser.navigate("https://example.com", tab=tab)
+    try:
+        with pytest.raises(BrowserToolError, match="in flight"):
+            await browser.navigate("https://example.com", tab=tab)
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)

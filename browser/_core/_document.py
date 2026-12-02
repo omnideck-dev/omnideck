@@ -24,13 +24,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class ResolvedElement:
     """An opaque element ref resolved inside one specific Document."""
 
     ref: str
-    _document: Document
-    _locator: Locator
 
 
 class Document:
@@ -58,6 +56,7 @@ class Document:
         self._frame = frame
         self._page = page
         self._human = human
+        self._locators: dict[ResolvedElement, Locator] = {}
 
     async def evaluate(
         self,
@@ -113,21 +112,20 @@ class Document:
                 f"Ref {ref_number} matched {count} elements. Call browse_page() to rebuild the document refs.",
                 tool=tool_name,
             )
-        return ResolvedElement(
-            ref=str(ref_number),
-            _document=self,
-            _locator=locator.first,
-        )
+        element = ResolvedElement(ref=str(ref_number))
+        self._locators[element] = locator.first
+        return element
 
     def _locator_for(self, element: ResolvedElement) -> Locator:
         """Return an element's locator after checking document ownership."""
-        if element._document is not self:
+        locator = self._locators.get(element)
+        if locator is None:
             raise BrowserToolError(
                 f"Ref {element.ref} belongs to a document that is no longer selected. "
                 "Call browse_page() for fresh refs.",
                 tool="browser",
             )
-        return element._locator
+        return locator
 
     async def click(self, element: ResolvedElement) -> None:
         """Click an element using physical pointer input."""

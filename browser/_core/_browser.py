@@ -6,6 +6,7 @@ import asyncio
 import logging
 import secrets
 import time
+import weakref
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,6 @@ from typing import Any
 
 from playwright.async_api import (
     BrowserContext,
-    Frame,
     Page,
     Response,
 )
@@ -23,7 +23,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from browser._core._challenges import detect_challenge
 from browser._core._downloads import DownloadInfo
 from browser._core._exceptions import BrowserToolError
-from browser._core._tab import Tab
+from browser._core._tab import Tab, TabState
 from settings import BrowserToolsConfig
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,7 @@ class Browser:
         self._closed: bool = False
         self._tabs_by_id: dict[int, Tab] = {}
         self._tabs_by_page: dict[Page, Tab] = {}
+        self._tab_states: weakref.WeakKeyDictionary[Tab, TabState] = weakref.WeakKeyDictionary()
         self._next_tab_id: int = 0
         self._pending_downloads: list[DownloadInfo] = []
         self._downloads_dir = downloads_dir
@@ -120,20 +121,18 @@ class Browser:
             self._attach_download_listener(page)
             return
         self._next_tab_id += 1
-        tab = Tab(self._next_tab_id, page, config=self._config)
+        state = TabState(self._next_tab_id, page, config=self._config)
+        tab = Tab(state)
+        self._tab_states[tab] = state
         self._tabs_by_id[tab.id] = tab
         self._tabs_by_page[page] = tab
         self._attach_download_listener(page)
 
-        def _on_frame_navigated(frame: Frame) -> None:
-            tab._handle_frame_navigated(frame)
-
         def _on_close(_p: Any) -> None:
             self._tabs_by_page.pop(page, None)
             self._tabs_by_id.pop(tab.id, None)
-            tab._invalidate_document()
+            state.invalidate_document()
 
-        page.on("framenavigated", _on_frame_navigated)
         page.on("close", _on_close)
 
     async def _handle_download(self, download: Any) -> None:
@@ -300,18 +299,19 @@ class Browser:
         concurrent goto on the same tab is the loud-error case that
         teaches the agent to use ``new_tab`` for parallelism.
         """
-        page = tab._page_for_browser()
+        state = self._tab_states[tab]
+        page = state.page
         if self._tabs_by_id.get(tab.id) is not tab or tab.is_closed():
             raise BrowserToolError("Browser tab is no longer open", tool="goto")
-        if tab._navigation_in_progress():
+        if state.navigation_in_progress():
             raise BrowserToolError(
                 f"Navigation already in flight on tab={tab.id}. Use new_tab(url) to open in parallel.",
                 tool="goto",
             )
-        tab._begin_navigation()
+        state.begin_navigation()
         # Any cached dominant iframe belongs to the old DOM; drop it
         # so the post-nav settle re-detects against the new one.
-        tab._invalidate_document()
+        state.invalidate_document()
         self._pending_downloads.clear()
         initial_url = getattr(page, "url", "")
         try:
@@ -336,14 +336,14 @@ class Browser:
                 initial_url=initial_url,
             )
         finally:
-            tab._finish_navigation()
+            state.finish_navigation()
 
     async def navigate_back(
         self,
         tab: Tab,
     ) -> ActionResult:
         """Navigate *tab* back in history via ``coordinate_action``."""
-        page = tab._page_for_browser()
+        page = self._tab_states[tab].page
 
         async def _back() -> None:
             try:
@@ -533,9 +533,10 @@ class Browser:
         final_url = getattr(page, "url", initial_url)
         navigated = bool(initial_url and final_url and final_url != initial_url)
         tab = self._require_tab_for_page(page)
+        state = self._tab_states[tab]
 
         if download_info is not None:
-            tab._invalidate_document()
+            state.invalidate_document()
         else:
             # Detect before the dominant-iframe path so a challenge wins; the
             # response lets header-only variants be caught here.
@@ -544,14 +545,14 @@ class Browser:
                 # Don't enter the interstitial's frame; the banner replaces the
                 # rendered document and routes the agent to fetch_url.
                 was_challenge = tab.challenge is not None
-                tab._set_challenge(challenge)
+                state.set_challenge(challenge)
                 if not was_challenge:
                     document_transition = f"→ {challenge.vendor} challenge"
             elif navigated:
-                tab._invalidate_document()
+                state.invalidate_document()
             else:
                 try:
-                    previous_frame, selected = await tab._refresh_content_frame()
+                    previous_frame, selected = await state.refresh_content_frame()
                     if selected != previous_frame:
                         if selected is not None:
                             document_transition = f"→ iframe {selected.url}"
@@ -625,7 +626,7 @@ class Browser:
         rather than the old one. Pass False for actions that never navigate
         (scroll, drag, fill) to skip the wait.
         """
-        source_page = source_tab._page_for_browser()
+        source_page = self._tab_states[source_tab].page
         initial_url = source_tab.url
 
         self._pending_downloads.clear()

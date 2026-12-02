@@ -97,7 +97,7 @@ async def test_queued_answers_are_saved_only_when_the_agent_reads_them(tmp_path)
         runner.read.set()
         await asyncio.sleep(0)
         assert [answer.answer for answer in store.get(goal.id).questions[0].answers] == ["Aetna Dental PPO"]
-        read = [r.event.payload for r in handle._session.events.records
+        read = [r.event.payload for r in runner.session.events.records
                 if isinstance(r.event.payload, UserMessagePayload) and r.event.payload.nudge_id == queued.nudge_id]
         assert len(read) == 1 and read[0].context[0].question_id == "insurance"
         with pytest.raises(GoalConflictError, match="already sent"):

@@ -26,6 +26,195 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class TabState:
+    """Navigation exclusion, challenge state and document selection for one tab."""
+
+    # An embedded document must cover a meaningful part of the viewport before
+    # it can replace the root document. The content checks below prevent a large
+    # but empty advertising or layout iframe from winning on area alone.
+    _CONTENT_FRAME_THRESHOLD = 0.25
+
+    def __init__(self, tab_id: int, page: Page, *, config: BrowserToolsConfig) -> None:
+        """Bind an immutable, monotonically allocated ID to a browser page."""
+        self.tab_id = tab_id
+        self.page = page
+        self.config = config
+
+        # Only embedded content is cached. ``None`` means the root document is
+        # selected or selection must be recomputed.
+        self._content_frame: PlaywrightFrame | None = None
+        self._document: Document | None = None
+        self._challenge: ChallengeInfo | None = None
+
+        # This flag excludes overlapping explicit goto() operations on one tab.
+        # Link clicks use the interaction pipeline and do not set it.
+        self._navigating = False
+
+        page.on("framenavigated", self._handle_frame_navigated)
+
+    @property
+    def challenge(self) -> ChallengeInfo | None:
+        """Return the active anti-bot challenge, if one was detected."""
+        return self._challenge
+
+    async def document(self) -> Document:
+        """Return the selected document, selecting it again when it is stale."""
+        frame = self._content_frame
+        if frame is not None and frame.is_detached():
+            logger.debug(
+                "Selected embedded document for tab=%s detached; selecting again",
+                self.tab_id,
+            )
+            self.invalidate_document()
+            frame = None
+
+        if self._document is not None:
+            return self._document
+
+        if frame is None:
+            frame, challenge = await self._select_frame()
+            self._content_frame = frame if frame is not self.page.main_frame else None
+            self._challenge = challenge
+
+        self._document = Document(
+            frame=frame or self.page.main_frame,
+            page=self.page,
+            human=self.config.human,
+        )
+        return self._document
+
+    async def reselect_root(self, document: Document) -> None:
+        """Select again when *document* is still the selected root document."""
+        if self._document is document and self._content_frame is None:
+            frame, challenge = await self._select_frame()
+            self.set_challenge(challenge)
+            self._set_content_frame(frame if frame is not self.page.main_frame else None)
+
+    def begin_navigation(self) -> None:
+        """Mark the start of an explicit Browser.navigate() operation."""
+        self._navigating = True
+
+    def navigation_in_progress(self) -> bool:
+        """Return whether an explicit navigation currently owns this tab."""
+        return self._navigating
+
+    def finish_navigation(self) -> None:
+        """Release this tab after an explicit Browser.navigate() operation."""
+        self._navigating = False
+
+    def _handle_frame_navigated(self, frame: PlaywrightFrame) -> None:
+        """Invalidate refs when the root or selected embedded document changes."""
+        if frame != self.page.main_frame and frame is not self._content_frame:
+            return
+        self.invalidate_document()
+
+    def invalidate_document(self) -> None:
+        """Drop document selection and challenge state tied to the old DOM."""
+        self._content_frame = None
+        self._document = None
+        self._challenge = None
+
+    def set_challenge(self, challenge: ChallengeInfo | None) -> None:
+        """Record a challenge, which always forces the root document."""
+        changed = challenge != self._challenge
+        self._challenge = challenge
+        if challenge is not None:
+            self._content_frame = None
+        if changed:
+            self._document = None
+
+    def _set_content_frame(self, frame: PlaywrightFrame | None) -> None:
+        """Set the embedded document selected by the content heuristic."""
+        if frame is not self._content_frame:
+            self._document = None
+        self._content_frame = frame
+
+    async def refresh_content_frame(
+        self,
+    ) -> tuple[PlaywrightFrame | None, PlaywrightFrame | None]:
+        """Re-run selection after an in-page interaction and return its change."""
+        previous = self._content_frame
+        previous_challenge = self._challenge
+        selected = await self._detect_embedded_content_frame()
+        self._challenge = None
+        self._content_frame = selected
+        if selected is not previous or previous_challenge is not None:
+            self._document = None
+        return previous, selected
+
+    async def _select_frame(
+        self,
+    ) -> tuple[PlaywrightFrame, ChallengeInfo | None]:
+        """Select the root frame or a content-bearing embedded frame."""
+        # Challenge detection runs first because a large verification iframe
+        # must never be mistaken for the application's content document.
+        challenge = await detect_challenge(self.page)
+        if challenge is not None:
+            return self.page.main_frame, challenge
+
+        try:
+            selected = await self._detect_embedded_content_frame()
+        except Exception:  # noqa: BLE001 - selection is best-effort
+            selected = None
+        return selected or self.page.main_frame, None
+
+    async def _detect_embedded_content_frame(self) -> PlaywrightFrame | None:
+        """Return the largest accessible content iframe covering the viewport."""
+        try:
+            window_size = await evaluate_frame(
+                self.page.main_frame,
+                "() => ({ width: window.innerWidth, height: window.innerHeight })",
+            )
+        except PlaywrightError:
+            return None
+        width, height = window_size.get("width", 0), window_size.get("height", 0)
+        if not width or not height:
+            return None
+        minimum_area = width * height * self._CONTENT_FRAME_THRESHOLD
+
+        selected: PlaywrightFrame | None = None
+        selected_area = 0.0
+
+        for frame in self.page.frames:
+            if frame == self.page.main_frame or frame.is_detached():
+                continue
+            try:
+                element = await frame.frame_element()
+                box = await element.bounding_box()
+            except Exception:  # noqa: BLE001 - skip inaccessible frames
+                continue
+            if box is None:
+                continue
+
+            area = box["width"] * box["height"]
+            if area < minimum_area:
+                continue
+
+            try:
+                content = await evaluate_frame(
+                    frame,
+                    """() => {
+                        if (!document.body) return { children: 0, text: 0, interactive: 0 };
+                        return {
+                            children: document.body.children.length,
+                            text: (document.body.innerText || '').trim().length,
+                            interactive: document.body.querySelectorAll(
+                                'a[href], button, input, select, textarea'
+                            ).length,
+                        };
+                    }""",
+                )
+            except Exception:  # noqa: BLE001 - cross-origin or detached
+                continue
+
+            has_content = content["children"] > 0 and (content["text"] > 0 or content["interactive"] > 3)
+            if has_content and area > selected_area:
+                selected = frame
+                selected_area = area
+
+        return selected
+
+
 class Tab:
     """One browser tab and every piece of state scoped to that tab.
 
@@ -39,26 +228,12 @@ class Tab:
     focused ``Tab`` method instead of choosing between Page and Frame itself.
     """
 
-    # An embedded document must cover a meaningful part of the viewport before
-    # it can replace the root document. The content checks below prevent a large
-    # but empty advertising or layout iframe from winning on area alone.
-    _CONTENT_FRAME_THRESHOLD = 0.25
-
-    def __init__(self, tab_id: int, page: Page, *, config: BrowserToolsConfig) -> None:
-        """Bind an immutable, monotonically allocated ID to a browser page."""
-        self._id = tab_id
-        self._page = page
-        self._config = config
-
-        # Only embedded content is cached. ``None`` means the root document is
-        # selected or selection must be recomputed.
-        self._content_frame: PlaywrightFrame | None = None
-        self._document: Document | None = None
-        self._challenge: ChallengeInfo | None = None
-
-        # This flag excludes overlapping explicit goto() operations on one tab.
-        # Link clicks use the interaction pipeline and do not set it.
-        self._navigating = False
+    def __init__(self, state: TabState) -> None:
+        """Wrap the state Browser keeps for this tab."""
+        self._state = state
+        self._id = state.tab_id
+        self._page = state.page
+        self._config = state.config
 
     @property
     def id(self) -> int:
@@ -73,7 +248,7 @@ class Tab:
     @property
     def challenge(self) -> ChallengeInfo | None:
         """Return the active anti-bot challenge, if one was detected."""
-        return self._challenge
+        return self._state.challenge
 
     def is_closed(self) -> bool:
         """Return whether the underlying browser tab is closed."""
@@ -198,10 +373,6 @@ class Tab:
         finally:
             self._page.remove_listener("console", _on_console)
 
-    def _page_for_browser(self) -> Page:
-        """Return the Playwright page to Browser orchestration internals."""
-        return self._page
-
     async def document(self) -> Document:
         """Return the document browser tools should inspect and interact with.
 
@@ -210,29 +381,7 @@ class Tab:
         host for an embedded application. Challenge pages always select the root
         document so tools never enter a verification widget.
         """
-        frame = self._content_frame
-        if frame is not None and frame.is_detached():
-            logger.debug(
-                "Selected embedded document for tab=%s detached; selecting again",
-                self._id,
-            )
-            self._invalidate_document()
-            frame = None
-
-        if self._document is not None:
-            return self._document
-
-        if frame is None:
-            frame, challenge = await self._select_frame()
-            self._content_frame = frame if frame is not self._page.main_frame else None
-            self._challenge = challenge
-
-        self._document = Document(
-            frame=frame or self._page.main_frame,
-            page=self._page,
-            human=self._config.human,
-        )
-        return self._document
+        return await self._state.document()
 
     async def render_document(
         self,
@@ -262,7 +411,7 @@ class Tab:
 
             # Challenge pages render a routing banner rather than useful DOM;
             # settling them only delays that response.
-            if self._challenge is not None:
+            if self._state.challenge is not None:
                 rendered = await render(
                     self,
                     document,
@@ -281,10 +430,7 @@ class Tab:
                 # again now that they can have content. Preserve document
                 # identity when selection is unchanged; a new frame follows
                 # the existing bounded retry and gets its own settle pass.
-                if self._document is document and self._content_frame is None:
-                    frame, challenge = await self._select_frame()
-                    self._set_challenge(challenge)
-                    self._set_content_frame(frame if frame is not self._page.main_frame else None)
+                await self._state.reselect_root(document)
                 current = await self.document()
                 settle_failed = timings.error is not None
                 document_changed = document is not current
@@ -325,129 +471,5 @@ class Tab:
             raise RuntimeError("Document rendering retry loop completed without output")
         return rendered
 
-    def _begin_navigation(self) -> None:
-        """Mark the start of an explicit Browser.navigate() operation."""
-        self._navigating = True
 
-    def _navigation_in_progress(self) -> bool:
-        """Return whether an explicit navigation currently owns this tab."""
-        return self._navigating
-
-    def _finish_navigation(self) -> None:
-        """Release this tab after an explicit Browser.navigate() operation."""
-        self._navigating = False
-
-    def _handle_frame_navigated(self, frame: PlaywrightFrame) -> None:
-        """Invalidate refs when the root or selected embedded document changes."""
-        if frame != self._page.main_frame and frame is not self._content_frame:
-            return
-        self._invalidate_document()
-
-    def _invalidate_document(self) -> None:
-        """Drop document selection and challenge state tied to the old DOM."""
-        self._content_frame = None
-        self._document = None
-        self._challenge = None
-
-    def _set_challenge(self, challenge: ChallengeInfo | None) -> None:
-        """Record a challenge, which always forces the root document."""
-        changed = challenge != self._challenge
-        self._challenge = challenge
-        if challenge is not None:
-            self._content_frame = None
-        if changed:
-            self._document = None
-
-    def _set_content_frame(self, frame: PlaywrightFrame | None) -> None:
-        """Set the embedded document selected by the content heuristic."""
-        if frame is not self._content_frame:
-            self._document = None
-        self._content_frame = frame
-
-    async def _refresh_content_frame(
-        self,
-    ) -> tuple[PlaywrightFrame | None, PlaywrightFrame | None]:
-        """Re-run selection after an in-page interaction and return its change."""
-        previous = self._content_frame
-        previous_challenge = self._challenge
-        selected = await self._detect_embedded_content_frame()
-        self._challenge = None
-        self._content_frame = selected
-        if selected is not previous or previous_challenge is not None:
-            self._document = None
-        return previous, selected
-
-    async def _select_frame(
-        self,
-    ) -> tuple[PlaywrightFrame, ChallengeInfo | None]:
-        """Select the root frame or a content-bearing embedded frame."""
-        # Challenge detection runs first because a large verification iframe
-        # must never be mistaken for the application's content document.
-        challenge = await detect_challenge(self._page)
-        if challenge is not None:
-            return self._page.main_frame, challenge
-
-        try:
-            selected = await self._detect_embedded_content_frame()
-        except Exception:  # noqa: BLE001 - selection is best-effort
-            selected = None
-        return selected or self._page.main_frame, None
-
-    async def _detect_embedded_content_frame(self) -> PlaywrightFrame | None:
-        """Return the largest accessible content iframe covering the viewport."""
-        try:
-            window_size = await evaluate_frame(
-                self._page.main_frame,
-                "() => ({ width: window.innerWidth, height: window.innerHeight })",
-            )
-        except PlaywrightError:
-            return None
-        width, height = window_size.get("width", 0), window_size.get("height", 0)
-        if not width or not height:
-            return None
-        minimum_area = width * height * self._CONTENT_FRAME_THRESHOLD
-
-        selected: PlaywrightFrame | None = None
-        selected_area = 0.0
-
-        for frame in self._page.frames:
-            if frame == self._page.main_frame or frame.is_detached():
-                continue
-            try:
-                element = await frame.frame_element()
-                box = await element.bounding_box()
-            except Exception:  # noqa: BLE001 - skip inaccessible frames
-                continue
-            if box is None:
-                continue
-
-            area = box["width"] * box["height"]
-            if area < minimum_area:
-                continue
-
-            try:
-                content = await evaluate_frame(
-                    frame,
-                    """() => {
-                        if (!document.body) return { children: 0, text: 0, interactive: 0 };
-                        return {
-                            children: document.body.children.length,
-                            text: (document.body.innerText || '').trim().length,
-                            interactive: document.body.querySelectorAll(
-                                'a[href], button, input, select, textarea'
-                            ).length,
-                        };
-                    }""",
-                )
-            except Exception:  # noqa: BLE001 - cross-origin or detached
-                continue
-
-            has_content = content["children"] > 0 and (content["text"] > 0 or content["interactive"] > 3)
-            if has_content and area > selected_area:
-                selected = frame
-                selected_area = area
-
-        return selected
-
-
-__all__ = ["Tab"]
+__all__ = ["Tab", "TabState"]

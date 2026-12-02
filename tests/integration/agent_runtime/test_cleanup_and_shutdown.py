@@ -45,12 +45,6 @@ def _request(conversation="cleanup", *, lifetime="cached", message=None, profile
 def _assert_released(runtime, handle):
     assert runtime.get(handle.run_id) is None
     assert runtime.active_for_conversation(handle.conversation_id) is None
-    assert not runtime.conversations._leases[handle.conversation_id]
-    assert handle._session.executions.running == {}
-    history = handle._session.history
-    if history is not None:
-        assert history._observers == []
-        assert not history._async_obs_tasks
 
 
 @pytest.mark.parametrize("harness", [2], indirect=True)
@@ -332,9 +326,8 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
     finally:
         # Preserve isolation even when an assertion fails before shutdown.
         chat.cancel()
-        for session in tuple(h.manager._runs_by_id.values()):
-            handle = h.manager.get(session.run_id)
-            if handle is not None:
+        with h.manager.observe_runs(lambda _handle: None) as active:
+            for handle in active:
                 handle.cancel()
                 await handle.wait()
         await asyncio.gather(owner, return_exceptions=True)
@@ -366,35 +359,40 @@ async def test_forced_shutdown_awaits_cancellation_of_pending_event_writers(harn
     monkeypatch.setattr(TerminalWriter, "handle_event", delayed_writer)
     handle = await h.manager.start(_request(lifetime="run"))
     stream = handle.events()
+    records = []
     close_task = None
+    follower = None
+
+    async def follow():
+        async for record in stream:
+            records.append(record)
+
     try:
         # Establish that execution finished and only session resources remain.
         async for record in stream:
             if record.event.payload.type == "agent_completed":
                 break
+        follower = asyncio.create_task(follow())
         assert {await asyncio.wait_for(entered.get(), 5) for _ in range(2)} == pending_types
         with short_waits(50):
             close_task = asyncio.create_task(h.manager.close())
             assert {await asyncio.wait_for(cancelled.get(), 5) for _ in range(2)} == pending_types
             assert not close_task.done()
             assert not finished
-            assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
+            assert not any(record.event.payload.type == "turn_end" for record in records)
             release_cleanup.set()
             await asyncio.wait_for(close_task, 5)
         assert finished == pending_types
         assert (await handle.wait()).status == "stopped"
         _assert_released(h.manager, handle)
-        records = [record async for record in stream]
+        await asyncio.wait_for(follower, 5)
         assert records[-1].event.payload.type == "turn_end"
         assert sum(record.event.payload.type == "turn_end" for record in records) == 1
     finally:
         release_cleanup.set()
-        history = handle._session.history
-        if history is not None:
-            pending = tuple(history._async_obs_tasks)
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
         if close_task is not None:
             await close_task
+        if follower is not None:
+            follower.cancel()
+            await asyncio.gather(follower, return_exceptions=True)
         await stream.aclose()

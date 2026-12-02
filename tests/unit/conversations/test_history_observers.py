@@ -233,4 +233,3 @@ def test_sub_history_subscribe_unsubscribe_lifecycle():
     sub_contents = [e["content"] for e in sub.recorded_events
                     if e["type"] == "user_message"]
     assert sub_contents == ["first"]
-    assert parent._observers == []

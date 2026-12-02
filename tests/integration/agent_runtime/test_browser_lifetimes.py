@@ -114,6 +114,14 @@ def request(message, conversation="browser-lifetime"):
     return AgentRunRequest(conversation_id=conversation, profile_id="root", attachments=None, message=message)
 
 
+async def assert_browsers_released(item, conversation_id):
+    assert await item.browser.get_conversation_binding(conversation_id) is None
+    assert await item.browser.get_conversation_browser(conversation_id) is None
+    for context, _session in item.seen:
+        if context.parent is not None:
+            assert await item.browser.sessions.get(context.execution_id) is None
+
+
 async def test_headless_runtime_keeps_root_browser_between_turns_and_closes_descendants(browsers):
     item = browsers()
     prompt = call_tool("touch_browser") + spawn(
@@ -125,15 +133,13 @@ async def test_headless_runtime_keeps_root_browser_between_turns_and_closes_desc
     root, child, leaf = [session for _, session in item.seen]
     assert not root.closed and child.closed and leaf.closed
     assert len({id(session) for session in (root, child, leaf)}) == 3
-    first_scope = first._session.conversation
     second = await item.runtime.start(request(call_tool("touch_browser") + say("next turn")))
     assert (await second.wait()).status == "success"
-    assert second._session.conversation is first_scope
     assert item.seen[-1][1] is root
     assert len(item.host.sessions) == 3
     await item.runtime.conversations.evict_conversation(first.conversation_id)
     assert [session.close_calls for session in item.host.sessions] == [1, 1, 1]
-    assert item.browser._agent_bindings == {} and item.browser._resource_owners == {}
+    await assert_browsers_released(item, first.conversation_id)
 
 
 async def test_independent_runtimes_with_same_conversation_id_do_not_share_browsers(browsers):
@@ -173,9 +179,9 @@ async def test_routine_closes_root_and_child_browsers_before_returning(harness, 
             await asyncio.wait_for(owner, 5)
         assert len(item.host.sessions) == 2
         assert all(session.closed and session.close_calls == 1 for session in item.host.sessions)
-        assert not item.runtime.conversations._conversations
-        assert not item.runtime.conversations._leases
-        assert not item.browser._resource_owners and not item.browser._agent_bindings
+        conversation_id = harness.store.get_task_results(workflow.id)[0].conversation_id
+        assert await item.runtime.conversations.evict_conversation(conversation_id) is False
+        await assert_browsers_released(item, conversation_id)
     finally:
         if not owner.done():
             owner.cancel()
@@ -187,17 +193,25 @@ async def test_child_completion_waits_for_browser_cleanup(browsers):
     handle = await item.runtime.start(request(spawn(call_tool("hold_browser"), profile="child") + say("done")))
     await asyncio.wait_for(item.entered.wait(), 5)
     child_context, child_browser = item.seen[0]
+    records = []
+
+    async def follow():
+        async for record in handle.events():
+            records.append(record)
+
+    follower = asyncio.create_task(follow())
     child_browser.allow_close.clear()
     handle.cancel()
     try:
         await asyncio.wait_for(child_browser.closing.wait(), 5)
         assert item.runtime.get(handle.run_id) is not None
         assert not any(record.event.payload.type == "agent_completed" and
-                       record.event.agent_id == child_context.execution_id for record in handle._session.events.records)
-        assert not any(record.event.payload.type == "turn_end" for record in handle._session.events.records)
+                       record.event.agent_id == child_context.execution_id for record in records)
+        assert not any(record.event.payload.type == "turn_end" for record in records)
     finally:
         child_browser.allow_close.set()
         result = await asyncio.wait_for(handle.wait(), 5)
+        await asyncio.wait_for(follower, 5)
     assert result.status == "stopped" and child_browser.close_calls == 1
 
 
@@ -213,8 +227,7 @@ async def test_failed_child_browser_preparation_releases_binding(browsers, monke
     monkeypatch.setattr(item.browser.sessions, "prepare", prepare)
     handle = await item.runtime.start(request(spawn(say("child"), profile="child") + say("parent recovered")))
     assert (await handle.wait()).output == "parent recovered"
-    assert set(item.browser._agent_bindings) == {"conversation:browser-lifetime"}
-    assert set(item.browser._resource_owners) == {"conversation:browser-lifetime"}
+    assert await item.browser.get_conversation_binding("browser-lifetime") is not None
     children = [result for _, result in (await handle.wait()).executions if result.status == "error"]
     assert len(children) == 1 and children[0].error == "browser preparation failed"
 
@@ -240,7 +253,7 @@ async def test_forced_shutdown_waits_for_browser_cleanup_already_in_progress(bro
         # browser cleanup is already suspended, rather than while a tool runs.
         await asyncio.sleep(0.05)
         assert not shutdown.done()
-        assert not handle._session.completed
+        assert item.runtime.get(handle.run_id) is not None
         assert not session.closed
     finally:
         session.allow_close.set()

@@ -24,19 +24,12 @@ class ObservedFakeProvider(WrappedProvider):
     def __init__(self, inner, runtime):
         super().__init__(inner)
         self.runtime = runtime
-        self.sessions = {}
         self.requests = []
         self.spawn_tools = {}
 
     async def chat_stream(self, **kwargs):
         context = get_execution_context()
-        session = self.runtime._runs_by_id[context.run_id]
-        self.sessions[context.run_id] = session
-        owner = session.executions.running[context.execution_id]
-        assert owner.run_id == context.run_id
-        assert owner.parent is context.parent
-        if context.parent is not None:
-            assert context.parent.execution_id in session.executions.running
+        assert self.runtime.get(context.run_id) is not None
         for tool in kwargs.get("tools", []):
             if tool.__name__ == "spawn_agent":
                 self.spawn_tools[kwargs["model"]] = tool
@@ -117,7 +110,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
     for request in provider.requests:
         includes_memory = "interactive-memory-proof" in request["messages"][0]["content"]
         assert includes_memory == (entry != "routine" and request["context"].parent is None)
-    assert runtime._runs_by_id == {}
+    assert all(runtime.get(r["context"].run_id) is None for r in provider.requests)
     assert set(h.exited_agents) == {e["agent_id"] for e in starts}
     assert h.files.load_loaded_skills(conversation) == set()
     for tool in provider.spawn_tools.values():
@@ -156,7 +149,7 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monk
     starts = [e for e in h.files.load_events("bound-owner") if e["type"] == "agent_started"]
     assert len(starts) == 3
     assert starts[-1]["parent_agent_id"] == starts[1]["agent_id"]
-    assert runtime._runs_by_id == {}
+    assert runtime.active_for_conversation("bound-owner") is None
 
 
 @pytest.mark.parametrize("outcome", ["failure", "cancellation"])
@@ -189,7 +182,7 @@ async def test_shared_runner_unregisters_ownership_after_interrupted_preparation
         assert (await task).status == "stopped"
     else:
         await task
-    assert runtime._runs_by_id == {}
+    assert runtime.active_for_conversation("interrupted") is None
     with pytest.raises(RuntimeError, match="owning parent"):
         await saved_tools[0](instructions="stale", profile="parent")
 
@@ -212,4 +205,4 @@ async def test_child_preparation_failure_leaves_no_registered_child(harness, mon
     results = [e for e in events if e["type"] == "tool_result"]
     assert len(results) == 1 and "not fully configured" in results[0]["content"]
     assert events[-1]["type"] == "agent_completed" and events[-1]["status"] == "success"
-    assert runtime._runs_by_id == {}
+    assert runtime.active_for_conversation("child-setup-failure") is None

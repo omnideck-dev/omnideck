@@ -29,7 +29,7 @@ class _FakeContext(EventEmitterStub):
         super().__init__()
         self.pages: list[_FakePage] = []
         self.browser = MagicMock()
-        self._closed = False
+        self.closed = False
 
     async def new_page(self) -> _FakePage:
         page = _FakePage()
@@ -41,7 +41,7 @@ class _FakeContext(EventEmitterStub):
         return {"cookies": [], "origins": []}
 
     async def close(self) -> None:
-        self._closed = True
+        self.closed = True
 
     async def set_extra_http_headers(self, headers: dict[str, str]) -> None:
         pass
@@ -131,7 +131,7 @@ async def test_release_closes_session_and_discards_initializer() -> None:
     await pool.release("agent-one")
     await pool.release("unused")
 
-    assert context._closed is True
+    assert context.closed is True
     assert await pool.get("agent-one") is None
     await pool.get_or_create("unused")
     discarded.assert_not_awaited()
@@ -152,7 +152,7 @@ async def test_replace_keeps_key_and_closes_previous_session() -> None:
     )
 
     assert result is replacement
-    assert previous_context._closed is True
+    assert previous_context.closed is True
     assert len(replacement.tabs()) == 1
     assert host.create_session.await_count == 2
 

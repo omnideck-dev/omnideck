@@ -79,26 +79,23 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
             provider = provider_adapter("openai_compat")(proxy_socket=added["socket"])
             pid = broker_pid(added["socket"])
             messages = [{"role": "user", "content": "Hello"}]
-            try:
-                before = await provider.chat(model="local", messages=messages)
-                assert before.message.content == "Before reconnect"
-                await rpc(
-                    "reconnect", {"id": entry.slug, "kind": "model_provider", "auth_blob": {"api_key": "new-local-key"}}
-                )
-                assert broker_pid(added["socket"]) == pid
-                # Reuse the same SDK client after the live credential update.
-                chunks = [chunk async for chunk in provider.chat_stream(model="local", messages=messages)]
-                assert (
-                    "".join(chunk.content or "" for chunk in chunks if isinstance(chunk, ChatDelta))
-                    == "After reconnect"
-                )
-                assert isinstance(chunks[-1], ChatResponse)
-                assert chunks[-1].message.content == "After reconnect"
-                assert [auth for auth, _ in seen] == ["Bearer old-local-key", "Bearer new-local-key"]
-                assert all(body["messages"] == messages for _, body in seen)
-                assert (await rpc("list", {"kind": "integration"}))["connections"] == []
-                providers = (await rpc("list", {"kind": "model_provider"}))["connections"]
-                assert [record["id"] for record in providers] == [entry.slug]
-                assert not providers[0].get("operation_grants")
-            finally:
-                await provider._client.close()
+            before = await provider.chat(model="local", messages=messages)
+            assert before.message.content == "Before reconnect"
+            await rpc(
+                "reconnect", {"id": entry.slug, "kind": "model_provider", "auth_blob": {"api_key": "new-local-key"}}
+            )
+            assert broker_pid(added["socket"]) == pid
+            # Reuse the same SDK client after the live credential update.
+            chunks = [chunk async for chunk in provider.chat_stream(model="local", messages=messages)]
+            assert (
+                "".join(chunk.content or "" for chunk in chunks if isinstance(chunk, ChatDelta))
+                == "After reconnect"
+            )
+            assert isinstance(chunks[-1], ChatResponse)
+            assert chunks[-1].message.content == "After reconnect"
+            assert [auth for auth, _ in seen] == ["Bearer old-local-key", "Bearer new-local-key"]
+            assert all(body["messages"] == messages for _, body in seen)
+            assert (await rpc("list", {"kind": "integration"}))["connections"] == []
+            providers = (await rpc("list", {"kind": "model_provider"}))["connections"]
+            assert [record["id"] for record in providers] == [entry.slug]
+            assert not providers[0].get("operation_grants")

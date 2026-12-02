@@ -14,6 +14,7 @@ class _Context(EventEmitterStub):
         self.set_extra_http_headers = AsyncMock()
         self.add_init_script = AsyncMock()
         self.close = AsyncMock()
+        self.storage_state = AsyncMock(return_value={"cookies": [], "origins": []})
 
 
 def _host(context: _Context) -> tuple[BrowserHost, MagicMock, MagicMock]:
@@ -40,7 +41,7 @@ async def test_host_creates_isolated_session_from_supplied_state() -> None:
 
     session = await host.create_session(storage_state=state)
 
-    assert session._context is context
+    assert await session.capture_storage_state() is context.storage_state.return_value
     browser.new_context.assert_awaited_once_with(
         no_viewport=True,
         locale="en-US",

@@ -45,7 +45,7 @@ class FakeGoogle:
     failures: dict[tuple[str, str], tuple[int, dict[str, Any]]] = field(default_factory=dict)
     calls: list[Call] = field(default_factory=list)
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1))
-    _uploads: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
+    uploads: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
 
     def calls_to(self, method: str, path: str) -> list[Call]:
         return [call for call in self.calls if call.method == method and call.path == path]
@@ -133,12 +133,12 @@ def _app(fake: FakeGoogle) -> web.Application:
     async def upload_start(request: web.Request) -> web.Response:
         token = fake.next_id("upload")
         metadata = await _optional_json(request)
-        fake._uploads[token] = (request.match_info.get("file_id", ""), metadata)
+        fake.uploads[token] = (request.match_info.get("file_id", ""), metadata)
         location = str(request.url.with_path(f"/upload-session/{token}").with_query({}))
         return web.Response(status=200, headers={"Location": location})
 
     async def upload_finish(request: web.Request) -> web.Response:
-        file_id, metadata = fake._uploads.pop(request.match_info["token"])
+        file_id, metadata = fake.uploads.pop(request.match_info["token"])
         file_id = file_id or fake.next_id("file")
         resource = {**fake.drive_files.get(file_id, {}), "id": file_id, **metadata}
         fake.drive_files[file_id] = resource

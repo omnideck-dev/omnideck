@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from playwright.async_api import Error as PlaywrightError
 
-from browser import Browser, Tab
+from browser import Browser
 from tests.unit.browser.fake_devtools import FakeDevToolsContext
 from settings import BrowserToolsConfig
 
@@ -69,7 +69,7 @@ class _FakeBrowserContext:
 
 
 async def _challenge_after_selection(page: _FakePage):
-    tab = Tab(1, page, config=BrowserToolsConfig())  # type: ignore[arg-type]
+    tab = Browser(_FakeBrowserContext(page), config=BrowserToolsConfig()).get_tab(1)  # type: ignore[arg-type]
     await tab.document()
     return tab.challenge
 

@@ -19,9 +19,11 @@ class WorkingRunner:
         self.read_before_end = False
         self.outcome = outcome
         self.runs = 0
+        self.session = None
 
     async def run(self, request, session):
         self.runs += 1
+        self.session = session
         self.started.set()
         await self.release.wait()
         if self.read_before_end:
@@ -36,8 +38,8 @@ def request(message="hello", attachments=None):
     return AgentRunRequest("chat", message, attachments, "assistant")
 
 
-def payloads(handle, kind):
-    return [record.event.payload for record in handle._session.events.records if record.event.payload.type == kind]
+def payloads(runner, kind):
+    return [record.event.payload for record in runner.session.events.records if record.event.payload.type == kind]
 
 
 async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_works(stores):
@@ -50,14 +52,14 @@ async def test_send_starts_a_run_when_the_agent_is_idle_and_queues_while_it_work
         assert isinstance(queued, QueuedMessage)
         assert queued.run_id == handle.run_id
         assert runner.runs == 1
-        (event,) = payloads(handle, "nudge_queued")
+        (event,) = payloads(runner, "nudge_queued")
         assert (event.nudge_id, event.content, event.context) == (queued.nudge_id, "also check the weather", [])
         runner.read_before_end = True
         runner.release.set()
         await handle.wait()
-        read = [p for p in payloads(handle, "user_message") if p.nudge_id == queued.nudge_id]
+        read = [p for p in payloads(runner, "user_message") if p.nudge_id == queued.nudge_id]
         assert len(read) == 1 and read[0].is_nudge
-        assert payloads(handle, "nudge_removed") == []
+        assert payloads(runner, "nudge_removed") == []
     finally:
         runner.release.set()
         await runtime.close()
@@ -67,12 +69,12 @@ async def test_send_with_files_while_the_agent_works_is_refused(stores):
     runner = WorkingRunner()
     runtime = make_runtime(runner, stores)
     try:
-        handle = await runtime.send(request())
+        await runtime.send(request())
         await runner.started.wait()
         files = [RunAttachment(base64_encoded="aGk=", content_type="text/plain", filename="a.txt")]
         with pytest.raises(AttachmentsWhileRunningError, match="Files can be sent after the agent finishes."):
             await runtime.send(request("see attached", files))
-        assert payloads(handle, "nudge_queued") == []
+        assert payloads(runner, "nudge_queued") == []
     finally:
         runner.release.set()
         await runtime.close()
@@ -88,13 +90,13 @@ async def test_remove_nudge_works_before_the_agent_reads_it_and_fails_after(stor
         kept = await runtime.send(request("keep this"))
         assert handle.remove_nudge(removed.nudge_id)
         assert not handle.remove_nudge(removed.nudge_id)
-        (event,) = payloads(handle, "nudge_removed")
+        (event,) = payloads(runner, "nudge_removed")
         assert (event.nudge_id, event.reason) == (removed.nudge_id, "removed")
         runner.read_before_end = True
         runner.release.set()
         await handle.wait()
         assert not handle.remove_nudge(kept.nudge_id)
-        assert [p.content for p in payloads(handle, "user_message")] == ["keep this"]
+        assert [p.content for p in payloads(runner, "user_message")] == ["keep this"]
     finally:
         runner.release.set()
         await runtime.close()
@@ -115,9 +117,9 @@ async def test_run_end_returns_every_unread_message(ending, stores):
             runner.release.set()
         result = await handle.wait()
         assert result.status == ("stopped" if ending == "stop" else "error")
-        returned = payloads(handle, "nudge_removed")
+        returned = payloads(runner, "nudge_removed")
         assert [(p.nudge_id, p.reason) for p in returned] == [(first.nudge_id, "returned"), (second.nudge_id, "returned")]
-        types = [record.event.payload.type for record in handle._session.events.records]
+        types = [record.event.payload.type for record in runner.session.events.records]
         assert types[-1] == "turn_end"
     finally:
         runner.release.set()
@@ -179,13 +181,13 @@ async def test_queued_message_keeps_its_model_text(stores):
     runner = WorkingRunner()
     runtime = make_runtime(runner, stores)
     try:
-        handle = await runtime.send(request())
+        await runtime.send(request())
         await runner.started.wait()
         queued = await runtime.send(AgentRunRequest(
             "chat", "Saturday", None, "assistant", model_text="[Answers to your goal questions]",
         ))
         assert isinstance(queued, QueuedMessage)
-        control = handle._session.root_context.control
+        control = runner.session.root_context.control
         assert control.model_texts[queued.nudge_id] == "[Answers to your goal questions]"
         assert [message.content for message in control.nudges] == ["Saturday"]
     finally:

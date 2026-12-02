@@ -81,11 +81,11 @@ class FakeProvider:
 
     def __init__(self, turns: list[ChatResponse | list[ChatDelta | ChatResponse]]) -> None:
         self._turns = list(turns)
-        self._call_count = 0
+        self.call_count = 0
 
     async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
-        turn = self._turns[self._call_count]
-        self._call_count += 1
+        turn = self._turns[self.call_count]
+        self.call_count += 1
         if isinstance(turn, list):
             for item in turn:
                 yield item
@@ -93,8 +93,8 @@ class FakeProvider:
             yield turn
 
     async def chat(self, **kwargs: Any) -> ChatResponse:
-        turn = self._turns[self._call_count]
-        self._call_count += 1
+        turn = self._turns[self.call_count]
+        self.call_count += 1
         if isinstance(turn, list):
             # Return the ChatResponse from the list
             return next(item for item in turn if isinstance(item, ChatResponse))
@@ -857,7 +857,7 @@ async def test_tool_failure_does_not_republish_completed_iteration(published_spy
 async def test_nudge_during_final_response_is_delivered_before_execution_finishes():
     class LateReplyProvider(FakeProvider):
         async def chat_stream(self, **kwargs):
-            if self._call_count == 0:
+            if self.call_count == 0:
                 inputs["context"].control.nudge("Insurance: Aetna Dental PPO")
             else:
                 assert any("Insurance: Aetna Dental PPO" in str(message) for message in kwargs["messages"])
@@ -871,7 +871,7 @@ async def test_nudge_during_final_response_is_delivered_before_execution_finishe
         history=history, agent=_make_agent(), **inputs,
     )
     assert result.output == "I have your plan"
-    assert provider._call_count == 2
+    assert provider.call_count == 2
     assert inputs["context"].control.nudges == []
     with pytest.raises(ValueError, match="finished"):
         inputs["context"].control.nudge("Too late")

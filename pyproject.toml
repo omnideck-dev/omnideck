@@ -71,12 +71,16 @@ select = [
     "F82",
     # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
     "B",
+    "SLF001",
 ]
 ignore = [
     # These require contextual judgment and produce noise in this codebase.
     "B904",
     "B905",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"browser/_core/_host.py" = ["SLF001"]
 
 [tool.importlinter]
 root_packages = [
