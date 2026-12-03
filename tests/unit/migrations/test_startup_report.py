@@ -1,12 +1,10 @@
 """The startup contract exposes a failed step, never saved data or credentials."""
 
 import json
-import os
 
 import pytest
 
-from migrations import bootstrap
-from tests.unit.migrations.support import MIGRATION_NAMES, mark_applied
+from tests.unit.migrations.support import MIGRATION_NAMES, mark_applied, run_bootstrap
 
 PREFIX = "OMNIDECK_STARTUP "
 
@@ -16,8 +14,7 @@ def events(capsys):
 
 
 def _bootstrap(tmp_path):
-    uid, gid = os.getuid(), os.getgid()
-    bootstrap(tmp_path / "state", tmp_path / "vault", app_uid=uid, app_gid=gid, broker_uid=uid, broker_gid=gid)
+    run_bootstrap(tmp_path / "state", tmp_path / "vault")
 
 
 def _applied(tmp_path):

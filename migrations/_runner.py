@@ -64,12 +64,6 @@ def run_migrations(state_dir: Path, vault_dir: Path) -> None:
     input; broker IDs are namespaced in the existing app ledger. Invalid history
     aborts before any migration runs. The lock covers import and execution.
     """
-    state_dir = Path(state_dir)
-    if not state_dir.is_dir():
-        return
-    vault_dir = Path(vault_dir)
-    if vault_dir.resolve() == state_dir.resolve():
-        raise ValueError("Vault and application state must be separate directories")
     with (state_dir / ".migrations.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         applied = _load_applied(state_dir)

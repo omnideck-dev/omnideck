@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-from migrations import run_migrations
+from migrations import bootstrap
 
 MIGRATION_NAMES = (
     "001_task_agent_to_profile",
@@ -35,18 +36,18 @@ def mark_applied(state_dir: Path, names: set[str] | frozenset[str] | tuple[str, 
     (state_dir / LEDGER).write_text(json.dumps(sorted(names)), encoding="utf-8")
 
 
+def run_bootstrap(state_dir: Path, vault_dir: Path) -> None:
+    uid, gid = os.getuid(), os.getgid()
+    bootstrap(state_dir, vault_dir, app_uid=uid, app_gid=gid, broker_uid=uid, broker_gid=gid)
+
+
 def run_migration(name: str, state_dir: Path) -> None:
     """Run only ``name`` against ``state_dir`` and leave no ledger behind."""
     assert name in MIGRATION_NAMES
-    state_dir = Path(state_dir)
-    if not state_dir.is_dir():
-        run_migrations(state_dir, state_dir.parent / f"{state_dir.name}-vault")
-        return
     vault_dir = state_dir.parent / f"{state_dir.name}-vault"
-    vault_dir.mkdir(exist_ok=True)
     mark_applied(state_dir, tuple(n for n in MIGRATION_NAMES if n != name))
     try:
-        run_migrations(state_dir, vault_dir)
+        run_bootstrap(state_dir, vault_dir)
     finally:
         (state_dir / LEDGER).unlink(missing_ok=True)
         (state_dir / ".migrations.lock").unlink(missing_ok=True)

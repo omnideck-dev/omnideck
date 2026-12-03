@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from migrations import bootstrap, run_migrations
-from tests.unit.migrations.support import MIGRATION_NAMES
+from migrations import bootstrap
+from tests.unit.migrations.support import MIGRATION_NAMES, run_bootstrap
 
 pytestmark = pytest.mark.unit
 
@@ -52,9 +52,9 @@ def test_concurrent_startup_attempts_do_not_execute_the_same_step_twice(tmp_path
     os.mkfifo(settings)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(run_migrations, tmp_path, vault)
+        first = pool.submit(run_bootstrap, tmp_path, vault)
         with _open_reader_pipe(settings) as blocked_reader:
-            second = pool.submit(run_migrations, tmp_path, vault)
+            second = pool.submit(run_bootstrap, tmp_path, vault)
             blocked_reader.write(json.dumps({"software_updates_automatic": True, "software_updates_notify": True}))
         first.result(timeout=5)
         second.result(timeout=5)
@@ -72,12 +72,12 @@ def test_interrupted_history_import_never_executes_old_steps(tmp_path, ran):
     tmp_path.chmod(0o555)
     try:
         with pytest.raises(OSError):
-            run_migrations(tmp_path, vault)
+            run_bootstrap(tmp_path, vault)
     finally:
         tmp_path.chmod(0o755)
     assert ran == []
     assert _load_applied(tmp_path) == _all_but("014_software_updates_setting")
-    run_migrations(tmp_path, vault)
+    run_bootstrap(tmp_path, vault)
     assert ran == ["014_software_updates_setting"]
     assert _load_applied(tmp_path) == set(MIGRATION_NAMES) | {"broker:old_broker"}
 
@@ -91,9 +91,9 @@ def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path, ran):
     _save_applied(vault, {"001_operation_grants", "unknown_old_broker_step"})
     old_vault_bytes = (vault / ".migrations.json").read_bytes()
 
-    run_migrations(tmp_path, vault)
+    run_bootstrap(tmp_path, vault)
     snapshot = (tmp_path / ".migrations.json").read_bytes()
-    run_migrations(tmp_path, vault)
+    run_bootstrap(tmp_path, vault)
     assert ran == ["016_connection_tool_categories", "016_connection_tool_categories_cleanup"]
     assert (tmp_path / ".migrations.json").read_bytes() == snapshot
     assert (vault / ".migrations.json").read_bytes() == old_vault_bytes
@@ -108,7 +108,7 @@ def test_corrupt_history_never_runs_any_migration(tmp_path, ran, store, raw):
     path = (tmp_path if store == "app" else vault) / ".migrations.json"
     path.write_text(raw)
     with pytest.raises(ValueError):
-        run_migrations(tmp_path, vault)
+        run_bootstrap(tmp_path, vault)
     assert ran == []
     assert path.read_text() == raw
 
@@ -122,11 +122,11 @@ def test_failed_cross_store_step_preserves_import_and_retries_only_pending(tmp_p
     _break_vault(vault)
 
     with pytest.raises(ValueError, match="Cannot migrate connection metadata"):
-        run_migrations(tmp_path, vault)
+        run_bootstrap(tmp_path, vault)
     assert _load_applied(tmp_path) == _all_but("broker:001_operation_grants") | {"broker:old_broker"}
     (vault / "creds" / "broken.meta").unlink()
-    run_migrations(tmp_path, vault)
-    run_migrations(tmp_path, vault)
+    run_bootstrap(tmp_path, vault)
+    run_bootstrap(tmp_path, vault)
     assert ran == [*pending, "broker:001_operation_grants"]
     assert _load_applied(tmp_path) == set(MIGRATION_NAMES) | {"broker:old_broker"}
 
@@ -151,13 +151,13 @@ def test_real_vault_then_category_migration_without_running_broker(tmp_path):
     skills = tmp_path / "skills"
     skills.mkdir()
     (skills / "mail.json").write_text('{"tool_categories":["email","memory"]}')
-    run_migrations(tmp_path, tmp_path / "vault")
+    run_bootstrap(tmp_path, tmp_path / "vault")
     assert json.loads((creds / "work.meta").read_text())["version"] == 3
     assert json.loads((skills / "mail.json").read_text())["tool_categories"] == ["integration:work", "memory"]
     assert (creds / "work.enc").read_bytes() == b"ciphertext sentinel"
     assert (vault / ".master-key").read_bytes() == b"key sentinel"
     snapshot = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()}
-    run_migrations(tmp_path, tmp_path / "vault")
+    run_bootstrap(tmp_path, tmp_path / "vault")
     assert snapshot == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()}
 
 

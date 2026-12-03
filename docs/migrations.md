@@ -142,7 +142,7 @@ recipients select their own integrations. Fresh default skills grant only built-
 
 ```
 migrations/
-  __init__.py                         # re-exports run_migrations
+  __init__.py                         # re-exports bootstrap
   __main__.py                         # root bootstrap + store ownership
   _runner.py                          # one registry, history import + applier
   _001_task_agent_to_profile.py       # example: field rename

@@ -45,11 +45,6 @@ def run_migration_plan(
     migrations: Sequence[tuple[str, Callable[[Path], None]]],
 ) -> None:
     """Run all pending migrations against the state directory."""
-    state_dir = Path(state_dir)
-    if not state_dir.is_dir():
-        logger.debug("State directory %s does not exist, skipping migrations", state_dir)
-        return
-
     applied = _load_applied(state_dir)
     pending = [(name, fn) for name, fn in migrations if name not in applied]
 
