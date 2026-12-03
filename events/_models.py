@@ -18,12 +18,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, Field, SerializeAsAny, field_validator
+from pydantic import BaseModel, Field, SerializeAsAny
 
-from ._payload import EventPayload, payload_class
+from ._payload import EventPayload
 
 APP_TEXT_PREFIX = "[System notice]"
 
@@ -442,7 +441,7 @@ class AgentEvent(BaseModel):
     and ordering.
 
     Attributes:
-        payload: The typed event payload, chosen by its ``type``.
+        payload: The typed event payload.
         id: Stable identifier assigned at construction. Used as the
             event's primary key in the persisted log and as the
             referent for compaction's kept_from_id / kept_to_id.
@@ -462,13 +461,6 @@ class AgentEvent(BaseModel):
     agent_id: str | None = None
     depth: int | None = None
     model_text: str | None = None
-
-    @field_validator("payload", mode="before")
-    @classmethod
-    def _typed_payload(cls, value: Any) -> Any:
-        if isinstance(value, Mapping):
-            return payload_class(value.get("type")).model_validate(value)
-        return value
 
     def to_flat_dict(self, conversation_id: str) -> dict:
         """Render the event as the flat dict shape persisted to events.jsonl.

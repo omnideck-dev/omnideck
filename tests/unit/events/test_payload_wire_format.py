@@ -158,15 +158,3 @@ def test_model_text_wire_format_is_unchanged() -> None:
 def test_every_payload_type_is_covered() -> None:
     expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
     assert set(expected) == set(_all_wire())
-
-
-@pytest.mark.parametrize("name", sorted(PAYLOADS))
-def test_loaded_event_keeps_its_payload_class(name: str) -> None:
-    event = _event(PAYLOADS[name])
-    for loaded in (
-        AgentEvent.model_validate(event.model_dump()),
-        AgentEvent.model_validate_json(event.model_dump_json()),
-        AgentEvent.model_validate(event.model_dump(mode="json", exclude_none=True, exclude_defaults=True)),
-    ):
-        assert type(loaded.payload) is type(event.payload)
-        assert loaded == event
