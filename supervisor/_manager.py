@@ -54,7 +54,7 @@ from supervisor._mcp_refresh import refresh_mcp_authorization
 from supervisor._google_refresh import refresh_google_authorization
 from supervisor._spawn import BrokerHandle, BrokerSpawnError, connection_fields, spawn_broker
 from supervisor._store import delete_connection, read_raw_meta, read_secrets, write_meta, write_secrets
-from supervisor._types import ConnectionMeta, HostPath, IntegrationConnectionMeta, ModelProviderConnectionMeta, connection_meta_from_dict
+from supervisor._types import ConnectionMeta, IntegrationConnectionMeta, ModelProviderConnectionMeta, connection_meta_from_dict
 
 ConnectionKind = Literal["integration", "model_provider"]
 
@@ -94,7 +94,7 @@ class BrokerManager:
         *,
         vault_dir: Path,
         sockets_dir: Path,
-        host_paths: dict[str, HostPath],
+        host_paths: dict[str, Path],
         master_key: bytes,
         catalog: dict[str, CatalogEntry],
         registry: Registry,

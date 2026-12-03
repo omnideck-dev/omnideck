@@ -138,17 +138,9 @@ class AppSockHandler:
             raise RpcError("UNAVAILABLE", f"integration {connection_id!r} is not running")
         if record.broker is None:
             raise RpcError("UNAVAILABLE", f"integration {connection_id!r} has no broker")
-        result: dict[str, Any] = {
-            "id": record.meta.id,
-            "socket": str(record.broker.socket_path),
-            "kind": record.meta.kind,
-        }
+        result = {"socket": str(record.broker.socket_path)}
         if record.driver_id in {"remote.mcp", "native.google_workspace"}:
             result["authorization_generation"] = record.authorization_generation
-        if isinstance(record.meta, IntegrationConnectionMeta):
-            result["operation_grants"] = sorted(record.meta.agent_operation_grants)
-            result["available_operation_ids"] = sorted(record.available_operations)
-            result["operations"] = _operations(record)
         return result
 
     async def _update(self, args: dict[str, Any]) -> dict[str, Any]:

@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestServer
 from integrations import SupervisorError
 from tests.catalog_entries import STANDARD_INTEGRATIONS
 from tests.integration.fake_google import GOOGLE_TOKEN_URI, redirect_google
-from tests.integration.supervisor.support import ask, broker_pid, running
+from tests.integration.supervisor.support import ask, broker_pid, connection, running
 
 SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 
@@ -138,7 +138,7 @@ async def test_supervisor_rotates_vault_and_keeps_live_access_only_broker(tmp_pa
             assert sum(result["renewed"] for result in renewals) == 1
             assert len(requests) == 3
             assert [r["refresh_token"] for r in requests] == ["refresh-0", "refresh-1", "refresh-2"]
-            assert (await ask(sup, "resolve", id="google_workspace"))["operation_grants"] == ["email.messages.send"]
+            assert (await connection(sup, "google_workspace"))["operation_grants"] == ["email.messages.send"]
         async with google_supervisor(tmp_path) as sup:
             await ask(sup, "resolve", id="google_workspace")
             assert len(requests) == 3

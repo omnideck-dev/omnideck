@@ -37,8 +37,9 @@ async def response_server(body, encoding, *, chunk_size=4096, status=200):
     app = web.Application()
     app.router.add_route("*", "/mcp", handle)
     async with TestServer(app) as server:
-        async with mcp_http_client() as client:
-            yield client, str(server.make_url("/mcp"))
+        endpoint = str(server.make_url("/mcp"))
+        async with mcp_http_client(auth=httpx2.Auth(), endpoint=endpoint, background=False) as client:
+            yield client, endpoint
 
 
 @pytest.mark.parametrize("encoding,compress", [("gzip", gzip.compress), ("deflate", zlib.compress)])
@@ -116,12 +117,14 @@ async def test_gzip_event_is_delivered_before_stream_finishes():
 
     app = web.Application()
     app.router.add_get("/mcp", handle)
-    async with TestServer(app) as server, mcp_http_client() as client:
-        try:
-            async with asyncio.timeout(2), client.stream("GET", str(server.make_url("/mcp"))) as response:
-                assert await anext(response.aiter_lines()) == "data: first"
-        finally:
-            release.set()
+    async with TestServer(app) as server:
+        endpoint = str(server.make_url("/mcp"))
+        async with mcp_http_client(auth=httpx2.Auth(), endpoint=endpoint, background=False) as client:
+            try:
+                async with asyncio.timeout(2), client.stream("GET", endpoint) as response:
+                    assert await anext(response.aiter_lines()) == "data: first"
+            finally:
+                release.set()
 
 
 async def test_decoder_bounds_each_output_allocation():

@@ -11,12 +11,6 @@ Env overrides (all optional)::
     SUPERVISOR_SOCKETS_DIR      default /run/cvault                  (tmpfs)
     SUPERVISOR_DOWNLOADS_DIR    default /home/omnideck/downloads     (downloads)
 
-The downloads dir is the shared "downloads" host-path role — agent-initiated
-retrievals (browser saves, email attachments) land here. It's threaded into
-the supervisor as a :class:`HostPath` registry entry, not a hardcoded
-parameter, so future broker kinds that want their own shared dirs can opt
-in via the catalog without touching this entry point.
-
 Exit codes: 0 on clean shutdown, 1 on startup failure.
 """
 
@@ -32,7 +26,6 @@ from pathlib import Path
 from broker_runtime import PROCESS_UMASK, disable_core_dumps
 from integration_catalog import CatalogEntry, enabled_integrations, model_provider_catalog
 from supervisor._lifecycle import Supervisor
-from supervisor._types import HostPath
 
 # Owner-only by default for everything this process creates. Specific call
 # sites still set explicit modes (e.g. 0o660 sockets), but anything created
@@ -53,20 +46,12 @@ _DEFAULT_SOCKETS_DIR = "/run/cvault"
 _DEFAULT_DOWNLOADS_DIR = "/home/omnideck/downloads"
 
 
-def _build_host_paths() -> dict[str, HostPath]:
+def _build_host_paths() -> dict[str, Path]:
     """Construct the production host-path registry from defaults + env overrides."""
     downloads_dir = Path(
         os.environ.get("SUPERVISOR_DOWNLOADS_DIR", _DEFAULT_DOWNLOADS_DIR),
     )
-    return {
-        "downloads": HostPath(
-            path=downloads_dir,
-            description="agent-retrieved files (browser saves, email attachments)",
-            owner="omnideck",
-            group="broker",
-            mode=0o3770,
-        ),
-    }
+    return {"downloads": downloads_dir}
 
 
 def _build_catalog() -> dict[str, CatalogEntry]:

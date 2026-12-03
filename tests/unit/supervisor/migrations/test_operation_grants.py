@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from supervisor import migrate
 
 EMAIL_READ = {

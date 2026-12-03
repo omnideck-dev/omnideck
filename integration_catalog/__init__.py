@@ -9,13 +9,12 @@ from ._catalog_types import IntegrationCatalogEntry
 from ._catalog_validation import validate_catalog
 from ._defaults import enabled_integrations
 from ._model_provider_catalog import ModelProviderCatalogEntry, model_provider_catalog
-from ._operations import OPERATIONS_BY_GROUP, OperationGrants, is_native_operation, operation_descriptors
+from ._operations import OperationGrants, is_native_operation, operation_descriptors
 
 __all__ = [
     "CatalogEntry",
     "IntegrationCatalogEntry",
     "ModelProviderCatalogEntry",
-    "OPERATIONS_BY_GROUP",
     "OperationGrants",
     "enabled_integrations",
     "is_native_operation",

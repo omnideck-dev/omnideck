@@ -5,8 +5,8 @@ from dataclasses import replace
 import pytest
 
 from integrations import SupervisorError, call_supervisor
-from supervisor import Supervisor
 from tests.catalog_entries import EVERY_INTEGRATION
+from tests.local_supervisor import LocalSupervisor
 
 TEST = EVERY_INTEGRATION["test"]
 CATALOG = {
@@ -18,10 +18,7 @@ CATALOG = {
 
 @pytest.fixture
 async def supervisor(tmp_path):
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets", host_paths={}, catalog=CATALOG,
-    )
+    sup = LocalSupervisor(tmp_path, CATALOG)
     await sup.start()
     try:
         yield sup

@@ -1,35 +1,15 @@
-"""Pydantic models for brokered-connection metadata and host paths."""
+"""Pydantic models for brokered-connection metadata."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, field_serializer, field_validator
 
 from integration_catalog import OperationGrants
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
-
-
-@dataclass(frozen=True)
-class HostPath:
-    """A directory the supervisor will hand out to brokers that bind its role.
-
-    The fields together record both the location and the permission posture
-    the directory is supposed to have. ``container/entrypoint.sh`` is what
-    actually enforces the posture (it runs as root before any process drops
-    privilege); the values here are the canonical record of what the
-    entrypoint should set, so changes happen in lockstep.
-    """
-
-    path: Path
-    description: str
-    owner: str
-    group: str
-    mode: int
 
 
 class BrokeredConnectionMeta(BaseModel):

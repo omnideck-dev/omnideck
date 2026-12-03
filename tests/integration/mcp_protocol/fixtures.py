@@ -5,6 +5,7 @@ import hashlib
 import html
 from contextlib import asynccontextmanager
 from urllib.parse import urlencode
+import httpx2
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
@@ -137,6 +138,15 @@ async def authorization_server():
         state["origin"] = str(server.make_url("/")).rstrip("/")
         state["endpoint"] = state["origin"] + "/mcp"
         yield state
+
+
+class BearerAuth(httpx2.Auth):
+    def __init__(self, token):
+        self.token = token
+
+    def auth_flow(self, request):
+        request.headers["Authorization"] = f"Bearer {self.token}"
+        yield request
 
 
 def mcp_broker(tmp_path, endpoint, *, token="", grants=()):

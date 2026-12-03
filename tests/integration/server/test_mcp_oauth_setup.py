@@ -9,11 +9,11 @@ import pytest
 from mcp.server import MCPServer
 
 from integrations import IntegrationService, call_supervisor
-from supervisor import Supervisor
 from tests.catalog_entries import EVERY_INTEGRATION
 
 from tests.integration.mcp_protocol.fixtures import authorization_server
 from tests.integration.mcp_protocol.test_sdk_transport import serve_sdk
+from tests.local_supervisor import LocalSupervisor
 from tests.unit.server.support import FakeSupervisor
 
 MCP = "/api/integrations/mcp"
@@ -40,11 +40,7 @@ def app(start_server, tmp_path_factory):
     async def start():
         # Short paths keep Unix socket names below the platform's length limit.
         root = tmp_path_factory.mktemp("mcp")
-        supervisor = Supervisor(
-            vault_dir=root / "vault", app_sock_path=root / "app.sock", sockets_dir=root / "s",
-            host_paths={},
-            catalog={"mcp": EVERY_INTEGRATION["mcp"]},
-        )
+        supervisor = LocalSupervisor(root, {"mcp": EVERY_INTEGRATION["mcp"]})
 
         async def ask(verb, args):
             return await call_supervisor(verb, args, app_sock_path=supervisor.app_sock_path)

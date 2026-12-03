@@ -12,7 +12,7 @@ import pytest
 from icalendar import Calendar as ICalendar
 from icalendar import Event as ICalendarEvent
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker
 from tests.integration.brokers.fake_caldav import FakeCalDav, fake_caldav
 from tests.integration.brokers.fake_google import google

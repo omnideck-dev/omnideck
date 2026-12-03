@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from integration_catalog import OPERATIONS_BY_GROUP, is_native_operation, operation_descriptors
+from integration_catalog import is_native_operation, operation_descriptors
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 
 
 def test_every_native_operation_has_display_metadata() -> None:

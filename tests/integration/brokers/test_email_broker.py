@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker, start_broker
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 

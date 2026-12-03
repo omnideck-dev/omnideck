@@ -10,10 +10,10 @@ from mcp.client.streamable_http import streamable_http_client
 
 from integrations import IntegrationError, IntegrationService, SupervisorError, call_supervisor
 from mcp_protocol import OAuthStorage, PersistentOAuthProvider, discover, mcp_http_client
-from supervisor import Supervisor
 from tests.catalog_entries import EVERY_INTEGRATION
 from tests.integration.broker_runtime.broker_process import rpc
-from tests.integration.mcp_protocol.fixtures import authorization_server as run_authorization_server
+from tests.integration.mcp_protocol.fixtures import BearerAuth, authorization_server as run_authorization_server
+from tests.local_supervisor import LocalSupervisor
 from tests.integration.mcp_protocol.test_sdk_oauth import provider_for
 
 SECRETS = ("fixture-access", "fixture-refresh", "rotated-refresh", "renewed")
@@ -43,7 +43,8 @@ async def signed_in_fields(state, scopes=""):
 
 
 async def discovered(state):
-    async with mcp_http_client(token=state["accepted_access"], resource_endpoint=state["endpoint"]) as http:
+    auth = BearerAuth(state["accepted_access"])
+    async with mcp_http_client(auth=auth, endpoint=state["endpoint"], background=False) as http:
         async with Client(streamable_http_client(state["endpoint"], http_client=http), cache=None) as client:
             return [operation.public_dict() for operation in await discover(client)]
 
@@ -57,10 +58,7 @@ def assert_vault_has_no_plaintext_secrets(vault_dir: Path):
 
 async def test_select_call_renew_restart_and_remove(oauth_state, tmp_path):
     state = oauth_state
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock", sockets_dir=tmp_path / "sockets",
-        host_paths={}, catalog={"mcp": EVERY_INTEGRATION["mcp"]},
-    )
+    sup = LocalSupervisor(tmp_path, {"mcp": EVERY_INTEGRATION["mcp"]})
     app_sock = sup.app_sock_path
 
     async def supervisor(verb, args):

@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP, model_provider_catalog
+from integration_catalog import model_provider_catalog
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from integrations import SupervisorError
 from tests.integration.supervisor.support import ask, broker_pid, broker_pids, call, connection, running, state_is, wait_for
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
@@ -67,7 +68,6 @@ async def test_add_then_call_broker_then_resolve_then_remove(supervisor, fake):
 
     resolved = await ask(supervisor, "resolve", id="icloud_personal")
     assert resolved["socket"] == str(broker_socket)
-    assert resolved["operation_grants"] == READ_EMAIL
 
     [listed] = (await ask(supervisor, "list"))["connections"]
     assert listed["id"] == "icloud_personal"

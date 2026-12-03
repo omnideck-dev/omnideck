@@ -10,6 +10,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from mcp_protocol import mcp_http_client, validated_address
+from tests.integration.mcp_protocol.fixtures import BearerAuth
 
 
 @pytest.mark.parametrize("url", ["ftp://example.com/mcp", "https://user:secret@example.com/mcp", "https://example.com/mcp#fragment"])
@@ -61,8 +62,9 @@ async def test_pinned_dns_preserves_host_and_resolves_once(monkeypatch):
         port = server.port
         resolver = AsyncMock(return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))])
         monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolver)
-        async with mcp_http_client() as client:
-            response = await client.get(f"http://service.example:{port}/mcp")
+        endpoint = f"http://service.example:{port}/mcp"
+        async with mcp_http_client(auth=httpx2.Auth(), endpoint=endpoint, background=False) as client:
+            response = await client.get(endpoint)
     assert response.status_code == 200
     assert seen == [f"service.example:{port}"]
     assert resolver.await_count == 1
@@ -83,16 +85,19 @@ async def test_redirect_does_not_forward_token():
     app.router.add_get("/mcp", redirect)
     app.router.add_get("/other", other)
     async with TestServer(app) as server:
-        async with mcp_http_client(token="fixture") as client:
+        endpoint = str(server.make_url("/mcp"))
+        async with mcp_http_client(auth=BearerAuth("fixture"), endpoint=endpoint, background=False) as client:
             with pytest.raises(ValueError, match="redirects are not supported"):
-                await client.get(str(server.make_url("/mcp")))
+                await client.get(endpoint)
     assert hits == []
 
 
 async def test_bearer_token_is_restricted_to_the_connected_origin(monkeypatch):
     resolver = AsyncMock()
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolver)
-    async with mcp_http_client(token="fixture", resource_endpoint="https://service.example/mcp") as client:
+    async with mcp_http_client(
+        auth=BearerAuth("fixture"), endpoint="https://service.example/mcp", background=False,
+    ) as client:
         with pytest.raises(ValueError, match="another origin"):
             await client.post("https://another.example/tools")
     resolver.assert_not_called()

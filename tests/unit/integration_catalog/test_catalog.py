@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP, IntegrationCatalogEntry, model_provider_catalog
-from tests.catalog_entries import EVERY_INTEGRATION
+from integration_catalog import IntegrationCatalogEntry, model_provider_catalog
+from tests.catalog_entries import EVERY_INTEGRATION, OPERATIONS_BY_GROUP
 from tests.catalog_entries import STANDARD_INTEGRATIONS as STANDARD
 
 
@@ -67,6 +67,6 @@ def test_unknown_or_missing_scopes_do_not_offer_google_operations(scopes) -> Non
 
 def test_optional_entries_are_not_standard() -> None:
     assert {"test", "slack", "mcp"}.isdisjoint(STANDARD)
-    assert EVERY_INTEGRATION["test"].resolve_operations() == OPERATIONS_BY_GROUP["test"]
+    assert EVERY_INTEGRATION["test"].resolve_operations() == {"test.value.get", "test.value.set"}
     assert EVERY_INTEGRATION["test"].driver_id == "test.fake"
     assert EVERY_INTEGRATION["slack"].driver_id == EVERY_INTEGRATION["mcp"].driver_id == "remote.mcp"

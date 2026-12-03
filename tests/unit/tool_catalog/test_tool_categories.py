@@ -14,7 +14,7 @@ import pytest
 
 from tool_schemas import SchemaTool, callable_to_json_schema
 from agents import AgentProfile
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from integrations import IntegrationConnection
 
 from tests.unit.tool_catalog.support import make_catalog

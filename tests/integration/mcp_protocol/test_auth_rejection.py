@@ -5,6 +5,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from mcp_protocol import MCPRequestError, mcp_http_client
+from tests.integration.mcp_protocol.fixtures import BearerAuth
 
 
 @pytest.mark.parametrize('method,status,challenge,renew', [
@@ -24,7 +25,7 @@ async def test_mcp_renewal_signal_requires_resource_post_rejection(method, statu
     app.router.add_route('*', '/mcp', handle)
     async with TestServer(app) as server:
         endpoint = str(server.make_url('/mcp'))
-        async with mcp_http_client(token='access', resource_endpoint=endpoint) as client:
+        async with mcp_http_client(auth=BearerAuth('access'), endpoint=endpoint, background=False) as client:
             if renew:
                 with pytest.raises(MCPRequestError) as error:
                     await client.request(method, endpoint)

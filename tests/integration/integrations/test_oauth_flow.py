@@ -15,10 +15,10 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from integrations import IntegrationAuthFailed, IntegrationError, IntegrationPermissionDenied, IntegrationService, call_supervisor
-from supervisor import Supervisor
 from tests.catalog_entries import STANDARD_INTEGRATIONS
 from tests.integration.fake_google import redirect_google
 from tests.integration.supervisor.support import broker_pid
+from tests.local_supervisor import LocalSupervisor
 
 READ = "https://www.googleapis.com/auth/gmail.readonly"
 MODIFY = "https://www.googleapis.com/auth/gmail.modify"
@@ -88,10 +88,7 @@ async def connections(supervisor):
 async def saved_connections(supervisor):
     """List what a second supervisor reloads from the same vault after the first one stops."""
     await supervisor.stop()
-    reloaded = Supervisor(
-        vault_dir=supervisor.vault_dir, app_sock_path=supervisor.app_sock_path,
-        sockets_dir=supervisor.sockets_dir, host_paths=supervisor.host_paths, catalog=supervisor.catalog,
-    )
+    reloaded = LocalSupervisor(supervisor.root, supervisor.catalog)
     await reloaded.start()
     try:
         return await connections(reloaded)

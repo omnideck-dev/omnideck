@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from integrations import IntegrationConnection, IntegrationService
 from tests.unit.integrations.fake_sockets import fake_integration_sockets, socket_dir
 from tools import connection_tools

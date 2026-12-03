@@ -11,15 +11,13 @@ from integrations import call_supervisor
 from conversations import ConversationFiles
 from routines import RoutineStore
 from skills import SkillStore
-from supervisor import Supervisor
 from settings import SettingsFile
 from integrations import ConnectionSnapshot, IntegrationConnectionCache, IntegrationService
 from providers import VisionModel
 from server import build_app
 
+from tests.local_supervisor import LocalSupervisor
 from tests.unit.server.support import HEADERS, StubProviders, app_config
-
-from .fixtures._host_paths import make_host_paths
 
 
 async def discover(integrations: IntegrationService) -> ConnectionSnapshot:
@@ -42,13 +40,7 @@ def integration_app(tmp_path_factory):
         home = root / "home"
         config = app_config(home, root / "vc")
         public_catalog = {key: entry for key, entry in catalog.items() if entry.kind == "integration"}
-        supervisor = Supervisor(
-            vault_dir=root / "vault",
-            app_sock_path=root / "app.sock",
-            sockets_dir=root / "s",
-            host_paths=make_host_paths(root),
-            catalog=catalog,
-        )
+        supervisor = LocalSupervisor(root, catalog)
 
         async def ask_supervisor(verb, args):
             return await call_supervisor(verb, args, app_sock_path=supervisor.app_sock_path)

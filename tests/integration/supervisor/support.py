@@ -15,8 +15,8 @@ from typing import Any
 from integration_catalog import CatalogEntry
 from integrations import call_supervisor
 from tests.catalog_entries import EVERY_INTEGRATION
-from supervisor import HostPath, Supervisor
 from tests.integration.broker_runtime.broker_process import rpc
+from tests.local_supervisor import LocalSupervisor
 
 GET = "test.value.get"
 SET = "test.value.set"
@@ -32,25 +32,9 @@ def http_catalog() -> dict[str, CatalogEntry]:
     return {"http": EVERY_INTEGRATION["http"]}
 
 
-def host_paths(tmp_path: Path) -> dict[str, HostPath]:
-    return {
-        "downloads": HostPath(
-            path=tmp_path / "attachments", description="test downloads dir",
-            owner="test", group="test", mode=0o3770,
-        ),
-    }
-
-
-def make_supervisor(tmp_path: Path, catalog: dict[str, CatalogEntry], **kwargs: Any) -> Supervisor:
-    return Supervisor(
-        vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets", host_paths=host_paths(tmp_path), catalog=catalog, **kwargs,
-    )
-
-
 @asynccontextmanager
-async def running(tmp_path: Path, catalog: dict[str, CatalogEntry], **kwargs: Any) -> AsyncIterator[Supervisor]:
-    supervisor = make_supervisor(tmp_path, catalog, **kwargs)
+async def running(tmp_path: Path, catalog: dict[str, CatalogEntry]) -> AsyncIterator[LocalSupervisor]:
+    supervisor = LocalSupervisor(tmp_path, catalog)
     await supervisor.start()
     try:
         yield supervisor
@@ -58,16 +42,16 @@ async def running(tmp_path: Path, catalog: dict[str, CatalogEntry], **kwargs: An
         await supervisor.stop()
 
 
-async def ask(supervisor: Supervisor, verb: str, **args: Any) -> dict[str, Any]:
+async def ask(supervisor: LocalSupervisor, verb: str, **args: Any) -> dict[str, Any]:
     return await call_supervisor(verb, args, app_sock_path=supervisor.app_sock_path)
 
 
-async def connection(supervisor: Supervisor, connection_id: str) -> dict[str, Any] | None:
+async def connection(supervisor: LocalSupervisor, connection_id: str) -> dict[str, Any] | None:
     listed = await ask(supervisor, "list")
     return next((item for item in listed["connections"] if item["id"] == connection_id), None)
 
 
-async def add_test(supervisor: Supervisor, grants: list[str] | None = None, **args: Any) -> dict[str, Any]:
+async def add_test(supervisor: LocalSupervisor, grants: list[str] | None = None, **args: Any) -> dict[str, Any]:
     return await ask(
         supervisor, "add", slug="test", label="test", auth_blob=dict(CREDS),
         operation_grants=[GET, SET] if grants is None else grants, **args,
@@ -102,7 +86,7 @@ def broker_pids(sockets_dir: Path) -> set[int]:
     return found
 
 
-def vault_snapshot(supervisor: Supervisor) -> dict[Path, bytes]:
+def vault_snapshot(supervisor: LocalSupervisor) -> dict[Path, bytes]:
     return {path: path.read_bytes() for path in supervisor.vault_dir.rglob("*") if path.is_file()}
 
 
@@ -140,6 +124,6 @@ async def wait_for(predicate: Callable[[], Awaitable[bool]], timeout: float = 15
     raise AssertionError(f"condition not met within {timeout}s")
 
 
-async def state_is(supervisor: Supervisor, connection_id: str, state: str) -> bool:
+async def state_is(supervisor: LocalSupervisor, connection_id: str, state: str) -> bool:
     record = await connection(supervisor, connection_id)
     return record is not None and record["state"] == state

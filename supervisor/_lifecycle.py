@@ -26,30 +26,12 @@ from supervisor._crypto import load_or_init_master_key
 from supervisor._manager import BrokerManager, ReconcileError
 from supervisor._registry import Registry
 from supervisor._store import list_connection_ids
-from supervisor._types import HostPath
 
 logger = logging.getLogger(__name__)
 
 
 class Supervisor:
-    """Owns the vault, the registry, the broker manager, and the ``app.sock`` listener.
-
-    Normal lifecycle::
-
-        sup = Supervisor(vault_dir=..., app_sock_path=..., sockets_dir=...)
-        await sup.start()
-        try:
-            # production: run until signal; tests: do work
-            ...
-        finally:
-            await sup.stop()
-
-    All paths are configurable so tests can point at ``tmp_path`` without env
-    wrangling. ``catalog`` is required — production callers pass the project's
-    full catalog explicitly; tests pass an injected catalog with broker
-    specs pointed at fake upstream ports. Not making this implicit keeps a
-    forgotten argument from silently using the production catalog in tests.
-    """
+    """Owns the vault, the registry, the broker manager, and the ``app.sock`` listener."""
 
     def __init__(
         self,
@@ -57,14 +39,14 @@ class Supervisor:
         vault_dir: Path,
         app_sock_path: Path,
         sockets_dir: Path,
-        host_paths: dict[str, HostPath],
+        host_paths: dict[str, Path],
         catalog: dict[str, CatalogEntry],
     ) -> None:
-        self.vault_dir = vault_dir
-        self.app_sock_path = app_sock_path
-        self.sockets_dir = sockets_dir
-        self.host_paths = host_paths
-        self.catalog = catalog
+        self._vault_dir = vault_dir
+        self._app_sock_path = app_sock_path
+        self._sockets_dir = sockets_dir
+        self._host_paths = host_paths
+        self._catalog = catalog
 
         self._master_key: bytes | None = None
         self._registry: Registry | None = None
@@ -82,21 +64,21 @@ class Supervisor:
         # Catalog/registry agreement is checked up front so a typo in a
         # catalog entry's host_paths fails the boot rather than the first
         # spawn for that slug.
-        validate_catalog(self.catalog)
-        _validate_host_path_bindings(self.catalog, self.host_paths)
+        validate_catalog(self._catalog)
+        _validate_host_path_bindings(self._catalog, self._host_paths)
 
-        self.vault_dir.mkdir(parents=True, exist_ok=True)
-        self.sockets_dir.mkdir(parents=True, exist_ok=True)
+        self._vault_dir.mkdir(parents=True, exist_ok=True)
+        self._sockets_dir.mkdir(parents=True, exist_ok=True)
 
-        self._master_key = load_or_init_master_key(self.vault_dir)
+        self._master_key = load_or_init_master_key(self._vault_dir)
         # Container bootstrap completed schema upgrades before this service started.
         self._registry = Registry()
         self._manager = BrokerManager(
-            vault_dir=self.vault_dir,
-            sockets_dir=self.sockets_dir,
-            host_paths=self.host_paths,
+            vault_dir=self._vault_dir,
+            sockets_dir=self._sockets_dir,
+            host_paths=self._host_paths,
             master_key=self._master_key,
-            catalog=self.catalog,
+            catalog=self._catalog,
             registry=self._registry,
         )
 
@@ -106,8 +88,8 @@ class Supervisor:
             manager=self._manager,
             registry=self._registry,
         )
-        self._server = await serve_rpc(self.app_sock_path, self._handler.handle)
-        logger.info("supervisor listening at %s", self.app_sock_path)
+        self._server = await serve_rpc(self._app_sock_path, self._handler.handle)
+        logger.info("supervisor listening at %s", self._app_sock_path)
 
     async def _reconcile_from_disk(self) -> None:
         """Re-spawn a broker for every integration persisted in the vault.
@@ -122,7 +104,7 @@ class Supervisor:
         if manager is None:
             msg = "_reconcile_from_disk called before start()"
             raise RuntimeError(msg)
-        connection_ids = list_connection_ids(self.vault_dir)
+        connection_ids = list_connection_ids(self._vault_dir)
         if not connection_ids:
             return
 

@@ -18,7 +18,6 @@ from pathlib import Path
 
 from integration_catalog import CatalogEntry, OperationGrants
 from supervisor._connection_data import BrokerConnectionData
-from supervisor._types import HostPath
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +77,7 @@ async def spawn_broker(
     secret_bundle: BrokerConnectionData,
     operation_grants: OperationGrants,
     sockets_dir: Path,
-    host_paths: dict[str, HostPath],
+    host_paths: dict[str, Path],
 ) -> BrokerHandle:
     """Spawn the broker for ``connection_id`` from its catalog entry.
 
@@ -94,14 +93,14 @@ async def spawn_broker(
     env = {name: os.environ[name] for name in _INHERITED_ENV if name in os.environ}
     env.update(connection_fields(entry, secret_bundle))
     for binding in entry.driver.host_paths:
-        spec = host_paths.get(binding.role)
-        if spec is None:
+        path = host_paths.get(binding.role)
+        if path is None:
             # Catalog references a role the supervisor doesn't know about.
             # Startup validation should have caught this; the defensive check
             # here keeps a misconfigured spawn from racing past.
             msg = f"host_paths references unknown role: {binding.role!r}"
             raise BrokerSpawnError(msg)
-        env[binding.env_var] = str(spec.path)
+        env[binding.env_var] = str(path)
     env["INTEGRATION_ID"] = connection_id
     env["BROKER_SOCKET"] = str(socket_path)
     env["OPERATION_GRANTS"] = _operation_grants_to_env(operation_grants)

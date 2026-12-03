@@ -16,12 +16,12 @@ from typing import Any
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP, CatalogEntry
+from integration_catalog import CatalogEntry
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from integrations import IntegrationNotConnected, IntegrationPermissionDenied, IntegrationService
-from supervisor import Supervisor
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
-from tests.integration.integrations.fixtures._host_paths import make_host_paths
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
+from tests.local_supervisor import LocalSupervisor
 
 
 def _test_catalog(fake: FakeEmail) -> dict[str, CatalogEntry]:
@@ -75,13 +75,7 @@ async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
     -> the seeded ``fake_email`` mailboxes come back through the response."""
     fake = FakeEmail()
     await fake.start()
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault",
-        app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets",
-        host_paths=make_host_paths(tmp_path),
-        catalog=_test_catalog(fake),
-    )
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
     await sup.start()
     try:
         add_resp = await _rpc_add(
@@ -105,13 +99,7 @@ async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_call_raises_not_connected_for_unknown_integration(tmp_path: Path) -> None:
     """A resolve-NOT_FOUND from the supervisor becomes ``IntegrationNotConnected``."""
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault",
-        app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets",
-        host_paths=make_host_paths(tmp_path),
-        catalog={},
-    )
+    sup = LocalSupervisor(tmp_path, {})
     await sup.start()
     try:
         with pytest.raises(IntegrationNotConnected, match="never_added"):
@@ -133,13 +121,7 @@ async def test_call_raises_permission_denied_when_access_insufficient(
     ``IntegrationPermissionDenied``."""
     fake = FakeEmail()
     await fake.start()
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault",
-        app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets",
-        host_paths=make_host_paths(tmp_path),
-        catalog=_test_catalog(fake),
-    )
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
     await sup.start()
     try:
         await _rpc_add(
@@ -180,13 +162,7 @@ async def test_call_send_message_lands_in_outbox_through_real_broker(
     """
     fake = FakeEmail()
     await fake.start()
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault",
-        app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets",
-        host_paths=make_host_paths(tmp_path),
-        catalog=_test_catalog(fake),
-    )
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
     await sup.start()
     try:
         await _rpc_add(
@@ -244,13 +220,7 @@ async def test_call_move_messages_relocates_through_real_broker(
         for i in range(3)
     ]
 
-    sup = Supervisor(
-        vault_dir=tmp_path / "vault",
-        app_sock_path=tmp_path / "app.sock",
-        sockets_dir=tmp_path / "sockets",
-        host_paths=make_host_paths(tmp_path),
-        catalog=_test_catalog(fake),
-    )
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
     await sup.start()
     try:
         await _rpc_add(

@@ -86,19 +86,16 @@ class MCPTransport(httpx2.AsyncBaseTransport):
     cookies, or redirects are inherited from the user's environment.
     """
 
-    def __init__(
-        self, *, background_resource: str | None = None,
-        resource_endpoint: str | None = None,
-    ) -> None:
-        self._background_resource = str(httpx2.URL(background_resource)) if background_resource else None
-        self._resource_url = httpx2.URL(resource_endpoint) if resource_endpoint else None
+    def __init__(self, *, endpoint: str, background: bool) -> None:
+        self._endpoint = httpx2.URL(endpoint)
+        self._background = background
         self._transport = httpx2.AsyncHTTPTransport(
             trust_env=False, limits=httpx2.Limits(max_keepalive_connections=0),
         )
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        if self._resource_url is not None and request.headers.get("Authorization", "").lower().startswith("bearer "):
-            expected = self._resource_url
+        if request.headers.get("Authorization", "").lower().startswith("bearer "):
+            expected = self._endpoint
             if (request.url.scheme, request.url.host, request.url.port) != (expected.scheme, expected.host, expected.port):
                 raise ValueError("An MCP access token cannot be sent to another origin.")
         address = await validated_address(request.url)
@@ -119,12 +116,12 @@ class MCPTransport(httpx2.AsyncBaseTransport):
         # A background refresh must never turn into registration, consent, or
         # insufficient-scope escalation. Stop before feeding the challenge to
         # the SDK's interactive OAuth state machine.
-        if str(request.url) == self._background_resource and response.status_code in {401, 403}:
+        if self._background and request.url == self._endpoint and response.status_code in {401, 403}:
             await response.aclose()
             raise ValueError("Sign in again to restore provider access.")
         # Only an authenticated resource POST can trigger background renewal.
         # A GET/SSE failure or tool-result text is not this request's rejection.
-        if (self._background_resource is None and self._resource_url == request.url
+        if (not self._background and request.url == self._endpoint
                 and request.method == "POST" and response.status_code == 401
                 and request.headers.get("Authorization", "").lower().startswith("bearer ")
                 and response.headers.get("WWW-Authenticate", "").lower().startswith("bearer")):
@@ -175,20 +172,14 @@ class ToolSessionTransport(MCPTransport):
         })
 
 
-def _client_headers(token: str) -> dict[str, str]:
-    return {"Accept-Encoding": "gzip, deflate", **({"Authorization": f"Bearer {token}"} if token else {})}
+_HEADERS = {"Accept-Encoding": "gzip, deflate"}
 
 
-def mcp_http_client(
-    *, auth: httpx2.Auth | None = None, token: str = "",
-    background_resource: str | None = None,
-    resource_endpoint: str | None = None,
-) -> httpx2.AsyncClient:
+def mcp_http_client(*, auth: httpx2.Auth, endpoint: str, background: bool) -> httpx2.AsyncClient:
     quiet_protocol_logs()
     return httpx2.AsyncClient(
-        transport=MCPTransport(background_resource=background_resource,
-                                    resource_endpoint=resource_endpoint), auth=auth,
-        headers=_client_headers(token),
+        transport=MCPTransport(endpoint=endpoint, background=background), auth=auth,
+        headers=_HEADERS,
         timeout=httpx2.Timeout(30, connect=10), follow_redirects=False, trust_env=False,
     )
 
@@ -197,7 +188,7 @@ def mcp_tool_session_client(*, token: str, resource_endpoint: str) -> httpx2.Asy
     """HTTP client for a long-lived tool session, where tools may work for minutes."""
     quiet_protocol_logs()
     return httpx2.AsyncClient(
-        transport=ToolSessionTransport(resource_endpoint=resource_endpoint),
-        headers=_client_headers(token),
+        transport=ToolSessionTransport(endpoint=resource_endpoint, background=False),
+        headers={**_HEADERS, **({"Authorization": f"Bearer {token}"} if token else {})},
         timeout=httpx2.Timeout(TOOL_READ_SECONDS, connect=10), follow_redirects=False, trust_env=False,
     )

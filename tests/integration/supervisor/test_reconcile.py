@@ -7,11 +7,12 @@ from dataclasses import replace
 
 import pytest
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from supervisor import migrate
-from tests.integration.supervisor.support import GET, add_test, ask, call, connection, fixture_catalog, make_supervisor, running
+from tests.integration.supervisor.support import GET, add_test, ask, call, connection, fixture_catalog, running
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
+from tests.local_supervisor import LocalSupervisor
 
 ALL = sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"])
 
@@ -168,7 +169,7 @@ async def test_corrupt_master_key_stops_startup(tmp_path):
     vault = tmp_path / "vault"
     vault.mkdir()
     (vault / ".master-key").write_bytes(b"too short")
-    supervisor = make_supervisor(tmp_path, {})
+    supervisor = LocalSupervisor(tmp_path, {})
     with pytest.raises(ValueError, match="wrong length"):
         await supervisor.start()
     assert not supervisor.app_sock_path.exists()

@@ -30,10 +30,7 @@ async def refresh_mcp_authorization(
         server_url=endpoint, storage=storage, client_metadata=storage.client_info,
     )
     async with asyncio.timeout(30):
-        async with mcp_http_client(
-            auth=provider, background_resource=endpoint,
-            resource_endpoint=endpoint,
-        ) as http:
+        async with mcp_http_client(auth=provider, endpoint=endpoint, background=True) as http:
             # OAuth runs before this harmless protocol request. A legacy server
             # may reject discovery; only token refresh is relevant here. Never
             # replay a tools/call as the trigger for refreshing credentials.

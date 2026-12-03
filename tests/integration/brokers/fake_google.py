@@ -14,7 +14,7 @@ from typing import Any
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from integration_catalog import OPERATIONS_BY_GROUP
+from tests.catalog_entries import OPERATIONS_BY_GROUP
 from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker
 
 MODULE = "tests.integration.brokers.fake_google_broker"

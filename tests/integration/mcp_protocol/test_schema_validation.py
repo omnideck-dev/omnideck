@@ -4,23 +4,19 @@ import json
 
 from integrations import call_supervisor
 from mcp_protocol import parse_discovered_operations
-from supervisor import Supervisor
 from integrations import IntegrationConnection, IntegrationService
 from tools import connection_tools
 from tests.catalog_entries import EVERY_INTEGRATION
 from tests.integration.broker_runtime.broker_process import rpc
 from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.local_supervisor import LocalSupervisor
 from tests.integration.mcp_protocol.test_oauth_lifecycle import discovered
 
 
 async def test_rejected_schema_preserves_catalog_and_valid_tools_after_reconnect_and_restart(tmp_path):
     async with authorization_server() as state:
         state["mcp"] = True
-        supervisor = Supervisor(
-            vault_dir=tmp_path / "vault", app_sock_path=tmp_path / "app.sock",
-            sockets_dir=tmp_path / "s", host_paths={},
-            catalog={"mcp": EVERY_INTEGRATION["mcp"]},
-        )
+        supervisor = LocalSupervisor(tmp_path, {"mcp": EVERY_INTEGRATION["mcp"]})
         auth = {"endpoint": state["endpoint"], "access_token": state["accepted_access"], "oauth_state": ""}
 
         async def call(verb, args):

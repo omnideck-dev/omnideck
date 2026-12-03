@@ -87,7 +87,7 @@ class MCPOAuthAdapter:
             redirect_handler=redirect, callback_handler=callback,
         )
         try:
-            async with mcp_http_client(auth=provider, resource_endpoint=settings["endpoint"]) as http:
+            async with mcp_http_client(auth=provider, endpoint=settings["endpoint"], background=False) as http:
                 async with Client(streamable_http_client(settings["endpoint"], http_client=http), cache=None) as client:
                     operations = await discover(client)
         except Exception:
