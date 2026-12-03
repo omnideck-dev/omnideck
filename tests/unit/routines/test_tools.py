@@ -22,7 +22,7 @@ def profiles(tmp_path) -> AgentProfileStore:
 
 @pytest.fixture
 def store(tmp_path) -> RoutineStore:
-    return RoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
+    return RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
 
 
 @pytest.fixture

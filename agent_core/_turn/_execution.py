@@ -226,8 +226,8 @@ class AgentExecutor:
         capabilities: AgentCapabilities,
         provider: Provider,
         context: ExecutionContext,
-        hooks: Sequence[Hook] | None = None,
-        max_parallel_tools: int = 1,
+        hooks: Sequence[Hook],
+        max_parallel_tools: int,
     ) -> ExecutionResult:
         if max_parallel_tools < 1:
             raise ValueError("max_parallel_tools must be positive")
@@ -239,7 +239,7 @@ class AgentExecutor:
                     agent=agent,
                     capabilities=capabilities,
                     provider=provider,
-                    phases=_HookPhases.from_hooks(hooks or []),
+                    phases=_HookPhases.from_hooks(hooks),
                     max_parallel_tools=max_parallel_tools,
                 ).run()
             finally:

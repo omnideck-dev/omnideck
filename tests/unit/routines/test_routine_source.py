@@ -43,7 +43,7 @@ class Notifier:
 
 def source_for(tmp_path, executor, *, notifier=None, notifications=None):
     history = ConversationFiles(tmp_path / "conversations")
-    store = RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    store = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=history.delete_conversation)
     config = RoutinesConfig(notifications=notifications or NotificationsConfig(enabled=True))
     return store, RoutineWorkSource(store, executor, config, max_concurrent=3, notifier=notifier)
 

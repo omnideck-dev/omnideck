@@ -37,7 +37,7 @@ class ContextManager(Generic[HistoryT]):
         context_limit: Maximum context window size in tokens.
         publish: Receives each context usage event.
         strategies: Context management strategies to apply.
-        agent_name: Optional label used in log output.
+        agent_name: Label used in log output.
         compaction_threshold: Fill ratio at which compaction fires, surfaced
             on each context-usage event so the UI can show the real
             per-profile threshold.
@@ -52,10 +52,10 @@ class ContextManager(Generic[HistoryT]):
         context_limit: int,
         *,
         publish: Callable[[AgentEvent], None],
-        strategies: list[ContextStrategy[HistoryT]] | None = None,
-        agent_name: str = "",
-        compaction_threshold: float = 0.75,
-        max_iterations: int = 0,
+        strategies: list[ContextStrategy[HistoryT]],
+        agent_name: str,
+        compaction_threshold: float,
+        max_iterations: int,
     ) -> None:
         self._history = history
         self._publish = publish
@@ -64,7 +64,7 @@ class ContextManager(Generic[HistoryT]):
         self._agent_name = agent_name
         self._compaction_threshold = compaction_threshold
         self._max_iterations = max_iterations
-        self._strategies: list[ContextStrategy[HistoryT]] = list(strategies) if strategies else []
+        self._strategies = strategies
 
     @property
     def stats(self) -> ContextStats:
@@ -101,7 +101,7 @@ class ContextManager(Generic[HistoryT]):
                 stats = self.stats
 
 
-def _log_context_bar(stats: ContextStats, agent_name: str = "") -> None:
+def _log_context_bar(stats: ContextStats, agent_name: str) -> None:
     """Render a visual context-usage bar to the console."""
     pct = stats.fill_ratio * 100
     if pct < 50:

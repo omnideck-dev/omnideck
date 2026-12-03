@@ -31,8 +31,8 @@ class RoutineStore:
     def __init__(
         self,
         base_dir: Path,
-        default_timezone: str = "UTC",
         *,
+        default_timezone: str,
         delete_history: Callable[[str], object],
     ) -> None:
         self._delete_history = delete_history

@@ -22,7 +22,7 @@ def history(tmp_path):
 @pytest.fixture
 def store(tmp_path, clock, history):
     """Create a RoutineStore backed by a temp directory."""
-    return RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    return RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=history.delete_conversation)
 
 
 @pytest.mark.unit
@@ -57,7 +57,7 @@ def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock
 
     clock.move_to(datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc))
     store.delete_run(today.id)
-    reopened = RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    reopened = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=history.delete_conversation)
     assert reopened.get_run(yesterday.id).status == "completed"
     assert reopened.get_due_recurring_routines(datetime.now(timezone.utc)) == []
 

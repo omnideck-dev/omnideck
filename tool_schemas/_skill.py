@@ -6,7 +6,7 @@ the live tool callables that its tool categories grant.
 
 from typing import Any
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel
 
 
 class Skill(BaseModel):
@@ -14,9 +14,7 @@ class Skill(BaseModel):
     supplied internally by the application for an individual run.
 
     Attributes:
-        id: Stable identifier (the SkillRecord id). Defaults to ``name`` when
-            unset, so a skill whose name equals its slug gets the right id with
-            no extra wiring.
+        id: Stable identifier (the SkillRecord id).
         name: Unique display name; used in load_skill() calls.
         description: One-line description shown in the skill catalog.
         prompt: Prompt fragment injected when the skill is loaded.
@@ -26,16 +24,10 @@ class Skill(BaseModel):
             lock when a tool callable is constructed mid-import.
     """
 
-    id: str = ""
+    id: str
     name: str
     description: str
     prompt: str
     tools: list[Any]
 
     model_config = {"arbitrary_types_allowed": True}
-
-    @model_validator(mode="after")
-    def _default_id_to_name(self) -> "Skill":
-        if not self.id:
-            self.id = self.name
-        return self

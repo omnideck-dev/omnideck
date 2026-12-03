@@ -64,7 +64,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     finally:
         await scheduler.stop()
 
-    store = RoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
+    store = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=h.files.delete_conversation)
     results = {r.task_id: r for r in store.get_task_results(run.id)}
     assert store.get_run(run.id).status == ("failed" if fail_first else "completed")
     first_result = results[first.id]

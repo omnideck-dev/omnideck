@@ -27,7 +27,7 @@ def skills(tmp_path) -> SkillStore:
 
 @pytest.fixture
 def routine_store(tmp_path) -> RoutineStore:
-    return RoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
+    return RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
 
 
 @pytest.fixture

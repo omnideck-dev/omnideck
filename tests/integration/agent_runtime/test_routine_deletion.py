@@ -259,14 +259,14 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
             raise OSError("history storage unavailable")
         return h.files.delete_conversation(conversation_id)
 
-    failing = RoutineStore(tmp_path / "routines", delete_history=fail_second_history)
+    failing = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=fail_second_history)
     with pytest.raises(OSError, match="history storage unavailable"):
         getattr(failing, f"delete_{target}")(identifier)
     assert h.store.get_routine(routine.id) is not None
     assert all(h.store.get_run(run.id) is not None for run in runs)
     assert h.files.load_events(affected[1])
 
-    reopened = RoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
+    reopened = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=h.files.delete_conversation)
     assert getattr(reopened, f"delete_{target}")(identifier) is None
     for conversation in affected:
         assert not (h.files.root / conversation).exists()

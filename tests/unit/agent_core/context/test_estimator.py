@@ -17,6 +17,7 @@ def estimate_tokens(messages, tools=()):
     manager = ContextManager(
         history=SimpleNamespace(messages=list(messages)), agent_capabilities=AgentCapabilities(list(tools), skill_resolver=no_skills),
         context_limit=1, publish=lambda _event: None,
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     return manager.stats.context_used
 

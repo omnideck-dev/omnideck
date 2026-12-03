@@ -115,7 +115,7 @@ async def test_usage_reads_the_app_routine_store(
     profiles.save(AgentProfile(id="writer", name="Writer", model="m"))
     routine = routine_store.create_routine("Weekly report")
     task = routine_store.create_tasks(routine.id, [{"description": "Draft", "instruction": "Write the report", "agent_profile": "writer"}])[0]
-    other = RoutineStore(tmp_path / "other_routines", delete_history=ConversationFiles(tmp_path / "other").delete_conversation)
+    other = RoutineStore(tmp_path / "other_routines", default_timezone="UTC", delete_history=ConversationFiles(tmp_path / "other").delete_conversation)
     other.create_tasks(other.create_routine("Other").id, [{"description": "Elsewhere", "instruction": "Do it", "agent_profile": "writer"}])
     client = await start_server()
     response = await client.get("/api/profiles/writer/usage")

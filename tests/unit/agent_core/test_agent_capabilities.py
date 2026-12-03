@@ -22,6 +22,7 @@ def _make_tool(name: str):
 
 def _make_skill(name: str, tool_names: list[str], prompt: str = "p") -> Skill:
     return Skill(
+        id=name,
         name=name,
         description=f"desc_{name}",
         prompt=prompt,

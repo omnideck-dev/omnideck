@@ -78,13 +78,13 @@ def test_roundtrip_serialization():
 
 
 @pytest.mark.unit
-def test_save_and_get(store):
+def test_save_and_get(store, tmp_path):
     store.save(_make_profile())
     loaded = store.get("test")
     assert loaded is not None
     assert loaded.name == "Test"
     assert loaded.model == "test-model:7b"
-    assert (store.directory / "test.json").is_file()
+    assert (tmp_path / "agent_profiles" / "test.json").is_file()
 
 
 @pytest.mark.unit
@@ -145,9 +145,9 @@ def test_get_returns_disabled_profile(store):
 
 
 @pytest.mark.unit
-def test_legacy_json_without_enabled_loads_as_enabled(store):
-    store.directory.mkdir(parents=True)
-    (store.directory / "legacy.json").write_text(json.dumps({
+def test_legacy_json_without_enabled_loads_as_enabled(store, tmp_path):
+    (tmp_path / "agent_profiles").mkdir(parents=True)
+    (tmp_path / "agent_profiles" / "legacy.json").write_text(json.dumps({
         "id": "legacy", "name": "Legacy", "model": "m",
     }))
     p = store.get("legacy")
@@ -156,19 +156,19 @@ def test_legacy_json_without_enabled_loads_as_enabled(store):
 
 
 @pytest.mark.unit
-def test_legacy_system_field_ignored(store):
-    store.directory.mkdir(parents=True)
+def test_legacy_system_field_ignored(store, tmp_path):
+    (tmp_path / "agent_profiles").mkdir(parents=True)
     data = {"id": "old", "name": "Old", "model": "m", "system": True}
-    (store.directory / "old.json").write_text(json.dumps(data))
+    (tmp_path / "agent_profiles" / "old.json").write_text(json.dumps(data))
     p = store.get("old")
     assert p is not None
     assert not hasattr(p, "system")
 
 
 @pytest.mark.unit
-def test_unreadable_profile_file_is_skipped(store):
+def test_unreadable_profile_file_is_skipped(store, tmp_path):
     store.save(_make_profile(id="good", name="Good"))
-    (store.directory / "broken.json").write_text("{not json")
+    (tmp_path / "agent_profiles" / "broken.json").write_text("{not json")
     assert [p.id for p in store.list()] == ["good"]
 
 
@@ -206,7 +206,7 @@ def test_duplicate_is_independent(store):
 def test_apply_llm_config_sets_model_on_empty_profiles(store):
     store.save(_make_profile(id="a", name="A", model=""))
     store.save(_make_profile(id="b", name="B", model=""))
-    store.apply_llm_config("new-model:32b")
+    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
     assert store.get("a").model == "new-model:32b"
     assert store.get("b").model == "new-model:32b"
 
@@ -215,7 +215,7 @@ def test_apply_llm_config_sets_model_on_empty_profiles(store):
 def test_apply_llm_config_skips_profiles_with_model(store):
     store.save(_make_profile(id="a", name="A", model="existing:7b"))
     store.save(_make_profile(id="b", name="B", model=""))
-    store.apply_llm_config("new-model:32b")
+    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
     assert store.get("a").model == "existing:7b"
     assert store.get("b").model == "new-model:32b"
 
@@ -228,13 +228,6 @@ def test_apply_llm_config_sets_provider_and_context_window(store):
     assert updated.model == "claude-x"
     assert updated.provider == "anthropic"
     assert updated.context_window == 64000
-
-
-@pytest.mark.unit
-def test_apply_llm_config_without_provider_leaves_existing(store):
-    store.save(_make_profile(id="a", name="A", model="", provider="ollama"))
-    store.apply_llm_config("new-model:32b")
-    assert store.get("a").provider == "ollama"
 
 
 @pytest.mark.unit

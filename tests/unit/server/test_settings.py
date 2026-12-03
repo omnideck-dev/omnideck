@@ -72,8 +72,7 @@ def test_loads_from_disk(tmp_path):
 def test_save_creates_file(tmp_path):
     settings = SettingsFile(tmp_path)
     assert settings.save({"setup_complete": True})["setup_complete"] is True
-    assert settings.path == tmp_path / "settings.json"
-    assert settings.path.exists()
+    assert (tmp_path / "settings.json").exists()
 
 
 def test_save_merges_with_existing(tmp_path):

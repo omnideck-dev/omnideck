@@ -93,7 +93,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
 
     history.subscribe(_handler)
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
         provider=provider, context=make_context(history),
     )
     execution.raise_for_status()
@@ -161,7 +161,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
 
     history.subscribe(_handler)
     execution = await AgentExecutor().execute(
-        history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
         provider=provider, context=make_context(history),
     )
     execution.raise_for_status()

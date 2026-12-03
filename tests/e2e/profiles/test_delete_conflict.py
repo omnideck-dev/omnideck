@@ -33,7 +33,7 @@ def blocking_routine(page: Page):
         "from routines import RoutineStore\n"
         "from settings import load_config\n"
         "c = load_config()\n"
-        "s = RoutineStore(Path(c.routines.routines_dir or Path(c.settings.home_dir) / 'routines'), delete_history=lambda _cid: None)\n"
+        "s = RoutineStore(Path(c.routines.routines_dir or Path(c.settings.home_dir) / 'routines'), default_timezone='UTC', delete_history=lambda _cid: None)\n"
         f"g = s.create_routine({routine_description!r})\n"
         f"s.create_tasks(g.id, [{{'description': 'blocking task', 'instruction': 'noop', 'agent_profile': {profile_id!r}}}])\n"
         "print(g.id)\n"

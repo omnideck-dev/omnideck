@@ -62,7 +62,7 @@ def artifacts(tmp_path: Path, vc_dir: Path) -> ArtifactStore:
 
 @pytest.fixture
 def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> RoutineStore:
-    return RoutineStore(tmp_path / "routines", delete_history=conversation_files.delete_conversation)
+    return RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=conversation_files.delete_conversation)
 
 
 @pytest.fixture

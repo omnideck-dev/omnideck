@@ -43,13 +43,13 @@ class SkillStore:
     """Skill records saved as one JSON file each inside a folder."""
 
     def __init__(self, directory: Path) -> None:
-        self.directory = Path(directory)
+        self._directory = Path(directory)
 
     def _load_all(self) -> dict[str, SkillRecord]:
         records: dict[str, SkillRecord] = {}
-        if not self.directory.is_dir():
+        if not self._directory.is_dir():
             return records
-        for f in sorted(self.directory.glob("*.json")):
+        for f in sorted(self._directory.glob("*.json")):
             try:
                 record = SkillRecord.model_validate(json.loads(f.read_text()))
                 records[record.id] = record
@@ -79,13 +79,13 @@ class SkillStore:
             if other.id != record.id and other.name == record.name:
                 msg = f"skill name {record.name!r} is already in use"
                 raise ValueError(msg)
-        self.directory.mkdir(parents=True, exist_ok=True)
-        (self.directory / f"{record.id}.json").write_text(json.dumps(record.model_dump(), indent=2))
+        self._directory.mkdir(parents=True, exist_ok=True)
+        (self._directory / f"{record.id}.json").write_text(json.dumps(record.model_dump(), indent=2))
         return record
 
     def delete(self, skill_id: str) -> bool:
         """Delete a skill record. Returns False if it didn't exist."""
-        path = self.directory / f"{skill_id}.json"
+        path = self._directory / f"{skill_id}.json"
         if path.exists():
             path.unlink()
             return True

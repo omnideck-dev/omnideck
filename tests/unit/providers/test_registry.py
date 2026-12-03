@@ -16,7 +16,7 @@ def _registry(tmp_path: Path, direct: dict | None = None) -> ProviderRegistry:
     settings.save({"direct_providers": direct or {}})
     sockets = tmp_path / "sockets"
     sockets.mkdir(exist_ok=True)
-    return ProviderRegistry(settings, sockets_dir=sockets)
+    return ProviderRegistry(settings, sockets_dir=sockets, use_fake=False)
 
 
 def test_direct_provider_is_cached_until_reset(tmp_path):

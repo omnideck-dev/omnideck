@@ -58,7 +58,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     async def categories(*_args):
         return categories_by_id
 
-    routines = RoutineStore(tmp_path / "routines", delete_history=files.delete_conversation)
+    routines = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
         container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: h.provider),

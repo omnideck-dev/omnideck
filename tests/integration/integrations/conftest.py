@@ -70,7 +70,7 @@ def integration_app(tmp_path_factory):
                 yield SimpleNamespace(
                     client=client, supervisor=supervisor, config=config, integrations=integrations,
                     profiles=AgentProfileStore(home / "agent_profiles"), skills=SkillStore(home / "skills"),
-                    routine_store=RoutineStore(home / "routines", delete_history=conversation_files.delete_conversation),
+                    routine_store=RoutineStore(home / "routines", default_timezone="UTC", delete_history=conversation_files.delete_conversation),
                     providers=providers, vision=VisionModel(SettingsFile(home), providers.get),
                     discover=lambda: discover(integrations), categories=categories,
                 )

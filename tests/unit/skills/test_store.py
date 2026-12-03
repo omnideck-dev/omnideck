@@ -83,9 +83,9 @@ def test_save_overwrites_same_id(store):
 
 
 @pytest.mark.unit
-def test_stored_one_file_per_id(store):
+def test_stored_one_file_per_id(store, tmp_path):
     store.save(_record())
-    assert (store.directory / "coder.json").is_file()
+    assert (tmp_path / "skills" / "coder.json").is_file()
 
 
 @pytest.mark.unit
@@ -103,9 +103,9 @@ def test_rename_same_id_is_allowed(store):
 
 
 @pytest.mark.unit
-def test_broken_file_is_skipped(store):
-    store.directory.mkdir(parents=True)
-    (store.directory / "broken.json").write_text("{ not valid json")
+def test_broken_file_is_skipped(store, tmp_path):
+    (tmp_path / "skills").mkdir(parents=True)
+    (tmp_path / "skills" / "broken.json").write_text("{ not valid json")
     store.save(_record())
     assert {r.id for r in store.list()} == {"coder"}
 

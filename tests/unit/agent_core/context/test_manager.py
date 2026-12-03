@@ -21,6 +21,7 @@ def test_initial_stats_with_empty_history():
         agent_capabilities=_empty_state(),
         context_limit=128_000,
         publish=MagicMock(),
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     stats = cm.stats
     assert stats.context_used == 0
@@ -36,6 +37,7 @@ def test_stats_reflects_history_growth():
         agent_capabilities=_empty_state(),
         context_limit=100_000,
         publish=MagicMock(),
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     before = cm.stats.context_used
     history.seed_events([
@@ -75,9 +77,11 @@ def test_stats_includes_tools_from_agent_capabilities():
     history = ConversationHistory()
     cm_no_tools = ContextManager(
         history=history, agent_capabilities=AgentCapabilities([], skill_resolver=no_skills), context_limit=100_000, publish=MagicMock(),
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     cm_with_tools = ContextManager(
         history=history, agent_capabilities=AgentCapabilities([some_tool], skill_resolver=no_skills), context_limit=100_000, publish=MagicMock(),
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     assert cm_with_tools.stats.context_used > cm_no_tools.stats.context_used
 
@@ -93,6 +97,7 @@ async def test_after_model_publishes_event():
         context_limit=128_000,
         publish=publish,
         max_iterations=10,
+        strategies=[], agent_name="test", compaction_threshold=0.75,
     )
 
     sentinel = MagicMock()
@@ -105,7 +110,6 @@ async def test_after_model_publishes_event():
     assert event.payload.context_limit == 128_000
     assert event.payload.iteration == 3
     assert event.payload.max_iterations == 10
-    # Threshold defaults when not supplied to the manager.
     assert event.payload.compaction_threshold == 0.75
 
 
@@ -120,6 +124,7 @@ async def test_after_model_emits_configured_compaction_threshold():
         context_limit=128_000,
         compaction_threshold=0.6,
         publish=publish,
+        strategies=[], agent_name="test", max_iterations=10,
     )
 
     await cm.after_model(MagicMock(), history, 1, "test")
@@ -151,6 +156,7 @@ async def test_before_model_strategy_fires_when_threshold_exceeded():
         context_limit=20,
         publish=MagicMock(),
         strategies=[strategy],
+        agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
 
     await cm.before_model(history, 1, "test")
@@ -165,5 +171,6 @@ async def test_before_model_with_no_strategies():
         agent_capabilities=_empty_state(),
         context_limit=128_000,
         publish=MagicMock(),
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
     )
     await cm.before_model(ConversationHistory(), 1, "test")

@@ -141,7 +141,7 @@ class SettingsFile:
     """The user's settings.json inside one home folder."""
 
     def __init__(self, home_dir: Path | str) -> None:
-        self.path = Path(home_dir) / _SETTINGS_FILE
+        self._path = Path(home_dir) / _SETTINGS_FILE
         self._cache: tuple[tuple[int, int], dict[str, Any]] | None = None
 
     def load(self) -> dict[str, Any]:
@@ -156,14 +156,14 @@ class SettingsFile:
         this returns a copy of the defaults.
         """
         try:
-            stat = self.path.stat()
+            stat = self._path.stat()
         except FileNotFoundError:
             return copy.deepcopy(_DEFAULTS)
         key = (stat.st_mtime_ns, stat.st_size)
         if self._cache is not None and self._cache[0] == key:
             return copy.deepcopy(self._cache[1])
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(self._path.read_text())
         except Exception:
             logger.warning("Failed to read settings file, using defaults")
             return copy.deepcopy(_DEFAULTS)
@@ -179,12 +179,12 @@ class SettingsFile:
         """
         current = self.load()
         current.update(data)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(dir=self.path.parent, prefix=".settings_tmp_")
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(dir=self._path.parent, prefix=".settings_tmp_")
         try:
             with os.fdopen(fd, "w") as f:
                 f.write(json.dumps(current, indent=2))
-            os.replace(tmp_path, self.path)
+            os.replace(tmp_path, self._path)
             self._cache = None
         except Exception:
             try:

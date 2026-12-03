@@ -34,7 +34,7 @@ class ProviderRegistry:
         use_fake: Answer every provider name with the scripted fake provider.
     """
 
-    def __init__(self, settings: SettingsReader, *, sockets_dir: Path, use_fake: bool = False) -> None:
+    def __init__(self, settings: SettingsReader, *, sockets_dir: Path, use_fake: bool) -> None:
         self._settings = settings
         self._sockets_dir = Path(sockets_dir)
         self._use_fake = use_fake

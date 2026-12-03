@@ -147,7 +147,7 @@ async def call_tool(tool: Callable[..., Any], arguments: dict[str, Any], *, name
     provider = ScriptedProvider([tool_call_response(name or tool.__name__, arguments), text_response("done")])
     agent = Agent(name="tool-runner", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
-        history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
         context=make_context(history, execution_id="tool-runner", agent_name="tool-runner"),
     )
     result.raise_for_status()

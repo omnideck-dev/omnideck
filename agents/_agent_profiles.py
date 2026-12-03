@@ -61,13 +61,13 @@ class AgentProfileStore:
     """Agent profiles saved as one JSON file each inside a folder."""
 
     def __init__(self, directory: Path) -> None:
-        self.directory = Path(directory)
+        self._directory = Path(directory)
 
     def _load_all(self) -> dict[str, AgentProfile]:
         profiles: dict[str, AgentProfile] = {}
-        if not self.directory.is_dir():
+        if not self._directory.is_dir():
             return profiles
-        for f in sorted(self.directory.glob("*.json")):
+        for f in sorted(self._directory.glob("*.json")):
             try:
                 data = json.loads(f.read_text())
                 data.pop("system", None)
@@ -78,8 +78,8 @@ class AgentProfileStore:
         return profiles
 
     def _write(self, profile: AgentProfile) -> None:
-        self.directory.mkdir(parents=True, exist_ok=True)
-        (self.directory / f"{profile.id}.json").write_text(json.dumps(profile.model_dump(), indent=2))
+        self._directory.mkdir(parents=True, exist_ok=True)
+        (self._directory / f"{profile.id}.json").write_text(json.dumps(profile.model_dump(), indent=2))
 
     def list(self, include_disabled: bool = False) -> list[AgentProfile]:
         """Return agent profiles, Omnideck first and the rest sorted by name.
@@ -117,8 +117,8 @@ class AgentProfileStore:
         self,
         model: str,
         *,
-        provider: str | None = None,
-        context_window: int | None = None,
+        provider: str,
+        context_window: int | None,
     ) -> None:
         """Stamp the chosen LLM config onto profiles that don't have a model yet.
 
@@ -126,9 +126,7 @@ class AgentProfileStore:
         """
         for profile in self._load_all().values():
             if not profile.model:
-                updates: dict = {"model": model}
-                if provider is not None:
-                    updates["provider"] = provider
+                updates: dict = {"model": model, "provider": provider}
                 if context_window is not None:
                     updates["context_window"] = context_window
                 self._write(profile.model_copy(update=updates))
@@ -138,7 +136,7 @@ class AgentProfileStore:
         """Delete a profile. Returns False if not found."""
         if self.get(profile_id) is None:
             return False
-        path = self.directory / f"{profile_id}.json"
+        path = self._directory / f"{profile_id}.json"
         if path.exists():
             path.unlink()
             return True
