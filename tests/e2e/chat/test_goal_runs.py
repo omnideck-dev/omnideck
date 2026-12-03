@@ -208,6 +208,45 @@ def test_reopen_done_goal_sends_text_and_runs_again(goal_ui):
     expect(view.header).to_contain_text('Waiting for you')
 
 
+def test_reopen_with_a_deleted_agent_shows_the_error_and_keeps_the_goal_done(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    with agent_profile() as writer:
+        page.reload()
+        page.get_by_role('combobox', name='Agent profile').click()
+        page.get_by_role('option', name=writer['name'], exact=True).click()
+        view.assign('Arrange a community picnic')
+        view.send(read_goal() + work_on('Book the pavilion', 'pavilion')
+                  + choose('complete', 'Booked the pavilion.', outcome='Riverside Park pavilion booked for Saturday.'),
+                  'The picnic is arranged.')
+        done = view.wait(lambda g: g['next']['kind'] == 'done')
+        assert view.root_profiles()[-1] == writer['name']
+        view.open()
+        deleted = page.request.delete(f'/api/profiles/{writer["id"]}')
+        assert deleted.ok, deleted.text()
+    events = view.events()
+
+    view.details.get_by_role('button', name='Reopen…', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Reopen goal', exact=True)
+    request = 'Also book a band for the picnic.'
+    dialog.get_by_role('textbox').fill(request)
+    with page.expect_response(lambda response: response.url.endswith('/goal/reopen')) as refused:
+        dialog.get_by_role('button', name='Reopen and run', exact=True).click()
+    message = f"Agent profile '{writer['id']}' not found"
+    assert refused.value.status == 400
+    assert refused.value.json()['error'] == message
+    expect(dialog).to_contain_text('Could not reopen the goal')
+    expect(dialog).to_contain_text(message)
+    expect(dialog.get_by_role('textbox')).to_have_value(request)
+    expect(view.header).to_contain_text('Done')
+    assert view.current() == done
+    assert view.active_run() is None
+    assert view.events() == events
+
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    view.chat()
+    expect(page.get_by_test_id('message-user').filter(has_text=request)).to_have_count(0)
+
+
 def test_goal_run_uses_the_agent_last_sent_in_the_chat(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
