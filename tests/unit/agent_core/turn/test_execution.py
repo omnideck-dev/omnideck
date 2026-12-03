@@ -30,7 +30,6 @@ from events import StopRequestedError
 def _make_agent(**overrides: Any) -> Agent:
     defaults = {
         "name": "test-agent",
-        "description": "test",
         "instruction": "You are a test agent.",
         "provider": "ollama",
         "model": "test-model",
@@ -587,7 +586,7 @@ async def test_parallel_tool_calls(tool_concurrency: MagicMock) -> None:
 
 
 async def test_parallel_tool_failure_recorded_as_result(tool_concurrency: MagicMock) -> None:
-    """A failing tool in parallel mode gets its error caught by _execute_tool_call
+    """A failing tool in parallel mode gets its error caught by execute_tool_call
     and recorded as a normal tool result string, not an exception."""
     tool_concurrency.enabled = True
 

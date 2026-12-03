@@ -90,7 +90,6 @@ _SUMMARIZE_PROMPT = (
     "reference document that the assistant can use to continue working. The "
     "conversation may be browser research, code analysis, or both.\n"
     "\n"
-    "{objective_line}"
     "You MUST use EXACTLY this structure with these exact headings. Do not use "
     "any other format. Do not write prose or commentary. Start your response "
     "with '## Completed Work'.\n"
@@ -145,18 +144,6 @@ _SUMMARIZE_PROMPT = (
     "- Be concise but exhaustive in facts.\n"
     "- Do NOT echo these instructions — replace them with actual content."
 )
-
-
-def _build_summarize_prompt(objective: str = "") -> str:
-    """Build the summarizer system prompt, optionally injecting the objective."""
-    if objective:
-        objective_line = (
-            f'THE AGENT\'S OBJECTIVE: "{objective}"\n'
-            "Prioritize information the agent needs to complete this objective.\n\n"
-        )
-    else:
-        objective_line = ""
-    return _SUMMARIZE_PROMPT.format(objective_line=objective_line)
 
 
 _SUMMARY_PREFIX = "[Conversation summary — earlier messages were compacted]\n\n"
@@ -456,7 +443,6 @@ class LLMCompactionStrategy:
         self,
         messages: list[dict],
         prior_summary: str | None = None,
-        objective: str = "",
     ) -> tuple[str, str]:
         """Summarize messages, chunking if necessary.
 
@@ -476,7 +462,7 @@ class LLMCompactionStrategy:
         serialized = _serialize_messages(copy.deepcopy(messages))
         if len(serialized) <= chunk_threshold:
             return await self._call_summarizer(
-                serialized, prior_summary, objective,
+                serialized, prior_summary,
             )
 
         # Split messages into chunks and summarize each independently.
@@ -493,7 +479,7 @@ class LLMCompactionStrategy:
             # Include prior summary context only in the first chunk.
             ps = prior_summary if i == 0 else None
             summary, model_name = await self._call_summarizer(
-                chunk_text, ps, objective,
+                chunk_text, ps,
             )
             chunk_summaries.append(summary)
 
@@ -503,7 +489,7 @@ class LLMCompactionStrategy:
             for i, s in enumerate(chunk_summaries)
         )
         final_summary, model_name = await self._call_summarizer(
-            merged_input, prior_summary=None, objective=objective,
+            merged_input, prior_summary=None,
         )
         return final_summary, model_name
 
@@ -511,7 +497,6 @@ class LLMCompactionStrategy:
         self,
         conversation_text: str,
         prior_summary: str | None = None,
-        objective: str = "",
     ) -> tuple[str, str]:
         """Call the summarization LLM and return (summary_text, model_name)."""
         resolved = self._resolve_model()
@@ -529,12 +514,11 @@ class LLMCompactionStrategy:
             )
         user_content += conversation_text
 
-        system_prompt = _build_summarize_prompt(objective)
         response = await asyncio.wait_for(
             provider.chat(
                 model=model,
                 messages=[
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": _SUMMARIZE_PROMPT},
                     {"role": "user", "content": user_content},
                 ],
                 think=False,

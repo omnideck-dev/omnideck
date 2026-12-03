@@ -94,7 +94,7 @@ _MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
 # Per-request timeout. Generous because some APIs are slow under load but
 # bounded so a stuck upstream doesn't hang the whole broker.
-_DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
+_REQUEST_TIMEOUT_SECONDS = 30
 
 class VerbDispatcher:
     """Route ``http.request`` RPC calls into the aiohttp session."""
@@ -109,9 +109,6 @@ class VerbDispatcher:
         token: str,
         operation_grants: OperationGrants,
         downloads_dir: Path,
-        inline_cap: int = _INLINE_BODY_CAP,
-        max_response_bytes: int = _MAX_RESPONSE_BYTES,
-        request_timeout_seconds: int = _DEFAULT_REQUEST_TIMEOUT_SECONDS,
     ) -> None:
         self._session = session
         self._base_url = base_url.rstrip("/") + "/"
@@ -128,9 +125,7 @@ class VerbDispatcher:
         self._token = token
         self._operation_grants = operation_grants
         self._downloads_dir = downloads_dir
-        self._inline_cap = inline_cap
-        self._max_response_bytes = max_response_bytes
-        self._timeout = aiohttp.ClientTimeout(total=request_timeout_seconds)
+        self._timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_SECONDS)
 
         # Keyed by the same canonical IDs used by callers and persisted grants.
         self._handlers: dict[str, OperationHandler] = {
@@ -175,7 +170,7 @@ class VerbDispatcher:
                 # Read up to the hard ceiling. aiohttp's read() returns
                 # whatever's buffered; we cap to keep a misbehaving upstream
                 # from eating all memory.
-                payload = await resp.content.read(self._max_response_bytes + 1)
+                payload = await resp.content.read(_MAX_RESPONSE_BYTES + 1)
                 response_status = resp.status
                 response_headers = {
                     k: v
@@ -190,10 +185,10 @@ class VerbDispatcher:
 
         # If we got more bytes than the ceiling, the response was bigger
         # than we'll handle — surface that rather than silently truncating.
-        if len(payload) > self._max_response_bytes:
+        if len(payload) > _MAX_RESPONSE_BYTES:
             raise RpcError(
                 "RESPONSE_TOO_LARGE",
-                f"response exceeded {self._max_response_bytes} bytes",
+                f"response exceeded {_MAX_RESPONSE_BYTES} bytes",
             )
 
         size = len(payload)
@@ -201,7 +196,7 @@ class VerbDispatcher:
         # size, anything large spills regardless of type. Everything else
         # inlines as UTF-8 text.
         is_textual = _is_textual_content_type(response_content_type)
-        if is_textual and size <= self._inline_cap:
+        if is_textual and size <= _INLINE_BODY_CAP:
             try:
                 body_text = payload.decode("utf-8")
             except UnicodeDecodeError:

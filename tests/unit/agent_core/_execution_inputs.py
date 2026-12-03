@@ -145,7 +145,7 @@ async def call_tool(tool: Callable[..., Any], arguments: dict[str, Any], *, name
     recorder = RecordingSink()
     history.subscribe(recorder.add_event)
     provider = ScriptedProvider([tool_call_response(name or tool.__name__, arguments), text_response("done")])
-    agent = Agent(name="tool-runner", description="", instruction="", provider="test", model="test", options={})
+    agent = Agent(name="tool-runner", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
         history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
         context=make_context(history, execution_id="tool-runner", agent_name="tool-runner"),

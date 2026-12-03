@@ -89,7 +89,7 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
         )
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
         history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
@@ -125,7 +125,7 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
         return ApplyPatchResult(success=False, file_path=path, error="No match found")
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
         history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
@@ -151,7 +151,7 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
         raise RuntimeError("boom")
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
         history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([explode], skill_resolver=no_skills)),
     )
@@ -176,7 +176,7 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
         return {"stdout": "hi\n", "stderr": None, "exit_code": 0}
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
         history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([run_bash_cmd], skill_resolver=no_skills)),
     )
@@ -203,7 +203,7 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
 
     history = ConversationHistory([{"role": "system", "content": "x"}])
     agent = Agent(
-        name="Test", description="d", instruction="x",
+        name="Test", instruction="x",
         provider="ollama", model="dummy", options={},
     )
     execution = await AgentExecutor().execute(

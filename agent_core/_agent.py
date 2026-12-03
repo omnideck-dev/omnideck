@@ -10,7 +10,6 @@ class Agent(BaseModel):
 
     Attributes:
         name: The agent's name.
-        description: Description of the agent.
         instruction: The root prompt or instruction for the agent.
         model: The model name to use.
         options: Model options passed to the provider (temperature, top_p, etc.).
@@ -18,7 +17,6 @@ class Agent(BaseModel):
     """
 
     name: str
-    description: str
     instruction: str
     provider: str
     model: str

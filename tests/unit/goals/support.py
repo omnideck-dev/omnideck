@@ -235,7 +235,7 @@ async def run_tool(tool, arguments: dict) -> str:
         ),
         ChatResponse(message=ChatMessage(content="done"), done_reason="stop"),
     ])
-    agent = Agent(name="Agent", description="", instruction="", provider="test", model="test", options={})
+    agent = Agent(name="Agent", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
         history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
         context=replace(bound, event_sink=history),

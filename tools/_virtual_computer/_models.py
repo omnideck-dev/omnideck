@@ -13,11 +13,9 @@ __all__ = [
     "ApplyPatchResult",
     "DirEntry",
     "DirectoryReadResult",
-    "FileReadResult",
     "GrepMatch",
     "GrepResult",
     "ReadFileError",
-    "ReadResult",
     "ReadTextResult",
     "ReplaceInFileResult",
     "WriteFileResult",
@@ -56,27 +54,11 @@ class DirEntry(BaseModel):
     is_dir: bool
 
 
-class FileReadResult(BaseModel):
-    """Result model for reading file contents.
-
-    Attributes:
-        type: Always "file" to distinguish from directory reads.
-        name: Name of the file that was read.
-        content: File content as a string.
-        encoding: Content encoding format.
-    """
-
-    type: Literal["file"] = Field(default="file", frozen=True)
-    name: str
-    content: str
-    encoding: Literal["utf-8", "base64"]
-
-
 class DirectoryReadResult(BaseModel):
     """Result model for reading directory contents.
 
     Attributes:
-        type: Always "directory" to distinguish from file reads.
+        type: Always "directory".
         name: Name of the directory that was read.
         entries: List of directory entries contained within.
     """
@@ -84,9 +66,6 @@ class DirectoryReadResult(BaseModel):
     type: Literal["directory"] = Field(default="directory", frozen=True)
     name: str
     entries: list[DirEntry]
-
-
-ReadResult = FileReadResult | DirectoryReadResult
 
 
 class ApplyPatchResult(BaseModel):

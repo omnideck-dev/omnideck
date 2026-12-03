@@ -41,7 +41,7 @@ class RecordingProvider:
 
 
 def prepare(prompt, capabilities=None, *, identity="standalone"):
-    agent = Agent(name=identity, description="", instruction="system", provider="fake", model="fake-model", options={})
+    agent = Agent(name=identity, instruction="system", provider="fake", model="fake-model", options={})
     capabilities = capabilities or AgentCapabilities([], skill_resolver=no_skills)
     history = ConversationHistory(conversation_id=identity, agent_id=identity)
     history.set_system_message(agent.instruction)

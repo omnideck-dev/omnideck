@@ -51,11 +51,8 @@ def enc_path(vault_dir: Path, connection_id: str) -> Path:
     return creds_dir(vault_dir) / f"{connection_id}.enc"
 
 
-def atomic_write(path: Path, data: bytes, *, mode: int = VAULT_FILE_MODE) -> None:
-    """Write ``data`` to ``path`` atomically, then apply ``mode``.
-
-    Default ``mode`` is :data:`VAULT_FILE_MODE`
-    (``0o600``) — both ``.meta`` and ``.enc`` are owner-only.
+def atomic_write(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` atomically, readable and writable only by its owner.
 
     Writes to a ``.tmp`` sibling, fsyncs, chmods, then renames. ``rename``
     inside a single filesystem is atomic, so readers never observe a
@@ -67,7 +64,7 @@ def atomic_write(path: Path, data: bytes, *, mode: int = VAULT_FILE_MODE) -> Non
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    tmp.chmod(mode)
+    tmp.chmod(VAULT_FILE_MODE)
     tmp.rename(path)
 
 

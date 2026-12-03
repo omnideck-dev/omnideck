@@ -17,7 +17,6 @@ from tests.e2e._protocol import bash, say
 def _agent() -> Agent:
     return Agent(
         name="fake-agent",
-        description="test",
         instruction="You are a test agent.",
         provider="fake",
         model="fake-model",

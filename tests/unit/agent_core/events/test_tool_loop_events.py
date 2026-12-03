@@ -85,7 +85,6 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     # Act: run the tool loop inside a turn scope; drain is automatic on exit
     agent = Agent(
         name="Test Agent",
-        description="desc",
         instruction="ctx",
         provider="ollama",
         model="dummy",
@@ -157,7 +156,6 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     )
     agent = Agent(
         name="Test Agent",
-        description="desc",
         instruction="ctx",
         provider="ollama",
         model="dummy",

@@ -9,7 +9,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 
-def _new_id() -> str:
+def new_id() -> str:
     """Generate a unique ID for task engine entities."""
     return uuid4().hex
 
@@ -22,7 +22,7 @@ def _utcnow() -> str:
 class Routine(BaseModel):
     """An immutable template that defines what to accomplish."""
 
-    id: str = Field(default_factory=_new_id)
+    id: str = Field(default_factory=new_id)
     description: str
     status: Literal["active", "paused"] = "active"
     cron: str | None = None
@@ -34,7 +34,7 @@ class Routine(BaseModel):
 class Task(BaseModel):
     """An immutable definition of a unit of work belonging to a routine."""
 
-    id: str = Field(default_factory=_new_id)
+    id: str = Field(default_factory=new_id)
     routine_id: str
     description: str
     instruction: str
@@ -46,7 +46,7 @@ class Task(BaseModel):
 class Run(BaseModel):
     """A single execution of a routine."""
 
-    id: str = Field(default_factory=_new_id)
+    id: str = Field(default_factory=new_id)
     routine_id: str
     run_number: int = 1
     status: Literal["pending", "running", "completed", "failed"] = "pending"
@@ -58,7 +58,7 @@ class Run(BaseModel):
 class TaskResult(BaseModel):
     """Per-run execution state for a single task."""
 
-    id: str = Field(default_factory=_new_id)
+    id: str = Field(default_factory=new_id)
     run_id: str
     task_id: str
     status: Literal["pending", "running", "completed", "failed"] = "pending"

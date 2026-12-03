@@ -21,7 +21,7 @@ _EMAIL_DRIVER = BrokerDriver(
     id="native.email",
     command=("python", "-m", "brokers._email_broker"),
     env_injection={"email": "EMAIL_USER", "password": "EMAIL_PASS"},
-    host_paths=(HostPathBinding(role="downloads", env_var="ATTACHMENTS_DIR", mode="write"),),
+    host_paths=(HostPathBinding(role="downloads", env_var="ATTACHMENTS_DIR"),),
 )
 
 _GOOGLE_WORKSPACE_DRIVER = BrokerDriver(
@@ -31,7 +31,7 @@ _GOOGLE_WORKSPACE_DRIVER = BrokerDriver(
         "access_token": "OAUTH_ACCESS_TOKEN",
         "scopes": "OAUTH_SCOPES",
     },
-    host_paths=(HostPathBinding(role="downloads", env_var="DOWNLOADS_DIR", mode="write"),),
+    host_paths=(HostPathBinding(role="downloads", env_var="DOWNLOADS_DIR"),),
 )
 
 _HTTP_DRIVER = BrokerDriver(
@@ -43,7 +43,7 @@ _HTTP_DRIVER = BrokerDriver(
         "header_template": "AUTH_HEADER_TEMPLATE",
         "token": "TOKEN",
     },
-    host_paths=(HostPathBinding(role="downloads", env_var="DOWNLOADS_DIR", mode="write"),),
+    host_paths=(HostPathBinding(role="downloads", env_var="DOWNLOADS_DIR"),),
 )
 
 _TEST_DRIVER = BrokerDriver(

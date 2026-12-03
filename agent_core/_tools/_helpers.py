@@ -176,7 +176,7 @@ def _summarize_arguments(arguments: dict[str, Any]) -> dict[str, str]:
     return summary
 
 
-async def _execute_tool_call(
+async def execute_tool_call(
     tool_name: str,
     arguments: dict[str, Any],
     tools: list[Callable[..., Any]],
@@ -247,6 +247,3 @@ async def _execute_tool_call(
     except Exception as exc:
         logger.exception("Error running tool '%s'", tool_name)
         return str(exc)
-
-
-__all__ = ["_execute_tool_call", "_normalize_tool_result", "_prepare_tool_arguments"]

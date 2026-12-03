@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import base64
 import logging
 from pathlib import Path
 
-from ._fs_internal import is_binary_file
 from ._models import (
     DirectoryReadResult,
     DirEntry,
-    FileReadResult,
     ReadFileError,
-    ReadResult,
     WriteFileResult,
 )
 
@@ -42,32 +38,23 @@ def write_file(path: str, content: str) -> WriteFileResult:
     return WriteFileResult(success=True, file_path=path)
 
 
-def _read_file_directory(path: str) -> ReadResult:
-    """Read a file (text or base64) or list a directory."""
+def _read_directory(path: str) -> DirectoryReadResult:
+    """Return every entry of a directory."""
     try:
         target_path = Path(path)
         if not target_path.exists():
             msg = "Path does not exist: %s" % path
             logger.error(msg)
             raise ReadFileError(msg)
-        if target_path.is_file():
-            if is_binary_file(target_path):
-                with target_path.open("rb") as f:
-                    content_bytes = f.read()
-                content = base64.b64encode(content_bytes).decode("ascii")
-                return FileReadResult(name=path, content=content, encoding="base64")
-            with target_path.open("r", encoding="utf-8", errors="replace") as f:
-                content = f.read()
-            return FileReadResult(name=path, content=content, encoding="utf-8")
-        if target_path.is_dir():
-            entries: list[DirEntry] = [
-                DirEntry(name=entry.name, is_file=entry.is_file(), is_dir=entry.is_dir())
-                for entry in target_path.iterdir()
-            ]
-            return DirectoryReadResult(name=path, entries=entries)
-        msg = "Path is neither file nor directory: %s" % path
-        logger.error(msg)
-        raise ReadFileError(msg)
+        if not target_path.is_dir():
+            msg = "Path is not a directory: %s" % path
+            logger.error(msg)
+            raise ReadFileError(msg)
+        entries: list[DirEntry] = [
+            DirEntry(name=entry.name, is_file=entry.is_file(), is_dir=entry.is_dir())
+            for entry in target_path.iterdir()
+        ]
+        return DirectoryReadResult(name=path, entries=entries)
     except ReadFileError:
         raise
     except OSError as exc:
@@ -86,12 +73,7 @@ def list_dir(path: str, *, include_hidden: bool = False) -> DirectoryReadResult:
     Returns:
         DirectoryReadResult: Entries with ``name``, ``is_file``, ``is_dir``.
     """
-    result = _read_file_directory(path)
-
-    if not isinstance(result, DirectoryReadResult):
-        msg = "Path is not a directory: %s" % result.name
-        logger.error(msg)
-        raise ReadFileError(msg)
+    result = _read_directory(path)
 
     if include_hidden:
         return result

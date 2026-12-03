@@ -23,7 +23,7 @@ from events import (
 )
 from llm import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider, TokenUsage
 from agent_core._agent_capabilities import AgentCapabilities
-from agent_core._tools import _execute_tool_call
+from agent_core._tools import execute_tool_call
 
 from ._models import ExecutionContext, ExecutionResult, ToolLoopError
 
@@ -198,7 +198,7 @@ async def _run_tool_with_hooks(
     if intercepted is not None:
         tool_result = intercepted
     else:
-        tool_result = await _execute_tool_call(tool_name, tool_arguments, tools, publish)
+        tool_result = await execute_tool_call(tool_name, tool_arguments, tools, publish)
 
     for after_tool in phases.after_tool:
         tool_result = after_tool(tool_name, tool_arguments, tool_result)

@@ -17,7 +17,6 @@ class ModelProviderCatalogEntry:
 
     slug: str
     title: str
-    provider_protocol: Literal["openai", "anthropic"]
     driver: BrokerDriver
     driver_config: dict[str, str] = field(default_factory=dict)
     kind: Literal["model_provider"] = "model_provider"
@@ -47,7 +46,6 @@ _LLM_OPENAI_COMPAT_DRIVER = BrokerDriver(
 def _provider(
     slug: str,
     title: str,
-    protocol: Literal["openai", "anthropic"],
     config: dict[str, str],
     *,
     driver: BrokerDriver = _LLM_PROXY_DRIVER,
@@ -55,7 +53,6 @@ def _provider(
     return ModelProviderCatalogEntry(
         slug=slug,
         title=title,
-        provider_protocol=protocol,
         driver=driver,
         driver_config=config,
     )
@@ -64,25 +61,21 @@ def _provider(
 _LLM_OPENAI = _provider(
     "llm_openai",
     "OpenAI API",
-    "openai",
     {"LLM_PROVIDER": "openai", "LLM_BASE_URL": "https://api.openai.com"},
 )
 _LLM_ANTHROPIC = _provider(
     "llm_anthropic",
     "Anthropic API",
-    "anthropic",
     {"LLM_PROVIDER": "anthropic", "LLM_BASE_URL": "https://api.anthropic.com"},
 )
 _LLM_OPENROUTER = _provider(
     "llm_openrouter",
     "OpenRouter",
-    "openai",
     {"LLM_PROVIDER": "openai", "LLM_BASE_URL": "https://openrouter.ai/api"},
 )
 _LLM_OPENAI_COMPAT = _provider(
     "llm_openai_compat",
     "OpenAI-compatible",
-    "openai",
     {"LLM_PROVIDER": "openai"},
     driver=_LLM_OPENAI_COMPAT_DRIVER,
 )

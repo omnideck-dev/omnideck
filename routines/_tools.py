@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from croniter import croniter
 
 from agents import ProfileLookup
-from routines._models import _new_id
+from routines._models import new_id
 from routines._store import RoutineStore
 
 
@@ -187,7 +187,7 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
         for t in tasks:
             key = str(t["key"]).strip()
             dep_keys = t.get("depends_on") or []
-            task_id = _new_id()
+            task_id = new_id()
             key_to_id[key] = task_id
             task_def: dict[str, Any] = {
                 "id": task_id,

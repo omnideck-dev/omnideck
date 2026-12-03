@@ -117,6 +117,9 @@ async def cors_and_error_middleware(
     return resp
 
 
+_MAX_REQUEST_BYTES = 50 * 1024**2
+
+
 # ---------------------------------------------------------------------------
 # Application factory
 # ---------------------------------------------------------------------------
@@ -125,7 +128,6 @@ async def cors_and_error_middleware(
 def create_app(
     *,
     config: AppConfig,
-    client_max_size: int = 50 * 1024**2,
     agent_runtime: AgentRuntime,
     browser_runtime: BrowserRuntime,
     integration_cache: IntegrationConnectionCache,
@@ -153,11 +155,10 @@ def create_app(
     """Create and configure the aiohttp application.
 
     Every service is required. The agent runtime must run on the given browser,
-    integration cache and goal store. Only the size limit has a default.
+    integration cache and goal store.
 
     Args:
         config: The application configuration.
-        client_max_size: Maximum allowed request body size in bytes.
         agent_runtime: Runs agents for chats, goals and routines.
         browser_runtime: Owns the user's and the agents' browsers.
         integration_cache: Discovers the connected integrations.
@@ -189,7 +190,7 @@ def create_app(
     from server._integration_cache import INTEGRATION_CACHE_KEY
     from server._integration_selections import SELECTION_MUTATION_LOCK
 
-    app = web.Application(client_max_size=client_max_size, middlewares=[cors_and_error_middleware])
+    app = web.Application(client_max_size=_MAX_REQUEST_BYTES, middlewares=[cors_and_error_middleware])
     app[SETTINGS_KEY] = settings
     app[PROFILES_KEY] = profiles
     app[SKILLS_KEY] = skills

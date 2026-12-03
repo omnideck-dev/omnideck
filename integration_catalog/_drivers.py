@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -12,13 +11,11 @@ class HostPathBinding:
 
     ``role`` names a key in the supervisor's host-path registry (validated at
     boot). ``env_var`` is the env-var name the broker subprocess expects the
-    resolved path under. ``mode`` records whether the broker reads or writes
-    — informational today, a hook for future enforcement.
+    resolved path under.
     """
 
     role: str
     env_var: str
-    mode: Literal["read", "write"]
 
 
 @dataclass(frozen=True)
@@ -29,7 +26,6 @@ class BrokerDriver:
     command: tuple[str, ...]
     env_injection: dict[str, str] = field(default_factory=dict)
     host_paths: tuple[HostPathBinding, ...] = ()
-    socket_protocol: str = "omnideck.rpc.v1"
 
 
 __all__ = ["BrokerDriver", "HostPathBinding"]

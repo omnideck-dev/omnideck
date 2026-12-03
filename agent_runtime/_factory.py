@@ -202,7 +202,6 @@ class AgentFactory:
 
         return Agent(
             name=name or profile_agent_name(profile),
-            description=profile.description,
             instruction=profile.system_prompt,
             provider=profile.provider,
             model=profile.model,
