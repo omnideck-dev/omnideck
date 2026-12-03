@@ -16,7 +16,7 @@ from conversations import ConversationFiles, ConversationStore, generate_convers
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import ProviderSource, VisionModel
-from routines import FileRoutineStore, TelegramNotifier
+from routines import RoutineStore, TelegramNotifier
 from scheduling import Scheduler
 from server._aiohttp_app import create_app
 from server._brokering import SupervisorCall
@@ -60,7 +60,7 @@ def build_app(
     skills = SkillStore(home / "skills")
     conversation_files = ConversationFiles(home / "conversations")
     artifacts = ArtifactStore(home / "artifacts", container_home)
-    routine_store = FileRoutineStore(
+    routine_store = RoutineStore(
         Path(config.routines.routines_dir or home / "routines"),
         default_timezone=config.routines.timezone,
         delete_history=conversation_files.delete_conversation,

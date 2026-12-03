@@ -10,7 +10,7 @@ from events import AgentEvent, FileOutputPayload
 from llm import ProviderError
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import FileRoutineStore, RoutineWorkSource
+from routines import RoutineStore, RoutineWorkSource
 
 from ._support import call, reply
 
@@ -46,7 +46,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
         ]), reply("predecessor result"))
         h.provider.plan("worker", reply(calls=[call("write_proof")]), reply("worker result"))
         h.provider.plan("second", reply("dependent result"))
-    routine = h.store.create_routine("routine objective", auto_run=False)
+    routine = h.store.create_routine("routine objective")
     first = h.store.create_tasks(routine.id, [{
         "description": "First task", "instruction": "first instruction", "agent_profile": "first", "max_retries": 0,
     }])[0]
@@ -64,7 +64,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     finally:
         await scheduler.stop()
 
-    store = FileRoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
+    store = RoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
     results = {r.task_id: r for r in store.get_task_results(run.id)}
     assert store.get_run(run.id).status == ("failed" if fail_first else "completed")
     first_result = results[first.id]

@@ -1,5 +1,7 @@
 """Run ownership: claims, the end-of-run rule, failures, restarts and revisions."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from goals import GoalConflictError, GoalStateError, GoalStore
@@ -20,17 +22,18 @@ def test_claim_keeps_the_wake_in_place(store):
     assert claimed.next == goal.next
     assert claimed.claim.id == "claim" and claimed.claim.wake_id == goal.next.id
     assert due_goals(store) == []
-    assert store.claim(goal.id, goal.next.id, "duplicate") is None
+    assert store.claim(goal.id, goal.next.id, "duplicate", datetime.now(timezone.utc)) is None
 
 
 def test_claim_refuses_a_future_wake_another_wake_or_a_paused_goal(store):
     goal = scheduled(store, create(store))
-    assert store.claim(goal.id, goal.next.id, "early") is None
-    assert store.claim(goal.id, "another-wake", "stale", now=future(days=2)) is None
+    later = datetime.now(timezone.utc) + timedelta(days=2)
+    assert store.claim(goal.id, goal.next.id, "early", datetime.now(timezone.utc)) is None
+    assert store.claim(goal.id, "another-wake", "stale", now=later) is None
     store.pause(goal.id)
-    assert store.claim(goal.id, goal.next.id, "paused", now=future(days=2)) is None
+    assert store.claim(goal.id, goal.next.id, "paused", now=later) is None
     store.resume(goal.id)
-    assert store.claim(goal.id, goal.next.id, "on-time", now=future(days=2)) is not None
+    assert store.claim(goal.id, goal.next.id, "on-time", now=later) is not None
 
 
 def test_claim_for_turn_refuses_ended_and_already_claimed_goals(store):
@@ -284,10 +287,10 @@ def test_complete_ends_the_goal_and_keeps_the_note(store):
     assert finished.next == done.next and finished.claim is None
 
 
-def test_interrupt_without_held_wake_only_clears_claim(store):
+def test_recovery_without_held_wake_only_clears_claim(store):
     goal = waiting(store, create(store))
     chat_turn(store, goal)
-    interrupted = store.interrupt(goal.id)
+    [interrupted] = store.recover_claims()
     assert interrupted.claim is None
     assert interrupted.revision == goal.revision
     assert interrupted.next == goal.next

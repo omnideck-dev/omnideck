@@ -161,8 +161,8 @@ async def test_routine_closes_root_and_child_browsers_before_returning(harness, 
     body = call_tool("hold_browser" if outcome == "cancel" else "touch_browser")
     body += fail("child failed") if outcome == "error" else say("child done")
     prompt = call_tool("touch_browser") + spawn(body, profile="child") + say("routine done")
-    routine = harness.store.create_routine("browser lifetime", auto_run=False)
-    task = harness.store.create_task(routine.id, "browse", prompt, agent_profile="root")
+    routine = harness.store.create_routine("browser lifetime")
+    task = harness.store.create_tasks(routine.id, [{"description": "browse", "instruction": prompt, "agent_profile": "root"}])[0]
     workflow = harness.store.queue_run(routine.id)
     result = harness.store.get_task_results(workflow.id)[0]
     owner = asyncio.create_task(TaskExecutor(harness.store, item.runtime, harness.profiles).run(result, task))

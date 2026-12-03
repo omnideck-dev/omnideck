@@ -179,7 +179,6 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
             description=description.strip(),
             cron=cron,
             timezone=timezone,
-            auto_run=False,
         )
 
         key_to_id: dict[str, str] = {}

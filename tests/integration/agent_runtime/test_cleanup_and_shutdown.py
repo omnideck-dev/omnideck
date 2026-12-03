@@ -255,8 +255,8 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
     ) + say("unreachable root")
 
     chat = await h.manager.start(_request("shutdown-chat", profile="root", message=prompt))
-    routine = h.store.create_routine("shutdown", auto_run=False)
-    task = h.store.create_task(routine.id, "nested agents", prompt, agent_profile="root")
+    routine = h.store.create_routine("shutdown")
+    task = h.store.create_tasks(routine.id, [{"description": "nested agents", "instruction": prompt, "agent_profile": "root"}])[0]
     workflow = h.store.queue_run(routine.id)
     task_result = h.store.get_task_results(workflow.id)[0]
     owner = asyncio.create_task(TaskExecutor(h.store, h.manager, h.profiles).run(task_result, task))

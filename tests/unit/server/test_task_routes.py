@@ -38,8 +38,8 @@ async def test_run_now_wakes_the_scheduler(start_server, settings, routine_store
     settings.save({"setup_complete": True})
     client = await start_server()
     await _wait_until_running(client)
-    routine = routine_store.create_routine("Morning digest", auto_run=False)
-    routine_store.create_task(routine.id, "Digest", "Summarize the news")
+    routine = routine_store.create_routine("Morning digest")
+    routine_store.create_tasks(routine.id, [{"description": "Digest", "instruction": "Summarize the news"}])
     response = await client.post(f"/api/routines/{routine.id}/trigger")
     assert response.status == 201
     run = await _started_run(client, routine.id)
@@ -49,7 +49,7 @@ async def test_run_now_wakes_the_scheduler(start_server, settings, routine_store
 
 async def test_routes_read_the_app_routine_store(start_server, routine_store):
     client = await start_server()
-    routine = routine_store.create_routine("Morning digest", auto_run=False)
+    routine = routine_store.create_routine("Morning digest")
     body = await (await client.get("/api/routines")).json()
     assert [item["id"] for item in body["routines"]] == [routine.id]
 

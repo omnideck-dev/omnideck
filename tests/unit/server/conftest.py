@@ -13,7 +13,7 @@ from agents import AgentProfileStore
 from tests.catalog_entries import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
-from routines import FileRoutineStore
+from routines import RoutineStore
 from server import build_app
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
@@ -61,8 +61,8 @@ def artifacts(tmp_path: Path, vc_dir: Path) -> ArtifactStore:
 
 
 @pytest.fixture
-def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> FileRoutineStore:
-    return FileRoutineStore(tmp_path / "routines", delete_history=conversation_files.delete_conversation)
+def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> RoutineStore:
+    return RoutineStore(tmp_path / "routines", delete_history=conversation_files.delete_conversation)
 
 
 @pytest.fixture

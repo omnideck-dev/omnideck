@@ -21,7 +21,7 @@ def store(tmp_path):
 def test_constructor_initializes_file_store_without_creating_goals(tmp_path):
     path = tmp_path / "goals"
     store = GoalStore(path)
-    assert store.list() == []
+    assert store.latest_goals() == []
     assert path.is_dir()
     assert list(path.iterdir()) == []
 
@@ -140,7 +140,7 @@ def test_deleting_a_conversation_removes_only_its_goals(store, tmp_path):
     found = store.delete_conversation("chat", lambda: shutil.rmtree(tmp_path / "session-goals" / "chat") is None)
     assert found
     assert store.history("chat") == []
-    assert store.list() == [unrelated]
+    assert store.history("other") == [unrelated]
     assert store.current("chat") is None
     assert [item.id for item in store.wakes()] == [unrelated.id]
     assert [item.id for item in store.latest_goals()] == [unrelated.id]

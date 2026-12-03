@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 
 from conversations import ConversationFiles
-from routines import FileRoutineStore
+from routines import RoutineStore
 
 
 @pytest.fixture
@@ -21,8 +21,8 @@ def history(tmp_path):
 
 @pytest.fixture
 def store(tmp_path, clock, history):
-    """Create a FileRoutineStore backed by a temp directory."""
-    return FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    """Create a RoutineStore backed by a temp directory."""
+    return RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
 
 
 @pytest.mark.unit
@@ -30,7 +30,7 @@ def store(tmp_path, clock, history):
 def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock, history, status):
     """Deleting today's run must not repeat it while yesterday's history remains."""
     routine = store.create_routine("Daily report", cron="0 9 * * *")
-    store.create_task(routine.id, "Report", "Write the daily report", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "Report", "instruction": "Write the daily report", "agent_profile": "code_expert"}])
 
     clock.move_to(datetime(2026, 7, 1, 9, tzinfo=timezone.utc))
     yesterday = store.queue_run(routine.id)
@@ -57,7 +57,7 @@ def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock
 
     clock.move_to(datetime(2026, 7, 2, 9, 10, tzinfo=timezone.utc))
     store.delete_run(today.id)
-    reopened = FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    reopened = RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
     assert reopened.get_run(yesterday.id).status == "completed"
     assert reopened.get_due_recurring_routines(datetime.now(timezone.utc)) == []
 
@@ -69,7 +69,7 @@ def test_deleting_latest_scheduled_run_preserves_schedule(tmp_path, store, clock
 def test_later_completion_remains_the_schedule_anchor(store, clock):
     """A long run still skips occurrences passed before it finished."""
     routine = store.create_routine("Daily report", cron="0 9 * * *")
-    store.create_task(routine.id, "Report", "Write the daily report", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "Report", "instruction": "Write the daily report", "agent_profile": "code_expert"}])
     clock.move_to(datetime(2026, 7, 1, 9, tzinfo=timezone.utc))
     run = store.queue_run(routine.id)
     store.stamp_last_run_spawned(routine.id)
@@ -183,12 +183,8 @@ def test_set_routine_status(store):
 def test_create_and_list_tasks(store):
     """Create tasks and list them."""
     routine = store.create_routine("routine")
-    t1 = store.create_task(
-        routine.id, "task 1", "do first", agent_profile="research_agent", depends_on=[],
-    )
-    t2 = store.create_task(
-        routine.id, "task 2", "do second", agent_profile="code_expert", depends_on=[t1.id],
-    )
+    t1 = store.create_tasks(routine.id, [{"description": "task 1", "instruction": "do first", "agent_profile": "research_agent"}])[0]
+    t2 = store.create_tasks(routine.id, [{"description": "task 2", "instruction": "do second", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
     tasks = store.list_tasks(routine.id)
     assert len(tasks) == 2
     assert tasks[0].id == t1.id
@@ -196,35 +192,18 @@ def test_create_and_list_tasks(store):
 
 
 @pytest.mark.unit
-def test_get_task(store):
-    """Get a single task by ID."""
-    routine = store.create_routine("routine")
-    task = store.create_task(routine.id, "task", "instruction", agent_profile="code_expert")
-    found = store.get_task(task.id)
-    assert found is not None
-    assert found.id == task.id
-
-
-@pytest.mark.unit
-def test_get_task_not_found(store):
-    """Get a nonexistent task returns None."""
-    assert store.get_task("no-such-task") is None
-
-
-@pytest.mark.unit
 def test_create_task_on_missing_routine(store):
     """Creating a task on a nonexistent routine raises ValueError."""
     with pytest.raises(ValueError, match="not found"):
-        store.create_task("bad-id", "task", "inst", agent_profile="code_expert")
+        store.create_tasks("bad-id", [{"description": "task", "instruction": "inst", "agent_profile": "code_expert"}])
 
 
 @pytest.mark.unit
 def test_queue_run(store):
     """Spawning a run creates task results."""
-    # Use recurring routine to avoid auto-spawn on create
     routine = store.create_routine("routine", cron="0 * * * *")
-    store.create_task(routine.id, "t1", "prompt", agent_profile="code_expert")
-    store.create_task(routine.id, "t2", "prompt", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "prompt", "agent_profile": "code_expert"}])
+    store.create_tasks(routine.id, [{"description": "t2", "instruction": "prompt", "agent_profile": "code_expert"}])
 
     run = store.queue_run(routine.id)
     assert run.run_number == 1
@@ -239,7 +218,7 @@ def test_queue_run(store):
 def test_run_number_increments(store):
     """Run numbers increment."""
     routine = store.create_routine("routine", cron="0 * * * *")
-    store.create_task(routine.id, "t1", "prompt", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "prompt", "agent_profile": "code_expert"}])
     r1 = store.queue_run(routine.id)
     r2 = store.queue_run(routine.id)
     assert r1.run_number == 1
@@ -250,7 +229,7 @@ def test_run_number_increments(store):
 def test_get_run(store):
     """Get a run by ID."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     found = store.get_run(run.id)
     assert found is not None
@@ -267,7 +246,7 @@ def test_get_run_not_found(store):
 def test_get_routine_runs(store):
     """List runs for a routine."""
     routine = store.create_routine("routine", cron="0 * * * *")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     store.queue_run(routine.id)
     store.queue_run(routine.id)
     runs = store.get_routine_runs(routine.id)
@@ -279,7 +258,7 @@ def test_get_routine_runs(store):
 def test_update_run_status_completed(store):
     """Run status becomes 'completed' when all tasks complete."""
     routine = store.create_routine("routine")
-    t = store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    t = store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])[0]
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
 
@@ -292,7 +271,7 @@ def test_update_run_status_completed(store):
 def test_update_run_status_failed(store):
     """Run status becomes 'failed' when a task fails with no pending."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
 
@@ -305,7 +284,7 @@ def test_update_run_status_failed(store):
 def test_delete_run(store):
     """Delete a run removes it."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     assert store.delete_run(run.id) is None
     assert store.get_run(run.id) is None
@@ -315,7 +294,7 @@ def test_delete_run(store):
 def test_delete_run_deletes_execution_history(store, history):
     """Delete run removes its conversation data without exposing storage IDs."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
     store.set_agent_run(results[0].id, conversation_id="conv-123", agent_run_id="agent-run")
@@ -328,7 +307,7 @@ def test_delete_run_deletes_execution_history(store, history):
 def _setup(store):
     """Create a routine with one task and one run."""
     routine = store.create_routine("routine")
-    task = store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    task = store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])[0]
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
     return routine, task, run, results[0]
@@ -393,7 +372,7 @@ def test_set_agent_run(store):
 def test_no_deps_ready_immediately(store):
     """Tasks with no deps are ready immediately."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])
     store.queue_run(routine.id)
 
     ready = store.get_ready_task_results()
@@ -405,8 +384,8 @@ def test_no_deps_ready_immediately(store):
 def test_deps_block_until_met(store):
     """Tasks with deps are not ready until deps complete."""
     routine = store.create_routine("routine")
-    t1 = store.create_task(routine.id, "t1", "p1", agent_profile="code_expert")
-    store.create_task(routine.id, "t2", "p2", agent_profile="code_expert", depends_on=[t1.id])
+    t1 = store.create_tasks(routine.id, [{"description": "t1", "instruction": "p1", "agent_profile": "code_expert"}])[0]
+    store.create_tasks(routine.id, [{"description": "t2", "instruction": "p2", "agent_profile": "code_expert", "depends_on": [t1.id]}])
     run = store.queue_run(routine.id)
 
     # Only t1 should be ready
@@ -429,7 +408,7 @@ def test_paused_routine_manual_run_included(store):
     """A run queued on a paused routine still surfaces — pause only stops the
     cron schedule, not execution of a manually-triggered (or in-flight) run."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])
     store.queue_run(routine.id)
     store.set_routine_status(routine.id, "paused")
 
@@ -442,7 +421,7 @@ def test_paused_routine_manual_run_included(store):
 def test_completed_run_excluded(store):
     """Completed runs don't contribute ready results."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
     store.mark_task_result_completed(results[0].id, "done")
@@ -456,8 +435,8 @@ def test_completed_run_excluded(store):
 def test_failed_dep_cascades_to_downstream(store):
     """update_run_status cascades failures to pending tasks with failed deps."""
     routine = store.create_routine("routine")
-    t1 = store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
-    t2 = store.create_task(routine.id, "t2", "p", agent_profile="code_expert", depends_on=[t1.id])
+    t1 = store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])[0]
+    t2 = store.create_tasks(routine.id, [{"description": "t2", "instruction": "p", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
     run = store.queue_run(routine.id)
     results = {tr.task_id: tr for tr in store.get_task_results(run.id)}
 
@@ -474,8 +453,8 @@ def test_failed_dep_cascades_to_downstream(store):
 def test_returns_completed_deps(store):
     """Returns descriptions and results for completed deps."""
     routine = store.create_routine("routine")
-    t1 = store.create_task(routine.id, "Step 1", "do step 1", agent_profile="code_expert")
-    t2 = store.create_task(routine.id, "Step 2", "do step 2", agent_profile="code_expert", depends_on=[t1.id])
+    t1 = store.create_tasks(routine.id, [{"description": "Step 1", "instruction": "do step 1", "agent_profile": "code_expert"}])[0]
+    t2 = store.create_tasks(routine.id, [{"description": "Step 2", "instruction": "do step 2", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
     run = store.queue_run(routine.id)
 
     results = store.get_task_results(run.id)
@@ -491,7 +470,7 @@ def test_returns_completed_deps(store):
 def test_reset_stale_running(store):
     """Running task results are reset to pending."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
 
@@ -513,8 +492,8 @@ def test_reset_stale_running(store):
 def test_reset_stale_running_cascades_failures(store):
     """Pending tasks blocked by a failed dep are cascaded to failed on reset."""
     routine = store.create_routine("routine", cron="* * * * *")
-    t1 = store.create_task(routine.id, "t1", "p", agent_profile="code_expert")
-    t2 = store.create_task(routine.id, "t2", "p", agent_profile="code_expert", depends_on=[t1.id])
+    t1 = store.create_tasks(routine.id, [{"description": "t1", "instruction": "p", "agent_profile": "code_expert"}])[0]
+    t2 = store.create_tasks(routine.id, [{"description": "t2", "instruction": "p", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
     run = store.queue_run(routine.id)
     results = {tr.task_id: tr for tr in store.get_task_results(run.id)}
 
@@ -536,7 +515,7 @@ def test_reset_stale_running_cascades_failures(store):
 def test_delete_routine_cascades(store, history):
     """Deleting a routine removes its runs and associated conversation data."""
     routine = store.create_routine("routine")
-    store.create_task(routine.id, "t", "p", agent_profile="code_expert")
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
     store.set_agent_run(results[0].id, conversation_id="conv-xyz", agent_run_id="agent-run")

@@ -1,5 +1,7 @@
 """User controls: pause, resume, run now, retry, cancel and reopen."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from goals import GoalConflictError, GoalStateError, GoalStore
@@ -85,7 +87,7 @@ def test_due_skips_paused_goals(store):
     store.pause(goal.id)
     assert due_goals(store) == []
     assert store.wakes() == []
-    assert store.claim(goal.id, goal.next.id, "claim") is None
+    assert store.claim(goal.id, goal.next.id, "claim", datetime.now(timezone.utc)) is None
 
 
 def test_chat_turn_on_paused_goal_can_schedule(store):

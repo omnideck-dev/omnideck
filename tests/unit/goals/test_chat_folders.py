@@ -56,13 +56,6 @@ def test_chat_goals_read_opens_only_that_chat_folder(store, monkeypatch, tmp_pat
     assert all(path.parts[len(tmp_path.parts)] == "chat" for path in reads)
 
 
-def test_list_reads_active_and_archived_chats(store, tmp_path):
-    kept = create(store)
-    archived = create(store, "old")
-    store.archive_conversation("old", lambda: archive(tmp_path, "old"))
-    assert {goal.id for goal in store.list()} == {kept.id, archived.id}
-
-
 def test_archive_drops_chat_goals_from_memory(store, tmp_path):
     goal = create(store)
     store.archive_conversation("chat", lambda: archive(tmp_path, "chat"))
@@ -106,15 +99,6 @@ def test_archive_while_a_run_ends_leaves_one_copy(store, tmp_path):
     assert store.finish_run(goal.id, "claim", "run-1", "success") is None
     assert not (tmp_path / "chat").exists()
     assert [path.parent.name for path in tmp_path.glob("*/*/goals/*/goal.json")] == [goal.id]
-
-
-def test_list_skips_unreadable_goal_file(store, caplog, tmp_path):
-    good = create(store)
-    broken = create(store, "broken")
-    path = break_goal_file(tmp_path, "broken", broken.id)
-    with caplog.at_level(logging.ERROR):
-        assert [goal.id for goal in store.list()] == [good.id]
-    assert str(path) in caplog.text
 
 
 def test_load_keeps_good_goals_when_one_file_is_broken(store, caplog, tmp_path):

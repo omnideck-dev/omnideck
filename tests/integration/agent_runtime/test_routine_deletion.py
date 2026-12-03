@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from agent_core import get_execution_context
 from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import FileRoutineStore, RoutineService, RoutineWorkSource
+from routines import RoutineStore, RoutineService, RoutineWorkSource
 from tests.e2e._protocol import call_tool, say
 
 from ._support import SAME_ORIGIN, app_for, call, fake_provider, reply
@@ -74,15 +74,15 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
     h.profile("root", allow_spawn=True)
     h.profile("branch", allow_spawn=True)
     h.profile("leaf")
-    routine = h.store.create_routine("delete target", auto_run=False)
-    first = h.store.create_task(routine.id, "one", "spawn work", agent_profile="root")
-    h.store.create_task(routine.id, "two", "spawn work", agent_profile="root")
-    pending = h.store.create_task(
-        routine.id, "dependent", "finish dependent", agent_profile="root", depends_on=[first.id],
-    )
+    routine = h.store.create_routine("delete target")
+    first = h.store.create_tasks(routine.id, [{"description": "one", "instruction": "spawn work", "agent_profile": "root"}])[0]
+    h.store.create_tasks(routine.id, [{"description": "two", "instruction": "spawn work", "agent_profile": "root"}])
+    pending = h.store.create_tasks(routine.id, [{
+        "description": "dependent", "instruction": "finish dependent", "agent_profile": "root", "depends_on": [first.id],
+    }])[0]
     runs = [h.store.queue_run(routine.id) for _ in range(2)]
-    other = h.store.create_routine("unrelated", auto_run=False)
-    h.store.create_task(other.id, "other", "spawn work", agent_profile="root")
+    other = h.store.create_routine("unrelated")
+    h.store.create_tasks(other.id, [{"description": "other", "instruction": "spawn work", "agent_profile": "root"}])
     other_run = h.store.queue_run(other.id)
     h.config.scheduling.max_concurrent["routines"] = 6
     h.config.scheduling.poll_interval = 0.05
@@ -203,8 +203,8 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
 
     h.skill("cleanup", delayed_cleanup)
     h.profile(skills=["cleanup"])
-    routine = h.store.create_routine("delete during shutdown", auto_run=False)
-    h.store.create_task(routine.id, "hold", call_tool("delayed_cleanup"), agent_profile="leaf")
+    routine = h.store.create_routine("delete during shutdown")
+    h.store.create_tasks(routine.id, [{"description": "hold", "instruction": call_tool("delayed_cleanup"), "agent_profile": "leaf"}])
     run = h.store.queue_run(routine.id)
     scheduler = Scheduler(limits={"routines": 4}, poll_interval=5, shutdown_timeout=0)
     runner = RoutineWorkSource(h.store, TaskExecutor(h.store, h.manager, h.profiles), h.config.routines, max_concurrent=4, notifier=None)
@@ -238,14 +238,15 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
     h = harness
     h.provider = fake_provider()
     h.profile()
-    routine = h.store.create_routine("persistent owner", auto_run=False)
-    h.store.create_task(routine.id, "one", say("first history"), agent_profile="leaf")
-    h.store.create_task(routine.id, "two", say("second history"), agent_profile="leaf")
+    routine = h.store.create_routine("persistent owner")
+    h.store.create_tasks(routine.id, [{"description": "one", "instruction": say("first history"), "agent_profile": "leaf"}])
+    h.store.create_tasks(routine.id, [{"description": "two", "instruction": say("second history"), "agent_profile": "leaf"}])
     runs = [h.store.queue_run(routine.id) for _ in range(2)]
     executor = TaskExecutor(h.store, h.manager, h.profiles)
+    tasks = {task.id: task for task in h.store.list_tasks(routine.id)}
     for run in runs:
         for result in h.store.get_task_results(run.id):
-            await executor.run(result, h.store.get_task(result.task_id))
+            await executor.run(result, tasks[result.task_id])
     conversations = [r.conversation_id for run in runs for r in h.store.get_task_results(run.id)]
     assert all(h.files.load_events(c) for c in conversations)
     assert h.files.archive_conversation(conversations[0])
@@ -258,14 +259,14 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
             raise OSError("history storage unavailable")
         return h.files.delete_conversation(conversation_id)
 
-    failing = FileRoutineStore(tmp_path / "routines", delete_history=fail_second_history)
+    failing = RoutineStore(tmp_path / "routines", delete_history=fail_second_history)
     with pytest.raises(OSError, match="history storage unavailable"):
         getattr(failing, f"delete_{target}")(identifier)
     assert h.store.get_routine(routine.id) is not None
     assert all(h.store.get_run(run.id) is not None for run in runs)
     assert h.files.load_events(affected[1])
 
-    reopened = FileRoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
+    reopened = RoutineStore(tmp_path / "routines", delete_history=h.files.delete_conversation)
     assert getattr(reopened, f"delete_{target}")(identifier) is None
     for conversation in affected:
         assert not (h.files.root / conversation).exists()
@@ -286,8 +287,8 @@ async def test_http_deletion_service_is_available_without_a_started_scheduler(ha
     h.provider = fake_provider()
     h.config.routines.enabled = enabled
     h.profile()
-    routine = h.store.create_routine("completed history", auto_run=False)
-    task = h.store.create_task(routine.id, "one", say("stored output"), agent_profile="leaf")
+    routine = h.store.create_routine("completed history")
+    task = h.store.create_tasks(routine.id, [{"description": "one", "instruction": say("stored output"), "agent_profile": "leaf"}])[0]
     run = h.store.queue_run(routine.id)
     await TaskExecutor(h.store, h.manager, h.profiles).run(h.store.get_task_results(run.id)[0], task)
     conversation = h.store.get_task_results(run.id)[0].conversation_id

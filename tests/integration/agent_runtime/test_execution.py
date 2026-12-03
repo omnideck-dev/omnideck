@@ -17,8 +17,8 @@ from ._support import assert_lifecycle, call, payloads, reply
 
 async def invoke(h, mode):
     if mode == "routine":
-        routine = h.store.create_routine("routine purpose", auto_run=False)
-        task = h.store.create_task(routine.id, "task", "leaf input", agent_profile="leaf")
+        routine = h.store.create_routine("routine purpose")
+        task = h.store.create_tasks(routine.id, [{"description": "task", "instruction": "leaf input", "agent_profile": "leaf"}])[0]
         run = h.store.queue_run(routine.id)
         result = h.store.get_task_results(run.id)[0]
         output, files = await TaskExecutor(h.store, h.manager, h.profiles).run(result, task)

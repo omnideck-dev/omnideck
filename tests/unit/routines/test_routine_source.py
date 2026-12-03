@@ -10,7 +10,7 @@ import pytest
 from conversations import ConversationFiles
 from settings import NotificationsConfig, RoutinesConfig
 from routines import RoutineWorkSource
-from routines import FileRoutineStore
+from routines import RoutineStore
 
 NOW = datetime(2026, 11, 18, tzinfo=timezone.utc)
 
@@ -43,13 +43,13 @@ class Notifier:
 
 def source_for(tmp_path, executor, *, notifier=None, notifications=None):
     history = ConversationFiles(tmp_path / "conversations")
-    store = FileRoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
+    store = RoutineStore(tmp_path / "routines", delete_history=history.delete_conversation)
     config = RoutinesConfig(notifications=notifications or NotificationsConfig(enabled=True))
     return store, RoutineWorkSource(store, executor, config, max_concurrent=3, notifier=notifier)
 
 
 def queue(store, *, max_retries=0):
-    routine = store.create_routine("Morning digest", auto_run=False)
+    routine = store.create_routine("Morning digest")
     store.create_tasks(routine.id, [{"description": "Summarize email", "instruction": "Summarize my email",
                                      "agent_profile": "leaf", "max_retries": max_retries}])
     return routine, store.queue_run(routine.id)

@@ -7,7 +7,7 @@ import pytest
 
 from conversations import ConversationFiles
 from agents import AgentProfile, AgentProfileStore
-from routines import FileRoutineStore, make_routine_tools
+from routines import RoutineStore, make_routine_tools
 
 _TASK = {"key": "t1", "description": "task 1", "instruction": "do the thing", "agent_profile": "computron"}
 
@@ -21,8 +21,8 @@ def profiles(tmp_path) -> AgentProfileStore:
 
 
 @pytest.fixture
-def store(tmp_path) -> FileRoutineStore:
-    return FileRoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
+def store(tmp_path) -> RoutineStore:
+    return RoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
 
 
 @pytest.fixture

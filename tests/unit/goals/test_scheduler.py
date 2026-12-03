@@ -241,7 +241,7 @@ async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Pa
 
 async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
-    claimed = store.claim(goal.id, goal.next.id, "lost")
+    claimed = store.claim(goal.id, goal.next.id, "lost", datetime.now(timezone.utc))
     assert claimed is not None
     runtime = goal_runtime(tmp_path, store)
     log = RunLog(runtime)

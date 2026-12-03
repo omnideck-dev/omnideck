@@ -128,8 +128,8 @@ async def test_routine_cancellation_stops_owned_agent_and_releases_session_resou
 
     h.skill("pause", pause)
     h.profile(skills=["pause"])
-    routine = h.store.create_routine("cancellation", auto_run=False)
-    task = h.store.create_task(routine.id, "pause", call_tool("pause") + say("unreachable"), agent_profile="leaf")
+    routine = h.store.create_routine("cancellation")
+    task = h.store.create_tasks(routine.id, [{"description": "pause", "instruction": call_tool("pause") + say("unreachable"), "agent_profile": "leaf"}])[0]
     workflow = h.store.queue_run(routine.id)
     task_result = h.store.get_task_results(workflow.id)[0]
     owner = asyncio.create_task(TaskExecutor(h.store, h.manager, h.profiles).run(task_result, task))

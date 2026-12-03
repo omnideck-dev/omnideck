@@ -9,7 +9,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from agents import AgentProfileStore
 from integrations import call_supervisor
 from conversations import ConversationFiles
-from routines import FileRoutineStore
+from routines import RoutineStore
 from skills import SkillStore
 from supervisor import Supervisor
 from settings import SettingsFile
@@ -78,7 +78,7 @@ def integration_app(tmp_path_factory):
                 yield SimpleNamespace(
                     client=client, supervisor=supervisor, config=config, integrations=integrations,
                     profiles=AgentProfileStore(home / "agent_profiles"), skills=SkillStore(home / "skills"),
-                    routine_store=FileRoutineStore(home / "routines", delete_history=conversation_files.delete_conversation),
+                    routine_store=RoutineStore(home / "routines", delete_history=conversation_files.delete_conversation),
                     providers=providers, vision=VisionModel(SettingsFile(home), providers.get),
                     discover=lambda: discover(integrations), categories=categories,
                 )

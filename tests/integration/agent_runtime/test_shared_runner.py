@@ -66,8 +66,8 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         instruction = spawn(instruction, profile="child", name="CHILD") + say("parent summary")
 
     if entry == "routine":
-        routine = h.store.create_routine("purpose", auto_run=False)
-        task = h.store.create_task(routine.id, "delegate", instruction, agent_profile="child")
+        routine = h.store.create_routine("purpose")
+        task = h.store.create_tasks(routine.id, [{"description": "delegate", "instruction": instruction, "agent_profile": "child"}])[0]
         run = h.store.queue_run(routine.id)
         task_result = h.store.get_task_results(run.id)[0]
         executor = TaskExecutor(h.store, h.manager, h.profiles)

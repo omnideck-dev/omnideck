@@ -89,7 +89,7 @@ def with_plan(store: GoalStore, goal: Goal, *steps: GoalStep) -> Goal:
 def claim_wake(store: GoalStore, goal: Goal, claim_id: str = "claim") -> Goal:
     """Take the goal's due wake the way the scheduler does."""
     current = store.get(goal.id)
-    claimed = store.claim(goal.id, current.next.id, claim_id)
+    claimed = store.claim(goal.id, current.next.id, claim_id, datetime.now(timezone.utc))
     assert claimed is not None
     return claimed
 

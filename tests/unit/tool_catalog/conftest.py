@@ -6,7 +6,7 @@ from agent_runtime import AgentFactory
 from agents import AgentProfileStore
 from conversations import ConversationFiles
 from providers import VisionModel
-from routines import FileRoutineStore
+from routines import RoutineStore
 from settings import SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCatalog
@@ -26,8 +26,8 @@ def skills(tmp_path) -> SkillStore:
 
 
 @pytest.fixture
-def routine_store(tmp_path) -> FileRoutineStore:
-    return FileRoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
+def routine_store(tmp_path) -> RoutineStore:
+    return RoutineStore(tmp_path / "routines", delete_history=ConversationFiles(tmp_path / "conversations").delete_conversation)
 
 
 @pytest.fixture

@@ -194,7 +194,7 @@ def test_goal_files_are_readable_and_current_reads_do_not_load_history(tmp_path)
 
     corrupt_latest_history(tmp_path, store.get(goal.id))
     assert store.get(goal.id).summary == 'Library confirmed our announcement'
-    assert store.list()[0].id == goal.id
+    assert store.latest_goals()[0].id == goal.id
 
 
 def test_unpublished_question_update_is_invisible_after_restart(tmp_path):

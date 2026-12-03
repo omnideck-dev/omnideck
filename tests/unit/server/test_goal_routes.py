@@ -208,7 +208,6 @@ async def test_archive_pauses_and_restore_does_not_restart_goal(start, conversat
     assert (await client.post("/api/conversations/sessions/chat-1/archive")).status == 204
     saved = on_disk(conversation_files)
     assert saved.current("chat-1") is None and due(saved) == []
-    assert [goal.paused for goal in saved.list()] == [True]
     assert (await assign(client)).status == 400
     assert (await client.post("/api/conversations/sessions/chat-1/unarchive")).status == 204
     assert_paused(on_disk(conversation_files))
@@ -219,7 +218,7 @@ async def test_delete_removes_goal_and_wake(start, conversation_files):
     await assign(client)
     assert (await client.delete("/api/conversations/sessions/chat-1")).status == 204
     saved = on_disk(conversation_files)
-    assert saved.list() == []
+    assert saved.latest_goals() == []
     assert due(saved) == []
 
 
@@ -232,7 +231,7 @@ async def test_goals_api_is_unavailable_when_experiment_disabled(start, settings
         response = await getattr(client, method)(path, json={"objective": "A goal"})
         assert response.status == 403
         assert await response.json() == {"error": "Goals are turned off."}
-    assert on_disk(conversation_files).list() == []
+    assert on_disk(conversation_files).latest_goals() == []
 
 
 async def test_invalid_assignment_does_not_create_conversation_or_wake(start, conversation_files):
@@ -240,7 +239,7 @@ async def test_invalid_assignment_does_not_create_conversation_or_wake(start, co
     response = await assign(client, objective="   ")
     assert response.status == 400
     assert not conversation_files.conversation_exists("chat-1")
-    assert on_disk(conversation_files).list() == []
+    assert on_disk(conversation_files).latest_goals() == []
 
 
 async def test_edit_and_pause_on_a_goal_whose_file_is_gone_return_404(start, conversation_files):
@@ -546,7 +545,7 @@ async def test_disable_wins_over_goal_mutation_waiting_for_body(start, monkeypat
         saved = on_disk(conversation_files)
         assert due(saved) == []
         if operation == "assign":
-            assert saved.list() == []
+            assert saved.latest_goals() == []
             assert not conversation_files.conversation_exists("chat-1")
         else:
             assert saved.current("chat-1").paused
@@ -590,7 +589,7 @@ async def test_removed_or_agent_only_fields_are_rejected_by_assignment_and_edit(
     client = await start()
     response = await assign(client, **{field: value})
     assert response.status == 400
-    assert not on_disk(conversation_files).list()
+    assert not on_disk(conversation_files).latest_goals()
     goal = (await (await assign(client)).json())["goal"]
     response = await client.patch(BASE, json={"expected_revision": goal["revision"], field: value})
     assert response.status == 400

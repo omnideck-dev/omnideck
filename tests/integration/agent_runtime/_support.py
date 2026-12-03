@@ -24,7 +24,7 @@ from goals import GoalStore
 from providers import FakeProvider
 from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import build_app
-from routines import FileRoutineStore
+from routines import RoutineStore
 
 
 def reply(content="done", *, calls=()):
@@ -121,7 +121,7 @@ class Harness:
     manager: AgentRuntime
     provider: object
     home: Path
-    store: FileRoutineStore
+    store: RoutineStore
     config: object
     goals: GoalStore
     factory: AgentFactory
