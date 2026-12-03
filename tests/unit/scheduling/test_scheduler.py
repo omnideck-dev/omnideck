@@ -16,6 +16,7 @@ class Source:
         self.name = name
         self.jobs = {}
         self.started = []
+        self.completions = {}
         self.recovered = 0
 
     def recover(self):
@@ -28,7 +29,8 @@ class Source:
         async def dispatch():
             self.started.append(key)
             self.jobs.pop(key)
-            return asyncio.get_running_loop().create_future()
+            self.completions[key] = asyncio.get_running_loop().create_future()
+            return self.completions[key]
         self.jobs[key] = ScheduledWork(key, target or key, due, dispatch)
 
 
@@ -48,7 +50,7 @@ async def test_source_at_its_limit_leaves_the_other_source_admitted():
     try:
         await service.tick()
         assert goals.started == ['g0'] and routines.started == ['r0']
-        service.active('routines')[0].completion.set_result(None)
+        routines.completions['r0'].set_result(None)
         await service.tick()
         assert goals.started == ['g0'] and routines.started == ['r0', 'r1']
     finally:
@@ -89,7 +91,7 @@ async def test_future_replacement_cancellation_disabled_and_busy_target_are_rech
         source.enabled = True
         await service.tick()
         assert source.started == ['new']
-        service.active('jobs')[0].completion.set_result(None)
+        source.completions['new'].set_result(None)
         await service.tick()
         assert source.started == ['new', 'other']
     finally:
@@ -168,7 +170,7 @@ async def test_start_recovers_sources_once_and_stop_cancels_remaining_work():
     await service.start()
     await service.start()
     await service.tick()
-    completion = service.active('jobs')[0].completion
+    completion = source.completions['a']
     await service.stop()
     assert source.recovered == 1 and completion.cancelled()
     assert not service.running

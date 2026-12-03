@@ -21,6 +21,12 @@ def make_scheduler(h, tmp_path, *, capacity=1, enabled=lambda: True):
     return store, scheduler, routines
 
 
+async def eventually(condition):
+    async with asyncio.timeout(3):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
 async def test_goal_wakes_at_their_limit_do_not_delay_a_due_routine(harness, tmp_path):
     h = harness
     h.profile()
@@ -42,16 +48,20 @@ async def test_goal_wakes_at_their_limit_do_not_delay_a_due_routine(harness, tmp
         await scheduler.tick()
         await asyncio.wait_for(entered.get(), 3)
         await asyncio.wait_for(entered.get(), 3)
-        assert len(scheduler.active('goals')) == 1
-        assert len(scheduler.active('routines')) == 1
+        assert h.manager.active_for_conversation('goal-1') is not None
+        assert h.manager.active_for_conversation('goal-2') is None
+        assert routines.status['active_tasks'] == 1
         release.put_nowait(True)
         release.put_nowait(True)
-        await asyncio.gather(*(entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)))
-        assert h.store.get_run(run.id).status == 'completed'
-        await scheduler.tick()
+        await h.manager.active_for_conversation('goal-1').wait()
+        await eventually(lambda: h.store.get_run(run.id).status == 'completed')
+        async with asyncio.timeout(3):
+            while (second := h.manager.active_for_conversation('goal-2')) is None:
+                await asyncio.sleep(0)
+                await scheduler.tick()
         await asyncio.wait_for(entered.get(), 3)
         release.put_nowait(True)
-        await scheduler.active('goals')[0].completion
+        await second.wait()
         assert len(h.provider.requests) == 3
     finally:
         for _ in range(3):
@@ -90,7 +100,7 @@ async def test_archived_goal_never_wakes(harness, tmp_path, time_machine):
     try:
         time_machine.move_to(datetime.now(timezone.utc) + timedelta(days=1))
         await scheduler.tick()
-        assert not scheduler.active('goals')
+        assert h.manager.active_for_conversation('archived-goal') is None
         assert store.get(goal.id) is None
         assert h.provider.requests == []
     finally:
@@ -100,7 +110,7 @@ async def test_archived_goal_never_wakes(harness, tmp_path, time_machine):
 async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harness, tmp_path):
     h = harness
     h.profile()
-    store, scheduler, _ = make_scheduler(h, tmp_path, capacity=2)
+    store, scheduler, routines = make_scheduler(h, tmp_path, capacity=2)
     goal = h.goal('interrupted', 'Check the prior action', 'leaf')
     store.claim(goal.id, goal.next.id, 'old-process', datetime.now(timezone.utc))
     routine = h.store.create_routine('Interrupted routine')
@@ -119,13 +129,15 @@ async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harn
         await scheduler.start()
         await asyncio.wait_for(entered.get(), 3)
         await asyncio.wait_for(entered.get(), 3)
-        assert len(scheduler.active('goals')) == len(scheduler.active('routines')) == 1
+        handle = h.manager.active_for_conversation('interrupted')
+        assert handle is not None
+        assert routines.status['active_tasks'] == 1
         assert store.get(goal.id).claim.id != 'old-process'
         assert store.get(goal.id).next.reason == 'interrupted'
         assert any('The last run was interrupted' in str(request['messages']) for request in h.provider.requests)
         release.set()
-        await asyncio.gather(*(entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)))
-        assert h.store.get_run(run.id).status == 'completed'
+        await handle.wait()
+        await eventually(lambda: h.store.get_run(run.id).status == 'completed')
         assert len(h.provider.requests) == 2
     finally:
         release.set()
@@ -135,7 +147,7 @@ async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harn
 async def test_recurring_routine_and_goal_use_the_same_clock(harness, tmp_path, time_machine):
     h = harness
     h.profile()
-    store, scheduler, _ = make_scheduler(h, tmp_path, capacity=2)
+    store, scheduler, routines = make_scheduler(h, tmp_path, capacity=2)
     future = datetime.now(timezone.utc) + timedelta(days=2)
     goal = h.goal('future-goal', 'Review tomorrow', 'leaf')
     goal = store.update(goal.id, goal.revision, plan=[GoalStep(id='report', title='Read report', status='in_progress')])
@@ -149,10 +161,11 @@ async def test_recurring_routine_and_goal_use_the_same_clock(harness, tmp_path, 
     try:
         time_machine.move_to(future)
         await scheduler.tick()
-        admitted = [entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)]
-        assert len(admitted) == 2
-        await asyncio.gather(*admitted)
-        assert len(h.store.get_routine_runs(routine.id)) == 1
+        handle = h.manager.active_for_conversation('future-goal')
+        assert handle is not None
+        assert routines.status['active_tasks'] == 1
+        await handle.wait()
+        await eventually(lambda: [run.status for run in h.store.get_routine_runs(routine.id)] == ['completed'])
         assert len(h.provider.requests) == 2
     finally:
         await scheduler.stop()
@@ -170,13 +183,12 @@ async def test_pausing_routine_source_does_not_pause_goal_work(harness, tmp_path
     routines.pause()
     try:
         await scheduler.tick()
-        await scheduler.active('goals')[0].completion
+        await h.manager.active_for_conversation('goal').wait()
         assert h.store.get_run(run.id).status == 'pending'
-        assert not scheduler.active('routines')
+        assert routines.status['active_tasks'] == 0
         routines.resume()
         await scheduler.tick()
-        await scheduler.active('routines')[0].completion
-        assert h.store.get_run(run.id).status == 'completed'
+        await eventually(lambda: h.store.get_run(run.id).status == 'completed')
     finally:
         await scheduler.stop()
 

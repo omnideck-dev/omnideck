@@ -341,13 +341,15 @@ async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(tmp_path: Path,
     try:
         await scheduler.tick()
         await runtime.active_for_conversation(goal.conversation_id).wait()
-        await asyncio.gather(*(entry.completion for entry in scheduler.active("goals")))
         store.claim_for_turn(goal.id, "turn")
         choose(store, goal, "turn", action="continue")
         store.finish_run(goal.id, "turn", "run-turn", "success")
         conversation_files(tmp_path).save_conversation_profile("goal-chat", "second-agent")
-        await scheduler.tick()
-        await runtime.active_for_conversation(goal.conversation_id).wait()
+        async with asyncio.timeout(3):
+            while (handle := runtime.active_for_conversation(goal.conversation_id)) is None:
+                await asyncio.sleep(0)
+                await scheduler.tick()
+        await handle.wait()
         assert [start.profile_name for start in log.starts] == ["first-agent", "second-agent"]
     finally:
         await runtime.close()
