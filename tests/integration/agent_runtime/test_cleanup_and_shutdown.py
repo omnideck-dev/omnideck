@@ -106,8 +106,6 @@ async def test_parallel_children_finish_before_parent_and_terminal_event(harness
 
     assert right_finished.is_set()
     assert result.status == "stopped"
-    assert len(result.executions) == 3
-    assert all(execution.status == "stopped" for _, execution in result.executions)
     events = [record.event for record in observed]
     starts = [event.payload for event in events if event.payload.type == "agent_started"]
     ends = [event.payload for event in events if event.payload.type == "agent_completed"]
@@ -279,8 +277,6 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
         for handle in (chat, routine_handle):
             result = await handle.wait()
             assert result.status == "stopped"
-            assert len(result.executions) == 3
-            assert all(execution.status == "stopped" for _, execution in result.executions)
             events = [record.event async for record in handle.events()]
             started = [event.payload.agent_id for event in events if event.payload.type == "agent_started"]
             completed = [event.payload for event in events if event.payload.type == "agent_completed"]

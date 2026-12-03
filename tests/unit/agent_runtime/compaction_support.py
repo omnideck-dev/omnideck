@@ -150,7 +150,7 @@ async def run_turns(
         profiles=stores.profiles, skills=stores.skills, tool_categories=fixed_categories(), base_tools=tools,
         memory=MemoryStore(stores.files.root.parent / "memory.json"), get_provider=providers.get,
     )
-    runtime = make_runtime(stores, factory=factory, resolve_profile=factory.resolve_profile)
+    runtime = make_runtime(stores, factory=factory)
     turns = []
     try:
         for message in messages:

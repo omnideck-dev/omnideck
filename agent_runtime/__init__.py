@@ -5,7 +5,7 @@ from ._runtime import (
 )
 from ._run_events import InvalidRunCursorError
 from ._extensions import RunExtension, RunView
-from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment, RunPolicy, RunResult, RunSnapshot, SequencedEvent
+from ._models import AgentRunRequest, QueuedMessage, RunAdditions, RunAttachment, RunPolicy, RunResult, SequencedEvent
 from ._factory import AgentFactory
 from ._current import current_conversation_id, publish_current
 from agent_core import ExecutionResult
@@ -25,7 +25,6 @@ __all__ = [
     "RunAttachment",
     "RunPolicy",
     "RunResult",
-    "RunSnapshot",
     "SequencedEvent",
     "AgentFactory",
     "ExecutionResult",

@@ -96,7 +96,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
 
     browser = BrowserService()
     manager = AgentRuntime(
-        factory=factory, settings=settings, resolve_profile=factory.resolve_profile,
+        factory=factory, settings=settings,
         conversations=ConversationStore(files), artifacts=artifacts, browser_runtime=browser,
         integration_cache=no_integrations(), container_home=home, max_parallel_tools=max_parallel_tools,
         spill_dir=state, extensions=[GoalRunExtension(goals, enabled=lambda: True)],

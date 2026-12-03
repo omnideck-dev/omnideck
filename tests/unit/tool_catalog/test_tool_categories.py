@@ -64,10 +64,10 @@ async def test_agent_tools_have_schema_ready_google_docstrings(categories, facto
     every_operation = frozenset().union(*OPERATIONS_BY_GROUP.values())
     connections = (IntegrationConnection(id="acct-1", slug="acct", operation_grants=every_operation),)
     profile = AgentProfile(
-        id="all", name="All", tool_categories=list(await categories(connections)), allow_spawn=True, allow_load_skills=True,
+        id="all", name="All", provider="fake", model="m", tool_categories=list(await categories(connections)), allow_spawn=True, allow_load_skills=True,
     )
-    state = await factory.build_capabilities(profile, spawn_agent=spawn_agent, connections=connections)
-    exposed_tools = [tool for tool in state.tools if tool is not spawn_agent]
+    prepared = await factory.prepare(profile, spawn_agent=spawn_agent, connections=connections)
+    exposed_tools = [tool for tool in prepared.capabilities.tools if tool is not spawn_agent]
     assert any(tool.__name__.startswith("search_email_") for tool in exposed_tools)
 
     errors: list[str] = []

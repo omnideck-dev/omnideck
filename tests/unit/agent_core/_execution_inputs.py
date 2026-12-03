@@ -73,7 +73,7 @@ def make_context(
     parent: ExecutionContext | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
-        run_id="test", conversation_id="test", execution_id=execution_id, agent_name=agent_name,
+        conversation_id="test", execution_id=execution_id, agent_name=agent_name,
         parent=parent,
         event_sink=sink, control=control or ExecutionControl(asyncio.Event()),
     )

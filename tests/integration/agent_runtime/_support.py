@@ -50,7 +50,6 @@ class ScriptedProvider:
     def take(self, kwargs):
         execution = get_execution_context()
         request = {
-            "run_id": execution.run_id if execution is not None else None,
             "parent_execution_id": execution.parent.execution_id if execution is not None and execution.parent is not None else None,
             **deepcopy({key: value for key, value in kwargs.items() if key != "tools"}),
             "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
@@ -173,7 +172,7 @@ class Harness:
         records = await collect(stream)
         assert all(record.run_id == info.run_id for record in records)
         matching = [r for r in self.provider.requests if r["conversation_id"] == info.conversation_id]
-        assert matching[-1]["run_id"] == info.run_id
+        assert matching
         assert [r.seq for r in records] == list(range(1, len(records) + 1))
         return [r.event for r in records]
 

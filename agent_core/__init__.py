@@ -2,7 +2,7 @@
 
 from ._agent import Agent
 from ._agent_capabilities import AgentCapabilities
-from ._context import ContextManager, ContextStats, ContextStrategy, History, TriggerPoint
+from ._context import ContextManager, ContextStats, ContextStrategy, History
 from ._hooks import Hook
 from ._turn import AgentExecutor, ExecutionContext, ExecutionResult, ToolLoopError, get_execution_context
 
@@ -18,6 +18,5 @@ __all__ = [
     "History",
     "Hook",
     "ToolLoopError",
-    "TriggerPoint",
     "get_execution_context",
 ]

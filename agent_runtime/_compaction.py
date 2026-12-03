@@ -14,7 +14,7 @@ from rich.text import Text
 from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
 from settings import SettingsReader
 
-from agent_core import ContextStats, TriggerPoint
+from agent_core import ContextStats
 from conversations import ConversationHistory, pinned_message
 
 logger = logging.getLogger(__name__)
@@ -214,10 +214,6 @@ class LLMCompactionStrategy:
         self._settings = settings
         self._get_provider = get_provider
         self._threshold = threshold
-
-    @property
-    def trigger(self) -> TriggerPoint:
-        return TriggerPoint.BEFORE_MODEL_CALL
 
     def should_apply(self, history: ConversationHistory, stats: ContextStats) -> bool:
         return stats.fill_ratio >= self._threshold

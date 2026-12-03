@@ -234,7 +234,7 @@ class AgentRunner:
                     type="agent_completed", agent_id=context.execution_id, agent_name=context.agent_name,
                     status=result.status,
                 )))
-            session.executions.finish(context, result)
+            session.executions.finish(context)
             if (
                 policy.persist_skills
                 and not cancelled

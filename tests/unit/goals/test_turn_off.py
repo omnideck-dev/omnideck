@@ -12,7 +12,7 @@ from goals import GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
 from scheduling import Scheduler
 
 from tests.held_provider import HeldProvider
-from tests.unit.goals.support import completed, create, due_goals, make_runtime, scheduled, waiting
+from tests.unit.goals.support import completed, conversation_files, create, due_goals, make_runtime, scheduled, waiting
 
 
 @pytest.fixture
@@ -41,9 +41,10 @@ async def test_turn_off_keeps_goal_state(setup):
     assert store.get(asking.id) == asking
 
 
-async def test_turn_off_marks_wake_run_interrupted(setup):
+async def test_turn_off_marks_wake_run_interrupted(setup, tmp_path):
     store, runtime, provider, enabled = setup
     goal = create(store)
+    conversation_files(tmp_path).save_conversation_profile(goal.conversation_id, "assistant")
     scheduler = Scheduler(limits={"goals": 2, "routines": 2}, poll_interval=0.01, shutdown_timeout=0)
     scheduler.register(GoalWorkSource(store, runtime, enabled=lambda: enabled["value"], on_change=lambda: None))
     await scheduler.tick()

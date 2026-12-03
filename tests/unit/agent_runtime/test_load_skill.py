@@ -33,9 +33,10 @@ async def _no_spawn(instructions: str, profile: str) -> str:
 
 async def _capabilities(stores: Stores) -> AgentCapabilities:
     factory = make_factory(stores, {"coding": ToolCategory("coding", "Coding", "", [_make_tool("new_tool")])})
-    return await factory.build_capabilities(
-        AgentProfile(id="p", name="P", model="m", allow_load_skills=True), spawn_agent=_no_spawn,
+    prepared = await factory.prepare(
+        AgentProfile(id="p", name="P", provider="fake", model="m", allow_load_skills=True), spawn_agent=_no_spawn,
     )
+    return prepared.capabilities
 
 
 def _tool(state: AgentCapabilities, name: str):

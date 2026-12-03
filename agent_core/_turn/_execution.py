@@ -21,7 +21,7 @@ from events import (
     StopRequestedError,
     ToolResultPayload,
 )
-from llm import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider, TokenUsage
+from llm import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider
 from agent_core._agent_capabilities import AgentCapabilities
 from agent_core._tools import execute_tool_call
 
@@ -266,7 +266,6 @@ class _AgentRun:
         self._provider = provider
         self._phases = phases
         self._max_parallel_tools = max_parallel_tools
-        self._usage = TokenUsage()
         # Tracks the latest assistant content for the successful execution return
         # value and the on_turn_end hook payload. Persistence reads history, not
         # this variable.
@@ -321,7 +320,7 @@ class _AgentRun:
         if not tool_calls:
             if self._control.nudges:
                 return None
-            return ExecutionResult("success", self._final_content, response.done_reason, self._usage)
+            return ExecutionResult("success", self._final_content)
 
         await self._run_tools(tool_calls)
         return None
@@ -379,7 +378,6 @@ class _AgentRun:
         if response is None:
             raise ToolLoopError("No ChatResponse received from provider")
 
-        self._usage += response.usage
         return response, streamed_deltas
 
     def _publish_step(self, response: ChatResponse, streamed_deltas: bool) -> list[ToolCall]:
@@ -465,7 +463,7 @@ class _AgentRun:
     def _stopped(self) -> ExecutionResult:
         logger.info("Agent '%s' tool loop stopped by user request", self._agent.name)
         self._keep_partial_output()
-        return ExecutionResult("stopped", self._final_content, "stopped", self._usage)
+        return ExecutionResult("stopped", self._final_content)
 
     def _failed(self, exc: Exception) -> ExecutionResult:
         logger.exception("Unhandled exception in tool loop")
@@ -487,7 +485,7 @@ class _AgentRun:
                 )
             )
         )
-        return ExecutionResult("error", self._final_content, "error", self._usage, error_msg, retryable)
+        return ExecutionResult("error", self._final_content, error_msg)
 
     def _end_turn(self) -> None:
         for on_turn_end in self._phases.turn_end:

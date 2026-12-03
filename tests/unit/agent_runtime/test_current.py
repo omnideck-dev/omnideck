@@ -17,7 +17,7 @@ def _content(text: str) -> AgentEvent:
 def test_publish_current_goes_to_the_running_execution() -> None:
     sink = RecordingSink()
     context = ExecutionContext(
-        execution_id="root.a.1", agent_name="A", conversation_id="c1", run_id="r1",
+        execution_id="root.a.1", agent_name="A", conversation_id="c1",
         event_sink=sink, control=ExecutionControl(asyncio.Event()),
     )
     with context.bind():

@@ -63,7 +63,7 @@ async def browsers(harness, monkeypatch, tmp_path):
         pool = BrowserSessionPool(start_host=start_host)
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
         runtime = AgentRuntime(
-            factory=harness.factory, settings=harness.settings, resolve_profile=harness.factory.resolve_profile,
+            factory=harness.factory, settings=harness.settings,
             conversations=ConversationStore(harness.files), artifacts=harness.artifacts, browser_runtime=browser,
             integration_cache=no_integrations(), container_home=harness.home, max_parallel_tools=1,
             spill_dir=harness.home,
@@ -225,8 +225,9 @@ async def test_failed_child_browser_preparation_releases_binding(browsers, monke
     handle = await item.runtime.start(request(spawn(say("child"), profile="child") + say("parent recovered")))
     assert (await handle.wait()).output == "parent recovered"
     assert await item.browser.get_conversation_binding("browser-lifetime") is not None
-    children = [result for _, result in (await handle.wait()).executions if result.status == "error"]
-    assert len(children) == 1 and children[0].error == "browser preparation failed"
+    events = [record.event.payload async for record in handle.events()]
+    assert [event.status for event in events if event.type == "agent_completed"] == ["error", "success"]
+    assert any(event.type == "tool_result" and "browser preparation failed" in event.content for event in events)
 
 
 async def test_forced_shutdown_waits_for_browser_cleanup_already_in_progress(browsers, monkeypatch):

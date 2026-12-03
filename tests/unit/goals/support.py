@@ -13,13 +13,12 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentFactory, AgentRunRequest, AgentRuntime, RunView
-from agents import AgentProfileStore
+from agents import AgentProfile, AgentProfileStore
 from providers import FakeProvider
 from settings import SettingsFile
 from skills import SkillStore
 from tools import MemoryStore
 from tests.no_skills import no_skills
-from tests.fake_profiles import any_profile
 from tests.no_browser import NoBrowser
 from tests.no_integrations import no_integrations
 from artifacts import ArtifactStore
@@ -50,9 +49,11 @@ def make_factory(root: Path, get_provider: Any, base_tools: Any = ()) -> AgentFa
 
 def make_runtime(root: Path, *, provider: Any = None, **kwargs: Any) -> AgentRuntime:
     """An AgentRuntime whose chats and artifacts live under *root*, answering with *provider*."""
+    AgentProfileStore(root / "agent_profiles").save(
+        AgentProfile(id="assistant", name="Test", provider="fake", model="fake-model"),
+    )
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("integration_cache", no_integrations())
-    kwargs.setdefault("resolve_profile", any_profile)
     model = provider if provider is not None else FakeProvider()
     kwargs.setdefault("factory", make_factory(root, lambda _provider: model))
     return AgentRuntime(
@@ -151,9 +152,9 @@ def failed(store: GoalStore, goal: Goal, message: str = "Rate limit reached (429
     return finished
 
 
-def root_context(conversation: str = "chat", run_id: str = "run") -> ExecutionContext:
+def root_context(conversation: str = "chat") -> ExecutionContext:
     return ExecutionContext(
-        execution_id="root.agent", agent_name="Agent", conversation_id=conversation, run_id=run_id,
+        execution_id="root.agent", agent_name="Agent", conversation_id=conversation,
         event_sink=ConversationHistory(conversation_id=conversation), control=ExecutionControl(asyncio.Event()),
     )
 

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_core import ContextManager, TriggerPoint
+from agent_core import ContextManager
 from conversations import ConversationHistory
 from agent_core import AgentCapabilities
 from tests.no_skills import no_skills
@@ -133,10 +133,6 @@ async def test_after_model_emits_configured_compaction_threshold():
 async def test_before_model_strategy_fires_when_threshold_exceeded():
     class _FakeStrategy:
         applied = False
-
-        @property
-        def trigger(self) -> TriggerPoint:
-            return TriggerPoint.BEFORE_MODEL_CALL
 
         def should_apply(self, history, stats):
             return stats.fill_ratio >= 0.50

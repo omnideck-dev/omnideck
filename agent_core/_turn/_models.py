@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, publish_to
-from llm import TokenUsage
 
 
 _current_execution: ContextVar[ExecutionContext | None] = ContextVar("execution_context", default=None)
@@ -36,7 +35,6 @@ class ExecutionContext:
     execution_id: str
     agent_name: str
     conversation_id: str
-    run_id: str
     event_sink: EventSink
     control: ExecutionControl
     parent: ExecutionContext | None = None
@@ -62,14 +60,11 @@ class ExecutionContext:
 
 @dataclass(frozen=True)
 class ExecutionResult:
-    """Completion for this execution only; child usage is not counted here."""
+    """Completion for this execution only."""
 
     status: Literal["success", "stopped", "error"]
     output: str | None = None
-    finish_reason: str | None = None
-    usage: TokenUsage = field(default_factory=TokenUsage)
     error: str | None = None
-    retryable: bool = False
 
     def raise_for_status(self) -> None:
         """Propagate an unsuccessful outcome when the caller requires success."""

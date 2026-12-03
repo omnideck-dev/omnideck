@@ -14,7 +14,7 @@ from agent_core._agent_capabilities import AgentCapabilities
 from ._estimator import estimate_tokens
 from ._history import History
 from ._models import ContextStats
-from ._strategy import ContextStrategy, TriggerPoint
+from ._strategy import ContextStrategy
 
 HistoryT = TypeVar("HistoryT", bound=History)
 
@@ -27,8 +27,7 @@ class ContextManager(Generic[HistoryT]):
 
     Holds references to the live history and ``AgentCapabilities``
     (does not own either), computes the current token estimate over both
-    on demand, and runs ``ContextStrategy`` instances at the appropriate
-    trigger points.
+    on demand, and runs ``ContextStrategy`` instances before each model call.
 
     Args:
         history: The conversation history to manage.
@@ -76,7 +75,7 @@ class ContextManager(Generic[HistoryT]):
     async def after_model(
         self, response: ChatResponse, history: History, iteration: int, agent_name: str,
     ) -> ChatResponse:
-        """Publish a context usage event and run after-model strategies."""
+        """Publish a context usage event."""
         stats = self.stats
         if logger.isEnabledFor(logging.DEBUG):
             _log_context_bar(stats, self._agent_name)
@@ -89,19 +88,12 @@ class ContextManager(Generic[HistoryT]):
             iteration=iteration,
             max_iterations=self._max_iterations,
         )))
-        await self._run_strategies(TriggerPoint.AFTER_MODEL_CALL)
         return response
 
     async def before_model(self, history: History, iteration: int, agent_name: str) -> None:
-        """Run before-model strategies."""
-        await self._run_strategies(TriggerPoint.BEFORE_MODEL_CALL)
-
-    async def _run_strategies(self, trigger: TriggerPoint) -> None:
-        """Run all strategies matching *trigger*."""
+        """Run every strategy that applies."""
         stats = self.stats
         for strategy in self._strategies:
-            if strategy.trigger != trigger:
-                continue
             if strategy.should_apply(self._history, stats):
                 logger.info("Applying context strategy: %s", type(strategy).__name__)
                 await strategy.apply(self._history, stats)

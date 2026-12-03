@@ -1,14 +1,13 @@
-"""The agents running inside one run, and what each finished agent returned."""
+"""The agents running inside one run."""
 
 from __future__ import annotations
 
 import asyncio
 from uuid import uuid4
 
-from agent_core import ExecutionContext, ExecutionResult, get_execution_context
+from agent_core import ExecutionContext, get_execution_context
 from conversations import ConversationHistory
 from events import ExecutionControl
-from llm import TokenUsage
 
 from ._run_events import ChildEvents, RunEvents
 
@@ -19,7 +18,6 @@ class RunExecutions:
     def __init__(self, root: ExecutionContext, events: RunEvents, stop_event: asyncio.Event) -> None:
         self._events = events
         self._stop_event = stop_event
-        self._results: dict[str, ExecutionResult] = {}
         self.root = root
         self.running: dict[str, ExecutionContext] = {root.execution_id: root}
 
@@ -37,7 +35,6 @@ class RunExecutions:
             execution_id=execution_id,
             agent_name=agent_name,
             conversation_id=parent.conversation_id,
-            run_id=parent.run_id,
             event_sink=ChildEvents(self._events, history),
             control=ExecutionControl(self._stop_event),
             parent=parent,
@@ -45,19 +42,12 @@ class RunExecutions:
         self.running[execution_id] = child
         return child, history
 
-    def finish(self, execution: ExecutionContext, result: ExecutionResult) -> None:
+    def finish(self, execution: ExecutionContext) -> None:
         self.running.pop(execution.execution_id, None)
-        self._results[execution.execution_id] = result
 
-    def close(self, root: ExecutionResult) -> tuple[TokenUsage, tuple[tuple[str, ExecutionResult], ...]]:
-        """End every execution and return the run's total usage and each execution's result."""
+    def close(self) -> None:
+        """End every execution."""
         self.running.clear()
-        self._results.setdefault(self.root.execution_id, root)
-        totals = {
-            name: sum(getattr(result.usage, name) for result in self._results.values())
-            for name in TokenUsage.model_fields
-        }
-        return TokenUsage(**totals), tuple(self._results.items())
 
 
 __all__ = ["RunExecutions"]

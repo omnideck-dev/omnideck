@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 from agent_core import ExecutionResult
-from llm import TokenUsage
 from events import FileOutputPayload
 
 from events import AgentEvent, GoalQuestionContext
@@ -74,25 +73,11 @@ class SequencedEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class RunSnapshot:
-    """Read-only view of an active agent run."""
-
-    run_id: str
-    conversation_id: str
-    last_seq: int
-    status: str
-
-
-@dataclass(frozen=True, slots=True)
 class RunResult:
-    """Root completion plus artifacts and usage aggregated across its execution tree."""
+    """Root completion plus the artifacts of its execution tree."""
 
-    run_id: str
-    conversation_id: str
     root: ExecutionResult
-    usage: TokenUsage
     artifacts: tuple[FileOutputPayload, ...]
-    executions: tuple[tuple[str, ExecutionResult], ...]
 
     @property
     def status(self) -> str:
@@ -121,6 +106,5 @@ class RunAdditions:
 
 
 __all__ = [
-    "AgentRunRequest", "QueuedMessage", "RunAdditions", "RunAttachment", "RunPolicy", "RunResult", "RunSnapshot",
-    "SequencedEvent",
+    "AgentRunRequest", "QueuedMessage", "RunAdditions", "RunAttachment", "RunPolicy", "RunResult", "SequencedEvent",
 ]

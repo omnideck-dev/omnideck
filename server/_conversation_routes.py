@@ -249,7 +249,7 @@ async def resume_conversation_handler(request: Request) -> Response:
         active_run = {
             "run_id": active.run_id,
             "status": "running",
-            "last_seq": active.snapshot().last_seq,
+            "last_seq": active.last_seq,
             "resume_after_seq": resume_after_seq,
         }
 

@@ -53,17 +53,10 @@ async def test_cancelling_a_waiter_does_not_cancel_the_runtime_owned_execution(h
     assert h.manager.get(handle.run_id) is None
 
 
-async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, monkeypatch):
+async def test_result_includes_child_file_artifacts_once(harness, monkeypatch):
     h = harness
 
-    class MeteredFake(WrappedProvider):
-        async def chat_stream(self, **kwargs):
-            async for chunk in super().chat_stream(**kwargs):
-                if isinstance(chunk, ChatResponse):
-                    chunk = chunk.model_copy(update={"usage": TokenUsage(prompt_tokens=10, completion_tokens=2)})
-                yield chunk
-
-    use_fake(h, monkeypatch, MeteredFake(fake_provider()))
+    use_fake(h, monkeypatch)
     path = h.home / "proof.txt"
 
     async def write_proof() -> str:
@@ -85,9 +78,6 @@ async def test_result_aggregates_child_usage_and_file_artifacts_once(harness, mo
     handle = await h.manager.start(request("aggregate", prompt, "root"))
     result = await handle.wait()
     assert result.output == "root output"
-    assert result.usage.prompt_tokens == 40 and result.usage.completion_tokens == 8
-    assert len(result.executions) == 2
-    assert sorted(r.usage.prompt_tokens for _, r in result.executions) == [20, 20]
     assert [a.path for a in result.artifacts] == [str(path)]
     assert path.read_text() == "artifact proof"
 

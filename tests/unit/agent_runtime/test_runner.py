@@ -49,7 +49,7 @@ def _runtime(
         stores, categories, base_tools=base_tools, provider=provider if provider is not None else RecordingProvider(),
     )
     return make_runtime(
-        stores, factory=factory, resolve_profile=factory.resolve_profile, browser_runtime=browser, extensions=extensions,
+        stores, factory=factory, browser_runtime=browser, extensions=extensions,
     )
 
 

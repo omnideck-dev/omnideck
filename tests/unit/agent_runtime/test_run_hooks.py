@@ -60,7 +60,7 @@ async def _run(tmp_path: Path, provider: _Script, *, spill_dir: Path | None = No
         profiles=stores.profiles, skills=stores.skills, tool_categories=fixed_categories(), base_tools=[lookup, dump],
         memory=MemoryStore(tmp_path / "memory.json"), get_provider=lambda _name: provider,
     )
-    runtime = make_runtime(stores, factory=factory, resolve_profile=factory.resolve_profile, spill_dir=spill_dir or tmp_path)
+    runtime = make_runtime(stores, factory=factory, spill_dir=spill_dir or tmp_path)
     try:
         handle = await runtime.start(AgentRunRequest("chat", "Go", None, "p"))
         assert (await handle.wait()).status == "success"

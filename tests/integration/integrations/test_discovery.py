@@ -6,6 +6,7 @@ from pathlib import Path
 from agent_runtime import AgentFactory
 from agents import AgentProfile
 from integrations import call_supervisor
+from providers import FakeProvider
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
@@ -45,22 +46,22 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
                 desktop=None, invoke=h.integrations.invoke,
             )
             factory = AgentFactory(
-                profiles=h.profiles, skills=h.skills, get_provider=h.providers.get,
+                profiles=h.profiles, skills=h.skills, get_provider=lambda _name: FakeProvider(),
                 tool_categories=catalog.categories, base_tools=catalog.base_tools, memory=memory,
             )
-            profile = AgentProfile(id="test", name="Test", model="test", skills=["mail"])
+            profile = AgentProfile(id="test", name="Test", provider="fake", model="test", skills=["mail"])
 
             async def spawn_agent():
                 raise AssertionError("No children should run in this test")
 
-            initial = await factory.build_capabilities(
+            initial = await factory.prepare(
                 profile, spawn_agent=spawn_agent, connections=snapshot,
             )
-            dynamic = await factory.build_capabilities(
+            dynamic = await factory.prepare(
                 profile.model_copy(update={"skills": []}),
                 spawn_agent=spawn_agent, connections=snapshot,
             )
-            assert any(t.__name__.startswith("list_email_folders_") for t in initial.tools)
+            assert any(t.__name__.startswith("list_email_folders_") for t in initial.capabilities.tools)
             response = await h.client.patch(
                 f"/api/integrations/{connection_id}", json={"operation_grants": []},
             )
@@ -68,15 +69,15 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
             assert (await h.categories())[f"integration:{connection_id}"]["tools"] == []
             fresh = await h.discover()
             assert fresh[0].operation_grants == frozenset()
-            load_skill = next(t for t in dynamic.tools if t.__name__ == "load_skill")
+            load_skill = next(t for t in dynamic.capabilities.tools if t.__name__ == "load_skill")
             assert "Loaded skill" in await load_skill("Mail")
-            assert any(t.__name__.startswith("list_email_folders_") for t in dynamic.tools)
-            assert any(t.__name__.startswith("list_email_folders_") for t in initial.tools)
+            assert any(t.__name__.startswith("list_email_folders_") for t in dynamic.capabilities.tools)
+            assert any(t.__name__.startswith("list_email_folders_") for t in initial.capabilities.tools)
 
-            next_run = await factory.build_capabilities(
+            next_run = await factory.prepare(
                 profile, spawn_agent=spawn_agent, connections=fresh,
             )
-            assert not any(t.__name__.startswith("list_email_folders_") for t in next_run.tools)
+            assert not any(t.__name__.startswith("list_email_folders_") for t in next_run.capabilities.tools)
 
             response = await h.client.delete(f"/api/integrations/{connection_id}")
             assert response.status == 204

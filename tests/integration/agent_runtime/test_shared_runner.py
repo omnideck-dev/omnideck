@@ -29,7 +29,7 @@ class ObservedFakeProvider(WrappedProvider):
 
     async def chat_stream(self, **kwargs):
         context = get_execution_context()
-        assert self.runtime.get(context.run_id) is not None
+        assert self.runtime.active_for_conversation(context.conversation_id) is not None
         for tool in kwargs.get("tools", []):
             if tool.__name__ == "spawn_agent":
                 self.spawn_tools[kwargs["model"]] = tool
@@ -99,7 +99,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
     assert len(starts) == {"root": 1, "child": 3, "routine": 2}[entry]
     assert {e["agent_id"] for e in starts} == {e["agent_id"] for e in completions}
     assert all(e["status"] == "success" for e in completions)
-    assert len({r["context"].run_id for r in provider.requests}) == 1
+    assert len({r["context"].conversation_id for r in provider.requests}) == 1
     assert len(tool_calls) == 1 and tool_calls[0][1] == "leaf"
     leaf = next(r for r in provider.requests if r["model"] == "leaf")
     assert tool_calls[0][0] == leaf["context"].execution_id
@@ -110,7 +110,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
     for request in provider.requests:
         includes_memory = "interactive-memory-proof" in request["messages"][0]["content"]
         assert includes_memory == (entry != "routine" and request["context"].parent is None)
-    assert all(runtime.get(r["context"].run_id) is None for r in provider.requests)
+    assert all(runtime.active_for_conversation(r["context"].conversation_id) is None for r in provider.requests)
     assert set(h.exited_agents) == {e["agent_id"] for e in starts}
     assert h.files.load_loaded_skills(conversation) == set()
     for tool in provider.spawn_tools.values():

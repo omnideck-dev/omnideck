@@ -196,7 +196,6 @@ async def test_tool_call_then_final_response() -> None:
     result = execution.output
 
     assert result == "Got it: result:ping"
-    assert execution.usage == TokenUsage(prompt_tokens=20, completion_tokens=10)
     # History: user, assistant (tool call), tool result, assistant (final)
     assert len(history.messages) == 4
     assert history.messages[1]["role"] == "assistant"

@@ -19,7 +19,7 @@ from agents import AgentProfile
 
 from ._executions import RunExecutions
 from ._factory import profile_agent_name
-from ._models import AgentRunRequest, RunAdditions, RunResult, RunSnapshot
+from ._models import AgentRunRequest, RunAdditions, RunResult
 from ._run_events import RunEvents
 
 
@@ -41,7 +41,6 @@ class RunSession:
         self.conversation: ConversationScope | None = None
         self.stop_event = asyncio.Event()
         self.history: ConversationHistory | None = None
-        self._result: RunResult | None = None
         self._completed = False
         self._resources = AsyncExitStack()
         self.additions: list[RunAdditions] = []
@@ -51,7 +50,6 @@ class RunSession:
             execution_id=f"root.agent.{uuid4().hex}",
             agent_name=request.policy.agent_name or profile_agent_name(profile),
             conversation_id=self.conversation_id,
-            run_id=run_id,
             event_sink=self.events,
             control=ExecutionControl(self.stop_event),
         )
@@ -141,13 +139,11 @@ class RunSession:
 
     def finish(self, root: ExecutionResult) -> RunResult:
         self.events.end()
-        usage, results = self.executions.close(root)
-        self._result = RunResult(self.run_id, self.conversation_id, root, usage, self.events.artifacts, results)
+        self.executions.close()
         self._completed = True
         self.events.close()
-        return self._result
+        return RunResult(root, self.events.artifacts)
 
-    def snapshot(self) -> RunSnapshot:
-        return RunSnapshot(
-            self.run_id, self.conversation_id, len(self.events.records), self._result.status if self._result else "running"
-        )
+    @property
+    def last_seq(self) -> int:
+        return len(self.events.records)

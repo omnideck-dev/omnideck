@@ -32,7 +32,7 @@ def _request(conversation_id: str = CHAT, message: str = "hello") -> AgentRunReq
         conversation_id=conversation_id,
         message=message,
         attachments=None,
-        profile_id="profile-1",
+        profile_id="assistant",
     )
 
 
@@ -142,7 +142,7 @@ async def test_second_subscriber_gets_replay_then_live_events_in_order(stores) -
         initial = handle.events(after_seq=0)
         first = await anext(initial)
         await provider.waiting(CHAT)
-        held = handle.snapshot().last_seq
+        held = handle.last_seq
 
         replay = handle.events(after_seq=0)
         replayed = [await anext(replay) for _ in range(held)]
@@ -164,7 +164,7 @@ async def test_event_ids_resolve_to_resume_sequences(stores) -> None:
     try:
         handle = await runtime.start(_request())
         await provider.waiting(CHAT)
-        held = handle.snapshot().last_seq
+        held = handle.last_seq
         stream = handle.events(after_seq=0)
         records = [await anext(stream) for _ in range(held)]
 
@@ -173,7 +173,7 @@ async def test_event_ids_resolve_to_resume_sequences(stores) -> None:
         assert handle.sequence_for_event("missing") is None
         active = runtime.active_for_conversation(CHAT)
         assert active is not None
-        assert active.snapshot().last_seq == held
+        assert active.last_seq == held
 
         provider.release(CHAT)
         await _collect_stream(stream)
@@ -276,7 +276,7 @@ async def test_invalid_and_unknown_cursors_are_rejected(stores) -> None:
         with pytest.raises(InvalidRunCursorError):
             handle.events(after_seq=-1)
         with pytest.raises(InvalidRunCursorError):
-            handle.events(after_seq=handle.snapshot().last_seq + 1)
+            handle.events(after_seq=handle.last_seq + 1)
         assert runtime.get("run_missing") is None
 
         provider.release(CHAT)
@@ -334,8 +334,8 @@ async def test_run_observation_failure_cannot_fail_start_and_unsubscribes(stores
     try:
         with runtime.observe_runs(broken) as active:
             assert active == ()
-            handle = await runtime.start(AgentRunRequest("one", "hello", None, None))
-        second = await runtime.start(AgentRunRequest("two", "hello", None, None))
+            handle = await runtime.start(AgentRunRequest("one", "hello", None, "assistant"))
+        second = await runtime.start(AgentRunRequest("two", "hello", None, "assistant"))
         assert seen == ["one"]
         handle.stop()
         second.stop()

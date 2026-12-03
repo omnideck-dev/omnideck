@@ -21,7 +21,7 @@ from settings import SettingsReader
 
 from ._extensions import RunExtension
 from ._factory import AgentFactory
-from ._models import AgentRunRequest, QueuedMessage, RunResult, RunSnapshot, SequencedEvent
+from ._models import AgentRunRequest, QueuedMessage, RunResult, SequencedEvent
 from ._runner import AgentRunner
 from ._session import RunSession
 
@@ -64,8 +64,9 @@ class RunHandle:
     def conversation_id(self) -> str:
         return self._session.conversation_id
 
-    def snapshot(self) -> RunSnapshot:
-        return self._session.snapshot()
+    @property
+    def last_seq(self) -> int:
+        return self._session.last_seq
 
     def events(self, after_seq: int = 0) -> AsyncGenerator[SequencedEvent, None]:
         return self._session.events.stream(after_seq)
@@ -105,7 +106,6 @@ class AgentRuntime:
         *,
         factory: AgentFactory,
         settings: SettingsReader,
-        resolve_profile: Callable[[str | None], AgentProfile],
         conversations: ConversationStore,
         artifacts: ArtifactStore,
         browser_runtime: BrowserRuntime,
@@ -115,7 +115,7 @@ class AgentRuntime:
         spill_dir: Path,
         extensions: Sequence[RunExtension] = (),
     ) -> None:
-        self._resolve_profile = resolve_profile
+        self._factory = factory
         self.conversations = conversations
         self._artifacts = artifacts
         self._browser = browser_runtime
@@ -134,7 +134,7 @@ class AgentRuntime:
 
     def resolve_profile(self, profile_id: str | None) -> AgentProfile:
         """Return the profile a run would use, or raise ValueError when it is missing or cannot run."""
-        return self._resolve_profile(profile_id)
+        return self._factory.resolve_profile(profile_id)
 
     async def start(self, request: AgentRunRequest) -> RunHandle:
         if self._closed:
@@ -143,7 +143,7 @@ class AgentRuntime:
             raise ValueError("conversation_id is required")
         if request.conversation_id in self._active_by_conversation:
             raise RunConflictError(f"Conversation '{request.conversation_id}' already has an active run")
-        profile = self._resolve_profile(request.profile_id)
+        profile = self._factory.resolve_profile(request.profile_id)
         # Reserve before the first await so concurrent starts cannot both enter.
         session = RunSession(
             request, f"run_{uuid4().hex}", self.conversations, self._artifacts,

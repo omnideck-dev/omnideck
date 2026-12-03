@@ -9,14 +9,13 @@ from pathlib import Path
 import pytest
 
 from agent_runtime import AgentRunRequest, AgentRuntime
-from agents import AgentProfile
+from agents import AgentProfile, AgentProfileStore
 from events import AgentEvent, AgentStartedPayload
 from goals import GoalEventPayload, GoalRunExtension, GoalStep
 from goals import GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
 from llm import ProviderError
-from tests.fake_profiles import any_profile
 from tests.held_provider import HeldProvider
 from tests.short_waits import short_waits
 from tests.unit.goals.support import choose, conversation_files, create, due_goals, failed, make_runtime, scheduled, with_plan
@@ -43,11 +42,17 @@ class RunLog:
 
 
 def goal_runtime(tmp_path: Path, store: GoalStore, *, enabled=lambda: True, **kwargs) -> AgentRuntime:
+    files = conversation_files(tmp_path)
+    for goal in store.latest_goals():
+        if files.load_conversation_profile(goal.conversation_id) is None:
+            files.save_conversation_profile(goal.conversation_id, "assistant")
     return make_runtime(tmp_path, extensions=[GoalRunExtension(store, enabled=enabled)], **kwargs)
 
 
-def named_profile(profile_id: str | None) -> AgentProfile:
-    return AgentProfile(id=profile_id or "test", name=profile_id or "test", provider="fake", model="fake-model")
+def save_profile(tmp_path: Path, profile_id: str) -> None:
+    AgentProfileStore(tmp_path / "agent_profiles").save(
+        AgentProfile(id=profile_id, name=profile_id, provider="fake", model="fake-model"),
+    )
 
 
 @pytest.fixture
@@ -106,7 +111,7 @@ async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(tmp_path: Path, 
     log = RunLog(runtime)
     scheduler = make_scheduler(store, runtime)
     try:
-        user = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "profile"))
+        user = await runtime.start(AgentRunRequest(goal.conversation_id, "hello", None, "assistant"))
         await provider.waiting(goal.conversation_id)
         await scheduler.tick()
         assert store.get(goal.id).next == goal.next
@@ -328,7 +333,9 @@ async def test_admission_failure_sets_error(tmp_path: Path, store, monkeypatch):
 async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(tmp_path: Path, store: GoalStore) -> None:
     conversation_files(tmp_path).save_conversation_profile("goal-chat", "first-agent")
     goal = with_plan(store, create(store, "goal-chat"))
-    runtime = goal_runtime(tmp_path, store, resolve_profile=named_profile)
+    save_profile(tmp_path, "first-agent")
+    save_profile(tmp_path, "second-agent")
+    runtime = goal_runtime(tmp_path, store)
     log = RunLog(runtime)
     scheduler = make_scheduler(store, runtime)
     try:
@@ -349,22 +356,13 @@ async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(tmp_path: Path,
 async def test_wake_run_with_a_deleted_profile_sets_error(tmp_path: Path, store: GoalStore) -> None:
     conversation_files(tmp_path).save_conversation_profile("goal-chat", "deleted-agent")
     goal = with_plan(store, create(store, "goal-chat"))
-    asked: list[str | None] = []
-
-    def deleted(profile_id: str | None) -> AgentProfile:
-        asked.append(profile_id)
-        if profile_id == "deleted-agent":
-            raise ValueError(f"Agent profile '{profile_id}' not found")
-        return any_profile(profile_id)
-
-    runtime = goal_runtime(tmp_path, store, resolve_profile=deleted)
+    runtime = goal_runtime(tmp_path, store)
     try:
         await make_scheduler(store, runtime).tick()
         handle = runtime.active_for_conversation(goal.conversation_id)
         if handle is not None:
             await handle.wait()
         current = store.get(goal.id)
-        assert "deleted-agent" in asked
         assert current.next.kind == "error"
         assert "deleted-agent" in current.next.message
         assert current.claim is None

@@ -35,19 +35,19 @@ async def test_native_tools_are_bound_and_have_distinct_stable_names():
 @pytest.mark.unit
 async def test_only_approved_operations_and_exact_connection_are_selected(skills, factory):
     skills.save(SkillRecord(id="mail", name="Mail", tool_categories=["integration:work"]))
-    profile = AgentProfile(id="a", name="A", skills=["mail"], tool_categories=["integration:work"])
+    profile = AgentProfile(id="a", name="A", provider="fake", model="m", skills=["mail"], tool_categories=["integration:work"])
     snapshot = (connection(), connection("personal"))
-    state = await factory.build_capabilities(profile, spawn_agent=AsyncMock(), connections=snapshot)
+    prepared = await factory.prepare(profile, spawn_agent=AsyncMock(), connections=snapshot)
     name = connection_tools(snapshot[0], invoke=AsyncMock())[0].__name__
-    assert [t.__name__ for t in state.tools].count(name) == 1
-    assert connection_tools(snapshot[1], invoke=AsyncMock())[0].__name__ not in {t.__name__ for t in state.tools}
-    state = await factory.build_capabilities(profile.model_copy(update={"tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)
-    assert name in {t.__name__ for t in state.tools}
-    state = await factory.build_capabilities(profile.model_copy(update={"skills": [], "tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)
-    assert name not in {t.__name__ for t in state.tools}
+    assert [t.__name__ for t in prepared.capabilities.tools].count(name) == 1
+    assert connection_tools(snapshot[1], invoke=AsyncMock())[0].__name__ not in {t.__name__ for t in prepared.capabilities.tools}
+    prepared = await factory.prepare(profile.model_copy(update={"tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)
+    assert name in {t.__name__ for t in prepared.capabilities.tools}
+    prepared = await factory.prepare(profile.model_copy(update={"skills": [], "tool_categories": []}), spawn_agent=AsyncMock(), connections=snapshot)
+    assert name not in {t.__name__ for t in prepared.capabilities.tools}
     for next_snapshot in ((), (replace(snapshot[0], operation_grants=frozenset()),), (replace(snapshot[0], state="stopped"),), (connection("new-id"),)):
-        state = await factory.build_capabilities(profile, spawn_agent=AsyncMock(), connections=next_snapshot)
-        assert name not in {t.__name__ for t in state.tools}
+        prepared = await factory.prepare(profile, spawn_agent=AsyncMock(), connections=next_snapshot)
+        assert name not in {t.__name__ for t in prepared.capabilities.tools}
 
 
 @pytest.mark.unit
@@ -74,8 +74,8 @@ async def test_unavailable_mcp_schema_does_not_break_selected_or_unrelated_agent
     assert len(category.tools) == 1
     assert [operation["id"] for operation in category.operations] == ["mcp.good"]
     for selected in ([], ["integration:mixed"]):
-        state = await factory.build_capabilities(
-            AgentProfile(id="schema-test", name="Schema test", tool_categories=selected),
+        prepared = await factory.prepare(
+            AgentProfile(id="schema-test", name="Schema test", provider="fake", model="m", tool_categories=selected),
             spawn_agent=AsyncMock(), connections=(remote,),
         )
-        assert (category.tools[0].__name__ in {tool.__name__ for tool in state.tools}) == bool(selected)
+        assert (category.tools[0].__name__ in {tool.__name__ for tool in prepared.capabilities.tools}) == bool(selected)

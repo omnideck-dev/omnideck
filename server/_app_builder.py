@@ -92,7 +92,7 @@ def build_app(
         memory=memory, get_provider=providers.get,
     )
     agent_runtime = AgentRuntime(
-        factory=factory, settings=settings, resolve_profile=factory.resolve_profile,
+        factory=factory, settings=settings,
         conversations=ConversationStore(conversation_files), artifacts=artifacts, browser_runtime=browser_runtime,
         integration_cache=integration_cache, container_home=container_home,
         max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,

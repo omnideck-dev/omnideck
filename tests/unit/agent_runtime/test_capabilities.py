@@ -8,9 +8,11 @@ supply a fixed set of tool categories — what each category resolves to is the
 category registry's concern, tested separately.
 """
 
+from collections.abc import Iterable
 
 import pytest
 
+from agent_core import AgentCapabilities
 from agents import AgentProfile
 from agent_runtime import AgentFactory
 from tool_catalog import ToolCategory, resolve_skill, resolve_skill_by_name
@@ -27,9 +29,6 @@ async def spawn_agent(instructions: str, profile: str, agent_name: str = "SUB_AG
         agent_name: Short name for the UI.
     """
     raise AssertionError("Composition tests must not execute children")
-
-
-_spawn_tool = spawn_agent
 
 
 def _tool(name):
@@ -52,12 +51,19 @@ def _factory(stores: Stores) -> AgentFactory:
     return make_factory(stores, _categories(), base_tools=[_tool("datetime_tool")])
 
 
+async def _build(
+    stores: Stores, profile: AgentProfile, *, restored_skill_ids: Iterable[str] = (),
+) -> AgentCapabilities:
+    prepared = await _factory(stores).prepare(profile, spawn_agent=spawn_agent, restored_skill_ids=restored_skill_ids)
+    return prepared.capabilities
+
+
 def _names(tools):
     return {t.__name__ for t in tools}
 
 
 def _profile(**overrides) -> AgentProfile:
-    base = {"id": "p", "name": "P", "model": "m"}
+    base = {"id": "p", "name": "P", "provider": "fake", "model": "m"}
     base.update(overrides)
     return AgentProfile(**base)
 
@@ -109,17 +115,17 @@ async def test_resolve_by_name(stores):
 
 @pytest.mark.unit
 async def test_build_includes_base_tools(stores):
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=[]))
+    state = await _build(stores, _profile(skills=[]))
     assert "datetime_tool" in _names(state.tools)
 
 
 @pytest.mark.unit
 async def test_build_honors_allow_spawn(stores):
     on = _names(
-        (await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(allow_spawn=True))).tools
+        (await _build(stores, _profile(allow_spawn=True))).tools
     )
     off = _names(
-        (await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(allow_spawn=False))).tools
+        (await _build(stores, _profile(allow_spawn=False))).tools
     )
     assert "spawn_agent" in on
     assert "spawn_agent" not in off
@@ -129,12 +135,12 @@ async def test_build_honors_allow_spawn(stores):
 async def test_build_honors_allow_load_skills(stores):
     on = _names(
         (
-            await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(allow_load_skills=True))
+            await _build(stores, _profile(allow_load_skills=True))
         ).tools
     )
     off = _names(
         (
-            await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(allow_load_skills=False))
+            await _build(stores, _profile(allow_load_skills=False))
         ).tools
     )
     assert "load_skill" in on
@@ -144,15 +150,14 @@ async def test_build_honors_allow_load_skills(stores):
 @pytest.mark.unit
 async def test_build_adds_profile_skill_tools(stores):
     stores.skills.save(SkillRecord(id="coder", name="Coder", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=["coder"]))
+    state = await _build(stores, _profile(skills=["coder"]))
     assert "read_file" in _names(state.tools)
 
 
 @pytest.mark.unit
 async def test_browser_selection_adds_application_capability(stores):
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool,
-        profile=_profile(
+    state = await _build(
+        stores, _profile(
             browser_profile_id="default",
         ),
     )
@@ -172,8 +177,8 @@ async def test_stale_browser_skill_cannot_bypass_disabled_browser(stores):
             tool_categories=["browser"],
         )
     )
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=["browser"], browser_profile_id=None)
+    state = await _build(
+        stores, _profile(skills=["browser"], browser_profile_id=None)
     )
     assert "open_url" not in _names(state.tools)
     assert "browser" not in state.skill_ids
@@ -188,8 +193,8 @@ async def test_custom_skill_cannot_grant_browser_category(stores):
             tool_categories=["browser"],
         )
     )
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=["custom"], browser_profile_id=None)
+    state = await _build(
+        stores, _profile(skills=["custom"], browser_profile_id=None)
     )
     assert "open_url" not in _names(state.tools)
 
@@ -200,7 +205,7 @@ async def test_build_profile_skills_stay_out_of_loaded_delta(stores):
     profile is re-derived each turn and a profile edit isn't pinned to a
     conversation by stale metadata."""
     stores.skills.save(SkillRecord(id="coder", name="Coder", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=["coder"]))
+    state = await _build(stores, _profile(skills=["coder"]))
     assert "coder" in state.skill_ids
     assert state.loaded_skill_ids == frozenset()
 
@@ -208,7 +213,7 @@ async def test_build_profile_skills_stay_out_of_loaded_delta(stores):
 @pytest.mark.unit
 async def test_build_adds_profile_skill_prompts(stores):
     stores.skills.save(SkillRecord(id="coder", name="Coder", prompt="Write code.", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=["coder"]))
+    state = await _build(stores, _profile(skills=["coder"]))
     section = state.build_prompt_extensions()
     assert "Coder" in section
     assert "Write code." in section
@@ -216,7 +221,7 @@ async def test_build_adds_profile_skill_prompts(stores):
 
 @pytest.mark.unit
 async def test_build_skips_unknown_skill(stores):
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=["ghost"]))
+    state = await _build(stores, _profile(skills=["ghost"]))
     assert "datetime_tool" in _names(state.tools)
 
 
@@ -224,7 +229,7 @@ async def test_build_skips_unknown_skill(stores):
 async def test_build_dedups_tools_by_name(stores):
     stores.skills.save(SkillRecord(id="m1", name="M1", tool_categories=["memory"]))
     stores.skills.save(SkillRecord(id="m2", name="M2", tool_categories=["memory"]))
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=["m1", "m2"]))
+    state = await _build(stores, _profile(skills=["m1", "m2"]))
     assert [t.__name__ for t in state.tools].count("remember") == 1
 
 
@@ -235,8 +240,8 @@ def _tools(state):
 @pytest.mark.unit
 async def test_build_restores_loaded_skills(stores):
     stores.skills.save(SkillRecord(id="coder", name="Coder", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=[]), restored_skill_ids=["coder"]
+    state = await _build(
+        stores, _profile(skills=[]), restored_skill_ids=["coder"]
     )
     assert "coder" in state.loaded_skill_ids
     assert "read_file" in _names(state.tools)
@@ -245,15 +250,15 @@ async def test_build_restores_loaded_skills(stores):
 @pytest.mark.unit
 async def test_build_without_restored_ids_loads_nothing_extra(stores):
     stores.skills.save(SkillRecord(id="coder", name="Coder", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(spawn_agent=_spawn_tool, profile=_profile(skills=[]))
+    state = await _build(stores, _profile(skills=[]))
     assert state.loaded_skill_ids == frozenset()
 
 
 @pytest.mark.unit
 async def test_restore_skips_skills_the_profile_already_has(stores):
     stores.skills.save(SkillRecord(id="coder", name="Coder", tool_categories=["coding"]))
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=["coder"]), restored_skill_ids=["coder"]
+    state = await _build(
+        stores, _profile(skills=["coder"]), restored_skill_ids=["coder"]
     )
     assert "coder" in state.skill_ids
     assert state.loaded_skill_ids == frozenset()
@@ -261,8 +266,8 @@ async def test_restore_skips_skills_the_profile_already_has(stores):
 
 @pytest.mark.unit
 async def test_restore_skips_unresolvable_id(stores):
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=[]), restored_skill_ids=["ghost"]
+    state = await _build(
+        stores, _profile(skills=[]), restored_skill_ids=["ghost"]
     )
     assert state.loaded_skill_ids == frozenset()
 
@@ -273,8 +278,8 @@ async def test_internal_goal_skill_cannot_be_granted_from_user_records(stores):
         id=SESSION_GOAL_SKILL_ID, name="Session goal", prompt="Wrong instructions",
         tool_categories=["coding"],
     ))
-    state = await _factory(stores).build_capabilities(
-        spawn_agent=_spawn_tool, profile=_profile(skills=[SESSION_GOAL_SKILL_ID]),
+    state = await _build(
+        stores, _profile(skills=[SESSION_GOAL_SKILL_ID]),
         restored_skill_ids=[SESSION_GOAL_SKILL_ID],
     )
     tools = _tools(state)

@@ -9,7 +9,6 @@ from agents import AgentProfile, AgentProfileStore
 from agent_runtime import RunResult
 from agent_core import ExecutionResult, ToolLoopError
 from events import FileOutputPayload
-from llm import TokenUsage
 from routine_runner import TaskExecutor
 from routines import Routine, Run, Task, TaskResult
 
@@ -23,8 +22,8 @@ def prepared(tmp_path):
     runtime.start = AsyncMock(return_value=handle)
     handle.run_id = "agent-run"
     handle.wait = AsyncMock(return_value=RunResult(
-        "agent-run", "routines/routine/workflow-run/result", ExecutionResult("success", "completed"), TokenUsage(),
-        (FileOutputPayload(type="file_output", filename="proof.txt", content_type="text/plain", path="/proof.txt"),), (),
+        ExecutionResult("success", "completed"),
+        (FileOutputPayload(type="file_output", filename="proof.txt", content_type="text/plain", path="/proof.txt"),),
     ))
     profiles = AgentProfileStore(tmp_path / "agent_profiles")
     profiles.save(AgentProfile(id="profile", name="Profile", model="model"))
@@ -44,7 +43,7 @@ async def test_run_uses_shared_runtime_and_maps_result_and_files(tmp_path):
 
 async def test_run_raises_typed_execution_failure(tmp_path):
     executor, result, task, store, runtime, handle = prepared(tmp_path)
-    handle.wait.return_value = RunResult("agent-run", "conversation", ExecutionResult("error", error="provider failed"), TokenUsage(), (), ())
+    handle.wait.return_value = RunResult(ExecutionResult("error", error="provider failed"), ())
     with pytest.raises(ToolLoopError, match="provider failed"):
         await executor.run(result, task)
 

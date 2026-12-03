@@ -16,7 +16,6 @@ from skills import SkillStore
 from providers import FakeProvider
 from tools import MemoryStore
 from tool_catalog import ToolCategory
-from tests.fake_profiles import any_profile
 from tests.no_browser import NoBrowser
 from tests.no_integrations import no_integrations
 
@@ -65,10 +64,8 @@ def make_factory(
     )
 
 
-def make_runtime(
-    stores: Stores, *, factory: AgentFactory | None = None,
-    resolve_profile: Callable[[str | None], AgentProfile] = any_profile, **kwargs: Any,
-) -> AgentRuntime:
+def make_runtime(stores: Stores, *, factory: AgentFactory | None = None, **kwargs: Any) -> AgentRuntime:
+    stores.profiles.save(AgentProfile(id="assistant", name="Test", provider="fake", model="fake-model"))
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("integration_cache", no_integrations())
     kwargs.setdefault("container_home", stores.artifacts.files_root)
@@ -76,5 +73,5 @@ def make_runtime(
     kwargs.setdefault("spill_dir", stores.files.root.parent)
     return AgentRuntime(
         factory=factory if factory is not None else make_factory(stores), settings=stores.settings,
-        resolve_profile=resolve_profile, conversations=stores.conversations, artifacts=stores.artifacts, **kwargs,
+        conversations=stores.conversations, artifacts=stores.artifacts, **kwargs,
     )

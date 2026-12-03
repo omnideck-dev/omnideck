@@ -87,8 +87,8 @@ class AgentFactory:
         include_memory: bool = False,
         connections: ConnectionSnapshot = (),
     ) -> PreparedAgent:
-        agent = self.build_agent(profile, name=name)
-        capabilities = await self.build_capabilities(
+        agent = self._build_agent(profile, name=name)
+        capabilities = await self._build_capabilities(
             profile,
             spawn_agent=spawn_agent,
             restored_skill_ids=restored_skill_ids,
@@ -104,13 +104,13 @@ class AgentFactory:
             )
         return PreparedAgent(profile, agent, capabilities, self.provider(agent.provider), instruction)
 
-    async def build_capabilities(
+    async def _build_capabilities(
         self,
         profile: AgentProfile,
         *,
         spawn_agent: Callable[..., Any],
-        restored_skill_ids: Iterable[str] = (),
-        connections: ConnectionSnapshot = (),
+        restored_skill_ids: Iterable[str],
+        connections: ConnectionSnapshot,
     ) -> AgentCapabilities:
         """Build one run's state from agent settings, capabilities, and skills."""
         categories = await self._tool_categories(connections)
@@ -169,10 +169,10 @@ class AgentFactory:
         return tools
 
     @staticmethod
-    def build_agent(
+    def _build_agent(
         profile: AgentProfile,
         *,
-        name: str | None = None,
+        name: str | None,
     ) -> Agent:
         """Construct an Agent from a saved profile.
 

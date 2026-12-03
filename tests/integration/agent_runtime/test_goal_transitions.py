@@ -73,7 +73,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     await h.manager.close()
     browser = NoBrowser()
     h.manager = AgentRuntime(
-        factory=h.factory, settings=h.settings, resolve_profile=h.factory.resolve_profile,
+        factory=h.factory, settings=h.settings,
         conversations=ConversationStore(h.files), artifacts=h.artifacts, browser_runtime=browser,
         integration_cache=no_integrations(), container_home=h.home, max_parallel_tools=1, spill_dir=h.home,
         extensions=[GoalRunExtension(store, enabled=lambda: True)],
