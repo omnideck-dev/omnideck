@@ -276,18 +276,14 @@ class AgentRuntime:
     @staticmethod
     def _failure(session: RunSession, exc: Exception) -> ExecutionResult:
         logger.exception("Agent run failed: %s", session.run_id)
-        if not any(
-            isinstance(record.event.payload, ErrorPayload) and record.event.depth in (None, 0)
-            for record in session.events.records
-        ):
-            session.events.add_event(
-                AgentEvent(
-                    payload=ErrorPayload(
-                        type="error",
-                        message="An error occurred while processing your message.",
-                    )
+        session.events.add_event(
+            AgentEvent(
+                payload=ErrorPayload(
+                    type="error",
+                    message="An error occurred while processing your message.",
                 )
             )
+        )
         return ExecutionResult("error", error=str(exc))
 
 
