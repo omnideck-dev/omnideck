@@ -67,12 +67,6 @@ class ConversationStore:
         await self._evict_lru(exclude=conversation_id)
         return scope
 
-    async def get_or_create_conversation(self, conversation_id: str) -> ConversationHistory:
-        """Return a warm history or hydrate it from persisted events."""
-        async with self._lock:
-            self._check_open()
-            return (await self._get_locked(conversation_id)).history
-
     @asynccontextmanager
     async def acquire(self, conversation_id: str, *, transient: bool = False) -> AsyncIterator[ConversationScope]:
         """Lease a conversation; transient scopes close when their run releases them."""

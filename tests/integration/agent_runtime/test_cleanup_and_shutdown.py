@@ -125,42 +125,26 @@ async def test_parallel_children_finish_before_parent_and_terminal_event(harness
     _assert_released(h.manager, handle)
 
 
-@pytest.mark.parametrize("boundary", ["observer", "conversation"])
-async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, monkeypatch, boundary):
+async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, monkeypatch):
     h = harness
     h.profile()
     entered, release, finished, agent_finished = (asyncio.Event() for _ in range(4))
 
-    if boundary == "observer":
-        original = TerminalWriter.handle_event
+    async def delayed_conversation_cleanup(_conversation_id):
+        entered.set()
+        await release.wait()
+        finished.set()
 
-        async def delayed_writer(self, event):
-            if event.payload.type == "user_message":
-                entered.set()
-                await release.wait()
-                original(self, event)
-                finished.set()
-            else:
-                original(self, event)
+    original_acquire = h.manager.conversations.acquire
+    from contextlib import asynccontextmanager
 
-        monkeypatch.setattr(TerminalWriter, "handle_event", delayed_writer)
-    else:
+    @asynccontextmanager
+    async def acquire(*args, **kwargs):
+        async with original_acquire(*args, **kwargs) as scope:
+            scope.resources.push_async_callback(delayed_conversation_cleanup, args[0])
+            yield scope
 
-        async def delayed_conversation_cleanup(_conversation_id):
-            entered.set()
-            await release.wait()
-            finished.set()
-
-        original_acquire = h.manager.conversations.acquire
-        from contextlib import asynccontextmanager
-
-        @asynccontextmanager
-        async def acquire(*args, **kwargs):
-            async with original_acquire(*args, **kwargs) as scope:
-                scope.resources.push_async_callback(delayed_conversation_cleanup, args[0])
-                yield scope
-
-        monkeypatch.setattr(h.manager.conversations, "acquire", acquire)
+    monkeypatch.setattr(h.manager.conversations, "acquire", acquire)
 
     handle = await h.manager.start(_request(lifetime="run"))
     observed = []
@@ -194,7 +178,7 @@ async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, m
     _assert_released(h.manager, handle)
 
 
-@pytest.mark.parametrize("boundary", ["hydration", "writer_setup", "observer_drain", "conversation_cleanup"])
+@pytest.mark.parametrize("boundary", ["hydration", "writer_setup", "conversation_cleanup"])
 async def test_session_boundary_failure_releases_resources_and_allows_next_run(harness, monkeypatch, boundary):
     h = harness
     h.profile()
@@ -214,14 +198,6 @@ async def test_session_boundary_failure_releases_resources_and_allows_next_run(h
                 raise RuntimeError(failure)
 
             patch.setattr(TerminalWriter, "__init__", failed_writer)
-        elif boundary == "observer_drain":
-            original = ConversationHistory.drain_observers
-
-            async def failed_drain(history):
-                await original(history)
-                raise RuntimeError(failure)
-
-            patch.setattr(ConversationHistory, "drain_observers", failed_drain)
         else:
             h.exited_conversations = FailingCleanupList(failure)
 
@@ -331,68 +307,3 @@ async def test_shutdown_stops_chat_and_routine_trees_and_waits_for_tools(harness
                 handle.cancel()
                 await handle.wait()
         await asyncio.gather(owner, return_exceptions=True)
-
-
-async def test_forced_shutdown_awaits_cancellation_of_pending_event_writers(harness, monkeypatch):
-    h = harness
-    h.profile()
-    original = TerminalWriter.handle_event
-    entered, cancelled = asyncio.Queue(), asyncio.Queue()
-    release_cleanup = asyncio.Event()
-    finished = set()
-    pending_types = {"user_message", "agent_completed"}
-
-    async def delayed_writer(self, event):
-        if event.payload.type not in pending_types:
-            original(self, event)
-            return
-        entered.put_nowait(event.payload.type)
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            cancelled.put_nowait(event.payload.type)
-            raise
-        finally:
-            await release_cleanup.wait()
-            finished.add(event.payload.type)
-
-    monkeypatch.setattr(TerminalWriter, "handle_event", delayed_writer)
-    handle = await h.manager.start(_request(lifetime="run"))
-    stream = handle.events()
-    records = []
-    close_task = None
-    follower = None
-
-    async def follow():
-        async for record in stream:
-            records.append(record)
-
-    try:
-        # Establish that execution finished and only session resources remain.
-        async for record in stream:
-            if record.event.payload.type == "agent_completed":
-                break
-        follower = asyncio.create_task(follow())
-        assert {await asyncio.wait_for(entered.get(), 5) for _ in range(2)} == pending_types
-        with short_waits(50):
-            close_task = asyncio.create_task(h.manager.close())
-            assert {await asyncio.wait_for(cancelled.get(), 5) for _ in range(2)} == pending_types
-            assert not close_task.done()
-            assert not finished
-            assert not any(record.event.payload.type == "turn_end" for record in records)
-            release_cleanup.set()
-            await asyncio.wait_for(close_task, 5)
-        assert finished == pending_types
-        assert (await handle.wait()).status == "stopped"
-        _assert_released(h.manager, handle)
-        await asyncio.wait_for(follower, 5)
-        assert records[-1].event.payload.type == "turn_end"
-        assert sum(record.event.payload.type == "turn_end" for record in records) == 1
-    finally:
-        release_cleanup.set()
-        if close_task is not None:
-            await close_task
-        if follower is not None:
-            follower.cancel()
-            await asyncio.gather(follower, return_exceptions=True)
-        await stream.aclose()

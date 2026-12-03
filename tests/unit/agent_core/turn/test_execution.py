@@ -176,7 +176,7 @@ async def test_simple_text_response() -> None:
     result = execution.output
 
     assert result == "Hello!"
-    assert len(history) == 2
+    assert len(history.messages) == 2
     assert history.messages[-1]["role"] == "assistant"
     assert history.messages[-1]["content"] == "Hello!"
 
@@ -198,7 +198,7 @@ async def test_tool_call_then_final_response() -> None:
     assert result == "Got it: result:ping"
     assert execution.usage == TokenUsage(prompt_tokens=20, completion_tokens=10)
     # History: user, assistant (tool call), tool result, assistant (final)
-    assert len(history) == 4
+    assert len(history.messages) == 4
     assert history.messages[1]["role"] == "assistant"
     assert history.messages[1]["tool_calls"] is not None
     assert history.messages[2]["role"] == "tool"

@@ -241,7 +241,7 @@ async def run_tool(tool, arguments: dict) -> str:
         context=replace(bound, event_sink=history),
     )
     result.raise_for_status()
-    (tool_result,) = [event for event in history.recorded_events if event["type"] == "tool_result"]
+    (tool_result,) = [event for event in history.scoped_events if event["type"] == "tool_result"]
     return tool_result["content"]
 
 

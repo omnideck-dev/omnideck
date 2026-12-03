@@ -72,7 +72,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
 
     captured: List[AgentEvent] = []
 
-    async def _handler(evt: AgentEvent) -> None:
+    def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
     # Pass conversation_id so the autouse conftest bridge skips this
@@ -82,7 +82,6 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
         conversation_id="conv-tool-loop",
     )
 
-    # Act: run the tool loop inside a turn scope; drain is automatic on exit
     agent = Agent(
         name="Test Agent",
         instruction="ctx",
@@ -93,14 +92,11 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    try:
-        execution = await AgentExecutor().execute(
-            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
-            provider=provider, context=make_context(history),
-        )
-        execution.raise_for_status()
-    finally:
-        await history.drain_observers()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        provider=provider, context=make_context(history),
+    )
+    execution.raise_for_status()
 
     # Assert: at least two events: one model output and one tool_call
     assert any(
@@ -147,7 +143,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
 
     captured: List[AgentEvent] = []
 
-    async def _handler(evt: AgentEvent) -> None:
+    def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
     history = ConversationHistory(
@@ -164,14 +160,11 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    try:
-        execution = await AgentExecutor().execute(
-            history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
-            provider=provider, context=make_context(history),
-        )
-        execution.raise_for_status()
-    finally:
-        await history.drain_observers()
+    execution = await AgentExecutor().execute(
+        history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        provider=provider, context=make_context(history),
+    )
+    execution.raise_for_status()
 
     iterations = [e.payload for e in captured if isinstance(e.payload, IterationPayload)]
     tool_results = [e.payload for e in captured if isinstance(e.payload, ToolResultPayload)]

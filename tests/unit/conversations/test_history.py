@@ -49,47 +49,22 @@ def _agent_started(agent_id: str = "test-agent", name: str = "test-agent", paren
 
 
 def test_empty_init():
-    h = ConversationHistory()
-    assert h.messages == []
-    assert h.system_message is None
-    assert h.non_system_messages == []
-    assert h.recorded_events == []
-
-
-def test_repr_reflects_message_count():
     h = ConversationHistory(conversation_id="test")
-    h.seed_events([_agent_started(), _user("hi"), _iter("hello")])
-    assert "len=2" in repr(h)
+    assert h.messages == []
+    assert h.non_system_messages == []
+    assert h.scoped_events == []
 
 
 def test_set_system_message_replaces():
-    h = ConversationHistory()
+    h = ConversationHistory(conversation_id="test")
     h.set_system_message("old")
     h.set_system_message("new")
-    assert h.system_message == {"role": "system", "content": "new"}
+    assert h.messages == [{"role": "system", "content": "new"}]
 
 
 def test_set_system_message_when_absent():
-    h = ConversationHistory()
+    h = ConversationHistory(conversation_id="test")
     h.set_system_message("sys")
-    assert h.system_message == {"role": "system", "content": "sys"}
-
-
-def test_system_message_returns_copy():
-    h = ConversationHistory()
-    h.set_system_message("sys")
-    s = h.system_message
-    s["content"] = "tampered"
-    assert h.system_message["content"] == "sys"
-
-
-def test_derived_returns_empty_without_conversation_id():
-    """No conversation_id = nothing to derive against; safe empty list."""
-    h = ConversationHistory()
-    h.set_system_message("sys")
-    h.seed_events([_agent_started(), _user("hi"), _iter("hello")])
-    # No conversation_id, so derived is empty even though events were seeded.
-    assert h.non_system_messages == []
     assert h.messages == [{"role": "system", "content": "sys"}]
 
 
@@ -115,12 +90,3 @@ def test_seed_events_replaces_existing_log():
     h.seed_events([_agent_started(), _user("first")])
     h.seed_events([_agent_started(), _user("second")])
     assert h.non_system_messages == [{"role": "user", "content": "second"}]
-
-
-def test_add_event_no_op_without_conversation_id():
-    from events import AgentEvent, UserMessagePayload
-    h = ConversationHistory()
-    h.add_event(AgentEvent(
-        payload=UserMessagePayload(type="user_message", content="x"),
-    ))
-    assert h.recorded_events == []

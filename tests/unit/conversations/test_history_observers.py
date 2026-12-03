@@ -1,7 +1,5 @@
 """ConversationHistory event writes and observer fan-out."""
 
-import asyncio
-
 import pytest
 
 from conversations import ConversationHistory
@@ -60,24 +58,20 @@ def test_add_event_filters_transient_types_from_in_memory_log():
     nor a warm resume."""
     from events import ContentPayload
     h = ConversationHistory(conversation_id="c1")
-    h.add_event(AgentEvent(payload=ContentPayload(type="content", content="streaming")))
-    assert h.recorded_events == []
+    h.add_event(AgentEvent(payload=ContentPayload(type="content", content="streaming"), depth=0))
+    assert h.scoped_events == []
 
 
-def test_add_event_retains_warm_resume_types():
-    """file_output (inline file blocks) and spawn_requested (sub-agent cards)
-    must be retained in the in-memory log. A warm-cache resume replays this
-    log, so dropping them loses previews/spawn cards that a cold disk resume
-    keeps. Regression guard for the warm-resume bug."""
+def test_add_event_retains_files_and_spawns():
     from events import FileOutputPayload, SpawnRequestedPayload
     h = ConversationHistory(conversation_id="c1")
     h.add_event(AgentEvent(payload=FileOutputPayload(
         type="file_output", filename="x.txt", content_type="text/plain", path="/tmp/x.txt",
-    )))
+    ), depth=0))
     h.add_event(AgentEvent(payload=SpawnRequestedPayload(
         type="spawn_requested", correlation_id="corr-1",
-    )))
-    assert [e["type"] for e in h.recorded_events] == ["file_output", "spawn_requested"]
+    ), depth=0))
+    assert [e["type"] for e in h.scoped_events] == ["file_output", "spawn_requested"]
 
 
 def test_add_event_retains_any_event_with_model_text():
@@ -86,8 +80,9 @@ def test_add_event_retains_any_event_with_model_text():
     h.add_event(AgentEvent(
         payload=GoalEventPayload(type="goal", goal_id="g1", data=GoalTransitionData(kind="edited")),
         model_text="The user edited the goal.",
+        depth=0,
     ))
-    assert [e["type"] for e in h.recorded_events] == ["goal"]
+    assert [e["type"] for e in h.scoped_events] == ["goal"]
 
 
 def test_add_event_skips_feature_events_without_model_text():
@@ -95,8 +90,9 @@ def test_add_event_skips_feature_events_without_model_text():
     h = ConversationHistory(conversation_id="c1")
     h.add_event(AgentEvent(
         payload=GoalEventPayload(type="goal", goal_id="g1", data=GoalTransitionData(kind="edited")),
+        depth=0,
     ))
-    assert h.recorded_events == []
+    assert h.scoped_events == []
 
 
 # ── observer fan-out edge cases ───────────────────────────────────────
@@ -155,34 +151,10 @@ def test_add_event_notifies_observers_for_transient_types():
     h = ConversationHistory(conversation_id="c1")
     received: list[AgentEvent] = []
     h.subscribe(received.append)
-    h.add_event(AgentEvent(payload=ContentPayload(type="content", content="streaming")))
-    assert h.recorded_events == []  # not in the in-memory log
+    h.add_event(AgentEvent(payload=ContentPayload(type="content", content="streaming"), depth=0))
+    assert h.scoped_events == []  # not in the in-memory log
     assert len(received) == 1       # but observers got it
     assert received[0].payload.type == "content"
-
-
-@pytest.mark.asyncio
-async def test_drain_observers_waits_for_in_flight_async_handlers():
-    """drain_observers must await any in-flight async observer tasks
-    before returning so the caller can rely on disk writes etc. having
-    landed at the drain point."""
-    h = ConversationHistory(conversation_id="c1")
-    completion_order: list[str] = []
-
-    async def _slow(evt: AgentEvent) -> None:
-        await asyncio.sleep(0.01)
-        completion_order.append("observer")
-
-    h.subscribe(_slow)
-    h.add_event(AgentEvent(payload=UserMessagePayload(
-        type="user_message", content="x",
-    )))
-    # add_event scheduled the async observer but did not await it.
-    assert completion_order == []
-    await h.drain_observers()
-    completion_order.append("drained")
-    # The observer ran before drain_observers returned.
-    assert completion_order == ["observer", "drained"]
 
 
 # ── sub-agent shares parent conversation ──────────────────────────────
@@ -190,26 +162,19 @@ async def test_drain_observers_waits_for_in_flight_async_handlers():
 
 def test_sub_history_subscribed_to_parent_receives_events():
     """The pattern spawn_agent uses: a sub-agent's ConversationHistory is
-    subscribed to the parent's conversation as an observer. Events
-    published anywhere in the conversation must reach both the parent's
-    in-memory log AND the sub-agent's, so each side can build its own
-    LLM view via the agent_id filter."""
+    subscribed to the parent's conversation as an observer. The sub-agent's
+    events must reach its own log, so it can build its own LLM view via the
+    agent_id filter."""""
     parent = ConversationHistory(conversation_id="c1")
     sub = ConversationHistory(conversation_id="c1", agent_id="sub-id")
     parent.subscribe(sub.add_event)
-    # An event published into the parent (via the canonical add_event)
-    # must show up in the sub's _events too.
     parent.add_event(AgentEvent(
         payload=UserMessagePayload(type="user_message", content="hi"),
         agent_id="sub-id", agent_name="SUB", depth=1,
     ))
     assert any(
         e["type"] == "user_message" and e.get("agent_id") == "sub-id"
-        for e in parent.recorded_events
-    )
-    assert any(
-        e["type"] == "user_message" and e.get("agent_id") == "sub-id"
-        for e in sub.recorded_events
+        for e in sub.scoped_events
     )
 
 
@@ -230,6 +195,6 @@ def test_sub_history_subscribe_unsubscribe_lifecycle():
         payload=UserMessagePayload(type="user_message", content="post"),
         agent_id="parent-id", agent_name="PARENT", depth=0,
     ))
-    sub_contents = [e["content"] for e in sub.recorded_events
+    sub_contents = [e["content"] for e in sub.scoped_events
                     if e["type"] == "user_message"]
     assert sub_contents == ["first"]

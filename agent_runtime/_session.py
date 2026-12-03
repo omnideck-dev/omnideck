@@ -81,9 +81,6 @@ class RunSession:
                 TerminalWriter(self._conversations.files, self.conversation_id).handle_event,
                 ArtifactsIndexWriter(self._artifact_store, self.conversation_id).handle_event,
             ]
-            # Exit-stack ordering: detach all observers before the first await;
-            # drain their pending tasks before conversation resource cleanup.
-            self._resources.push_async_callback(self.history.drain_observers)
             for observer in [*observers, self.events.record]:
                 self.history.subscribe(observer)
             self.events.attach(self.history)

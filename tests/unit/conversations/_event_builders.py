@@ -100,4 +100,4 @@ def _compaction(agent_id: str, summary: str, kept_from_id: str, kept_to_id: str,
 def build_llm_view(events: list[dict], agent_filter: str | None = None) -> list[dict]:
     history = ConversationHistory(conversation_id=CONV, agent_id=agent_filter)
     history.seed_events(events)
-    return history.derived_messages
+    return history.non_system_messages
