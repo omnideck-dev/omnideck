@@ -19,9 +19,15 @@ from browser.profile_store import EMPTY_BROWSER_PROFILE_ID
 from browser.profile_store import BrowserProfileStore
 from server._browser_runtime import BROWSER_RUNTIME_KEY
 from server._integration_selections import save_selection_record
+from settings import load_settings
 from skills._policy import strip_reserved_skills, grants_restricted_tool_category
 
 logger = logging.getLogger(__name__)
+
+
+def _default_agent_id() -> str:
+    """Return the configured default agent, treating a missing setting as the built-in agent."""
+    return load_settings().get("default_agent", "omnideck")
 
 
 def _normalize_browser_settings(body: dict, profiles: BrowserProfileStore) -> None:
@@ -90,10 +96,7 @@ async def handle_update_profile(request: web.Request) -> web.Response:
 
     # Block disabling the currently-set default agent.
     if body.get("enabled") is False:
-        from settings import load_settings
-
-        default_id = load_settings().get("default_agent")
-        if default_id == profile_id:
+        if _default_agent_id() == profile_id:
             return web.json_response(
                 {
                     "error": "default_agent_cannot_be_disabled",
@@ -119,11 +122,28 @@ async def handle_update_profile(request: web.Request) -> web.Response:
 
 
 async def handle_delete_profile(request: web.Request) -> web.Response:
-    """Delete an agent profile. Returns 409 if tasks reference it."""
+    """Delete an agent profile.
+
+    Returns 409 if the profile is the system-wide default agent or if tasks
+    reference it. Deleting the default would leave new chats pointing at a
+    profile that no longer exists, so the caller must change the default first.
+    """
     profile_id = request.match_info["id"]
     profile = get_agent_profile(profile_id)
     if profile is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
+
+    if _default_agent_id() == profile_id:
+        return web.json_response(
+            {
+                "error": "default_agent_cannot_be_deleted",
+                "message": (
+                    "This profile is currently set as the default agent. "
+                    "Change the default in Settings → System before deleting it."
+                ),
+            },
+            status=409,
+        )
 
     # Check for task usage
     usage = _get_profile_usage(profile_id)
@@ -198,14 +218,11 @@ def _get_profile_usage(profile_id: str) -> list[dict]:
 
 async def handle_list_agents(_request: web.Request) -> web.Response:
     """Return agent profile IDs and the default agent."""
-    from settings import load_settings
-
     profiles = list_agent_profiles()
-    default_agent = load_settings().get("default_agent", "omnideck")
     return web.json_response(
         {
             "agents": [p.id for p in profiles],
-            "default": default_agent,
+            "default": _default_agent_id(),
         }
     )
 

@@ -30,10 +30,13 @@ export function AppSettingsProvider({ children }) {
     }, []);
 
     const finishSetup = useCallback(() => setSetupComplete(true), []);
+    // Settings are only fetched at startup, so whoever saves a new default agent
+    // reports it here; otherwise new chats keep using the old one until a reload.
     const value = useMemo(() => ({
         setupComplete,
         finishSetup,
         defaultProfileId,
+        setDefaultProfileId,
     }), [defaultProfileId, finishSetup, setupComplete]);
 
     return (

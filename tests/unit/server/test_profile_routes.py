@@ -11,12 +11,18 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from agents._agent_profiles import AgentProfile, save_agent_profile, get_agent_profile
-from server._profile_routes import handle_list_profiles, handle_update_profile
+from server._profile_routes import (
+    handle_delete_profile,
+    handle_list_agents,
+    handle_list_profiles,
+    handle_update_profile,
+)
+from tasks._file_store import FileTaskStore
 
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
-    """Point profiles and settings at temp paths."""
+    """Point profiles, settings and routines at temp paths."""
     monkeypatch.setattr(
         "agents._agent_profiles._profiles_dir",
         lambda: tmp_path / "agent_profiles",
@@ -25,6 +31,8 @@ def _isolate(tmp_path, monkeypatch):
         "settings._settings_path",
         lambda: tmp_path / "settings.json",
     )
+    # Deleting a profile checks which routines use it.
+    monkeypatch.setattr("tasks._singleton._store", FileTaskStore(tmp_path / "routines"))
 
 
 def _make_request(*, match_info=None, json_body=None, query=None):
@@ -172,6 +180,128 @@ class TestDisableDefaultRule:
         )
         resp = await handle_update_profile(req)
         assert resp.status == 200
+
+
+@pytest.mark.unit
+class TestDeleteDefaultRule:
+    """DELETE /api/profiles/{id} refuses to delete whatever is the default."""
+
+    async def test_delete_default_is_rejected(self):
+        """Deleting the current default returns 409 and keeps the profile."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "computron"})
+        save_agent_profile(AgentProfile(id="computron", name="Computron", model="m"))
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "computron"}))
+
+        assert resp.status == 409
+        body = json.loads(resp.body)
+        assert body["error"] == "default_agent_cannot_be_deleted"
+        assert "default" in body["message"].lower()
+        assert get_agent_profile("computron") is not None
+
+    async def test_default_that_is_also_used_by_a_routine_reports_the_default_first(self, monkeypatch):
+        """The default-agent reason wins over the routine-usage reason."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "computron"})
+        save_agent_profile(AgentProfile(id="computron", name="Computron", model="m"))
+        monkeypatch.setattr(
+            "server._profile_routes._get_profile_usage",
+            lambda profile_id: [{"routine_id": "r1", "routine_description": "Digest"}],
+        )
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "computron"}))
+
+        assert resp.status == 409
+        body = json.loads(resp.body)
+        assert body["error"] == "default_agent_cannot_be_deleted"
+        assert "usage" not in body
+
+    async def test_non_default_used_by_a_routine_still_reports_the_usage(self, monkeypatch):
+        """A profile that is not the default keeps the routine-usage conflict."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "computron"})
+        save_agent_profile(AgentProfile(id="computron", name="C", model="m"))
+        save_agent_profile(AgentProfile(id="other", name="Other", model="m"))
+        usage = [{"routine_id": "r1", "routine_description": "Digest"}]
+        monkeypatch.setattr("server._profile_routes._get_profile_usage", lambda profile_id: usage)
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "other"}))
+
+        assert resp.status == 409
+        body = json.loads(resp.body)
+        assert body["error"] == "Profile is in use by tasks"
+        assert body["usage"] == usage
+        assert get_agent_profile("other") is not None
+
+    async def test_missing_default_setting_protects_the_built_in_agent(self, tmp_path):
+        """A settings file without default_agent counts as the built-in default."""
+        (tmp_path / "settings.json").write_text(json.dumps({"setup_complete": True}))
+        save_agent_profile(AgentProfile(id="omnideck", name="Omnideck", model="m"))
+
+        agents = json.loads((await handle_list_agents(_make_request())).body)
+        resp = await handle_delete_profile(_make_request(match_info={"id": "omnideck"}))
+
+        assert agents["default"] == "omnideck"
+        assert resp.status == 409
+        assert json.loads(resp.body)["error"] == "default_agent_cannot_be_deleted"
+        assert get_agent_profile("omnideck") is not None
+
+    async def test_missing_default_setting_does_not_protect_other_agents(self, tmp_path):
+        (tmp_path / "settings.json").write_text(json.dumps({"setup_complete": True}))
+        save_agent_profile(AgentProfile(id="other", name="Other", model="m"))
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "other"}))
+
+        assert resp.status == 204
+
+    async def test_delete_built_in_default_is_rejected(self):
+        """The shipped default ID is protected while it is the default."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "omnideck"})
+        save_agent_profile(AgentProfile(id="omnideck", name="Omnideck", model="m"))
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "omnideck"}))
+
+        assert resp.status == 409
+        assert get_agent_profile("omnideck") is not None
+
+    async def test_delete_non_default_is_allowed(self):
+        """Deleting a profile that isn't the default still succeeds."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "computron"})
+        save_agent_profile(AgentProfile(id="computron", name="C", model="m"))
+        save_agent_profile(AgentProfile(id="other", name="Other", model="m"))
+
+        resp = await handle_delete_profile(_make_request(match_info={"id": "other"}))
+
+        assert resp.status == 204
+        assert get_agent_profile("other") is None
+        assert get_agent_profile("computron") is not None
+
+    async def test_delete_old_default_after_reassignment_is_allowed(self):
+        """Once the default moves off a profile, that profile can be deleted."""
+        from settings import save_settings
+
+        save_settings({"default_agent": "computron"})
+        save_agent_profile(AgentProfile(id="computron", name="C", model="m"))
+        save_agent_profile(AgentProfile(id="other", name="Other", model="m"))
+
+        save_settings({"default_agent": "other"})
+        resp = await handle_delete_profile(_make_request(match_info={"id": "computron"}))
+
+        assert resp.status == 204
+        assert get_agent_profile("computron") is None
+
+    async def test_delete_missing_profile_is_not_found(self):
+        resp = await handle_delete_profile(_make_request(match_info={"id": "ghost"}))
+
+        assert resp.status == 404
 
 
 @pytest.mark.unit
