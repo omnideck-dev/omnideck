@@ -7,10 +7,9 @@ the final reply — using the same code path the app uses.
 
 import pytest
 from tests.no_skills import no_skills
-from tests.unit.agent_core._execution_inputs import execution_inputs, fake_provider
+from tests.unit.agent_core._execution_inputs import execution_inputs, fake_provider, make_history
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
-from conversations import ConversationHistory
 from tests.e2e._protocol import bash, say
 
 
@@ -37,13 +36,10 @@ async def test_directive_drives_tool_then_reply():
         calls.append(cmd)
         return f"RAN:{cmd}"
 
-    history = ConversationHistory([
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": bash('echo "hi"') + say("finished")},
-    ])
+    history = make_history(bash('echo "hi"') + say("finished"))
 
-    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
-    execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **inputs)
+    inputs = execution_inputs(fake_provider(), history, 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
+    execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output
 
@@ -59,13 +55,10 @@ async def test_directive_drives_tool_then_reply():
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_plain_prompt_without_directives_echoes():
-    history = ConversationHistory([
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": "hello world"},
-    ])
+    history = make_history("hello world")
 
-    inputs = execution_inputs(fake_provider(), 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
-    execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **inputs)
+    inputs = execution_inputs(fake_provider(), history, 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
+    execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output
 

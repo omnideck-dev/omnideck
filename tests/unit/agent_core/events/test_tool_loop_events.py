@@ -11,12 +11,11 @@ from typing import Any, List
 
 import pytest
 from tests.no_skills import no_skills
-from tests.unit.agent_core._execution_inputs import make_context
+from tests.unit.agent_core._execution_inputs import make_context, make_history
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
 from events import AgentEvent, ContentPayload, IterationPayload, ToolCallPayload, ToolResultPayload
 from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from conversations import ConversationHistory
 
 
 def _make_response(
@@ -75,12 +74,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
-    # Pass conversation_id so the autouse conftest bridge skips this
-    # history — we're driving the new conversation-owned path directly.
-    history = ConversationHistory(
-        [{"role": "system", "content": "ctx"}],
-        conversation_id="conv-tool-loop",
-    )
+    history = make_history("go")
 
     agent = Agent(
         name="Test Agent",
@@ -146,10 +140,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
-    history = ConversationHistory(
-        [{"role": "system", "content": "ctx"}],
-        conversation_id="conv-iter-tool-results",
-    )
+    history = make_history("go")
     agent = Agent(
         name="Test Agent",
         instruction="ctx",

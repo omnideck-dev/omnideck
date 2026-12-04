@@ -12,10 +12,9 @@ from unittest.mock import MagicMock
 
 import pytest
 from tests.no_skills import no_skills
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.unit.agent_core._execution_inputs import execution_inputs, make_history
 
 from agent_core import Agent
-from conversations import ConversationHistory
 from llm import ChatDelta, ChatMessage, ChatResponse, ProviderError, TokenUsage, ToolCall, ToolCallFunction
 from agent_core import AgentCapabilities, get_execution_context
 from agent_core import ToolLoopError, AgentExecutor
@@ -147,18 +146,13 @@ def tool_concurrency():
 
 
 @pytest.fixture
-def published_spy(_events_first_test_bridge):
-    """Spy that captures published events for tests that need to assert on them.
-
-    Not autouse — most tests don't need to introspect events.
-    """
-    spy = MagicMock()
-    _events_first_test_bridge.observers.append(spy)
-    return spy
+def published_spy():
+    """Captures the events of every history a test subscribes it to."""
+    return MagicMock()
 
 
-def _inputs(provider, max_parallel_tools=1, tools=(_dummy_tool,)):
-    return execution_inputs(provider, max_parallel_tools, capabilities=AgentCapabilities(base_tools=list(tools), skill_resolver=no_skills))
+def _inputs(provider, history, max_parallel_tools=1, tools=(_dummy_tool,)):
+    return execution_inputs(provider, history, max_parallel_tools, capabilities=AgentCapabilities(base_tools=list(tools), skill_resolver=no_skills))
 
 
 # ---------------------------------------------------------------------------
@@ -169,9 +163,9 @@ def _inputs(provider, max_parallel_tools=1, tools=(_dummy_tool,)):
 async def test_simple_text_response() -> None:
     """Provider returns text with no tool calls — single iteration."""
     provider = FakeProvider([_text_response("Hello!")])
-    history = ConversationHistory([{"role": "user", "content": "Hi"}])
+    history = make_history("Hi")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -189,9 +183,9 @@ async def test_tool_call_then_final_response() -> None:
             _text_response("Got it: result:ping"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "call the tool"}])
+    history = make_history("call the tool")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -219,9 +213,9 @@ async def test_multiple_tool_calls_sequential() -> None:
         usage=TokenUsage(),
     )
     provider = FakeProvider([response_with_two_tools, _text_response("done")])
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -240,9 +234,10 @@ async def test_streaming_deltas_published(published_spy: MagicMock) -> None:
         _text_response("Hello!"),
     ]
     provider = FakeProvider([streamed_turn])
-    history = ConversationHistory([{"role": "user", "content": "Hi"}])
+    history = make_history("Hi")
+    history.subscribe(published_spy)
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -268,10 +263,10 @@ async def test_streaming_deltas_published(published_spy: MagicMock) -> None:
 async def test_hooks_fire_in_order_text_only() -> None:
     """For a text-only response, hooks fire: start, before, after, end."""
     provider = FakeProvider([_text_response("ok")])
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
     hook = RecordingHook()
 
-    execution = await AgentExecutor().execute(history=history, hooks=[hook], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[hook], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     assert hook.phase_names == [
@@ -290,10 +285,10 @@ async def test_hooks_fire_in_order_with_tool_call() -> None:
             _text_response("final"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
     hook = RecordingHook()
 
-    execution = await AgentExecutor().execute(history=history, hooks=[hook], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[hook], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     assert hook.phase_names == [
@@ -323,9 +318,9 @@ async def test_before_tool_intercept_skips_execution() -> None:
             _text_response("done"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(history=history, hooks=[InterceptHook()], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[InterceptHook()], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     tool_msg = next(m for m in history.messages if m["role"] == "tool")
@@ -345,9 +340,9 @@ async def test_after_tool_transforms_result() -> None:
             _text_response("done"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(history=history, hooks=[TransformHook()], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[TransformHook()], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     tool_msg = next(m for m in history.messages if m["role"] == "tool")
@@ -367,9 +362,9 @@ async def test_after_model_can_rewrite_response() -> None:
             )
 
     provider = FakeProvider([_text_response("original")])
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
 
-    execution = await AgentExecutor().execute(history=history, hooks=[RewriteHook()], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[RewriteHook()], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -384,10 +379,10 @@ async def test_after_model_can_rewrite_response() -> None:
 
 async def test_on_turn_end_fires_on_success() -> None:
     provider = FakeProvider([_text_response("ok")])
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
     hook = RecordingHook()
 
-    execution = await AgentExecutor().execute(history=history, hooks=[hook], agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[hook], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     end_calls = [c for c in hook.calls if c[0] == "on_turn_end"]
@@ -404,10 +399,10 @@ async def test_on_turn_end_fires_on_stop() -> None:
 
     hook = RecordingHook()
     provider = FakeProvider([_text_response("unreachable")])
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
 
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(history=history, hooks=[StopOnBeforeModel(), hook], agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[StopOnBeforeModel(), hook], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     assert "on_turn_end" in hook.phase_names
@@ -422,10 +417,10 @@ async def test_on_turn_end_fires_on_error() -> None:
 
     hook = RecordingHook()
     provider = FakeProvider([_text_response("unreachable")])
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
 
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(history=history, hooks=[BrokenBeforeModel(), hook], agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[BrokenBeforeModel(), hook], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     assert "on_turn_end" in hook.phase_names
@@ -447,10 +442,10 @@ async def test_stop_requested_propagates() -> None:
             _tool_call_response("_stopping_tool", {"x": "go"}),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1, [_stopping_tool]))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1, [_stopping_tool]))
         execution.raise_for_status()
 
 
@@ -465,10 +460,10 @@ async def test_tool_error_wrapped_in_tool_loop_error() -> None:
             _tool_call_response("_broken_tool", {"x": "go"}),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1, [_broken_tool]))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1, [_broken_tool]))
         execution.raise_for_status()
 
 
@@ -480,11 +475,11 @@ async def test_non_retryable_provider_error_raises_immediately() -> None:
             raise ProviderError("bad request", retryable=False)
             yield  # make it a generator
 
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
 
     provider = FailingProvider()
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
 
@@ -495,9 +490,9 @@ async def test_non_retryable_provider_error_raises_immediately() -> None:
 
 async def test_assistant_message_includes_agent_name() -> None:
     provider = FakeProvider([_text_response("hi")])
-    history = ConversationHistory([{"role": "user", "content": "hello"}])
+    history = make_history("hello")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     assert history.messages[-1]["agent_name"] == "test-agent"
@@ -511,9 +506,9 @@ async def test_tool_calls_serialized_as_dicts() -> None:
             _text_response("done"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     assistant_msg = history.messages[1]
@@ -529,9 +524,9 @@ async def test_tool_result_has_call_id_and_name() -> None:
             _text_response("done"),
         ]
     )
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     tool_msg = next(m for m in history.messages if m["role"] == "tool")
@@ -542,9 +537,9 @@ async def test_tool_result_has_call_id_and_name() -> None:
 async def test_thinking_preserved_in_history() -> None:
     """Model thinking content is stored in the assistant message."""
     provider = FakeProvider([_text_response("answer", thinking="let me think...")])
-    history = ConversationHistory([{"role": "user", "content": "think about it"}])
+    history = make_history("think about it")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
     execution.raise_for_status()
 
     assert history.messages[-1]["thinking"] == "let me think..."
@@ -571,9 +566,9 @@ async def test_parallel_tool_calls(tool_concurrency: MagicMock) -> None:
         usage=TokenUsage(),
     )
     provider = FakeProvider([response_with_two_tools, _text_response("done")])
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1))
     execution.raise_for_status()
     result = execution.output
 
@@ -603,9 +598,9 @@ async def test_parallel_tool_failure_recorded_as_result(tool_concurrency: MagicM
         usage=TokenUsage(),
     )
     provider = FakeProvider([response, _text_response("recovered")])
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
-    execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1, [_dummy_tool, _failing_tool]))
+    execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1, [_dummy_tool, _failing_tool]))
     execution.raise_for_status()
     result = execution.output
 
@@ -634,10 +629,10 @@ async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -
         usage=TokenUsage(),
     )
     provider = FakeProvider([response])
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
 
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1, [_dummy_tool, _stopping_tool]))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1, [_dummy_tool, _stopping_tool]))
         execution.raise_for_status()
 
 
@@ -658,11 +653,12 @@ async def test_provider_error_publishes_error_event(published_spy: MagicMock) ->
             raise ProviderError("usage limit reached", retryable=False)
             yield  # pragma: no cover - makes this an async generator
 
-    history = ConversationHistory([{"role": "user", "content": "Hi"}])
+    history = make_history("Hi")
+    history.subscribe(published_spy)
 
     provider = _RaisingProvider()
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     error_events = [
@@ -684,12 +680,12 @@ async def test_pre_set_external_stop_skips_provider_request() -> None:
             yield _text_response("unreachable")
 
     provider = _NeverCalledProvider()
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
-    inputs = _inputs(provider, 1)
+    history = make_history("hi")
+    inputs = _inputs(provider, history, 1)
     inputs["context"].control.stop()
 
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **inputs)
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **inputs)
         execution.raise_for_status()
 
     assert provider.calls == 0
@@ -707,10 +703,11 @@ async def test_stop_mid_stream_persists_partial_iteration(published_spy: MagicMo
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
             return _text_response("unused")
 
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
+    history.subscribe(published_spy)
     provider = _StreamThenStop()
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     stopped = [
@@ -737,10 +734,11 @@ async def test_stop_during_thinking_only_stream_keeps_history_clean(published_sp
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
             return _text_response("unused")
 
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
+    history.subscribe(published_spy)
     provider = _ThinkThenStop()
     with pytest.raises(StopRequestedError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     # The event log keeps the partial for the UI...
@@ -771,12 +769,13 @@ async def test_stop_after_final_delta_persists_full_answer(published_spy: MagicM
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
             return _text_response("unused")
 
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
+    history.subscribe(published_spy)
     provider = _StreamAll()
-    inputs = _inputs(provider, 1)
+    inputs = _inputs(provider, history, 1)
     with pytest.raises(StopRequestedError):
         execution = await AgentExecutor().execute(
-            hooks=[], history=history, agent=_make_agent(), **inputs,
+            hooks=[], agent=_make_agent(), **inputs,
         )
         execution.raise_for_status()
 
@@ -803,10 +802,11 @@ async def test_provider_error_mid_stream_persists_partial(published_spy: MagicMo
         async def chat(self, **kwargs: Any) -> ChatResponse:  # pragma: no cover
             return _text_response("unused")
 
-    history = ConversationHistory([{"role": "user", "content": "hi"}])
+    history = make_history("hi")
+    history.subscribe(published_spy)
     provider = _StreamThenDie()
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(hooks=[], history=history, agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     payload_types = [getattr(c.args[0].payload, "type", None) for c in published_spy.call_args_list]
@@ -833,14 +833,15 @@ async def test_tool_failure_does_not_republish_completed_iteration(published_spy
         _tool_call_response("_dummy_tool", {"x": "ping"}, content="calling tool"),
     ]
     provider = FakeProvider([streamed_turn])
-    history = ConversationHistory([{"role": "user", "content": "go"}])
+    history = make_history("go")
+    history.subscribe(published_spy)
 
     class _ToolRunnerBlowsUp:
         def before_tool(self, tool_name: str, tool_arguments: dict[str, Any]) -> str | None:
             raise RuntimeError("tool blew up")
 
     with pytest.raises(ToolLoopError):
-        execution = await AgentExecutor().execute(history=history, hooks=[_ToolRunnerBlowsUp()], agent=_make_agent(), **_inputs(provider, 1))
+        execution = await AgentExecutor().execute(hooks=[_ToolRunnerBlowsUp()], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
 
     iterations = [
@@ -863,10 +864,10 @@ async def test_nudge_during_final_response_is_delivered_before_execution_finishe
                 yield response
 
     provider = LateReplyProvider([_text_response("Waiting for insurance"), _text_response("I have your plan")])
-    inputs = _inputs(provider)
-    history = ConversationHistory([{"role": "user", "content": "Find a dentist"}])
+    history = make_history("Find a dentist")
+    inputs = _inputs(provider, history)
     result = await AgentExecutor().execute(
-        hooks=[], history=history, agent=_make_agent(), **inputs,
+        hooks=[], agent=_make_agent(), **inputs,
     )
     assert result.output == "I have your plan"
     assert provider.call_count == 2

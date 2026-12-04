@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any
 
 from agent_core import (
@@ -12,56 +11,38 @@ from agent_core import (
     AgentCapabilities,
     AgentExecutor,
     ExecutionContext,
-    get_execution_context,
 )
-from events import AgentEvent, ExecutionControl
+from events import ExecutionControl
 from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
 from providers import FakeProvider
 from tests.no_skills import no_skills
 from tests.recording_sink import RecordingSink
 
+TEST_CONVERSATION_ID = "test"
 TEST_AGENT_ID = "test-agent"
 TEST_AGENT_NAME = "test-agent"
 
 
-class HistoryBridge(RecordingSink):
-    """Forward published events into every history a test created without its own conversation id."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.histories: list[ConversationHistory] = []
-        self.observers: list[Callable[[AgentEvent], object]] = []
-
-    def add_event(self, event: AgentEvent) -> None:
-        super().add_event(event)
-        for observer in self.observers:
-            observer(event)
-        attributed = event.model_copy(update={"agent_id": TEST_AGENT_ID, "agent_name": TEST_AGENT_NAME, "depth": None})
-        for history in self.histories:
-            history.add_event(attributed)
+def _event(index: int, event_type: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": f"evt_test_{index}", "type": event_type, "timestamp": f"2026-01-01T00:00:{index:02d}",
+        "conversation_id": TEST_CONVERSATION_ID, "agent_id": TEST_AGENT_ID, "agent_name": TEST_AGENT_NAME,
+        "depth": 0, **fields,
+    }
 
 
-class _TeeSink(RecordingSink):
-    def __init__(self, *sinks: Any) -> None:
-        super().__init__()
-        self._sinks = sinks
-
-    def add_event(self, event: AgentEvent) -> None:
-        for sink in self._sinks:
-            sink.add_event(event)
-
-
-_bridges: list[HistoryBridge] = []
-
-
-@contextmanager
-def use_bridge(bridge: HistoryBridge) -> Iterator[HistoryBridge]:
-    _bridges.append(bridge)
-    try:
-        yield bridge
-    finally:
-        _bridges.remove(bridge)
+def make_history(*user_messages: str) -> ConversationHistory:
+    """A root agent's history that already holds the given user messages."""
+    history = ConversationHistory(conversation_id=TEST_CONVERSATION_ID)
+    history.seed_events([
+        _event(0, "agent_started", parent_agent_id=None),
+        *(
+            _event(index, "user_message", content=message, attachments=[])
+            for index, message in enumerate(user_messages, start=1)
+        ),
+    ])
+    return history
 
 
 def make_context(
@@ -73,40 +54,26 @@ def make_context(
     parent: ExecutionContext | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
-        conversation_id="test", execution_id=execution_id, agent_name=agent_name,
+        conversation_id=TEST_CONVERSATION_ID, execution_id=execution_id, agent_name=agent_name,
         parent=parent,
         event_sink=sink, control=control or ExecutionControl(asyncio.Event()),
     )
 
 
-@contextmanager
-def bound_sink(
-    sink: Any,
+def execution_inputs(
+    provider: Any,
+    history: ConversationHistory,
+    max_parallel_tools: int = 1,
     *,
-    control: ExecutionControl | None = None,
-    name: str = TEST_AGENT_NAME,
-) -> Iterator[ExecutionContext]:
-    """Bind an event sink and control the way an execution owner does."""
-    context = make_context(sink, control=control, agent_name=name)
-    with context.bind():
-        yield context
-
-
-def execution_inputs(provider, max_parallel_tools=1, *, capabilities: AgentCapabilities | None = None):
-    outer = get_execution_context()
-    bridge = _bridges[-1] if _bridges else RecordingSink()
-    sink = _TeeSink(outer.event_sink, bridge) if outer is not None else bridge
+    capabilities: AgentCapabilities,
+) -> dict[str, Any]:
+    """Executor arguments that read from ``history`` and publish into it, the way a run does."""
     return dict(
         provider=provider,
-        capabilities=capabilities if capabilities is not None else AgentCapabilities([], skill_resolver=no_skills),
+        history=history,
+        capabilities=capabilities,
         max_parallel_tools=max_parallel_tools,
-        context=make_context(
-            sink,
-            execution_id=outer.execution_id if outer is not None else TEST_AGENT_ID,
-            agent_name=outer.agent_name if outer is not None else TEST_AGENT_NAME,
-            parent=outer.parent if outer is not None else None,
-            control=outer.control if outer is not None else None,
-        ),
+        context=make_context(history),
     )
 
 

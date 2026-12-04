@@ -15,9 +15,8 @@ from typing import Any
 
 import pytest
 from tests.no_skills import no_skills
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.unit.agent_core._execution_inputs import execution_inputs, make_history
 
-from conversations import ConversationHistory
 from agent_core import AgentCapabilities
 from llm import ChatMessage, ChatResponse, TokenUsage
 from agent_core import AgentExecutor
@@ -88,10 +87,10 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
             file_path=path,
         )
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        hooks=[], history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -124,10 +123,10 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
         return ApplyPatchResult(success=False, file_path=path, error="No match found")
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        hooks=[], history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -150,10 +149,10 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
     def explode(x: int) -> str:
         raise RuntimeError("boom")
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        hooks=[], history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([explode], skill_resolver=no_skills)),
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([explode], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -175,10 +174,10 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
     async def run_bash_cmd(cmd: str) -> dict[str, Any]:
         return {"stdout": "hi\n", "stderr": None, "exit_code": 0}
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
     execution = await AgentExecutor().execute(
-        hooks=[], history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([run_bash_cmd], skill_resolver=no_skills)),
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([run_bash_cmd], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
@@ -201,13 +200,13 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
 
     provider = _ProviderScript([resp])
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(
         name="Test", instruction="x",
         provider="ollama", model="dummy", options={},
     )
     execution = await AgentExecutor().execute(
-        hooks=[], history=history, agent=agent, **execution_inputs(provider, 1, capabilities=AgentCapabilities([], skill_resolver=no_skills)),
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([], skill_resolver=no_skills)),
     )
     execution.raise_for_status()
 
