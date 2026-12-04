@@ -19,7 +19,6 @@ import logging
 from pathlib import Path
 
 from artifacts import ArtifactStore
-from settings import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -55,12 +54,12 @@ def _index_conversation(store: ArtifactStore, conversation_id: str, events_path:
     return recorded
 
 
-def migrate(state_dir: Path) -> None:
+def migrate(state_dir: Path, *, container_home: Path) -> None:
     """Build the artifacts index from existing conversations under state_dir."""
     conv_root = state_dir / "conversations"
     if not conv_root.is_dir():
         return
-    store = ArtifactStore(state_dir / "artifacts", Path(load_config().virtual_computer.home_dir))
+    store = ArtifactStore(state_dir / "artifacts", container_home)
     recorded = 0
     for conv_dir in sorted(conv_root.iterdir()):
         events_path = conv_dir / "events.jsonl"

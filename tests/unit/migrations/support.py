@@ -36,9 +36,17 @@ def mark_applied(state_dir: Path, names: set[str] | frozenset[str] | tuple[str, 
     (state_dir / LEDGER).write_text(json.dumps(sorted(names)), encoding="utf-8")
 
 
+def container_home(state_dir: Path) -> Path:
+    """The virtual computer home that ``run_bootstrap`` gives the migrations."""
+    return state_dir.parent / f"{state_dir.name}-home"
+
+
 def run_bootstrap(state_dir: Path, vault_dir: Path) -> None:
     uid, gid = os.getuid(), os.getgid()
-    bootstrap(state_dir, vault_dir, app_uid=uid, app_gid=gid, broker_uid=uid, broker_gid=gid)
+    bootstrap(
+        state_dir, vault_dir, container_home=container_home(state_dir),
+        app_uid=uid, app_gid=gid, broker_uid=uid, broker_gid=gid,
+    )
 
 
 def run_migration(name: str, state_dir: Path) -> None:

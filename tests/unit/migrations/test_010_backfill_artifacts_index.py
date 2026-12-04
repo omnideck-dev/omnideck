@@ -9,19 +9,17 @@ from types import SimpleNamespace
 import pytest
 
 from artifacts import ArtifactStore
-from settings import load_config
-from tests.unit.migrations.support import run_migration
+from tests.unit.migrations.support import container_home, run_migration
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture()
-def env(tmp_path: Path, monkeypatch) -> SimpleNamespace:
-    vc_home = tmp_path / "vc"
-    vc_home.mkdir()
+def env(tmp_path: Path) -> SimpleNamespace:
     state_dir = tmp_path / "state"
     state_dir.mkdir()
-    monkeypatch.setattr(load_config().virtual_computer, "home_dir", str(vc_home))
+    vc_home = container_home(state_dir)
+    vc_home.mkdir()
     store = ArtifactStore(state_dir / "artifacts", vc_home)
     return SimpleNamespace(state_dir=state_dir, vc_home=vc_home, store=store)
 

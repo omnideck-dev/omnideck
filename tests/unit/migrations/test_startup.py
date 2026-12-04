@@ -177,7 +177,7 @@ def test_bootstrap_restores_separate_owners_even_after_failure(tmp_path, monkeyp
 
     chowns = []
     monkeypatch.setattr(os, "chown", lambda path, uid, gid, **kw: chowns.append((Path(path), uid, gid, kw)))
-    kwargs = dict(app_uid=1000, app_gid=1000, broker_uid=1001, broker_gid=1001)
+    kwargs = dict(container_home=tmp_path / "home", app_uid=1000, app_gid=1000, broker_uid=1001, broker_gid=1001)
     if fail:
         with pytest.raises(ValueError, match="Cannot migrate connection metadata"):
             bootstrap(state, vault, **kwargs)

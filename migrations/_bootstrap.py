@@ -29,6 +29,7 @@ def bootstrap(
     state_dir: Path,
     vault_dir: Path,
     *,
+    container_home: Path,
     app_uid: int,
     app_gid: int,
     broker_uid: int,
@@ -43,7 +44,7 @@ def bootstrap(
     vault_dir.chmod(0o700)
     try:
         with report_migrations():
-            run_migrations(state_dir, vault_dir)
+            run_migrations(state_dir, vault_dir, container_home=container_home)
     finally:
         # Atomic replacements and new backups created as root must remain usable
         # by the service that owns each store. Do not follow links outside them.

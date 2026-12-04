@@ -21,12 +21,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from settings import SettingsFile, load_config
+from settings import SettingsFile
 
 logger = logging.getLogger(__name__)
 
 
-def migrate(state_dir: Path) -> None:
+def migrate(state_dir: Path, *, container_home: Path) -> None:
     """Seed the welcome conversation, but only on a fresh install."""
     settings = SettingsFile(state_dir)
     if settings.load().get("setup_complete"):
@@ -40,7 +40,7 @@ def migrate(state_dir: Path) -> None:
     try:
         seed_welcome_conversation(
             ConversationFiles(state_dir / "conversations"),
-            ArtifactStore(state_dir / "artifacts", Path(load_config().virtual_computer.home_dir)),
+            ArtifactStore(state_dir / "artifacts", container_home),
             settings,
         )
     except Exception:

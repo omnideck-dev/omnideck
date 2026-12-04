@@ -18,7 +18,10 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
 
     assert os.geteuid() == 0
     app, broker = pwd.getpwnam("omnideck"), pwd.getpwnam("broker")
-    owner_args = dict(app_uid=app.pw_uid, app_gid=app.pw_gid, broker_uid=broker.pw_uid, broker_gid=broker.pw_gid)
+    bootstrap_args = dict(
+        container_home=tmp_path / "home",
+        app_uid=app.pw_uid, app_gid=app.pw_gid, broker_uid=broker.pw_uid, broker_gid=broker.pw_gid,
+    )
     # An upgrade with both old histories. Deleted default records must stay gone.
     state, vault = tmp_path / "state", tmp_path / "state" / "vault"
     creds = vault / "creds"
@@ -55,7 +58,7 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
     (state / "skills").mkdir()
     skill = state / "skills" / "mail.json"
     skill.write_text('{"tool_categories":["email"]}')
-    bootstrap(state, vault, **owner_args)
+    bootstrap(state, vault, **bootstrap_args)
     mcp_meta = json.loads((creds / "mcp_work.meta").read_text())
     assert mcp_meta["discovered_operations"] == tools
     assert mcp_meta["agent_operation_grants"] == ["mcp.search"]
@@ -69,7 +72,7 @@ def test_real_root_bootstrap_preserves_history_and_runtime_boundaries(tmp_path):
     assert vault.stat().st_mode & 0o777 == 0o700
     assert (vault / ".migrations.json").read_text() == '["001_operation_grants"]'
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.rglob("*") if p.is_file()}
-    bootstrap(state, vault, **owner_args)
+    bootstrap(state, vault, **bootstrap_args)
     assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.rglob("*") if p.is_file()}
 
     # Exercise the actual fixed CLI at its production paths (container layer only).
