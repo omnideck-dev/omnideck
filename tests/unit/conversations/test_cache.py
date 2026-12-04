@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -166,6 +167,26 @@ async def test_lru_does_not_evict_just_inserted_when_others_active(cc) -> None:
         await _open(cc, "c")
 
     assert await _cached(cc, *names, "c") == {*names, "c"}
+
+
+async def test_cancelling_an_open_that_waits_for_the_oldest_to_close_releases_the_new_conversation(cc) -> None:
+    closing, allow_close = asyncio.Event(), asyncio.Event()
+
+    async def close_slowly() -> None:
+        closing.set()
+        await allow_close.wait()
+
+    async with cc.acquire("oldest") as scope:
+        scope.resources.push_async_callback(close_slowly)
+    await _fill(cc, CAPACITY - 1)
+
+    opening = asyncio.create_task(_open(cc, "new"))
+    await asyncio.wait_for(closing.wait(), 2)
+    opening.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+
+    assert await cc.evict_conversation("new")
 
 
 async def test_load_resume_state_marks_conversation_most_recently_used(cc, files) -> None:

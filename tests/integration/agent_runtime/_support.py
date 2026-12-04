@@ -135,6 +135,7 @@ class Harness:
     browser_calls: list = field(default_factory=list)
     exited_agents: list = field(default_factory=list)
     exited_conversations: list = field(default_factory=list)
+    conversation_cleanups: list = field(default_factory=list)
 
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):
         """Start a goal in a new chat the way the goal dialog does."""

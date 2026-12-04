@@ -89,6 +89,8 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
                 self.conversations.add(conversation_id)
                 conversation_resources.callback(self.conversations.discard, conversation_id)
                 conversation_resources.callback(h.exited_conversations.append, conversation_id)
+                for cleanup in h.conversation_cleanups:
+                    conversation_resources.push_async_callback(cleanup, conversation_id)
             yield
 
         async def close(self):

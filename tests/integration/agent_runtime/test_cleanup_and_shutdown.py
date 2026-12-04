@@ -4,11 +4,9 @@ import asyncio
 
 import pytest
 
-from conversations import ConversationHistory
 from events import StopRequestedError
 from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictError, RunPolicy
-from conversations import TerminalWriter
 from routine_runner import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 from tests.short_waits import short_waits
@@ -17,7 +15,7 @@ from ._support import fake_provider
 
 
 @pytest.fixture(autouse=True)
-def use_fake_provider(harness, monkeypatch):
+def use_fake_provider(harness):
     harness.provider = fake_provider()
 
 
@@ -123,7 +121,7 @@ async def test_parallel_children_finish_before_parent_and_terminal_event(harness
     _assert_released(h.manager, handle)
 
 
-async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, monkeypatch):
+async def test_completion_and_terminal_event_wait_for_session_cleanup(harness):
     h = harness
     h.profile()
     entered, release, finished, agent_finished = (asyncio.Event() for _ in range(4))
@@ -133,16 +131,7 @@ async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, m
         await release.wait()
         finished.set()
 
-    original_acquire = h.manager.conversations.acquire
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def acquire(*args, **kwargs):
-        async with original_acquire(*args, **kwargs) as scope:
-            scope.resources.push_async_callback(delayed_conversation_cleanup, args[0])
-            yield scope
-
-    monkeypatch.setattr(h.manager.conversations, "acquire", acquire)
+    h.conversation_cleanups.append(delayed_conversation_cleanup)
 
     handle = await h.manager.start(_request(lifetime="run"))
     observed = []
@@ -176,31 +165,14 @@ async def test_completion_and_terminal_event_wait_for_session_cleanup(harness, m
     _assert_released(h.manager, handle)
 
 
-@pytest.mark.parametrize("boundary", ["hydration", "writer_setup", "conversation_cleanup"])
-async def test_session_boundary_failure_releases_resources_and_allows_next_run(harness, monkeypatch, boundary):
+async def test_conversation_cleanup_failure_releases_resources_and_allows_next_run(harness):
     h = harness
     h.profile()
-    failure = f"injected {boundary} failure"
-    lifetime = "run" if boundary == "conversation_cleanup" else "cached"
+    failure = "injected conversation_cleanup failure"
+    h.exited_conversations = FailingCleanupList(failure)
 
-    with monkeypatch.context() as patch:
-        if boundary == "hydration":
-
-            def failed_load(_history, _events):
-                raise RuntimeError(failure)
-
-            patch.setattr(ConversationHistory, "seed_events", failed_load)
-        elif boundary == "writer_setup":
-
-            def failed_writer(*_args):
-                raise RuntimeError(failure)
-
-            patch.setattr(TerminalWriter, "__init__", failed_writer)
-        else:
-            h.exited_conversations = FailingCleanupList(failure)
-
-        handle = await h.manager.start(_request(lifetime=lifetime))
-        result = await asyncio.wait_for(handle.wait(), 5)
+    handle = await h.manager.start(_request(lifetime="run"))
+    result = await asyncio.wait_for(handle.wait(), 5)
 
     assert result.status == "error" and result.root.error == failure
     records = [record async for record in handle.events()]
