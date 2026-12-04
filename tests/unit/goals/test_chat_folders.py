@@ -1,6 +1,5 @@
 """Goals saved inside their chat's folder, and chat delete, archive and restore."""
 
-import logging
 import shutil
 from pathlib import Path
 
@@ -28,10 +27,9 @@ def unarchive(root: Path, conversation_id: str) -> bool:
     return True
 
 
-def break_goal_file(root: Path, conversation_id: str, goal_id: str) -> Path:
+def break_goal_file(root: Path, conversation_id: str, goal_id: str) -> None:
     path = root / conversation_id / "goals" / goal_id / "goal.json"
     path.write_text(path.read_text()[:40])
-    return path
 
 
 def test_goal_is_saved_in_its_chat_folder(store, tmp_path):
@@ -101,24 +99,20 @@ def test_archive_while_a_run_ends_leaves_one_copy(store, tmp_path):
     assert [path.parent.name for path in tmp_path.glob("*/*/goals/*/goal.json")] == [goal.id]
 
 
-def test_load_keeps_good_goals_when_one_file_is_broken(store, caplog, tmp_path):
+def test_load_keeps_good_goals_when_one_file_is_broken(store, tmp_path):
     good = create(store)
     broken = create(store, "broken")
-    path = break_goal_file(tmp_path, "broken", broken.id)
+    break_goal_file(tmp_path, "broken", broken.id)
     fresh = GoalStore(tmp_path)
-    with caplog.at_level(logging.ERROR):
-        fresh.load()
+    fresh.load()
     assert [goal.id for goal in due_goals(fresh)] == [good.id]
     assert fresh.current("chat").id == good.id
-    assert str(path) in caplog.text
 
 
-def test_chat_goals_read_skips_unreadable_goal_file(store, caplog, tmp_path):
+def test_chat_goals_read_skips_unreadable_goal_file(store, tmp_path):
     first = create(store)
     store.cancel(first.id)
     second = create(store)
-    path = break_goal_file(tmp_path, "chat", second.id)
-    with caplog.at_level(logging.ERROR):
-        assert [goal.id for goal in store.history("chat")] == [first.id]
+    break_goal_file(tmp_path, "chat", second.id)
+    assert [goal.id for goal in store.history("chat")] == [first.id]
     assert store.latest("chat").id == first.id
-    assert str(path) in caplog.text

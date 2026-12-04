@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 import pytest
@@ -95,7 +94,7 @@ async def test_turn_off_reads_no_goal_files(setup, monkeypatch):
     assert (await handle.wait()).status == "stopped"
 
 
-async def test_turn_off_stops_a_run_when_an_ended_goal_file_is_unreadable(setup, caplog, tmp_path):
+async def test_turn_off_stops_a_run_when_an_ended_goal_file_is_unreadable(setup, tmp_path):
     store, runtime, provider, enabled = setup
     ended = completed(store, create(store, "old"))
     broken = tmp_path / "goals" / "old" / "goals" / ended.id / "goal.json"
@@ -103,7 +102,6 @@ async def test_turn_off_stops_a_run_when_an_ended_goal_file_is_unreadable(setup,
     goal = create(store)
     handle = await runtime.start(AgentRunRequest("chat", "Hi", None, "assistant"))
     await provider.waiting("chat")
-    with caplog.at_level(logging.ERROR):
-        turn_off(store, runtime, enabled)
+    turn_off(store, runtime, enabled)
     assert (await handle.wait()).status == "stopped"
     assert store.get(goal.id).claim is None

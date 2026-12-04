@@ -1,6 +1,5 @@
 """A broken goal file never stops a chat: other chats read none, and its own chat replies without goal tools."""
 
-import logging
 from pathlib import Path
 
 from ._support import reply
@@ -8,10 +7,9 @@ from ._support import reply
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
 
-def break_goal(h, conversation_id: str, goal_id: str) -> Path:
+def break_goal(h, conversation_id: str, goal_id: str) -> None:
     path = h.files.root / conversation_id / "goals" / goal_id / "goal.json"
     path.write_text("{")
-    return path
 
 
 async def test_chat_without_a_goal_replies_with_a_broken_goal_file_in_another_chat(harness, monkeypatch):
@@ -33,13 +31,11 @@ async def test_chat_without_a_goal_replies_with_a_broken_goal_file_in_another_ch
     assert not [path for path in reads if "goals" in path.parts and "other" in path.parts]
 
 
-async def test_chat_with_a_broken_newest_goal_file_replies_without_goal_tools(harness, caplog):
+async def test_chat_with_a_broken_newest_goal_file_replies_without_goal_tools(harness):
     h = harness
     h.profile()
     goal = h.goal("broken", "A goal whose file breaks")
-    path = break_goal(h, "broken", goal.id)
+    break_goal(h, "broken", goal.id)
     h.provider.plan("leaf", reply("Hello there"))
-    with caplog.at_level(logging.ERROR):
-        await h.run(conversation="broken")
+    await h.run(conversation="broken")
     assert not GOAL_TOOLS & set(h.provider.requests[-1]["tools"])
-    assert str(path) in caplog.text

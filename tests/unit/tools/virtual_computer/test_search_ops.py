@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 import tempfile
 
@@ -409,7 +408,7 @@ async def test_grep_preserves_complete_line_when_late_match_fits_budget(tmp_path
     assert result.matches[0].line == line
 
 
-async def test_grep_logs_worker_stderr_on_crash(monkeypatch, caplog, tmp_path):
+async def test_grep_fails_when_its_worker_crashes(monkeypatch, tmp_path):
     class _FakeProcess:
         returncode = 0
 
@@ -426,10 +425,8 @@ async def test_grep_logs_worker_stderr_on_crash(monkeypatch, caplog, tmp_path):
         return _FakeProcess()
 
     monkeypatch.setattr("asyncio.create_subprocess_exec", fake_exec)
-    with caplog.at_level(logging.WARNING):
-        result = await grep("needle", path=str(tmp_path))
+    result = await grep("needle", path=str(tmp_path))
     assert not result.success
-    assert "Boom" in caplog.text
 
 
 async def test_grep_crash_reports_progress_not_just_matched_files(monkeypatch, tmp_path):

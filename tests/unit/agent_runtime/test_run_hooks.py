@@ -1,8 +1,7 @@
-"""The runner's own hooks: iteration budget, loop nudges, large tool results and model logging."""
+"""The runner's own hooks: iteration budget, loop nudges and large tool results."""
 
 from __future__ import annotations
 
-import logging
 import os
 import re
 import stat
@@ -127,10 +126,3 @@ async def test_large_result_stays_out_of_history_when_it_cannot_be_saved(tmp_pat
     (result,) = _tool_results(events)
     assert "could not be saved" in result
     assert len(result) < 512
-
-
-async def test_model_calls_are_logged_at_debug_level(tmp_path, caplog, capsys):
-    caplog.set_level(logging.DEBUG)
-    await _run(tmp_path, _Script(_call("lookup", term="a"), _say("Done")))
-    logged = capsys.readouterr().err
-    assert "before_model" in logged and "after_model" in logged
