@@ -2,11 +2,22 @@ import ast
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
+import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 NOT_APP_CODE = {"tests", "scripts"}
-PATCH_CALLS = {"patch", "setattr", "delattr", "import_module", "__import__", "dict", "multiple", "object"}
+PATCH = re.compile(
+    r".+\.(set|del)(attr|item)"
+    r"|((unittest\.)?mock\.|mocker\.)?patch(\.(object|dict|multiple))?"
+    r"|(.+\.)?import_module|__import__"
+)
+DESKTOP = "feat/container-desktop-control deletes this file"
+PATCH_EXCEPTIONS = {
+    ("tests/unit/browser/core/test_document_selection.py", "Document"): DESKTOP,
+    ("tests/integration/agent_runtime/test_browser_lifetimes.py", "item.browser.sessions"): DESKTOP,
+    ("tests/integration/agent_runtime/test_browser_lifetimes.py", "item.host"): DESKTOP,
+}
 
 
 @cache
@@ -250,37 +261,61 @@ def test_siblings_do_not_import_each_other_in_a_loop():
     )
 
 
-def _call_name(node: ast.Call) -> str:
-    func = node.func
-    return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+def _root(node: ast.AST) -> str:
+    while isinstance(node, (ast.Attribute, ast.Call, ast.Subscript)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else ""
 
 
-def _private_path(text: str) -> bool:
-    parts = text.split(".")
-    return parts[0] in _top_packages() and any(part.startswith("_") and not part.startswith("__") for part in parts[1:])
+def _our_code(module: str) -> bool:
+    return module.split(".")[0] in _top_packages() | {path.stem for path in ROOT.glob("*.py")}
 
 
-def _private_attribute(node: ast.AST) -> bool:
-    return (
-        isinstance(node, ast.Constant)
-        and isinstance(node.value, str)
-        and node.value.startswith("_")
-        and not node.value.startswith("__")
-    )
+def _origins(path: Path) -> dict[str, str]:
+    origins = {node.name: "tests" for node in ast.walk(_tree(path)) if isinstance(node, ast.ClassDef)}
+    for node in ast.walk(_tree(path)):
+        if isinstance(node, ast.Import):
+            origins.update({alias.asname or alias.name.split(".")[0]: alias.name for alias in node.names})
+        elif isinstance(node, ast.ImportFrom):
+            origins.update({alias.asname or alias.name: _resolve(path, node) for alias in node.names})
+    return origins
 
 
-def test_tests_do_not_patch_private_code():
+def _is_patch(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and bool(node.args) and bool(PATCH.fullmatch(ast.unparse(node.func)))
+
+
+def _patched_targets(path: Path):
+    origins = _origins(path)
+    for node in ast.walk(_tree(path)):
+        if _is_patch(node):
+            target = node.args[0]
+            if isinstance(target, ast.Constant):
+                allowed = not _our_code(str(target.value))
+            else:
+                origin = origins.get(_root(target))
+                allowed = origin is not None and not _our_code(origin)
+            if not allowed:
+                yield node, ast.unparse(target)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Attribute) and _our_code(origins.get(_root(target), "")):
+                    yield node, ast.unparse(target)
+
+
+def test_tests_do_not_patch_our_code():
     problems = []
+    unused = set(PATCH_EXCEPTIONS)
     for path in _python_files():
         if path.relative_to(ROOT).parts[0] != "tests":
             continue
-        for node in ast.walk(_tree(path)):
-            if not isinstance(node, ast.Call) or _call_name(node) not in PATCH_CALLS:
-                continue
-            strings = [arg.value for arg in node.args[:2] if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
-            if any(_private_path(text) for text in strings) or (len(node.args) > 1 and _private_attribute(node.args[1])):
-                problems.append(_where(path, node))
+        for node, target in _patched_targets(path):
+            key = (str(path.relative_to(ROOT)), target)
+            unused.discard(key)
+            if key not in PATCH_EXCEPTIONS:
+                problems.append(f"{_where(path, node)}: {target}")
     assert problems == [], (
-        "Tests never patch private code. Inject app-owned dependencies, or patch the OS, clock, "
-        "subprocess or HTTP library call the code makes:\n" + "\n".join(problems)
+        "Tests patch only names they import from outside the app, or their own fakes. "
+        "Pass app code a fake instead:\n" + "\n".join(problems)
     )
+    assert sorted(unused) == [], f"Remove these from PATCH_EXCEPTIONS: {sorted(unused)}"
