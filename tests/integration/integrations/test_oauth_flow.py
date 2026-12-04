@@ -172,7 +172,6 @@ async def test_oauth_reconnect_updates_choices_without_revoking_saved_grants(int
 
 
 async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_credentials(integration_app, oauth_provider):
-    # One-second tokens expire before the agent's next call.
     oauth_provider["expires_in"] = 1
     async with integration_app(dict(STANDARD_INTEGRATIONS)) as h:
         assert (await authorize(h.client))["status"] == "success"
@@ -184,7 +183,6 @@ async def test_rejected_runtime_refresh_requires_reconnect_without_losing_saved_
         assert record["state"] == "broken" and record["socket"] is None
         oauth_provider["reject_refresh"] = False
         oauth_provider["expires_in"] = 3600
-        # The rejected renewal kept the saved refresh token; a restart renews with it.
         assert [saved["state"] for saved in await saved_connections(h.supervisor)] == ["running"]
 
 

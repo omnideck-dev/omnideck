@@ -27,9 +27,6 @@ from broker_runtime import PROCESS_UMASK, disable_core_dumps
 from integration_catalog import CatalogEntry, enabled_integrations, model_provider_catalog
 from supervisor._lifecycle import Supervisor
 
-# Owner-only by default for everything this process creates. Specific call
-# sites still set explicit modes (e.g. 0o660 sockets), but anything created
-# without an explicit mode lands at 0o700 / 0o600.
 os.umask(PROCESS_UMASK)
 
 # No core dumps — the supervisor holds the master key in memory while

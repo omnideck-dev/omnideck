@@ -38,7 +38,6 @@ async def oauth():
 def app(start_server, tmp_path_factory):
     @asynccontextmanager
     async def start():
-        # Short paths keep Unix socket names below the platform's length limit.
         root = tmp_path_factory.mktemp("mcp")
         supervisor = LocalSupervisor(root, {"mcp": EVERY_INTEGRATION["mcp"]})
 
@@ -92,7 +91,6 @@ async def test_browser_callback_setup_then_reconnect(app, oauth, registration):
     if registration == "scoped":
         settings["scopes"] = "tools.read"
     if registration == "preregistered":
-        # Slack's shape: an organization-registered client, a pinned issuer and the full scope set.
         oauth["preregistered"] = True
         oauth["auth_methods"] = ["client_secret_post"]
         settings.update(client_id="preregistered-fixture", issuer=oauth["origin"], scopes=" ".join(SLACK_MCP.mcp_preset.scopes))
@@ -121,7 +119,6 @@ async def test_browser_callback_setup_then_reconnect(app, oauth, registration):
         granted = await h.client.patch(f"/api/integrations/{connection_id}", json={"operation_grants": ["mcp.read_value"]})
         assert granted.status == 200, await granted.text()
 
-        # Reconnect from the saved settings. New tools never become grants.
         oauth["tools"].append("new_tool")
         attempt = await start(h.client, **saved["connection"], reconnect_id=connection_id)
         status = await consent(h.client, oauth, attempt)

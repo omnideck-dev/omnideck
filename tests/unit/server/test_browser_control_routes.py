@@ -67,8 +67,6 @@ async def _one(server, message: dict) -> tuple[str, dict]:
     return call
 
 
-# ── Origin check (cross-site WebSocket hijacking) ───────────────────
-
 
 async def _handshake(client, origin: str | None) -> int:
     headers = {"Origin": origin} if origin is not None else {}
@@ -101,8 +99,6 @@ async def test_selecting_a_gone_tab_reports_tab_gone(server):
         await ws.send_json({"type": "select", "tab_id": 99})
         assert await _json(ws, "tab_gone") == {"type": "tab_gone", "tab_id": 99}
 
-
-# ── Input primitives → CDP ──────────────────────────────────────────
 
 
 async def test_mousedown(server):
@@ -200,8 +196,6 @@ async def test_missing_fields_use_defaults(server):
                       "buttons": 0, "clickCount": 1, "modifiers": 0}
 
 
-# ── Input queue coalescing ──────────────────────────────────────────
-
 
 async def _read_so_far(ws, cdp: FakeCDPSession) -> None:
     """Return once the socket loop has read every message sent before this call.
@@ -255,8 +249,6 @@ async def test_discrete_events_keep_their_order_and_split_move_runs(server):
     ]
 
 
-# ── Frames ──────────────────────────────────────────────────────────
-
 
 async def _frame(server, params: dict) -> tuple[tuple, FakeCDPSession]:
     async with _takeover(server) as (ws, _page, cdp):
@@ -283,8 +275,6 @@ async def test_frame_page_scale_defaults_to_one(server, metadata):
     header, _cdp = await _frame(server, {"sessionId": 1, "metadata": metadata})
     assert header[3] == 1.0
 
-
-# ── Host file picker ────────────────────────────────────────────────
 
 
 class Chooser:

@@ -76,8 +76,6 @@ async def _goal(client, conversation_id: str) -> dict | None:
     return (await response.json())["goal"]
 
 
-# ── Resume ──────────────────────────────────────────────────────────
-
 
 async def test_resume_route_returns_workspace_sidecars(client, conversation_files) -> None:
     _seed(conversation_files, "conversation-1")
@@ -130,8 +128,6 @@ async def test_resume_route_returns_active_run_before_first_persisted_event(clie
     assert active["resume_after_seq"] == 0
 
 
-# ── Rename / pin ────────────────────────────────────────────────────
-
 
 async def _patch(client, conversation_id: str, body):
     return await client.patch(f"{SESSIONS}/{conversation_id}", json=body)
@@ -180,8 +176,6 @@ async def test_invalid_update_body_400(client, body, conversation_files) -> None
     _seed(conversation_files, "c1")
     assert (await _patch(client, "c1", body)).status == 400
 
-
-# ── Folders ─────────────────────────────────────────────────────────
 
 
 async def test_create_folder(client, conversation_files) -> None:
@@ -261,8 +255,6 @@ async def test_patch_conversation_clears_folder(client, conversation_files) -> N
     assert (await _patch(client, "c1", {"folder_id": None})).status == 204
     assert conversation_files.load_conversation_metadata("c1")["folder_id"] is None
 
-
-# ── Archive / delete ────────────────────────────────────────────────
 
 
 async def test_archive_moves_conversation_and_releases_live_resources(client, model, conversation_files) -> None:
@@ -373,8 +365,6 @@ async def test_archived_chat_error_says_restore_first(client, settings, conversa
     assert resp.status == 400
     assert await resp.json() == {"error": "This conversation is archived. Restore it first."}
 
-
-# ── Title generation ────────────────────────────────────────────────
 
 
 async def _generate(client, body):

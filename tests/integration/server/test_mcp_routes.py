@@ -199,7 +199,6 @@ async def test_configured_remote_callback_completes_setup_and_rejects_wrong_host
     redirect_uri = origin + "/api/integrations/mcp/oauth/callback"
     supervisor = FakeSupervisor(add={"id": "saved"})
     http = await server(supervisor=supervisor, external_url=origin)
-    # A proxy's forwarded headers or an arbitrary Host cannot select the redirect.
     headers ={"Host": "other.example", "X-Forwarded-Host": "other.example", "X-Forwarded-Proto": "http"}
     settings = await (await http.get(f"{MCP}/connection-settings?slug=slack", headers=headers)).json()
     assert settings["redirect_uri"] == redirect_uri

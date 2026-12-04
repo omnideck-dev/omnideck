@@ -168,8 +168,6 @@ class ConversationFiles:
         metadata.update(changes)
         _write_json_atomic(path, metadata, indent=2)
 
-    # -- Change notification ---------------------------------------------------
-
     def subscribe_conversation_changes(
         self, observer: Callable[[ConversationChange], None],
     ) -> Callable[[], None]:
@@ -201,8 +199,6 @@ class ConversationFiles:
                 observer(change)
             except Exception:
                 logger.exception("Conversation change observer failed for %s", conversation_id)
-
-    # -- Metadata --------------------------------------------------------------
 
     def load_conversation_metadata(self, conversation_id: str) -> dict[str, Any]:
         """Load conversation metadata, or an empty dict when there is none."""
@@ -265,8 +261,6 @@ class ConversationFiles:
         """Load the persisted preview-panel state, or an empty dict if none."""
         state = self.load_conversation_metadata(conversation_id).get("preview_state")
         return state if isinstance(state, dict) else {}
-
-    # -- Event log and panel sidecars ------------------------------------------
 
     def load_events(self, conversation_id: str) -> list[dict[str, Any]]:
         """Read a conversation's events.jsonl, or an empty list if it is missing.
@@ -333,8 +327,6 @@ class ConversationFiles:
     def save_terminal(self, conversation_id: str, transcripts: dict[str, list[TerminalEntry]]) -> None:
         """Write the full agent_id → entries map atomically."""
         _write_json_atomic(self.conversation_dir(conversation_id) / _TERMINAL_FILENAME, transcripts)
-
-    # -- Listing, archiving, and deletion --------------------------------------
 
     def list_conversations(self) -> list[ConversationSummary]:
         """List all active conversations, newest first."""
@@ -411,8 +403,6 @@ class ConversationFiles:
                 self.notify_conversation_changed(conversation_id)
                 return True
         return False
-
-    # -- Folders ---------------------------------------------------------------
 
     def _folders_path(self) -> Path:
         return self.root / _FOLDERS_FILENAME

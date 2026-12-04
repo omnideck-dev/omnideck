@@ -240,11 +240,6 @@ class LLMCompactionStrategy:
         if not compactable:
             return
 
-        # Resolve kept_from_id / kept_to_id from the agent's own event log.
-        # kept_from_id is the event id of the (_KEEP_RECENT_GROUPS)-th-from-
-        # last iteration event — everything earlier (within this agent's
-        # scope) gets compacted. kept_to_id is the most recent event for
-        # this agent at the moment compaction fires.
         kept_from_id, kept_to_id = self._resolve_kept_bounds(history)
         if kept_from_id is None or kept_to_id is None:
             return

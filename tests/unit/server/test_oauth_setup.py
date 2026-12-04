@@ -135,8 +135,6 @@ async def cancel(client, attempt: dict):
     return await client.delete(f"{OAUTH}/status/{attempt['state']}")
 
 
-# ── Start ───────────────────────────────────────────────────────────
-
 
 async def test_start_carries_zero_exact_grants_separately_from_scopes(start_server, google):
     supervisor = FakeSupervisor(add=added)
@@ -186,8 +184,6 @@ async def test_invalid_handoff_from_the_sdk_fails_the_attempt(start_server, goog
     assert attempt["status"] == "error"
     assert attempt["authorize_url"] is None
 
-
-# ── Token exchange and saved credentials ────────────────────────────
 
 
 @pytest.mark.parametrize(("granted", "requested", "expected"), [
@@ -243,8 +239,6 @@ async def test_duplicate_callbacks_exchange_an_authorization_code_once(start_ser
     assert google.flow.fetch_count == 1
     assert len(supervisor.calls) == 1
 
-
-# ── Cancellation ────────────────────────────────────────────────────
 
 
 async def test_cancel_waiting_for_consent_never_commits(start_server, google):
@@ -359,8 +353,6 @@ async def test_save_timeout_reports_unknown_outcome_without_retrying(start_serve
     assert await (await cancel(client, attempt)).json() == result
 
 
-# ── Attempts and the app's lifetime ─────────────────────────────────
-
 
 async def test_apps_do_not_share_attempts(start_server, google):
     first = await start_server()
@@ -412,8 +404,6 @@ async def test_shutdown_cancels_consent_but_drains_inflight_commit(start_server,
     await asyncio.wait_for(close, 5)
     assert committed == ["saving"]
 
-
-# ── The callback endpoint ───────────────────────────────────────────
 
 
 async def test_callback_page_is_not_cached_and_does_not_echo_the_query(start_server, google):

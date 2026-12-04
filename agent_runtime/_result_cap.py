@@ -60,8 +60,6 @@ class ToolResultCapHook:
         self._reap_stale_spills()
         path = None
         try:
-            # Random exclusive file creation, mode 0600; tool names/arguments
-            # never become path components.
             with tempfile.NamedTemporaryFile(
                 prefix=_SPILL_PREFIX, suffix=".txt", dir=self._spill_dir, delete=False,
             ) as output:

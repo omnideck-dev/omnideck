@@ -106,7 +106,6 @@ async def test_background_poll_observes_supervisor_changes_without_http_or_agent
                 async def supervisor(verb, args):
                     return await call_supervisor(verb, args, app_sock_path=h.supervisor.app_sock_path)
 
-                # Bypass the app routes: only periodic discovery can observe these.
                 await supervisor("remove", {"id": removed.removeprefix("integration:")})
                 async with asyncio.timeout(2):
                     while removed in await h.categories():

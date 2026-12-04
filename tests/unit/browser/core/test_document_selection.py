@@ -139,8 +139,6 @@ def _record_dom_walks(monkeypatch: pytest.MonkeyPatch) -> list[Document]:
     return walked
 
 
-# ---- embedded document detection ----
-
 
 @pytest.mark.unit
 @pytest.mark.asyncio
