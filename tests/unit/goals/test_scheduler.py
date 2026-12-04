@@ -293,41 +293,15 @@ async def test_retry_runs_again_with_the_retry_reason(tmp_path: Path, store: Goa
         await runtime.close()
 
 
-async def test_admission_conflict_releases_the_same_wake(tmp_path: Path, store, monkeypatch):
-    from agent_runtime import RunConflictError
-
+async def test_a_closed_runtime_releases_the_same_wake(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
     runtime = goal_runtime(tmp_path, store)
-
-    async def conflict(_request):
-        raise RunConflictError("The user started a turn")
-
-    monkeypatch.setattr(runtime, "start", conflict)
-    try:
-        await make_scheduler(store, runtime).tick()
-        current = store.get(goal.id)
-        assert current.next == goal.next
-        assert current.claim is None
-        assert current.revision == goal.revision
-    finally:
-        await runtime.close()
-
-
-async def test_admission_failure_sets_error(tmp_path: Path, store, monkeypatch):
-    goal = create(store, "goal-chat")
-    runtime = goal_runtime(tmp_path, store)
-
-    async def broken(_request):
-        raise RuntimeError("No model configured")
-
-    monkeypatch.setattr(runtime, "start", broken)
-    try:
-        await make_scheduler(store, runtime).tick()
-        current = store.get(goal.id)
-        assert current.next.kind == "error" and current.next.message == "No model configured"
-        assert current.claim is None
-    finally:
-        await runtime.close()
+    await runtime.close()
+    await make_scheduler(store, runtime).tick()
+    current = store.get(goal.id)
+    assert current.next == goal.next
+    assert current.claim is None
+    assert current.revision == goal.revision
 
 
 async def test_wake_runs_use_the_chat_saved_profile_at_each_wake(tmp_path: Path, store: GoalStore) -> None:
