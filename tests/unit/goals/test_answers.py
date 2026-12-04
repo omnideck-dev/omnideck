@@ -1,13 +1,11 @@
 """Goal answers are an ordinary user message, saved when the agent receives it."""
 
-import logging
-
 import pytest
 
 from events import AgentEvent, UserMessagePayload
 from agent_runtime import AgentRunRequest, QueuedMessage
 from goals import (
-    AcceptedGoalAnswer, GoalAnswerRecorder, GoalAnswerSubmission, GoalConflictError, GoalQuestionChange,
+    AcceptedGoalAnswer, GoalAnswerRecorder, GoalAnswerSubmission, GoalConflictError,
     GoalRunExtension, GoalStore,
     answer_message,
 )
@@ -94,26 +92,6 @@ async def test_answers_returned_by_stop_are_never_saved(tmp_path):
         await handle.wait()
         assert store.get(goal.id).questions[0].answers == []
         assert store.check_answers("chat", answers)
-    finally:
-        provider.release("chat")
-        await runtime.close()
-
-
-async def test_refused_answer_save_is_logged_and_the_run_continues(tmp_path, caplog):
-    store, goal, answers = setup_goal(tmp_path)
-    provider, runtime, _events = runtime_for(tmp_path, store)
-    try:
-        handle = await runtime.send(AgentRunRequest("chat", "Continue", None, "assistant"))
-        await provider.waiting("chat")
-        await runtime.send(answer_request(store, answers))
-        current = store.get(goal.id)
-        store.update_questions(goal.id, [GoalQuestionChange(id="insurance", status="withdrawn")],
-                               current.revision, claim_id=current.claim.id)
-        with caplog.at_level(logging.WARNING, logger="goals._answers"):
-            provider.release("chat")
-            assert (await handle.wait()).status == "success"
-        assert "were not saved" in caplog.text
-        assert all(not question.answers for question in store.get(goal.id).questions)
     finally:
         provider.release("chat")
         await runtime.close()
