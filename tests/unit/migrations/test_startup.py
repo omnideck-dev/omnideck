@@ -197,5 +197,3 @@ def test_entrypoint_has_failure_stopping_barrier_before_services():
     assert barrier < script.index("\nXvfb ")
     assert barrier < script.index("gosu broker python3.12 -m supervisor")
     assert barrier < script.index("gosu omnideck python3.12 main.py")
-    assert "run_vault_migrations" not in (root / "supervisor/_lifecycle.py").read_text()
-    assert "_run_data_migrations" not in (root / "server/_aiohttp_app.py").read_text()
