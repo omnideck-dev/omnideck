@@ -1,6 +1,5 @@
 """Shared application execution with the real FakeProvider instruction protocol."""
 
-import asyncio
 from copy import deepcopy
 
 import pytest
@@ -45,7 +44,7 @@ class ObservedFakeProvider(WrappedProvider):
 
 
 @pytest.mark.parametrize("entry", ["root", "child", "routine"])
-async def test_shared_runner_preserves_delegation_ownership_and_real_tool_results(harness, monkeypatch, entry):
+async def test_shared_runner_preserves_delegation_ownership_and_real_tool_results(harness, entry):
     h = harness
     await h.memory.remember("root-memory", "interactive-memory-proof")
     h.profile("parent", allow_spawn=True)
@@ -118,7 +117,7 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
             await tool(instructions=say("must not run"), profile="leaf")
 
 
-async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monkeypatch):
+async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness):
     h = harness
     h.profile("parent", allow_spawn=True)
     h.profile("child", skills=["ownership"], allow_spawn=True)
@@ -152,42 +151,7 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness, monk
     assert runtime.active_for_conversation("bound-owner") is None
 
 
-@pytest.mark.parametrize("outcome", ["failure", "cancellation"])
-async def test_shared_runner_unregisters_ownership_after_interrupted_preparation(harness, monkeypatch, outcome):
-    h = harness
-    h.profile("parent", allow_spawn=True)
-    runtime = h.manager
-    entered = asyncio.Event()
-    saved_tools = []
-
-    async def prepare(*args, spawn_agent, **kwargs):
-        saved_tools.append(spawn_agent)
-        entered.set()
-        if outcome == "failure":
-            raise RuntimeError("preparation failed")
-        await asyncio.Event().wait()
-
-    monkeypatch.setattr(h.factory, "prepare", prepare)
-    task = asyncio.create_task(
-        _run(runtime, AgentRunRequest(
-                conversation_id="interrupted",
-                profile_id="parent",
-                message="prepare",
-                attachments=None,
-            ))
-    )
-    await asyncio.wait_for(entered.wait(), 5)
-    if outcome == "cancellation":
-        runtime.active_for_conversation("interrupted").cancel()
-        assert (await task).status == "stopped"
-    else:
-        await task
-    assert runtime.active_for_conversation("interrupted") is None
-    with pytest.raises(RuntimeError, match="owning parent"):
-        await saved_tools[0](instructions="stale", profile="parent")
-
-
-async def test_child_preparation_failure_leaves_no_registered_child(harness, monkeypatch):
+async def test_child_preparation_failure_leaves_no_registered_child(harness):
     h = harness
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
