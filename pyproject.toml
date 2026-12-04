@@ -72,6 +72,7 @@ select = [
     # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
     "B",
     "SLF001",
+    "TID251",
 ]
 ignore = [
     # These require contextual judgment and produce noise in this codebase.
@@ -81,6 +82,10 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "browser/_core/_host.py" = ["SLF001"]
+"{main.py,migrations/__main__.py,tests/**}" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"settings.load_config".msg = "Only an entrypoint loads the config. Take what you need as a required argument."
 
 [tool.importlinter]
 root_packages = [
