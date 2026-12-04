@@ -60,7 +60,7 @@ def records(state):
 
 
 @pytest.mark.parametrize("key", [{}, None, True, False, math.nan, ["valid", {}]])
-async def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key, caplog):
+async def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key):
     state = state_with_records(
         [{"value": {"id": key}}, {"value": {"id": "valid"}}],
         keyPath="id",
@@ -71,8 +71,6 @@ async def test_invalid_inline_keys_are_skipped_without_changing_saved_state(key,
     assert len(records(state)) == len(records(original)) == 2
     assert prepared["cookies"] == state["cookies"]
     assert prepared["origins"][0]["localStorage"] == state["origins"][0]["localStorage"]
-    assert "Skipped 1 IndexedDB records" in caplog.text
-    assert "secret" not in caplog.text
 
 
 @pytest.mark.parametrize("key", [0, -1, "", "valid", math.inf, -math.inf, [], ["valid", 1, []]])

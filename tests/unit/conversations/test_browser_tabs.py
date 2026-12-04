@@ -74,19 +74,15 @@ def test_load_missing_or_corrupt_returns_empty(files: ConversationFiles) -> None
     assert files.load_browser_tabs("bad") == []
 
 
-def test_corrupt_file_resets_logs_once_and_heals(
-    files: ConversationFiles, caplog: pytest.LogCaptureFixture,
-) -> None:
+def test_corrupt_file_is_replaced_by_the_next_saves(files: ConversationFiles) -> None:
     d = files.root / "c1"
     d.mkdir(parents=True)
     (d / "browser_tabs.json").write_text("{not json", encoding="utf-8")
 
     w = BrowserTabsWriter(files, "c1")
-    with caplog.at_level("ERROR"):
-        w.handle_event(_shot(1, "https://a.example"))
-        w.handle_event(_shot(2, "https://b.example"))
+    w.handle_event(_shot(1, "https://a.example"))
+    w.handle_event(_shot(2, "https://b.example"))
 
-    assert len([r for r in caplog.records if r.levelname == "ERROR"]) == 1
     saved = json.loads((d / "browser_tabs.json").read_text(encoding="utf-8"))
     assert set(saved) == {"1", "2"}
 

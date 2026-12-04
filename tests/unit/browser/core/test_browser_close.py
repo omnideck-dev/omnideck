@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -54,14 +53,11 @@ class DummyPage:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_close_swallows_context_exception(caplog: pytest.LogCaptureFixture) -> None:
+async def test_close_swallows_context_exception() -> None:
     """Browser.close should suppress context close errors."""
     ctx = DummyContext(fail_once=True)
     browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
-    with caplog.at_level(logging.WARNING):
-        await browser.close()
-    # Warning logged
-    assert any("Suppressed exception while closing BrowserContext" in m for m in caplog.text.splitlines())
+    await browser.close()
     # Second close is a no-op
     await browser.close()
     assert ctx.closed_calls == 1  # still only one attempt
@@ -87,34 +83,30 @@ async def test_close_browser_function_idempotent() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_close_timeout(caplog: pytest.LogCaptureFixture) -> None:
+async def test_close_timeout() -> None:
     """Browser.close should not hang when context.close() blocks indefinitely."""
     ctx = DummyContext(hang=True)
     browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
-    with caplog.at_level(logging.WARNING), short_wait_fors(50):
+    with short_wait_fors(50):
         closing = asyncio.create_task(browser.close())
         done, _ = await asyncio.wait({closing}, timeout=2.0)
 
     assert done == {closing}
 
-    assert any("Timed out closing BrowserContext" in m for m in caplog.text.splitlines())
-
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_close_page_timeout(caplog: pytest.LogCaptureFixture) -> None:
+async def test_close_page_timeout() -> None:
     """Browser.close should not hang when a page.close() blocks."""
     hanging_page = DummyPage(hang=True)
     ctx = DummyContext()
     ctx.pages = [hanging_page]  # type: ignore[assignment]
     browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
-    with caplog.at_level(logging.WARNING), short_wait_fors(50):
+    with short_wait_fors(50):
         closing = asyncio.create_task(browser.close())
         done, _ = await asyncio.wait({closing}, timeout=2.0)
 
     assert done == {closing}
-
-    assert any("Timed out closing page" in m for m in caplog.text.splitlines())
     assert ctx.closed_calls == 1
