@@ -11,7 +11,7 @@ from playwright.async_api import Frame, Page
 
 from browser._core._evaluation import evaluate_frame
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import _sleep_ms
+from browser._core._input._shared import sleep_ms
 from browser._core._modals import MODAL_HELPERS_JS
 from settings import BrowserHumanConfig
 
@@ -128,9 +128,9 @@ __MODAL_HELPERS__
 async def _wheel_target_point(frame: Frame, page: Page, *, human: BrowserHumanConfig) -> tuple[float, float]:
     """Aim wheel input and return its coordinates inside the selected document."""
     if frame == page.main_frame:
-        from browser._core._input._pointer import _last_pointer_position
+        from browser._core._input._pointer import last_pointer_position
 
-        x, y = _last_pointer_position(page, fallback=(0, 0))
+        x, y = last_pointer_position(page, fallback=(0, 0))
         return float(x), float(y)
 
     frame_element = await frame.frame_element()
@@ -141,7 +141,7 @@ async def _wheel_target_point(frame: Frame, page: Page, *, human: BrowserHumanCo
             tool="scroll_page",
         )
 
-    from browser._core._input._pointer import _mouse_move_with_fake_cursor
+    from browser._core._input._pointer import mouse_move_with_fake_cursor
 
     viewport = await evaluate_frame(
         page.main_frame, "() => ({width: window.innerWidth, height: window.innerHeight})"
@@ -166,7 +166,7 @@ async def _wheel_target_point(frame: Frame, page: Page, *, human: BrowserHumanCo
             "selected document is not visible for wheel scrolling", tool="scroll_page"
         )
     page_x, page_y = (left + right) / 2, (top + bottom) / 2
-    await _mouse_move_with_fake_cursor(
+    await mouse_move_with_fake_cursor(
         page,
         x=page_x,
         y=page_y,
@@ -197,9 +197,9 @@ async def _move_to_document_point(
         page_x += box["x"]
         page_y += box["y"]
 
-    from browser._core._input._pointer import _mouse_move_with_fake_cursor
+    from browser._core._input._pointer import mouse_move_with_fake_cursor
 
-    await _mouse_move_with_fake_cursor(page, x=page_x, y=page_y, human=human)
+    await mouse_move_with_fake_cursor(page, x=page_x, y=page_y, human=human)
 
 
 async def human_scroll(
@@ -325,7 +325,7 @@ async def human_scroll(
                 "initial": initial_state,
             },
         )
-        await _sleep_ms(random.randint(100, 300))
+        await sleep_ms(random.randint(100, 300))
         if not isinstance(raw_outcome, dict):
             return ScrollOutcome(moved=False)
         return ScrollOutcome(

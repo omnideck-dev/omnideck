@@ -20,7 +20,7 @@ from ._formatting import format_rendered_document
 from browser import ScrollOutcome
 from browser import Tab
 from tools._browser._tool_support import (
-    _log_browser_panel,
+    log_browser_panel,
     format_action_result,
 )
 from tools._browser._events import BrowserEvents, emit_screenshot_after, set_result_tab
@@ -396,7 +396,7 @@ class InteractionTools(BrowserEvents):
         result_tab = interaction_result.tab
         set_result_tab(result_tab)
         rendered = await result_tab.render_document(interaction_result.navigation_response)
-        _log_browser_panel(interaction_result, rendered=rendered, tool_name="scroll_page")
+        log_browser_panel(interaction_result, rendered=rendered, tool_name="scroll_page")
 
         content = rendered.content
         blocked_by_modal = scroll_outcome is not None and scroll_outcome.blocked_by_modal

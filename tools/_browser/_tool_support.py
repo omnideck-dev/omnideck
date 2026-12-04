@@ -13,7 +13,7 @@ from tools._browser._events import set_result_tab
 logger = logging.getLogger(__name__)
 
 
-def _log_browser_panel(
+def log_browser_panel(
     result: ActionResult,
     *,
     rendered: RenderedDocument | None,
@@ -91,7 +91,7 @@ async def format_action_result(
     """Render and format the tab produced by a coordinated browser action."""
     set_result_tab(result.tab)
     if result.download is not None:
-        _log_browser_panel(
+        log_browser_panel(
             result,
             rendered=None,
             tool_name=tool_name,
@@ -100,7 +100,7 @@ async def format_action_result(
         return format_download_message(result.download)
 
     rendered = await result.tab.render_document(result.navigation_response)
-    _log_browser_panel(
+    log_browser_panel(
         result,
         rendered=rendered,
         tool_name=tool_name,
@@ -110,6 +110,6 @@ async def format_action_result(
 
 
 __all__ = [
-    "_log_browser_panel",
+    "log_browser_panel",
     "format_action_result",
 ]

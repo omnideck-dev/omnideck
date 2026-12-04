@@ -317,9 +317,9 @@ class Document:
 
     async def settle(self, waits: BrowserWaitConfig) -> SettleTimings:
         """Wait for this document to become stable enough to inspect."""
-        from browser._core._settling import _settle_frame
+        from browser._core._settling import settle_frame
 
-        return await _settle_frame(self._frame, waits=waits)
+        return await settle_frame(self._frame, waits=waits)
 
 
 __all__ = ["Document", "ResolvedElement"]

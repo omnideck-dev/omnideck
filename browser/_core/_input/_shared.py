@@ -46,6 +46,6 @@ def human_timing(human: BrowserHumanConfig) -> _HumanConfig:
     )
 
 
-async def _sleep_ms(duration_ms: int) -> None:
+async def sleep_ms(duration_ms: int) -> None:
     if duration_ms > 0:
         await asyncio.sleep(duration_ms / 1000.0)

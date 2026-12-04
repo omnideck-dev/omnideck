@@ -53,7 +53,7 @@ class SettleTimings:
         ]
 
 
-async def _settle_frame(
+async def settle_frame(
     frame: Page | Frame,
     *,
     waits: BrowserWaitConfig,

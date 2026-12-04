@@ -14,7 +14,7 @@ from playwright.async_api import ElementHandle, FloatRect, Frame, Locator, Page
 
 from browser._core._evaluation import evaluate_frame
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import _sleep_ms, human_timing
+from browser._core._input._shared import sleep_ms, human_timing
 from settings import BrowserHumanConfig
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ _CURSOR_OVERLAY_SCRIPT = """
 _POINTER_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
 
 
-def _last_pointer_position(page: Page, *, fallback: tuple[float, float]) -> tuple[float, float]:
+def last_pointer_position(page: Page, *, fallback: tuple[float, float]) -> tuple[float, float]:
     """Return this page's last trusted pointer destination."""
     try:
         return _POINTER_POSITIONS.get(page, fallback)
@@ -240,14 +240,14 @@ def _build_trajectory(
     return points
 
 
-async def _mouse_move_with_fake_cursor(page: Page, *, x: float, y: float, human: BrowserHumanConfig) -> None:
+async def mouse_move_with_fake_cursor(page: Page, *, x: float, y: float, human: BrowserHumanConfig) -> None:
     """Move the Playwright mouse along a natural Bezier trajectory.
 
     Uses a cubic Bezier curve with random control points, an ease-in-out
     velocity profile, and per-step micro-jitter to produce human-like
     mouse movement. Also updates the in-page fake cursor overlay.
     """
-    start_x, start_y = _last_pointer_position(page, fallback=(x, y))
+    start_x, start_y = last_pointer_position(page, fallback=(x, y))
     trajectory = _build_trajectory(start_x, start_y, x, y)
     cfg = human_timing(human)
     duration_ms = random.randint(
@@ -361,10 +361,10 @@ async def human_click(page: Page, locator: Locator, *, frame: Frame, human: Brow
     target_y += random.uniform(-jitter_y, jitter_y)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
-    await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
+    await sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
     await mouse.up()
 
 
@@ -421,12 +421,12 @@ async def human_press_and_hold(
     target_y += random.uniform(-jitter_y, jitter_y)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
 
     # Hold for the requested duration.
-    await _sleep_ms(max(0, duration_ms))
+    await sleep_ms(max(0, duration_ms))
 
     await mouse.up()
 
@@ -516,12 +516,12 @@ async def human_drag(
     mouse = page.mouse
 
     # Move to drag start, press, glide to destination, then release.
-    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
-    await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
-    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
+    await mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.up()
 
 
@@ -583,10 +583,10 @@ async def human_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
-    await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
+    await sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
     await mouse.up()
 
 
@@ -627,12 +627,12 @@ async def human_press_and_hold_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
 
     # Hold for the requested duration.
-    await _sleep_ms(max(0, duration_ms))
+    await sleep_ms(max(0, duration_ms))
 
     await mouse.up()
 
@@ -670,8 +670,8 @@ async def human_double_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
 
     # Use Playwright's native dblclick to guarantee the browser fires a
     # 'dblclick' DOM event. Manual down/up pairs can miss the timing
@@ -712,10 +712,10 @@ async def human_right_click_at(
     target_x, target_y = _random_point_in_bbox(x1, y1, x2, y2)
 
     mouse = page.mouse
-    await _mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=target_x, y=target_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down(button="right")
-    await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
+    await sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
     await mouse.up(button="right")
 
 
@@ -763,12 +763,12 @@ async def human_drag_at(
     mouse = page.mouse
 
     # Move to drag start, press, glide to destination, then release.
-    await _mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await mouse_move_with_fake_cursor(page, x=start_x, y=start_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.down()
-    await _sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
-    await _mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
-    await _sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
+    await sleep_ms(random.randint(cfg.click_hold_min_ms, cfg.click_hold_max_ms))
+    await mouse_move_with_fake_cursor(page, x=dest_x, y=dest_y, human=human)
+    await sleep_ms(random.randint(cfg.hover_min_ms, cfg.hover_max_ms))
     await mouse.up()
 
 

@@ -17,12 +17,12 @@ from browser._core._browser import Browser
 from settings import BrowserToolsConfig
 from browser._core._storage_state import prepare_storage_state
 from browser._core._launch import (
-    _ANTI_BOT_SCRIPT,
-    _OPEN_SHADOW_DOM_SCRIPT,
-    _apply_ua_override,
-    _chrome_args,
-    _chrome_ua_metadata,
-    _launch_options,
+    ANTI_BOT_SCRIPT,
+    OPEN_SHADOW_DOM_SCRIPT,
+    apply_ua_override,
+    chrome_args,
+    chrome_ua_metadata,
+    launch_options,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,9 +78,9 @@ class BrowserHost:
             path.mkdir(parents=True, exist_ok=True)
             resolved_downloads_path = str(path)
 
-        launch_kwargs = _launch_options(
+        launch_kwargs = launch_options(
             headless=headless,
-            chrome_args=_chrome_args(None),
+            chrome_args=chrome_args(None),
             downloads_path=resolved_downloads_path or None,
         )
         pw = await async_api.async_playwright().start()
@@ -101,7 +101,7 @@ class BrowserHost:
         ua_string: str | None = None
         ua_metadata: dict[str, Any] | None = None
         if platform.machine() != "x86_64":
-            ua_string, ua_metadata = _chrome_ua_metadata(browser.version)
+            ua_string, ua_metadata = chrome_ua_metadata(browser.version)
 
         return cls(
             pw=pw,
@@ -144,10 +144,10 @@ class BrowserHost:
 
         context = await self._browser.new_context(**context_kwargs)
         await context.set_extra_http_headers(_HEADERS)
-        await context.add_init_script(_ANTI_BOT_SCRIPT)
-        await context.add_init_script(_OPEN_SHADOW_DOM_SCRIPT)
+        await context.add_init_script(ANTI_BOT_SCRIPT)
+        await context.add_init_script(OPEN_SHADOW_DOM_SCRIPT)
         if self._ua_string is not None and self._ua_metadata is not None:
-            await _apply_ua_override(context, self._ua_string, self._ua_metadata)
+            await apply_ua_override(context, self._ua_string, self._ua_metadata)
 
         return Browser(
             context=context,

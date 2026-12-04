@@ -27,7 +27,7 @@ from migrations._015_browser_profiles import migrate as _015_browser_profiles
 from migrations._016_connection_tool_categories import migrate_connections, cleanup, NAME, CLEANUP_NAME
 
 
-from migrations._engine import _load_applied, _save_applied, run_migration_plan
+from migrations._engine import load_applied, save_applied, run_migration_plan
 
 
 # Migrations run top-to-bottom on first startup; already-applied entries are
@@ -66,8 +66,8 @@ def run_migrations(state_dir: Path, vault_dir: Path, *, container_home: Path) ->
     """
     with (state_dir / ".migrations.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        applied = _load_applied(state_dir)
-        imported = {f"broker:{name}" for name in _load_applied(vault_dir)}
+        applied = load_applied(state_dir)
+        imported = {f"broker:{name}" for name in load_applied(vault_dir)}
         if imported - applied:
-            _save_applied(state_dir, applied | imported)
+            save_applied(state_dir, applied | imported)
         run_migration_plan(state_dir, _migration_plan(vault_dir, container_home))

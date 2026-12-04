@@ -62,11 +62,11 @@ async def list_events(
     label = result.get("calendar_name") or calendar_ref
     if not events:
         return f"No events on {label!r} in this range."
-    lines = [_format_event(e) for e in events]
+    lines = [format_event(e) for e in events]
     return f"Events on {label!r} ({len(lines)}):\n" + "\n".join(lines)
 
 
-def _format_event(e: dict[str, Any]) -> str:
+def format_event(e: dict[str, Any]) -> str:
     event_ref = e.get("event_ref") or ""
     series_ref = e.get("series_ref") or ""
     start = e.get("start") or "(no start)"

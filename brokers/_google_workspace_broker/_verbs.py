@@ -18,7 +18,7 @@ from broker_protocol import UNKNOWN_OUTCOME
 from brokers._common import OperationHandler, dispatch_granted_operation
 from brokers._google_workspace_broker._calendar_client import CalendarClient
 from brokers._google_workspace_broker._contacts_client import ContactsClient
-from brokers._google_workspace_broker._drive_client import DriveClient, _run_sync
+from brokers._google_workspace_broker._drive_client import DriveClient, run_sync
 from brokers._google_workspace_broker._gmail_client import GmailClient
 from brokers._common import CalendarTarget, InvalidCalendarRef, decode_event_ref, decode_series_ref, encode_event_ref, encode_series_ref
 from integration_catalog import OperationGrants
@@ -121,7 +121,7 @@ class VerbDispatcher:
         folder_id = args.get("folder_id") or "root"
         limit = _require_int(args, "limit", default=50)
         try:
-            result = await _run_sync(self._drive.list_files, folder_id, limit)
+            result = await run_sync(self._drive.list_files, folder_id, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"files": result["files"], "incomplete": result["incomplete"]}
@@ -130,7 +130,7 @@ class VerbDispatcher:
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=30)
         try:
-            result = await _run_sync(self._drive.search_files, query, limit)
+            result = await run_sync(self._drive.search_files, query, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"files": result["files"], "incomplete": result["incomplete"]}
@@ -138,7 +138,7 @@ class VerbDispatcher:
     async def _handle_get_drive_file_metadata(self, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            meta = await _run_sync(self._drive.get_file_metadata, file_id)
+            meta = await run_sync(self._drive.get_file_metadata, file_id)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": meta}
@@ -146,7 +146,7 @@ class VerbDispatcher:
     async def _handle_export_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            content, filename, mime_type = await _run_sync(
+            content, filename, mime_type = await run_sync(
                 self._drive.export_file, file_id,
             )
         except HttpError as exc:
@@ -170,7 +170,7 @@ class VerbDispatcher:
         except Exception as exc:
             raise RpcError("BAD_REQUEST", f"invalid base64 in data_b64: {exc}") from exc
         try:
-            result = await _run_sync(
+            result = await run_sync(
                 self._drive.upload_file, name, content, mime_type, parent_id,
             )
         except HttpError as exc:
@@ -181,7 +181,7 @@ class VerbDispatcher:
         name = _require_str(args, "name")
         parent_id = args.get("parent_id") or None
         try:
-            result = await _run_sync(
+            result = await run_sync(
                 self._drive.create_folder, name, parent_id,
             )
         except HttpError as exc:
@@ -202,7 +202,7 @@ class VerbDispatcher:
             except Exception as exc:
                 raise RpcError("BAD_REQUEST", f"invalid base64 in data_b64: {exc}") from exc
         try:
-            result = await _run_sync(
+            result = await run_sync(
                 self._drive.update_file, file_id, content, mime_type, name,
             )
         except HttpError as exc:
@@ -212,7 +212,7 @@ class VerbDispatcher:
     async def _handle_trash_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            result = await _run_sync(self._drive.trash_file, file_id)
+            result = await run_sync(self._drive.trash_file, file_id)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": result}
@@ -229,7 +229,7 @@ class VerbDispatcher:
         if share_type in ("user", "group") and not email:
             raise RpcError("BAD_REQUEST", f"'email' required when type is {share_type!r}")
         try:
-            result = await _run_sync(
+            result = await run_sync(
                 self._drive.share_file, file_id, role, share_type, email,
             )
         except HttpError as exc:
@@ -240,7 +240,7 @@ class VerbDispatcher:
 
     async def _handle_list_calendars(self, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            items = await _run_sync(self._calendar.list_calendars)
+            items = await run_sync(self._calendar.list_calendars)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -257,7 +257,7 @@ class VerbDispatcher:
         days_back = _require_int(args, "days_back", default=0)
         limit = _require_int(args, "limit", default=50)
         try:
-            items, cal_name = await _run_sync(
+            items, cal_name = await run_sync(
                 self._calendar.list_events,
                 calendar_ref,
                 days_forward=days_forward,
@@ -281,7 +281,7 @@ class VerbDispatcher:
         days_back = _require_int(args, "days_back", default=0)
         limit = _require_int(args, "limit", default=50)
         try:
-            items, cal_name = await _run_sync(
+            items, cal_name = await run_sync(
                 self._calendar.search_events,
                 calendar_ref,
                 query,
@@ -318,7 +318,7 @@ class VerbDispatcher:
         if time_zone is not None and not isinstance(time_zone, str):
             raise RpcError("BAD_REQUEST", "'time_zone' must be a string")
         try:
-            event = await _run_sync(
+            event = await run_sync(
                 self._calendar.create_event,
                 calendar_ref, summary, start, end,
                 description=description,
@@ -338,7 +338,7 @@ class VerbDispatcher:
         target = _decode_google_ref(event_ref, series=False)
         changes = _calendar_changes(args)
         try:
-            event = await _run_sync(
+            event = await run_sync(
                 self._calendar.update_event,
                 target.calendar_ref, target.event_id, **changes,
             )
@@ -352,7 +352,7 @@ class VerbDispatcher:
         event_ref = _require_str(args, "event_ref")
         target = _decode_google_ref(event_ref, series=False)
         try:
-            await _run_sync(
+            await run_sync(
                 self._calendar.delete_event, target.calendar_ref, target.event_id,
             )
         except HttpError as exc:
@@ -364,7 +364,7 @@ class VerbDispatcher:
         target = _decode_google_ref(series_ref, series=True)
         changes = _calendar_changes(args, include_recurrence=True)
         try:
-            event = await _run_sync(
+            event = await run_sync(
                 self._calendar.update_event,
                 target.calendar_ref, target.event_id, **changes,
             )
@@ -381,7 +381,7 @@ class VerbDispatcher:
         series_ref = _require_str(args, "series_ref")
         target = _decode_google_ref(series_ref, series=True)
         try:
-            await _run_sync(
+            await run_sync(
                 self._calendar.delete_event, target.calendar_ref, target.event_id,
             )
         except HttpError as exc:
@@ -392,7 +392,7 @@ class VerbDispatcher:
 
     async def _handle_list_mailboxes(self, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            labels = await _run_sync(self._gmail.list_labels)
+            labels = await run_sync(self._gmail.list_labels)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -407,7 +407,7 @@ class VerbDispatcher:
         folder = _require_str(args, "folder")
         limit = _require_int(args, "limit", default=20)
         try:
-            headers = await _run_sync(self._gmail.list_messages, folder, limit)
+            headers = await run_sync(self._gmail.list_messages, folder, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -420,7 +420,7 @@ class VerbDispatcher:
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=20)
         try:
-            headers = await _run_sync(
+            headers = await run_sync(
                 self._gmail.search_messages, query, folder, limit,
             )
         except HttpError as exc:
@@ -434,7 +434,7 @@ class VerbDispatcher:
         folder = args.get("folder", "")
         uid = _require_str(args, "uid")
         try:
-            message = await _run_sync(self._gmail.get_message, uid)
+            message = await run_sync(self._gmail.get_message, uid)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         message["header"]["folder"] = folder
@@ -444,7 +444,7 @@ class VerbDispatcher:
         uid = _require_str(args, "uid")
         attachment_id = _require_str(args, "attachment_id")
         try:
-            content, filename, mime_type = await _run_sync(
+            content, filename, mime_type = await run_sync(
                 self._gmail.get_attachment, uid, attachment_id,
             )
         except HttpError as exc:
@@ -469,7 +469,7 @@ class VerbDispatcher:
         if attachments is not None and not isinstance(attachments, list):
             raise RpcError("BAD_REQUEST", "'attachments' must be a list")
         try:
-            message_id = await _run_sync(
+            message_id = await run_sync(
                 self._gmail.send_message, to, subject, body, attachments,
             )
         except HttpError as exc:
@@ -488,7 +488,7 @@ class VerbDispatcher:
                 f"cannot move more than 200 messages per call (got {len(uids)})",
             )
         try:
-            await _run_sync(
+            await run_sync(
                 self._gmail.move_messages, folder, uids, dest_folder,
             )
         except HttpError as exc:
@@ -500,7 +500,7 @@ class VerbDispatcher:
     async def _handle_list_contacts(self, args: dict[str, Any]) -> dict[str, Any]:
         limit = _require_int(args, "limit", default=50)
         try:
-            people = await _run_sync(self._contacts.list_contacts, limit)
+            people = await run_sync(self._contacts.list_contacts, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"contacts": [_flatten_contact(p) for p in people]}
@@ -509,7 +509,7 @@ class VerbDispatcher:
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=20)
         try:
-            people = await _run_sync(self._contacts.search_contacts, query, limit)
+            people = await run_sync(self._contacts.search_contacts, query, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"contacts": [_flatten_contact(p) for p in people]}

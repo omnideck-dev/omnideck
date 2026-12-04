@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from integrations import IntegrationError, IntegrationNotConnected
-from tools._integrations._list_events import _format_event
+from tools._integrations._list_events import format_event
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ async def search_events(
     label = result.get("calendar_name") or calendar_ref
     if not events:
         return f"No events matching {query!r} on {label!r} in this range."
-    lines = [_format_event(event) for event in events]
+    lines = [format_event(event) for event in events]
     return f"Matches for {query!r} on {label!r} ({len(lines)}):\n" + "\n".join(lines)
 
 

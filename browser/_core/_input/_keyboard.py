@@ -7,7 +7,7 @@ import random
 from playwright.async_api import Locator, Page
 
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import _sleep_ms, human_timing
+from browser._core._input._shared import sleep_ms, human_timing
 from settings import BrowserHumanConfig
 
 
@@ -36,9 +36,9 @@ async def human_type(
 
     for idx, char in enumerate(text):
         await keyboard.type(char)
-        await _sleep_ms(random.randint(cfg.delay_min_ms, cfg.delay_max_ms))
+        await sleep_ms(random.randint(cfg.delay_min_ms, cfg.delay_max_ms))
         if cfg.extra_pause_every_chars > 0 and (idx + 1) % cfg.extra_pause_every_chars == 0:
-            await _sleep_ms(random.randint(cfg.extra_pause_min_ms, cfg.extra_pause_max_ms))
+            await sleep_ms(random.randint(cfg.extra_pause_min_ms, cfg.extra_pause_max_ms))
 
 
 async def human_type_text(page: Page, text: str, *, human: BrowserHumanConfig) -> None:
@@ -65,11 +65,11 @@ async def human_press_keys(page: Page, keys: list[str]) -> None:
         try:
             for modifier in modifiers:
                 await page.keyboard.down(modifier)
-                await _sleep_ms(random.randint(0, 10))
+                await sleep_ms(random.randint(0, 10))
             await page.keyboard.press(base)
             for modifier in reversed(modifiers):
                 await page.keyboard.up(modifier)
-                await _sleep_ms(random.randint(0, 10))
+                await sleep_ms(random.randint(0, 10))
         except Exception as exc:
             raise BrowserToolError(f"Failed to press key '{key}': {exc}", tool="press_keys") from exc
 

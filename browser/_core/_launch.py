@@ -27,7 +27,7 @@ const _makeNative = (fn, nativeName) => {
 };
 """
 
-_ANTI_BOT_SCRIPT = (
+ANTI_BOT_SCRIPT = (
     "// --- Stealth patches to reduce automation detection ---\n"
     + _MAKE_NATIVE_JS
     + r"""
@@ -36,7 +36,7 @@ delete navigator.webdriver;
 """
 )
 
-_OPEN_SHADOW_DOM_SCRIPT = r"""
+OPEN_SHADOW_DOM_SCRIPT = r"""
 (function() {
   const _origAttachShadow = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function(opts) {
@@ -46,7 +46,7 @@ _OPEN_SHADOW_DOM_SCRIPT = r"""
 """
 
 
-def _chrome_ua_metadata(version: str) -> tuple[str, dict]:
+def chrome_ua_metadata(version: str) -> tuple[str, dict]:
     """Build internally consistent Chrome UA and Client Hints metadata."""
     major = version.split(".")[0]
     ua_string = f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Safari/537.36"
@@ -72,7 +72,7 @@ def _chrome_ua_metadata(version: str) -> tuple[str, dict]:
     return ua_string, metadata
 
 
-async def _apply_ua_override(
+async def apply_ua_override(
     context: BrowserContext,
     ua_string: str,
     ua_metadata: dict,
@@ -94,7 +94,7 @@ async def _apply_ua_override(
     context.on("page", lambda page: asyncio.create_task(_override(page)))
 
 
-def _chrome_args(extra_args: list[str] | None = None) -> list[str]:
+def chrome_args(extra_args: list[str] | None = None) -> list[str]:
     """Return the Chromium flags applied to every Browser host."""
     args = [
         "--disable-blink-features=AutomationControlled",
@@ -112,7 +112,7 @@ def _chrome_args(extra_args: list[str] | None = None) -> list[str]:
     return args
 
 
-def _launch_options(
+def launch_options(
     *,
     headless: bool,
     chrome_args: list[str],
@@ -132,10 +132,10 @@ def _launch_options(
 
 
 __all__ = [
-    "_ANTI_BOT_SCRIPT",
-    "_OPEN_SHADOW_DOM_SCRIPT",
-    "_apply_ua_override",
-    "_chrome_args",
-    "_chrome_ua_metadata",
-    "_launch_options",
+    "ANTI_BOT_SCRIPT",
+    "OPEN_SHADOW_DOM_SCRIPT",
+    "apply_ua_override",
+    "chrome_args",
+    "chrome_ua_metadata",
+    "launch_options",
 ]
