@@ -5,7 +5,7 @@ from __future__ import annotations
 from providers import VisionModel
 from settings import DesktopConfig
 from tools._desktop._tools import DesktopTools
-from tools._events import Publish
+from events import Publish
 
 
 class Desktop(DesktopTools):

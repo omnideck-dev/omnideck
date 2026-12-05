@@ -11,7 +11,7 @@ from browser import BrowserToolError
 from browser import Tab
 from providers import VisionModel
 from settings import BrowserToolsConfig
-from tools._events import Publish
+from events import Publish
 
 
 class BrowserToolContext:

@@ -8,8 +8,7 @@ from pathlib import Path
 import pytest
 
 from conversations import BrowserTabsWriter, ConversationFiles
-from events import AgentEvent, UserMessagePayload
-from tools import BrowserScreenshotPayload
+from events import AgentEvent, BrowserScreenshotPayload, UserMessagePayload
 
 
 @pytest.fixture()

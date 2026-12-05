@@ -29,8 +29,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from browser import Tab
 
-from events import AgentEvent
-from tools._events import BrowserScreenshotPayload
+from events import AgentEvent, BrowserScreenshotPayload
 from tools._browser._tool_context import BrowserToolContext
 
 logger = logging.getLogger(__name__)

@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 from conversations import ConversationFiles, TerminalWriter
-from events import AgentEvent, UserMessagePayload
-from tools import TerminalOutputPayload
+from events import AgentEvent, TerminalOutputPayload, UserMessagePayload
 
 
 @pytest.fixture()

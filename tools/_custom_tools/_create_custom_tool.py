@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
-from events import AgentEvent, ToolCreatedPayload
-from tools._events import Publish
+from events import AgentEvent, Publish, ToolCreatedPayload
 
 from ._registry import CustomToolDefinition, CustomToolParameter, CustomToolRegistry
 

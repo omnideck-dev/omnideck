@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agents import ProfileLookup
+from events import Publish
 from integration_catalog import operation_descriptors
 from integrations import ConnectionSnapshot
 from providers import VisionModel
@@ -23,7 +24,7 @@ from routines import RoutineStore, make_routine_tools
 from browser import Browser
 from settings import BrowserToolsConfig
 from tools import (
-    BrowserTools, CustomToolRegistry, CustomTools, Desktop, MemoryStore, Publish, Scratchpad, VirtualComputer, apply_text_patch,
+    BrowserTools, CustomToolRegistry, CustomTools, Desktop, MemoryStore, Scratchpad, VirtualComputer, apply_text_patch,
     connection_tools, datetime_tool, grep, install_packages, list_dir, make_fetch_url_tool, read_file, replace_in_file,
     write_file,
 )

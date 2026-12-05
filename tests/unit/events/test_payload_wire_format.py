@@ -10,11 +10,14 @@ from events import (
     AgentCompletedPayload,
     AgentEvent,
     AgentStartedPayload,
+    AudioPlaybackPayload,
+    BrowserScreenshotPayload,
     CompactionPayload,
     CompactionScope,
     CompactionStats,
     ContentPayload,
     ContextUsagePayload,
+    DesktopActivePayload,
     ErrorPayload,
     FileOutputPayload,
     GoalQuestionContext,
@@ -23,6 +26,7 @@ from events import (
     NudgeQueuedPayload,
     NudgeRemovedPayload,
     SpawnRequestedPayload,
+    TerminalOutputPayload,
     ToolCallPayload,
     ToolCreatedPayload,
     ToolResultPayload,
@@ -30,8 +34,6 @@ from events import (
     UserAttachment,
     UserMessagePayload,
 )
-from tools import AudioPlaybackPayload, DesktopActivePayload, TerminalOutputPayload
-from tools import BrowserScreenshotPayload
 from goals import GoalEventPayload, GoalTransitionData, GoalWakeupData
 
 EXPECTED = Path(__file__).with_name("payload_wire_format.json")

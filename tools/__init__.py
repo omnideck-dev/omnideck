@@ -9,23 +9,17 @@ from ._misc import datetime_tool
 from ._scratchpad import Scratchpad
 from ._virtual_computer import VirtualComputer, apply_text_patch, grep, install_packages, list_dir, read_file, receive_attachment, replace_in_file, write_file
 from ._web import make_fetch_url_tool
-from ._events import AudioPlaybackPayload, BrowserScreenshotPayload, DesktopActivePayload, Publish, TerminalOutputPayload
 
 __all__ = [
-    "AudioPlaybackPayload",
-    "BrowserScreenshotPayload",
     "BrowserTools",
     "CustomToolDefinition",
     "CustomToolRegistry",
     "CustomTools",
-    "DesktopActivePayload",
     "Desktop",
     "DesktopExecError",
     "MemoryEntry",
     "MemoryStore",
-    "Publish",
     "Scratchpad",
-    "TerminalOutputPayload",
     "VirtualComputer",
     "apply_text_patch",
     "connection_tools",

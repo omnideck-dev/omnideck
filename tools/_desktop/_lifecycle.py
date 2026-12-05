@@ -7,8 +7,7 @@ These functions verify it's running, start it on demand, and notify the UI.
 import asyncio
 import logging
 
-from events import AgentEvent
-from tools._events import DesktopActivePayload, Publish
+from events import AgentEvent, DesktopActivePayload, Publish
 from tools._desktop._exec import DesktopExecError, DesktopShell
 
 logger = logging.getLogger(__name__)

@@ -53,7 +53,6 @@ def _typescript_type(annotation: Any) -> str:
 
 def _payload_models() -> list[type[BaseModel]]:
     import goals
-    import tools
     from events import payload_classes
 
     return list(payload_classes())

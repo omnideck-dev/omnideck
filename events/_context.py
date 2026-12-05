@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Protocol
 
 from ._models import AgentEvent
@@ -10,6 +11,8 @@ from ._models import AgentEvent
 logger = logging.getLogger(__name__)
 
 AgentFrame = tuple[str, str | None]
+
+Publish = Callable[[AgentEvent], None]
 
 
 class EventSink(Protocol):

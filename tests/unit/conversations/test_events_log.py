@@ -19,8 +19,8 @@ from events import (
     NudgeQueuedPayload,
     NudgeRemovedPayload,
     UserMessagePayload,
+    TerminalOutputPayload,
 )
-from tools import TerminalOutputPayload
 
 
 @pytest.fixture()

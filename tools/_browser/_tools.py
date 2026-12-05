@@ -9,7 +9,7 @@ from weakref import WeakKeyDictionary
 from browser import Browser, Tab
 from providers import VisionModel
 from settings import BrowserToolsConfig
-from tools._events import Publish
+from events import Publish
 
 from ._browse import BrowseTools
 from ._interactions import InteractionTools, ScrollBudget

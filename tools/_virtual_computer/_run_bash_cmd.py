@@ -13,8 +13,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from events import AgentEvent
-from tools._events import Publish, TerminalOutputPayload
+from events import AgentEvent, Publish, TerminalOutputPayload
 from tools._virtual_computer._policy import is_allowed_command as _is_allowed_command
 
 logger = logging.getLogger(__name__)
