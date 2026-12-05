@@ -1,11 +1,17 @@
 from ._connection_cache import ConnectionSnapshot, IntegrationConnection, IntegrationConnectionCache
 from ._errors import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from ._oauth_setup import (
+    MCP_CALLBACK_PATH, CallbackReply, GoogleOAuthAdapter, MCPOAuthAdapter, NewConnection, OAuthCallback,
+    OAuthSetupCoordinator, Reconnect, callback_uri,
+)
 from ._service import IntegrationService
 from ._supervisor_client import call_supervisor
 from ._supervisor_errors import SupervisorError
 
 __all__ = [
+    "CallbackReply",
     "ConnectionSnapshot",
+    "GoogleOAuthAdapter",
     "IntegrationAuthFailed",
     "IntegrationConnection",
     "IntegrationConnectionCache",
@@ -13,6 +19,13 @@ __all__ = [
     "IntegrationNotConnected",
     "IntegrationPermissionDenied",
     "IntegrationService",
+    "MCPOAuthAdapter",
+    "MCP_CALLBACK_PATH",
+    "NewConnection",
+    "OAuthCallback",
+    "OAuthSetupCoordinator",
+    "Reconnect",
     "SupervisorError",
     "call_supervisor",
+    "callback_uri",
 ]

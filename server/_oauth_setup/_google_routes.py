@@ -6,8 +6,7 @@ from aiohttp import web
 
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
-from server._oauth_setup._adapters import GoogleOAuthAdapter
-from ._models import NewConnection, Reconnect
+from integrations import GoogleOAuthAdapter, NewConnection, Reconnect
 from ._app_keys import GOOGLE_CALLBACK_PATH, SETUP_KEY
 
 _GOOGLE_IDENTITY_SCOPES = frozenset({"openid", "email", "profile"})

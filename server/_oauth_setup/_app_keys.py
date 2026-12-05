@@ -2,7 +2,7 @@
 
 from aiohttp import web
 
-from ._coordinator import OAuthSetupCoordinator
+from integrations import OAuthSetupCoordinator
 
 SETUP_KEY = web.AppKey("oauth_setup", OAuthSetupCoordinator)
 MCP_REDIRECT_KEY = web.AppKey("mcp_redirect_uri", str)

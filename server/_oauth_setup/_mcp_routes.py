@@ -9,8 +9,7 @@ from aiohttp import web
 from server._brokering import SUPERVISOR_CALL_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
-from ._models import NewConnection, Reconnect
-from server._oauth_setup._adapters import MCPOAuthAdapter
+from integrations import MCPOAuthAdapter, NewConnection, Reconnect
 from ._app_keys import MCP_REDIRECT_KEY, SETUP_KEY
 
 
