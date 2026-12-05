@@ -36,13 +36,16 @@ class TestLoadSettings:
         assert s["direct_providers"] == {}
         assert s["vision_provider"] == ""
         assert s["vision_model"] == ""
+        assert s["vision_options"] == {}
         assert s["compaction_provider"] == ""
         assert s["compaction_model"] == ""
+        assert s["compaction_options"] == {}
         assert s["title_provider"] == ""
         assert s["title_model"] == ""
         assert s["custom_apps_enabled"] is False
         assert s["custom_tools_enabled"] is False
         assert s["goals_enabled"] is False
+        assert s["aperture_enabled"] is False
         assert s["home_app_slug"] is None
 
     def test_missing_custom_apps_setting_is_disabled(self, tmp_path):
@@ -134,6 +137,11 @@ class TestSettingsUpdate:
         """The Custom Tools feature flag is a valid settings update."""
         u = SettingsUpdate(custom_tools_enabled=True)
         assert u.custom_tools_enabled is True
+
+    def test_aperture_toggle_accepted(self):
+        """The Tailscale Aperture feature flag is a valid settings update."""
+        u = SettingsUpdate(aperture_enabled=True)
+        assert u.aperture_enabled is True
 
     def test_home_app_slug_rejects_invalid_value(self):
         with pytest.raises(ValidationError, match="lowercase app slug"):

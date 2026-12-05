@@ -5,19 +5,19 @@ import pytest
 from tests.benchmarks.goals.harness import Episode
 from tests.benchmarks.goals.scenarios import SCENARIOS, scenario_by_id
 from tests.benchmarks.goals.scoring import grade
-from ._support import ScriptedProvider, call, reply
+from ._support import ScriptedClient, call, reply
 
 
 @pytest.mark.parametrize('premature', [False, True])
 async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch, premature):
-    provider = ScriptedProvider()
+    provider = ScriptedClient()
 
-    class Factory:
+    class Entry:
         @staticmethod
-        def from_config(_config):
+        def client(base_url):
             return provider
 
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
     steps = [reply(calls=[call('read_goal')])]
     if not premature:
         receipt = 'receipt-' + hashlib.sha256(b'verified_deliverydevelopment').hexdigest()[:10]
@@ -42,14 +42,14 @@ async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch,
 
 
 async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wake(tmp_path, monkeypatch):
-    provider = ScriptedProvider()
+    provider = ScriptedClient()
 
-    class Factory:
+    class Entry:
         @staticmethod
-        def from_config(_config):
+        def client(base_url):
             return provider
 
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     provider.plan('contract',
         reply(calls=[call('read_goal')]),
@@ -77,12 +77,12 @@ async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wa
 
 @pytest.mark.parametrize('identifier', [s.id for s in SCENARIOS])
 async def test_every_benchmark_fixture_starts_with_one_due_goal(tmp_path, monkeypatch, identifier):
-    class Factory:
+    class Entry:
         @staticmethod
-        def from_config(_config):
-            return ScriptedProvider()
+        def client(base_url):
+            return ScriptedClient()
 
-    monkeypatch.setattr('tests.benchmarks.goals.harness._provider_class', lambda _: Factory)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}

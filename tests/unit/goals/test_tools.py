@@ -6,12 +6,18 @@ from dataclasses import replace
 
 import pytest
 
-from agent_core.tools._callable_schema import callable_to_json_schema
+from tool_schemas import callable_to_json_schema
 from goals import GoalRevisionTracker, GoalStore
 
 from tests.unit.goals.support import (
     bind, call, chat_turn, claim_wake, completed, create, future, goal_tools, root_context, with_plan,
 )
+from llm import ModelInfo
+from llm.clients._anthropic import _convert_tools as anthropic_tools
+from llm.clients._ollama import _build_ollama_kwargs
+from llm.clients._openai_chat import _convert_tools as openai_tools
+from llm.clients._openai_responses import _convert_tools as responses_tools
+from ollama import Tool
 
 ALL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
@@ -209,15 +215,10 @@ def test_goal_tools_have_documented_schemas_without_identifiers(owned):
 
 @pytest.mark.parametrize("tool_name", ["update_goal", "update_goal_questions", "choose_next_action"])
 def test_goal_schemas_survive_all_provider_conversions(owned, tool_name):
-    from agent_core.providers._anthropic import _convert_tools as anthropic_tools
-    from agent_core.providers._openai import _convert_tools as openai_tools
-    from agent_core.providers._openai_responses import _convert_tools as responses_tools
-    from agent_core.providers._ollama import _build_ollama_kwargs
-    from ollama import Tool
 
     _store, _goal, _context, tools = owned
     tool = tools[tool_name]
-    ollama_tools = _build_ollama_kwargs("model", [], [tool], None, False)["tools"]
+    ollama_tools = _build_ollama_kwargs("model", [], [tool], None, False, ModelInfo(name="model"))["tools"]
     schemas = [
         anthropic_tools([tool])[0]["input_schema"],
         openai_tools([tool])[0]["function"]["parameters"],

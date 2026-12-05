@@ -29,7 +29,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     store.resume(goal.id)
     assert load_events_jsonl('transitions') == []
     when = datetime.now(timezone.utc) + timedelta(hours=1)
-    h.provider.plan('leaf', reply(calls=[call('read_goal')]), reply(calls=[call(
+    h.client.plan('leaf', reply(calls=[call('read_goal')]), reply(calls=[call(
         'choose_next_action', action='schedule', at=when.isoformat(), note='Checked the calendar.',
     )]), reply('I will check again later.'))
     first = await h.run(conversation='transitions')
@@ -44,7 +44,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
         await release.wait()
         yield reply(calls=[call('read_goal')])
 
-    h.provider.plan('leaf', hold, reply(calls=[call(
+    h.client.plan('leaf', hold, reply(calls=[call(
         'choose_next_action', action='complete', note='Verified every date.', outcome='Calendar verified',
     )]), reply('Done.'))
     source = GoalWorkSource(store, h.manager, enabled=lambda: True)

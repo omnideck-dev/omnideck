@@ -36,7 +36,7 @@ async def test_goal_wakes_at_their_limit_do_not_delay_a_due_routine(harness, tmp
         await release.get()
         yield reply('Done')
 
-    h.provider.plan('leaf', hold, hold, hold)
+    h.client.plan('leaf', hold, hold, hold)
     try:
         await scheduler.tick()
         await asyncio.wait_for(entered.get(), 3)
@@ -51,7 +51,7 @@ async def test_goal_wakes_at_their_limit_do_not_delay_a_due_routine(harness, tmp
         await asyncio.wait_for(entered.get(), 3)
         release.put_nowait(True)
         await scheduler.active('goals')[0].completion
-        assert len(h.provider.requests) == 3
+        assert len(h.client.requests) == 3
     finally:
         for _ in range(3):
             release.put_nowait(True)
@@ -67,7 +67,7 @@ async def test_broken_goal_file_with_goals_off_still_runs_a_routine(harness, tmp
     routine = h.store.create_routine('Routine', auto_run=False)
     h.store.create_task(routine.id, 'Task', 'Run routine', agent_profile='leaf')
     run = h.store.queue_run(routine.id)
-    h.provider.plan('leaf', reply('Routine checked'))
+    h.client.plan('leaf', reply('Routine checked'))
     try:
         store.load()
         await scheduler.start()
@@ -92,7 +92,7 @@ async def test_archived_goal_never_wakes(harness, tmp_path):
         await scheduler.tick(datetime.now(timezone.utc) + timedelta(days=1))
         assert not scheduler.active('goals')
         assert store.get(goal.id) is None
-        assert h.provider.requests == []
+        assert h.client.requests == []
     finally:
         await scheduler.stop()
 
@@ -114,7 +114,7 @@ async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harn
         await release.wait()
         yield reply('Recovered')
 
-    h.provider.plan('leaf', hold, hold)
+    h.client.plan('leaf', hold, hold)
     try:
         await scheduler.start()
         await asyncio.wait_for(entered.get(), 3)
@@ -122,11 +122,11 @@ async def test_shared_start_recovers_interrupted_goal_and_routine_from_disk(harn
         assert len(scheduler.active('goals')) == len(scheduler.active('routines')) == 1
         assert store.get(goal.id).claim.id != 'old-process'
         assert store.get(goal.id).next.reason == 'interrupted'
-        assert any('The last run was interrupted' in str(request['messages']) for request in h.provider.requests)
+        assert any('The last run was interrupted' in str(request['messages']) for request in h.client.requests)
         release.set()
         await asyncio.gather(*(entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)))
         assert h.store.get_run(run.id).status == 'completed'
-        assert len(h.provider.requests) == 2
+        assert len(h.client.requests) == 2
     finally:
         release.set()
         await scheduler.stop()
@@ -145,14 +145,14 @@ async def test_recurring_routine_and_goal_use_same_explicit_clock(harness, tmp_p
     store.finish_run(goal.id, 'setup', 'setup-run', 'success')
     routine = h.store.create_routine('Daily digest', cron='0 9 * * *', timezone='America/Chicago')
     h.store.create_task(routine.id, 'Digest', 'Review results', agent_profile='leaf')
-    h.provider.plan('leaf', reply('Reviewed'), reply('Digest ready'))
+    h.client.plan('leaf', reply('Reviewed'), reply('Digest ready'))
     try:
         await scheduler.tick(future)
         admitted = [entry.completion for source in ('goals', 'routines') for entry in scheduler.active(source)]
         assert len(admitted) == 2
         await asyncio.gather(*admitted)
         assert len(h.store.get_routine_runs(routine.id)) == 1
-        assert len(h.provider.requests) == 2
+        assert len(h.client.requests) == 2
     finally:
         await scheduler.stop()
 
@@ -165,7 +165,7 @@ async def test_pausing_routine_source_does_not_pause_goal_work(harness, tmp_path
     routine = h.store.create_routine('Routine', auto_run=False)
     h.store.create_task(routine.id, 'Task', 'Do task', agent_profile='leaf')
     run = h.store.queue_run(routine.id)
-    h.provider.plan('leaf', reply('Goal checked'), reply('Routine checked'))
+    h.client.plan('leaf', reply('Goal checked'), reply('Routine checked'))
     routines.pause()
     try:
         await scheduler.tick()
@@ -192,7 +192,7 @@ async def test_scheduler_shutdown_preserves_goal_claim_for_runtime_restart(harne
         await asyncio.Event().wait()
         yield reply('Unreachable')
 
-    h.provider.plan('leaf', hold)
+    h.client.plan('leaf', hold)
     await scheduler.tick()
     await asyncio.wait_for(entered.wait(), 3)
     await scheduler.stop()

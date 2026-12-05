@@ -27,7 +27,7 @@ async def test_chat_without_a_goal_replies_with_a_broken_goal_file_in_another_ch
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", counted)
-    h.provider.plan("leaf", reply("Hello there"))
+    h.client.plan("leaf", reply("Hello there"))
     events = await h.run(conversation="plain")
     assert any(event.payload.type == "turn_end" for event in events)
     assert not [path for path in reads if "goals" in path.parts and "other" in path.parts]
@@ -38,8 +38,8 @@ async def test_chat_with_a_broken_newest_goal_file_replies_without_goal_tools(ha
     h.profile()
     goal = h.goal("broken", "A goal whose file breaks")
     path = break_goal(tmp_path, "broken", goal.id)
-    h.provider.plan("leaf", reply("Hello there"))
+    h.client.plan("leaf", reply("Hello there"))
     with caplog.at_level(logging.ERROR):
         await h.run(conversation="broken")
-    assert not GOAL_TOOLS & set(h.provider.requests[-1]["tools"])
+    assert not GOAL_TOOLS & set(h.client.requests[-1]["tools"])
     assert str(path) in caplog.text

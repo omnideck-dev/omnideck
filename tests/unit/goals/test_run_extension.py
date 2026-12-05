@@ -11,7 +11,7 @@ import pytest
 
 from agent_core.context import APP_TEXT_PREFIX
 from agent_core.context._view import build_llm_view
-from agent_core.providers import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from agent_core.turn import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime
 from agent_runtime import _factory as factory_module
@@ -42,7 +42,7 @@ def _browser_runtime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
                            system_prompt="test", skills=[])
     monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: profile)
     monkeypatch.setattr(runner_module, "get_agent_profile", lambda _pid: profile)
-    monkeypatch.setattr(factory_module, "get_provider", lambda _provider: MagicMock())
+    monkeypatch.setattr(factory_module, "get_client", lambda _provider: MagicMock())
     return runtime
 
 
@@ -59,7 +59,7 @@ class Script:
         self.calls: list[list[dict]] = []
         provider = MagicMock()
         provider.chat_stream = self.chat_stream
-        monkeypatch.setattr(factory_module, "get_provider", lambda _provider: provider)
+        monkeypatch.setattr(factory_module, "get_client", lambda _provider: provider)
 
     def add(self, *steps):
         self.steps.extend(steps)

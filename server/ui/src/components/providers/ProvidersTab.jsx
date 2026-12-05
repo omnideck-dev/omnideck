@@ -11,16 +11,6 @@ import { invalidateModelCache } from '../ModelPicker.jsx';
 import AddProviderModal from './AddProviderModal.jsx';
 import styles from './ProvidersTab.module.css';
 
-// Per-name display data. Same labels the backend uses; icons chosen from
-// Bootstrap Icons that read at-a-glance for each provider kind.
-const PROVIDER_META = {
-    ollama: { label: 'Ollama', icon: 'bi-cpu' },
-    openai_compat: { label: 'OpenAI-compatible', icon: 'bi-hdd-network' },
-    anthropic: { label: 'Anthropic', icon: 'bi-cloud' },
-    openai: { label: 'OpenAI', icon: 'bi-cloud' },
-    openrouter: { label: 'OpenRouter', icon: 'bi-router' },
-};
-
 // Backend status → shared status tone + user-facing label. The supervisor
 // reports brokered states (running / auth_failed / broken); direct
 // providers are always "configured" at rest and "connected" after a probe.
@@ -33,15 +23,22 @@ const STATUS_VIEW = {
     unreachable: { tone: 'warning', label: "Couldn't connect" },
 };
 
-function _meta(name) {
-    return PROVIDER_META[name] ?? { label: name, icon: 'bi-plug' };
+// Prefer the label the provider list carries; the catalog supplies the icon.
+// A provider whose kind the catalog leaves out still gets a generic icon.
+function _meta(provider, catalog) {
+    const entry = catalog.find(c => c.name === provider.name);
+    return {
+        label: provider.label || entry?.label || provider.name,
+        icon: entry?.icon || 'bi-plug',
+    };
 }
 function _statusView(status) {
     return STATUS_VIEW[status] ?? { tone: 'warning', label: 'Status unknown' };
 }
 
 export default function ProvidersTab() {
-    const { providersHook } = useAppData();
+    const { providersHook, providerCatalogHook } = useAppData();
+    const { catalog } = providerCatalogHook;
     const {
         providers,
         loading,
@@ -142,6 +139,7 @@ export default function ProvidersTab() {
                     <SplitPanel.List>
                         <ListPane
                             providers={providers}
+                            catalog={catalog}
                             statusOverrides={statusOverrides}
                             modelCounts={modelCounts}
                             selectedName={selectedName}
@@ -154,6 +152,7 @@ export default function ProvidersTab() {
                             <DetailPane
                                 key={selected.name}
                                 provider={selected}
+                                meta={_meta(selected, catalog)}
                                 status={statusOverrides[selected.name] || selected.status}
                                 modelCount={modelCounts[selected.name]}
                                 onSaved={(probeResult) => {
@@ -185,6 +184,7 @@ export default function ProvidersTab() {
 
             {modalOpen && (
                 <AddProviderModal
+                    providerCatalog={providerCatalogHook}
                     existingNames={providers.map(p => p.name)}
                     onClose={() => setModalOpen(false)}
                     onAdded={handleAdded}
@@ -197,7 +197,7 @@ export default function ProvidersTab() {
 
 /* ── List pane ─────────────────────────────────────────────────────── */
 
-function ListPane({ providers, statusOverrides, modelCounts, selectedName, onSelect, onAdd }) {
+function ListPane({ providers, catalog, statusOverrides, modelCounts, selectedName, onSelect, onAdd }) {
     return (
         <>
             <SplitPanel.Header actions={
@@ -211,7 +211,7 @@ function ListPane({ providers, statusOverrides, modelCounts, selectedName, onSel
             }>Providers · {providers.length}</SplitPanel.Header>
             <div className={styles.listBody}>
                 {providers.map((p) => {
-                    const meta = _meta(p.name);
+                    const meta = _meta(p, catalog);
                     const effectiveStatus = statusOverrides[p.name] || p.status;
                     const view = _statusView(effectiveStatus);
                     const count = modelCounts[p.name];
@@ -240,10 +240,10 @@ function ListPane({ providers, statusOverrides, modelCounts, selectedName, onSel
 
 /* ── Detail pane ───────────────────────────────────────────────────── */
 
-function DetailPane({ provider, status, modelCount, onSaved, onTested, onRemove }) {
-    const meta = _meta(provider.name);
+function DetailPane({ provider, meta, status, modelCount, onSaved, onTested, onRemove }) {
     const view = _statusView(status);
     const isDirect = provider.kind === 'direct';
+    const isAperture = provider.name === 'aperture';
 
     const [field, setField] = useState(provider.base_url || '');
     // When the selected provider changes, reset the input.
@@ -318,7 +318,7 @@ function DetailPane({ provider, status, modelCount, onSaved, onTested, onRemove 
 
             <div className={styles.detailSection}>
                 <div className={styles.detailSectionLabel}>
-                    {isDirect ? 'Base URL' : 'API Key'}
+                    {isAperture ? 'Gateway URL' : isDirect ? 'Base URL' : 'API Key'}
                 </div>
                 <div className={styles.inputRow}>
                     <input
@@ -326,7 +326,7 @@ function DetailPane({ provider, status, modelCount, onSaved, onTested, onRemove 
                         className={`${styles.input} ${styles.inputMono}`}
                         value={field}
                         onChange={(e) => setField(e.target.value)}
-                        placeholder={isDirect ? 'http://host:port' : 'Paste a new key to replace the current one'}
+                        placeholder={isAperture ? 'http://aperture-hostname' : isDirect ? 'http://host:port' : 'Paste a new key to replace the current one'}
                         autoComplete={isDirect ? 'off' : 'new-password'}
                     />
                     <Button variant="filled" onClick={handleSave} disabled={saving || !field}>
@@ -336,6 +336,11 @@ function DetailPane({ provider, status, modelCount, onSaved, onTested, onRemove 
                 {!isDirect && (
                     <div className={styles.formHint}>
                         Stored encrypted in the vault. Saving restarts the broker.
+                    </div>
+                )}
+                {isAperture && (
+                    <div className={styles.formHint}>
+                        Tailscale provides identity and encryption. API formats are discovered automatically.
                     </div>
                 )}
                 {saveError && (
@@ -386,8 +391,8 @@ function EmptyState({ onAdd }) {
             <div className={styles.emptyIcon}><i className="bi bi-plug" /></div>
             <div className={styles.emptyHeading}>No providers configured</div>
             <div className={styles.emptyDesc}>
-                Agents need at least one LLM provider to run. Add Ollama for local models,
-                or a cloud API like Anthropic, OpenAI, or OpenRouter.
+                Agents need at least one LLM provider to run. Add Ollama for local models
+                or a cloud API.
             </div>
             <Button variant="filled" onClick={onAdd} data-testid="providers-empty-add-btn">
                 <i className="bi bi-plus-lg" /> Add Provider
