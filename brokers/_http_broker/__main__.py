@@ -20,6 +20,8 @@ from brokers._common import run_integration_broker
 from brokers._http_broker._verbs import VerbDispatcher
 from broker_runtime import operation_grants_from_env
 
+logger = logging.getLogger(__name__)
+
 os.umask(PROCESS_UMASK)
 disable_core_dumps()
 
@@ -72,7 +74,7 @@ def main() -> None:
         sys.exit(AUTH_FAIL if exc.code == "AUTH" else GENERIC_ERROR)
     except Exception as exc:
         # Upstream exceptions can contain tokens or passwords.
-        logging.error("broker failed during startup or control handling (%s)", type(exc).__name__)
+        logger.error("broker failed during startup or control handling (%s)", type(exc).__name__)
         sys.exit(1)
 
 
