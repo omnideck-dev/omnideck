@@ -16,7 +16,7 @@ from tests.catalog_entries import OPERATIONS_BY_GROUP
 from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker
 from tests.integration.brokers.fake_caldav import FakeCalDav, fake_caldav
 from tests.integration.brokers.fake_google import google
-from tests.integration.integrations.fixtures.fake_email import FakeEmail
+from tests.integration.integrations.fixtures.fake_email import FakeEmail, certificate_file
 
 MODULE = "brokers._email_broker"
 UID = "event-123"
@@ -58,7 +58,8 @@ async def calendar(tmp_path: Path) -> AsyncIterator[Calendar]:
             dav.user, dav.password = mail.user, mail.password
             url = dav.add_calendar("home", "Home")
             async with running_broker(MODULE, tmp_path, grants=OPERATIONS_BY_GROUP["calendar"], env={
-                "IMAP_HOST": mail.imap_host, "IMAP_PORT": str(mail.imap_port), "IMAP_TLS": "false",
+                "IMAP_HOST": mail.imap_host, "IMAP_PORT": str(mail.imap_port),
+                "SSL_CERT_FILE": str(certificate_file()),
                 "EMAIL_USER": mail.user, "EMAIL_PASS": mail.password,
                 "ATTACHMENTS_DIR": str(tmp_path / "attachments"), "CALDAV_URL": f"{dav.base_url}/dav/",
             }) as broker:

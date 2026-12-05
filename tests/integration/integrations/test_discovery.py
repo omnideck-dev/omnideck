@@ -3,6 +3,8 @@
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from agent_runtime import AgentFactory
 from agents import AgentProfile
 from integrations import call_supervisor
@@ -17,6 +19,7 @@ from tests.fast_discovery_polls import fast_discovery_polls
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
 
 
 async def _no_browser():

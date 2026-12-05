@@ -12,7 +12,7 @@ import pytest
 
 from tests.catalog_entries import OPERATIONS_BY_GROUP
 from tests.integration.broker_runtime.broker_process import BrokerProcess, running_broker, start_broker
-from tests.integration.integrations.fixtures.fake_email import FakeEmail
+from tests.integration.integrations.fixtures.fake_email import FakeEmail, certificate_file
 
 MODULE = "brokers._email_broker"
 
@@ -29,8 +29,9 @@ async def fake_email() -> AsyncIterator[FakeEmail]:
 
 def broker_env(fake: FakeEmail, tmp_path: Path, **overrides: str) -> dict[str, str]:
     return {
-        "IMAP_HOST": fake.imap_host, "IMAP_PORT": str(fake.imap_port), "IMAP_TLS": "false",
-        "SMTP_HOST": fake.smtp_host, "SMTP_PORT": str(fake.smtp_port), "SMTP_STARTTLS": "false",
+        "IMAP_HOST": fake.imap_host, "IMAP_PORT": str(fake.imap_port),
+        "SMTP_HOST": fake.smtp_host, "SMTP_PORT": str(fake.smtp_port),
+        "SSL_CERT_FILE": str(certificate_file()),
         "EMAIL_USER": fake.user, "EMAIL_PASS": fake.password,
         "ATTACHMENTS_DIR": str(tmp_path / "attachments"), **overrides,
     }
@@ -251,3 +252,14 @@ async def test_rejected_startup_login_exits_with_auth_code(tmp_path: Path, rejec
         setattr(fake, rejection, 1)
         with pytest.raises(RuntimeError, match="code 77"):
             await start_broker(MODULE, tmp_path, grants=OPERATIONS_BY_GROUP["email"], env=broker_env(fake, tmp_path))
+
+
+@pytest.mark.parametrize("host_field,logins", [("IMAP_HOST", []), ("SMTP_HOST", ["imap"])])
+async def test_password_is_not_sent_when_the_certificate_names_another_host(
+    tmp_path: Path, host_field: str, logins: list[str],
+) -> None:
+    async with fake_email() as fake:
+        with pytest.raises(RuntimeError, match="code 1$"):
+            async with email_broker(fake, tmp_path, **{host_field: "localhost"}):
+                pass
+    assert fake.logins == logins

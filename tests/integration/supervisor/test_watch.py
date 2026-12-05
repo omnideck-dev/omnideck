@@ -14,6 +14,8 @@ from tests.integration.supervisor.support import ask, broker_pid, call, connecti
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
+
 GRANTS = sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"])
 
 

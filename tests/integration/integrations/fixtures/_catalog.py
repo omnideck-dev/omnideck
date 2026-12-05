@@ -16,8 +16,6 @@ def make_fake_email_catalog(fake: FakeEmail) -> dict[str, IntegrationCatalogEntr
                 "IMAP_PORT": str(fake.imap_port),
                 "SMTP_HOST": fake.smtp_host,
                 "SMTP_PORT": str(fake.smtp_port),
-                "IMAP_TLS": "false",
-                "SMTP_STARTTLS": "false",
             },
         ),
     }

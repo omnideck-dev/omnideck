@@ -28,6 +28,7 @@ import imaplib
 import logging
 import re
 import socket
+import ssl
 
 from brokers._email import MimePart, is_attachment, render_email_body
 from brokers._email_broker._types import Attachment, Mailbox, Message, MessageHeader
@@ -55,8 +56,6 @@ class ImapClient:
         port: int,
         user: str,
         password: str,
-        *,
-        use_tls: bool = True,
     ) -> None:
         self._host = host
         self._port = port
@@ -64,7 +63,6 @@ class ImapClient:
         # The only live reference to the cred after broker bootstrap. Stays on the
         # instance so we can re-LOGIN after a transparent reconnect.
         self._password = password
-        self._use_tls = use_tls
 
         self._lock = asyncio.Lock()
         self._imap: imaplib.IMAP4 | None = None
@@ -106,19 +104,13 @@ class ImapClient:
         ``_with_reconnect``, so it lives on the instance rather than a
         local closure.
         """
-        # IMAP4_SSL for implicit TLS (port 993); IMAP4 for plaintext (test fakes
-        # on random ports, or legacy StartTLS setups which we don't support in v1).
         # 120s socket timeout applies to every blocking op (connect, login, FETCH,
         # SEARCH); without it a half-open socket pins the broker's asyncio.Lock
         # until OS keepalive breaks the connection minutes later. Matches
         # SmtpClient — same rationale for slow upstreams (iCloud).
         if self._closed:
             raise RuntimeError("IMAP client retired")
-        conn: imaplib.IMAP4
-        if self._use_tls:
-            conn = imaplib.IMAP4_SSL(self._host, self._port, timeout=120)
-        else:
-            conn = imaplib.IMAP4(self._host, self._port, timeout=120)
+        conn = imaplib.IMAP4_SSL(self._host, self._port, ssl_context=ssl.create_default_context(), timeout=120)
         try:
             typ, data = conn.login(self._user, self._password)
             if typ != "OK":

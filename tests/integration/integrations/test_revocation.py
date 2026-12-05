@@ -12,6 +12,7 @@ from tools import CustomToolRegistry, MemoryStore
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
 
 
 async def _no_browser():

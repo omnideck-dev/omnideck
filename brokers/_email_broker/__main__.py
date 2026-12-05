@@ -11,7 +11,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from broker_runtime import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
-from brokers._common import capture_connection_fields, env_required, parse_bool
+from brokers._common import capture_connection_fields, env_required
 from broker_runtime import PROCESS_UMASK, disable_core_dumps
 from brokers._common import run_integration_broker
 from brokers._email_broker._caldav_client import CalDavAuthError, CalDavClient
@@ -37,7 +37,6 @@ async def create_session(connection_fields: dict[str, str], attachments_dir: Pat
         imap = ImapClient(
             host=connection_fields["IMAP_HOST"], port=int(connection_fields["IMAP_PORT"]),
             user=connection_fields["EMAIL_USER"], password=connection_fields["EMAIL_PASS"],
-            use_tls=parse_bool(connection_fields.get("IMAP_TLS", "true")),
         )
         cleanup.callback(imap.close)
         smtp = None
@@ -48,7 +47,6 @@ async def create_session(connection_fields: dict[str, str], attachments_dir: Pat
                 smtp = SmtpClient(
                     host=connection_fields["SMTP_HOST"], port=int(connection_fields["SMTP_PORT"]),
                     user=connection_fields["EMAIL_USER"], password=connection_fields["EMAIL_PASS"],
-                    starttls=parse_bool(connection_fields.get("SMTP_STARTTLS", "true")),
                 )
                 cleanup.callback(smtp.close)
                 await smtp.connect()
@@ -72,7 +70,7 @@ async def _run() -> None:
     attachments_dir = Path(env_required("ATTACHMENTS_DIR"))
     connection_fields = capture_connection_fields(
         ("IMAP_HOST", "IMAP_PORT", "EMAIL_USER", "EMAIL_PASS"),
-        ("IMAP_TLS", "SMTP_HOST", "SMTP_PORT", "SMTP_STARTTLS", "CALDAV_URL"),
+        ("SMTP_HOST", "SMTP_PORT", "CALDAV_URL"),
     )
     await run_integration_broker(
         socket_path, connection_fields, grants,

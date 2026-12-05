@@ -14,6 +14,8 @@ from tests.integration.integrations.fixtures._catalog import make_fake_email_cat
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 from tests.local_supervisor import LocalSupervisor
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
+
 ALL = sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"])
 
 

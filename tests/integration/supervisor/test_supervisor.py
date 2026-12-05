@@ -21,6 +21,8 @@ from tests.integration.supervisor.support import ask, broker_pid, broker_pids, c
 from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
+
 READ_EMAIL = sorted(OPERATIONS_BY_GROUP["email"] - {"email.messages.send", "email.messages.move"})
 ALL = sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"])
 SEND = {"to": ["a@b.com"], "subject": "x", "body": "y"}

@@ -37,17 +37,6 @@ def env_required(name: str) -> str:
     return value
 
 
-def parse_bool(value: str) -> bool:
-    """Parse a ``true``/``false`` string, fail-closed.
-
-    Accepts the plain ``"true"`` / ``"false"`` forms the supervisor sends
-    (not ``"1"``, ``"yes"``, etc. — intentionally narrow to keep the contract
-    obvious). Anything that isn't literally ``"true"`` (case-insensitive) is
-    treated as false.
-    """
-    return value.strip().lower() == "true"
-
-
 def capture_connection_fields(required: tuple[str, ...], optional: tuple[str, ...] = ()) -> dict[str, str]:
     """Read startup fields, then drop their environment copies (best effort).
 

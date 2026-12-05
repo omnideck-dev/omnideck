@@ -23,6 +23,8 @@ from tests.integration.integrations.fixtures._catalog import make_fake_email_cat
 from tests.integration.integrations.fixtures.fake_email import FakeEmail
 from tests.local_supervisor import LocalSupervisor
 
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
+
 
 def _test_catalog(fake: FakeEmail) -> dict[str, CatalogEntry]:
     return make_fake_email_catalog(fake)

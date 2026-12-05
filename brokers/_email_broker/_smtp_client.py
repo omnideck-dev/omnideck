@@ -23,6 +23,7 @@ import contextlib
 import logging
 import smtplib
 import socket
+import ssl
 from collections.abc import Sequence
 from email.message import EmailMessage
 from email.utils import make_msgid
@@ -45,8 +46,6 @@ class SmtpClient:
         port: int,
         user: str,
         password: str,
-        *,
-        starttls: bool = True,
     ) -> None:
         self._host = host
         self._port = port
@@ -54,7 +53,6 @@ class SmtpClient:
         # Same hygiene rationale as ImapClient: held for the broker's lifetime
         # so we can reconnect transparently after an idle timeout.
         self._password = password
-        self._starttls = starttls
 
         self._lock = asyncio.Lock()
         self._smtp: smtplib.SMTP | None = None
@@ -101,9 +99,8 @@ class SmtpClient:
         conn = smtplib.SMTP(self._host, self._port, timeout=120)
         try:
             conn.ehlo()
-            if self._starttls:
-                conn.starttls()
-                conn.ehlo()
+            conn.starttls(context=ssl.create_default_context())
+            conn.ehlo()
             conn.login(self._user, self._password)
             if self._closed:
                 raise RuntimeError("SMTP client retired")
