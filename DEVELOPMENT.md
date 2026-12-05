@@ -110,16 +110,6 @@ by TypeScript.
 - CSS Modules (`*.module.css`)
 - Function components with hooks
 
-## Conventions
-
-See `CLAUDE.md` for the full coding conventions. Key points:
-
-- Python 3.12, `uv` for deps
-- `logger.info("message %s", var)` — no f-strings in logging
-- `__init__.py` is a facade — pure re-exports, no code
-- Eager imports by default; lazy only for heavy optional deps (playwright, torch)
-- Circular imports are a design bug — fix the graph, don't patch around it
-
 ## Container Build
 
 ```sh
