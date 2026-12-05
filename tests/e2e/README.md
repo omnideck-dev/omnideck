@@ -1,7 +1,7 @@
 # Agent execution E2E
 
 Run against a disposable application container with the real server, agent
-runner, SDK loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
+runner, agent core loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
 inside that container to select the existing in-process `FakeProvider`.
 
 ```sh
@@ -21,7 +21,7 @@ directory. Keep manual state outside test output trees entirely.
 - Drive model behavior with `tests.e2e._protocol`: `say`, `bash`, `write_file`,
   `send_file`, `spawn`, `parallel`, and the provider failure/streaming controls.
 - Use `model_script` when a model response needs thinking/content before its
-  tool requests. Each step uses SDK `ChatMessage` fields. Non-final steps must
+  tool requests. Each step uses `ChatMessage` fields. Non-final steps must
   call tools so execution continues. Use it as a complete response sequence;
   it can also be the body of a `spawn` directive.
 - Let actual execution produce tool results and all application events.
@@ -54,27 +54,9 @@ These tests verify execution and UI behavior, not live model answer quality.
 
 `pages/tool_selection.py` models the shared Add picker and selected rows used by
 both editors. Use visible roles and labels for actions, and the selected-row ID
-for saved identity. Do not restore the removed category tab or pill selectors.
-
-Coverage includes:
-
-- `profiles/test_simple_editor.py`: save/discard, reload, model settings,
-  browser/autonomy controls, and phone/desktop layouts.
-- `profiles/test_expandable_selection_rows.py`: shared row alignment, keyboard
-  disclosure, independent removal, and tool-label overflow.
-- `settings/test_selection_navigation.py`: direct and skill selections,
-  searchable picker, exact-account navigation, approval refresh, and draft
-  preservation when leaving the skill editor.
-- `settings/test_selection_recovery.py`: failed-save retry, catalog outage
-  without selection loss, exports excluding local connection authority, and
-  integration deletion cleaning saved assignments without stale drafts restoring them.
+for saved identity.
 
 Selection tests use real application APIs and the local test integration broker.
 Failure tests intercept only the request being failed; retries and persistence
 still use the real server. The MCP sign-in tests in `settings/test_mcp_integration.py`
 use a local OAuth/MCP service in place of the external provider.
-
-Run the entire app suite with `just e2e`; a focused editor pass is not a substitute
-for it. Run `just check` after the disposable container has been cleaned up if
-its temporary vault is inside the checkout: that vault is deliberately not
-readable by the host type checker.
