@@ -10,15 +10,11 @@ from functools import wraps
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from agents import AgentProfile
-from agent_runtime import AgentRunRequest, RunConflictError
-from goals import (
-    Goal, GoalAnswerSubmission, GoalConflictError, GoalNotFoundError, GoalStateError, GoalStep, answer_message,
-)
+from agent_runtime import AgentRunRequest
+from goals import GoalAnswerSubmission, GoalConflictError, GoalNotFoundError, GoalStateError, GoalStep, answer_message
 from server._agent_run_routes import send_and_reply
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._goals import GOAL_STORE_KEY
-from server._stores import CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
+from server._goals import GOAL_CONTROLS_KEY, GOAL_STORE_KEY
+from server._stores import CONVERSATION_FILES_KEY, SETTINGS_KEY
 
 
 class GoalAssignment(BaseModel):
@@ -69,23 +65,6 @@ class GoalAnswers(GoalAnswerSubmission):
 
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
-
-
-def _user_plan(saved: list[GoalStep], edited: list[GoalStep]) -> list[GoalStep]:
-    """Keep step progress as the agent saved it; the user edits only the steps' text."""
-    progress = {step.id: step.status for step in saved}
-    return [step.model_copy(update={"status": progress.get(step.id, "pending")}) for step in edited]
-
-
-def _usable_profile(request: web.Request, profile_id: str | None) -> AgentProfile | None:
-    profiles = request.app[PROFILES_KEY]
-    if profile_id:
-        profile = profiles.get(profile_id)
-    else:
-        profile = profiles.default(request.app[SETTINGS_KEY].load()["default_agent"])
-    if profile is None or not profile.enabled or not profile.model or not profile.provider:
-        return None
-    return profile
 
 
 def _saved_profile(request: web.Request, conversation_id: str) -> str | None:
@@ -171,15 +150,7 @@ async def assign_goal_handler(request: web.Request) -> web.Response:
     """Assign a goal and queue its first turn in this conversation."""
     conversation_id = _conversation_id(request)
     payload = GoalAssignment.model_validate_json(await _body(request))
-    store = request.app[GOAL_STORE_KEY]
-    if store.current(conversation_id) is not None:
-        raise GoalConflictError("This conversation already has an unfinished goal")
-    profile = _usable_profile(request, payload.profile_id or _saved_profile(request, conversation_id))
-    if profile is None:
-        return web.json_response({"error": "Choose an enabled agent with a configured model."}, status=400)
-    Goal(conversation_id=conversation_id, objective=payload.objective)
-    request.app[CONVERSATION_FILES_KEY].ensure_conversation(conversation_id, title=payload.objective.strip(), profile_id=profile.id)
-    store.create(conversation_id, payload.objective)
+    request.app[GOAL_CONTROLS_KEY].assign(conversation_id, payload.objective, payload.profile_id)
     return _snapshot(request, conversation_id, status=201)
 
 
@@ -188,15 +159,11 @@ async def edit_goal_handler(request: web.Request) -> web.Response:
     """Revise a goal without overwriting concurrent changes."""
     conversation_id = _conversation_id(request)
     payload = GoalEdit.model_validate_json(await _body(request))
-    store = request.app[GOAL_STORE_KEY]
-    goal = store.current(conversation_id)
-    if goal is None:
-        raise GoalNotFoundError("No unfinished goal in this conversation.")
     fields = payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
-    store.update(
-        goal.id, payload.expected_revision, actor="user",
+    request.app[GOAL_CONTROLS_KEY].edit(
+        conversation_id, payload.expected_revision,
         objective=payload.objective if "objective" in fields else None,
-        plan=_user_plan(goal.plan, payload.plan) if "plan" in fields else None,
+        plan=payload.plan if "plan" in fields else None,
     )
     return _snapshot(request, conversation_id)
 
@@ -207,38 +174,15 @@ async def control_goal_handler(request: web.Request) -> web.Response:
     conversation_id = _conversation_id(request)
     action = request.match_info["action"]
     payload = GoalControl.model_validate_json((await _body(request)) or "{}")
-    store = request.app[GOAL_STORE_KEY]
-    goal = store.current(conversation_id)
-    if goal is None:
-        if store.latest(conversation_id) is not None:
-            raise GoalStateError("This goal has ended. Reopen it first.")
-        raise GoalNotFoundError("No unfinished goal in this conversation.")
-    if payload.goal_id is not None and payload.goal_id != goal.id:
-        raise GoalConflictError("This chat has a different goal. Refresh before changing it.")
-    handle = request.app[AGENT_RUNTIME_KEY].active_for_conversation(conversation_id)
-    profile = None
-    if action in ("resume", "run"):
-        profile = _usable_profile(request, payload.profile_id or _saved_profile(request, conversation_id))
-        if profile is None:
-            return web.json_response(
-                {"error": "This chat's agent was deleted or turned off. Choose another agent in the chat."}, status=400,
-            )
+    controls = request.app[GOAL_CONTROLS_KEY]
     if action == "resume":
-        store.resume(goal.id)
+        controls.resume(conversation_id, payload.goal_id, payload.profile_id)
     elif action == "run":
-        if handle is not None:
-            raise GoalStateError("Wait for the current response to finish before running the goal.")
-        store.run(goal.id)
+        controls.run(conversation_id, payload.goal_id, payload.profile_id)
     elif action == "pause":
-        store.pause(goal.id)
-        if handle is not None:
-            handle.stop()
+        controls.pause(conversation_id, payload.goal_id)
     else:
-        store.cancel(goal.id)
-        if handle is not None:
-            handle.stop()
-    if profile is not None:
-        request.app[CONVERSATION_FILES_KEY].save_conversation_profile(conversation_id, profile.id)
+        controls.cancel(conversation_id, payload.goal_id)
     return _snapshot(request, conversation_id)
 
 
@@ -247,24 +191,7 @@ async def reopen_goal_handler(request: web.Request) -> web.Response:
     """Reopen the chat's ended goal and send what still needs doing as the user's message."""
     conversation_id = _conversation_id(request)
     payload = GoalReopen.model_validate_json(await _body(request))
-    store = request.app[GOAL_STORE_KEY]
-    runtime = request.app[AGENT_RUNTIME_KEY]
-    goal = store.latest(conversation_id)
-    if goal is None or not goal.ended:
-        raise GoalStateError("This chat has no ended goal to reopen.")
-    if payload.goal_id is not None and payload.goal_id != goal.id:
-        raise GoalConflictError("This chat has a newer goal. Refresh before reopening.")
-    if runtime.active_for_conversation(conversation_id) is not None:
-        raise GoalStateError("Wait for the current response to finish before reopening.")
-    profile_id = payload.profile_id or _saved_profile(request, conversation_id)
-    runtime.resolve_profile(profile_id)
-    store.reopen(goal.id)
-    try:
-        await runtime.start(AgentRunRequest(
-            conversation_id=conversation_id, message=payload.text, attachments=None, profile_id=profile_id,
-        ))
-    except RunConflictError:
-        raise GoalStateError("Another message is already being processed for this conversation.") from None
+    await request.app[GOAL_CONTROLS_KEY].reopen(conversation_id, payload.goal_id, payload.text, payload.profile_id)
     return _snapshot(request, conversation_id)
 
 

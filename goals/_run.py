@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from agent_runtime import AgentRunRequest, AgentRuntime, ExecutionResult, RunAdditions, RunView
+from agent_runtime import AgentRunRequest, ExecutionResult, RunAdditions, RunView
 from events import AgentEvent, StopRequestedError
 
 from ._events import GoalEventPayload, GoalTransitionData, GoalWakeupData
@@ -156,14 +156,3 @@ class GoalRunExtension:
             return []
         divider = outcome_divider(goal.id, owned.before, goal.next)
         return [divider] if divider is not None else []
-
-
-def stop_goal_runs(store: GoalStore, runtime: AgentRuntime) -> None:
-    """Stop every goal run and goal chat turn, leaving every goal as it was.
-
-    A stopped wake run keeps its wake and runs again, marked interrupted.
-    """
-    for goal in store.recover_claims():
-        handle = runtime.active_for_conversation(goal.conversation_id)
-        if handle is not None:
-            handle.stop()
