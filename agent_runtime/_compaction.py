@@ -8,7 +8,7 @@ from datetime import datetime
 
 from rich.console import Console
 
-from llm import ProviderError, accepted_options
+from providers import ProviderError, accepted_options
 from rich.panel import Panel
 from rich.text import Text
 

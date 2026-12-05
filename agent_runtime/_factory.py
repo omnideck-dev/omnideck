@@ -11,8 +11,8 @@ from typing import Any
 from agents import AgentProfile, get_agent_profile
 from agent_core.agent import Agent
 from agent_core.agent_capabilities import AgentCapabilities
-from llm import ModelClient, accepted_options, find_model
-from provider_catalog import get_client
+from providers import ProviderClient, accepted_options, find_model
+from providers.catalog import get_client
 from integrations.connection_cache import ConnectionSnapshot
 from skills._tool_categories import ToolCategory, tool_categories
 from tools.memory import load_memory
@@ -26,7 +26,7 @@ class PreparedAgent:
     profile: AgentProfile
     agent: Agent
     capabilities: AgentCapabilities
-    client: ModelClient
+    client: ProviderClient
     system_prompt: str
 
 
@@ -176,7 +176,7 @@ class AgentFactory:
         )
 
     @staticmethod
-    async def resolve_runtime_metadata(agent: Agent, client: ModelClient) -> Agent:
+    async def resolve_runtime_metadata(agent: Agent, client: ProviderClient) -> Agent:
         """Apply live model capabilities to one execution without persisting them.
 
         Profiles retain user choices, while fixed cloud context capacity and

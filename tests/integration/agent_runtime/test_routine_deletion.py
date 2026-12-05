@@ -8,7 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from agent_core.turn import get_execution_context
 from conversations import archive_conversation, load_events_jsonl
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
 from scheduling import Scheduler
 from tasks import RoutineService, TaskExecutor, RoutineWorkSource

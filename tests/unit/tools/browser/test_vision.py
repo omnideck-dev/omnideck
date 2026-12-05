@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from llm import ProviderError
+from providers import ProviderError
 from browser.core.document import Document
 from browser.core.rendering import RenderedDocument
 from tools.browser import BrowserToolError

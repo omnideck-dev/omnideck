@@ -16,7 +16,7 @@ from agent_core.control import ExecutionControl
 from agent_core.events import (
     AgentEvent, FileOutputPayload, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload, TurnEndPayload,
 )
-from llm import TokenUsage
+from providers import TokenUsage
 from agent_core.turn import ExecutionContext, ExecutionResult, get_execution_context
 
 from ._extensions import RunAdditions

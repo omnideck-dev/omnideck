@@ -7,7 +7,7 @@ import pytest
 
 from agent_runtime import AgentRunRequest
 from conversations import load_events_jsonl, load_loaded_skills, list_conversations
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from agent_core.turn._models import _current_execution
 from tasks import TaskExecutor
 from tools.memory import remember

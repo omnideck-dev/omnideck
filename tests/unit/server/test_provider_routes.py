@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from llm import ModelInfo
+from providers import ModelInfo
 from server._provider_routes import (
     _brokered_provider_connections,
     _sanitize,
@@ -166,10 +166,10 @@ async def test_add_aperture_normalizes_and_stores_a_direct_provider() -> None:
         "base_url": "ai.example.ts.net/ui/chat",
     })
     provider = MagicMock()
-    provider.list_models = AsyncMock(return_value=[ModelInfo(name="bedrock/claude")])
+    provider.list_models = AsyncMock(return_value=[ModelInfo(name="bedrock/claude", request_format="anthropic_messages")])
 
     with (
-        patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": True}),
+        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": True}),
         patch("server._provider_routes.load_settings", return_value={"direct_providers": {}}),
         patch("server._provider_routes.save_settings") as save_settings,
         patch("server._provider_routes.get_client", return_value=provider),
@@ -195,7 +195,7 @@ async def test_add_aperture_rejects_api_keys() -> None:
         "api_key": "not-needed",
     })
 
-    with patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": True}):
+    with patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": True}):
         response = await handle_add_provider(request)
 
     assert response.status == 400
@@ -211,7 +211,7 @@ async def test_add_aperture_is_refused_until_the_experiment_is_on() -> None:
     })
 
     with (
-        patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
+        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
         patch("server._provider_routes.save_settings") as save_settings,
     ):
         response = await handle_add_provider(request)
@@ -228,7 +228,7 @@ async def test_update_aperture_is_refused_until_the_experiment_is_on() -> None:
     request.json = AsyncMock(return_value={"base_url": "http://ai.example.ts.net"})
 
     with (
-        patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
+        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
         patch("server._provider_routes.save_settings") as save_settings,
     ):
         response = await handle_update_provider(request)
@@ -250,7 +250,7 @@ async def test_provider_list_shows_aperture_only_when_the_experiment_is_on(
     }
 
     with (
-        patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}),
+        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}),
         patch("server._provider_routes.load_settings", return_value=settings),
         patch("server._provider_routes._brokered_provider_connections", new=AsyncMock(return_value=[])),
     ):
@@ -262,7 +262,7 @@ async def test_provider_list_shows_aperture_only_when_the_experiment_is_on(
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True])
 async def test_catalog_lists_connectable_providers_in_display_order(enabled: bool) -> None:
-    with patch("provider_catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}):
+    with patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}):
         response = await handle_provider_catalog(MagicMock())
 
     providers = json.loads(response.body)["providers"]

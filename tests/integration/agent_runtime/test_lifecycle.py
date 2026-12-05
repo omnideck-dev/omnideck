@@ -8,7 +8,7 @@ from aiohttp import web
 
 from conversations import load_events_jsonl
 from agent_core.events import get_current_agent_id
-from llm import ChatDelta, ProviderError
+from providers import ChatDelta, ProviderError
 from agent_core.turn import get_conversation_id
 from goals import GoalStore
 from server._agent_run_routes import register_agent_run_routes

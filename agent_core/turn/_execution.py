@@ -21,7 +21,7 @@ from agent_core.events import (
     ToolResultPayload,
     publish_event,
 )
-from llm import ChatDelta, ChatResponse, ModelClient, ModelInfo, ProviderError, TokenUsage, ToolCall
+from providers import ChatDelta, ChatResponse, ProviderClient, ModelInfo, ProviderError, TokenUsage, ToolCall
 from agent_core.agent_capabilities import AgentCapabilities
 from agent_core.tools import _execute_tool_call
 
@@ -80,7 +80,7 @@ def _persist_partial(
 
 
 async def _stream_chat_with_retries(
-    client: ModelClient,
+    client: ProviderClient,
     *,
     model: str,
     messages: list[dict[str, Any]],
@@ -223,7 +223,7 @@ class AgentExecutor:
         history: ConversationHistory,
         agent: Agent,
         capabilities: AgentCapabilities,
-        client: ModelClient,
+        client: ProviderClient,
         context: ExecutionContext,
         hooks: Sequence[Hook] | None = None,
         max_parallel_tools: int = 1,
@@ -251,7 +251,7 @@ class _AgentRun:
         history: ConversationHistory,
         agent: Agent,
         capabilities: AgentCapabilities,
-        client: ModelClient,
+        client: ProviderClient,
         phases: _HookPhases,
         max_parallel_tools: int,
     ) -> None:

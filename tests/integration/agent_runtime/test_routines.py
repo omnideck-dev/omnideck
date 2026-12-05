@@ -7,7 +7,7 @@ import pytest
 
 from conversations import load_events_jsonl
 from agent_core.events import AgentEvent, FileOutputPayload, publish_event
-from llm import ProviderError
+from providers import ProviderError
 from scheduling import Scheduler
 from tasks import TaskExecutor, RoutineWorkSource
 from tasks._file_store import FileTaskStore

@@ -13,7 +13,7 @@ from agent_core.turn._models import _current_execution
 from agent_core.context import ConversationHistory
 from agent_core.events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
 from agent_core.hooks import LoadedSkillHook, NudgeHook
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from agent_core.skills._registry import Skill
 from tests.e2e._protocol import call_tool, say
 

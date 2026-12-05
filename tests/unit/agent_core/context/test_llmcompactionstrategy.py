@@ -18,7 +18,7 @@ from agent_runtime._compaction import (
     _serialize_messages,
 )
 from agent_core.events import CompactionPayload
-from llm import ModelInfo, ProviderError
+from providers import ModelInfo, ProviderError
 from utility_models import prepare_utility_call
 
 
@@ -49,7 +49,7 @@ async def test_compaction_chunk_size_uses_discovered_model_context():
     messages = [{"role": "user", "content": "x" * 40_000}]
 
     client = MagicMock(list_models=AsyncMock(return_value=[
-        ModelInfo(name="large-context-model", context_window=100_000),
+        ModelInfo(name="large-context-model", request_format="ollama", context_window=100_000),
     ]))
     with patch.object(strategy, "_call_summarizer", new_callable=AsyncMock) as summarizer, \
          _compaction_model(client):
@@ -78,7 +78,7 @@ async def test_intent_extraction_only_sets_supported_temperature(
         message=MagicMock(content="current intent"),
     ))
     provider.list_models = AsyncMock(return_value=[ModelInfo(
-        name="test-model",
+        name="test-model", request_format="ollama",
         inference_controls=controls,
     )])
 

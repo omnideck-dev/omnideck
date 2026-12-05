@@ -16,7 +16,7 @@ from tests.unit.agent_core._execution_inputs import execution_inputs
 import agent_core.turn._execution as _execution
 from agent_core.agent import Agent
 from agent_core.context import ConversationHistory
-from llm._types import (
+from providers._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
@@ -213,7 +213,7 @@ async def test_simple_text_response() -> None:
 
 
 async def test_model_details_from_the_agent_reach_every_request() -> None:
-    details = ModelInfo(name="test-model", inference_controls=["temperature"])
+    details = ModelInfo(name="test-model", request_format="ollama", inference_controls=["temperature"])
     calls: list[dict[str, Any]] = []
 
     class _Recording(FakeClient):

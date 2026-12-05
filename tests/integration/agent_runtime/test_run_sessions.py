@@ -6,9 +6,9 @@ import pytest
 
 from agent_runtime import AgentRunRequest
 from conversations import load_events_jsonl
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from agent_core.events import AgentEvent, FileOutputPayload, publish_event
-from llm import ChatResponse, TokenUsage
+from providers import ChatResponse, TokenUsage
 from agent_core.turn import get_execution_context
 from tasks import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn

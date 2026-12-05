@@ -3,7 +3,7 @@
 import pytest
 
 from agents import AgentProfile
-from llm import ModelInfo
+from providers import ModelInfo
 from agent_runtime._factory import AgentFactory
 
 
@@ -80,7 +80,7 @@ async def test_runtime_metadata_drives_cloud_context_and_sanitizes_options():
     class _Provider:
         async def list_models(self):
             return [ModelInfo(
-                name=profile.model,
+                name=profile.model, request_format="ollama",
                 context_window=1_050_000,
                 supports_thinking=True,
                 inference_controls=[
@@ -108,7 +108,7 @@ async def test_runtime_metadata_keeps_configured_ollama_context():
     class _Provider:
         async def list_models(self):
             return [ModelInfo(
-                name=profile.model,
+                name=profile.model, request_format="ollama",
                 context_window=128_000,
                 inference_controls=["temperature", "context_window"],
             )]

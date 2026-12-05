@@ -9,7 +9,7 @@ const PRESET_IDS = ['balanced', 'creative', 'precise', 'code'];
 // could break.
 const MODELS = {
     'Claude Opus 5.5, always thinks, no sampling': ['anthropic', {
-        inference_api: 'anthropic_messages',
+        request_format: 'anthropic_messages',
         inference_controls: ['num_predict', 'think', 'reasoning_effort'],
         supports_thinking: true,
         thinking_control: 'reasoning_effort',
@@ -20,7 +20,7 @@ const MODELS = {
         exclusive_controls: [],
     }],
     'Claude Sonnet 4.5, token budget, refuses pairs': ['anthropic', {
-        inference_api: 'anthropic_messages',
+        request_format: 'anthropic_messages',
         inference_controls: ['temperature', 'top_p', 'top_k', 'num_predict', 'think', 'thinking_budget'],
         supports_thinking: true,
         thinking_control: 'thinking_budget',
@@ -30,7 +30,7 @@ const MODELS = {
         exclusive_controls: [['temperature', 'top_p']],
     }],
     'GPT on Responses, no sampling': ['aperture', {
-        inference_api: 'openai_responses',
+        request_format: 'openai_responses',
         inference_controls: ['num_predict', 'think', 'reasoning_effort', 'reasoning_summary'],
         supports_thinking: true,
         thinking_control: 'reasoning_effort',
@@ -40,7 +40,7 @@ const MODELS = {
         exclusive_controls: [],
     }],
     'Chat model on Responses with sampling': ['openai', {
-        inference_api: 'openai_responses',
+        request_format: 'openai_responses',
         inference_controls: ['temperature', 'top_p', 'num_predict', 'think', 'reasoning_effort'],
         supports_thinking: true,
         thinking_control: 'reasoning_effort',
@@ -50,14 +50,14 @@ const MODELS = {
         exclusive_controls: [],
     }],
     'OpenRouter model without thinking': ['openrouter', {
-        inference_api: 'openai_chat',
+        request_format: 'openai_chat',
         inference_controls: ['temperature', 'top_p', 'num_predict'],
         supports_thinking: false,
         thinking_excluded_controls: [],
         exclusive_controls: [],
     }],
     'Ollama model that can think': ['ollama', {
-        inference_api: 'ollama',
+        request_format: 'ollama',
         inference_controls: ['temperature', 'top_p', 'top_k', 'repeat_penalty', 'num_predict', 'think', 'reasoning_effort'],
         supports_thinking: true,
         thinking_control: 'reasoning_effort',
@@ -67,7 +67,7 @@ const MODELS = {
         exclusive_controls: [],
     }],
     'Ollama GPT-OSS, always thinks': ['ollama', {
-        inference_api: 'ollama',
+        request_format: 'ollama',
         inference_controls: ['temperature', 'top_p', 'top_k', 'num_predict', 'think', 'reasoning_effort'],
         supports_thinking: true,
         thinking_control: 'reasoning_effort',

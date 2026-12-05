@@ -8,7 +8,7 @@ import logging
 from aiohttp import web
 from pydantic import ValidationError
 
-from provider_catalog import reset_client
+from providers.catalog import reset_client
 from server._goals import disable_goals, enable_goals
 from utility_models import OUTPUT_CAPS
 from settings import SettingsUpdate, load_settings, save_settings

@@ -24,9 +24,9 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from brokering.supervisor_client import SupervisorError
-from llm import ProviderError
-from provider_catalog import (
-    PROVIDERS,
+from providers import ProviderError
+from providers.catalog import (
+    ProviderCatalog,
     available_providers,
     get_client,
     normalize_base_url,
@@ -64,7 +64,7 @@ def _sanitize(msg: str) -> str:
 
 
 def _label(name: str) -> str:
-    entry = PROVIDERS.get(name)
+    entry = ProviderCatalog.get(name)
     return entry.label if entry else name
 
 
@@ -82,7 +82,7 @@ def _turned_off_error(name: str) -> web.Response:
 
 
 def _takes_no_key(name: str) -> bool:
-    return PROVIDERS[name].api_key == "none"
+    return ProviderCatalog[name].api_key == "none"
 
 
 def _keyless_error(name: str) -> web.Response:
@@ -197,10 +197,10 @@ async def handle_add_provider(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     name = spec.name
-    if name not in PROVIDERS:
+    if name not in ProviderCatalog:
         return web.json_response(
             {"error": f"Unknown provider: {name!r}. "
-                     f"Choose one of: {sorted(PROVIDERS)}"},
+                     f"Choose one of: {sorted(ProviderCatalog)}"},
             status=400,
         )
 
@@ -304,7 +304,7 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
     configured provider.
     """
     name = request.match_info["name"]
-    if name not in PROVIDERS:
+    if name not in ProviderCatalog:
         return web.json_response({"error": f"Unknown provider: {name!r}"}, status=400)
 
     settings = load_settings()
@@ -364,7 +364,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
     probe is run; the response shape matches ``POST /api/providers``.
     """
     name = request.match_info["name"]
-    if name not in PROVIDERS:
+    if name not in ProviderCatalog:
         return web.json_response({"error": f"Unknown provider: {name!r}"}, status=400)
     if not provider_available(name):
         return _turned_off_error(name)

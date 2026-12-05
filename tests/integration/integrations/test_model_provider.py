@@ -8,8 +8,8 @@ from aiohttp.test_utils import TestServer
 from brokering import supervisor_client
 from brokering.brokers.llm_proxy.catalog import ModelProviderCatalogEntry
 from brokering.drivers import BrokerDriver
-from llm._types import ChatDelta, ChatResponse
-from llm.clients._openai_chat import OpenAIChatClient
+from providers import ChatDelta, ChatResponse, ProviderClient
+from providers.apis import ChatCompletionsApi
 
 
 async def test_model_requests_use_replaced_credentials_without_tool_grants(integration_app):
@@ -78,7 +78,8 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                     "auth_blob": {"api_key": "old-local-key"},
                 },
             )
-            provider = OpenAIChatClient(proxy_socket=added["socket"])
+            api = ChatCompletionsApi(proxy_socket=added["socket"])
+            provider = ProviderClient(api, {"openai_chat": api})
             proc = h.supervisor._registry.get(entry.slug).broker.proc
             messages = [{"role": "user", "content": "Hello"}]
             try:
@@ -103,4 +104,4 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                 assert [record["id"] for record in providers] == [entry.slug]
                 assert not providers[0].get("operation_grants")
             finally:
-                await provider._client.close()
+                await api._client.close()

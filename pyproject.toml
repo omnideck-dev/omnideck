@@ -144,8 +144,7 @@ include = [
     "integrations*",
     "agent_runtime*",
     "agent_core*",
-    "llm*",
-    "provider_catalog*",
+    "providers*",
     "utility_models*",
     "skills*",
     "agents*",
@@ -169,5 +168,5 @@ exclude = [
 
 [tool.setuptools.package-data]
 "agent_core.skills" = ["default_skills/*.json"]
-"llm" = ["model_metadata.json"]
+"providers" = ["model_metadata.json"]
 "tools.browser" = ["capability.json"]

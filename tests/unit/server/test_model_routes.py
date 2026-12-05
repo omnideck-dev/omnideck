@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from llm._types import ModelInfo, ProviderError
+from providers._types import ModelInfo, ProviderError
 from server._model_routes import handle_list_models, handle_refresh_models
 
 
@@ -44,10 +44,10 @@ class TestHandleListModels:
                 name="gpt-4",
                 supports_images=True,
                 capabilities=["vision"],
-                inference_api="openai_responses",
+                request_format="openai_responses",
                 inference_controls=["temperature", "top_p"],
             ),
-            ModelInfo(name="gpt-3.5"),
+            ModelInfo(name="gpt-3.5", request_format="openai_responses"),
         ]
         with patch("server._model_routes.get_client") as mock_get:
             mock_provider = AsyncMock()
@@ -59,7 +59,7 @@ class TestHandleListModels:
         assert resp.status == 200
         body = json.loads(resp.body)
         assert [m["name"] for m in body["models"]] == ["gpt-4", "gpt-3.5"]
-        assert body["models"][0]["inference_api"] == "openai_responses"
+        assert body["models"][0]["request_format"] == "openai_responses"
         assert body["models"][0]["inference_controls"] == ["temperature", "top_p"]
 
     async def test_provider_error_message_is_sanitized(self):

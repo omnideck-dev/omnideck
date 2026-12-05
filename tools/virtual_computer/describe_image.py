@@ -65,7 +65,7 @@ async def describe_image(
 
     encoded = base64.b64encode(raw).decode("ascii")
 
-    from llm import ProviderError
+    from providers import ProviderError
     from utility_models import vision_generate
 
     try:

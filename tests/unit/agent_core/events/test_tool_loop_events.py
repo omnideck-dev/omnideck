@@ -24,7 +24,7 @@ from agent_core.events import (
     set_current_conversation,
 )
 from agent_core.agent_capabilities import AgentCapabilities
-from llm._types import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from providers._types import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from agent_core.turn import AgentExecutor
 from agent_core.agent import Agent
 

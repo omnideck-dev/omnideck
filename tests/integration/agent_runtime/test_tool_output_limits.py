@@ -8,7 +8,7 @@ import re
 import pytest
 
 from conversations import load_events_jsonl
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from tests.e2e._protocol import call_tool, say, spawn
 from tools.virtual_computer import grep, read_file
 

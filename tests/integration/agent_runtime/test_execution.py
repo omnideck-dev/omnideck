@@ -13,7 +13,7 @@ from conversations import (
     load_loaded_skills, load_terminal,
 )
 from agent_core.events import AgentEvent, BrowserScreenshotPayload, FileOutputPayload, TerminalOutputPayload, publish_event
-from llm import ProviderError
+from providers import ProviderError
 from tasks import TaskExecutor
 
 from ._support import assert_lifecycle, call, payloads, reply

@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from llm import ModelClient, ModelInfo, accepted_options, find_model, with_output_cap
-from provider_catalog import get_client
+from providers import ProviderClient, ModelInfo, accepted_options, find_model, with_output_cap
+from providers.catalog import get_client
 from settings import load_settings
 
 UtilityModel = Literal["vision", "compaction", "title"]
@@ -40,7 +40,7 @@ OUTPUT_CAPS: dict[UtilityModel, int] = {name: spec.output_cap for name, spec in 
 class UtilityCall(NamedTuple):
     """Everything one utility-model request needs."""
 
-    client: ModelClient
+    client: ProviderClient
     model: str
     options: dict[str, Any]
     think: bool

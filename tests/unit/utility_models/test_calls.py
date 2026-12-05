@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from llm import ModelInfo
+from providers import ModelInfo
 from utility_models import configured_model, prepare_utility_call
 
 
@@ -27,7 +27,7 @@ async def _prepare(utility: str, settings: dict[str, Any], client: AsyncMock, **
 @pytest.mark.unit
 async def test_vision_uses_native_sampling_and_model_bounded_cap():
     client = _client(ModelInfo(
-        name="openai.gpt-5.6-luna",
+        name="openai.gpt-5.6-luna", request_format="openai_responses",
         max_output_tokens=128_000,
         inference_controls=["temperature", "top_p", "num_predict"],
     ))
@@ -47,7 +47,7 @@ async def test_vision_uses_native_sampling_and_model_bounded_cap():
 
 @pytest.mark.unit
 async def test_cap_never_exceeds_selected_model_output_limit():
-    client = _client(ModelInfo(name="tiny", max_output_tokens=32, inference_controls=["num_predict"]))
+    client = _client(ModelInfo(name="tiny", request_format="ollama", max_output_tokens=32, inference_controls=["num_predict"]))
 
     call, _ = await _prepare("title", {"title_provider": "ollama", "title_model": "tiny"}, client)
 
@@ -58,7 +58,7 @@ async def test_cap_never_exceeds_selected_model_output_limit():
 @pytest.mark.unit
 async def test_explicit_compatible_override_is_preserved():
     client = _client(ModelInfo(
-        name="claude",
+        name="claude", request_format="anthropic_messages",
         max_output_tokens=16_384,
         inference_controls=["temperature", "top_k", "top_p", "num_predict"],
     ))
@@ -75,7 +75,7 @@ async def test_explicit_compatible_override_is_preserved():
 
 @pytest.mark.unit
 async def test_explicit_output_override_is_bounded_by_model_limit():
-    client = _client(ModelInfo(name="small-output-model", max_output_tokens=1024, inference_controls=["num_predict"]))
+    client = _client(ModelInfo(name="small-output-model", request_format="ollama", max_output_tokens=1024, inference_controls=["num_predict"]))
 
     call, _ = await _prepare("compaction", {
         "compaction_provider": "ollama",
@@ -90,7 +90,7 @@ async def test_explicit_output_override_is_bounded_by_model_limit():
 @pytest.mark.unit
 async def test_thinking_drops_values_the_model_refuses_while_thinking():
     client = _client(ModelInfo(
-        name="claude-sonnet-4-5",
+        name="claude-sonnet-4-5", request_format="anthropic_messages",
         supports_thinking=True,
         inference_controls=["temperature", "top_k", "top_p", "num_predict", "think"],
         thinking_excluded_controls=["temperature", "top_k"],
@@ -111,8 +111,8 @@ async def test_thinking_drops_values_the_model_refuses_while_thinking():
 @pytest.mark.unit
 async def test_thinking_follows_what_the_model_supports():
     client = _client(
-        ModelInfo(name="no-thinking"),
-        ModelInfo(name="always-thinks", supports_thinking=True, thinking_required=True),
+        ModelInfo(name="no-thinking", request_format="ollama"),
+        ModelInfo(name="always-thinks", request_format="ollama", supports_thinking=True, thinking_required=True),
     )
 
     vision, _ = await _prepare("vision", {
@@ -141,7 +141,7 @@ async def test_unknown_model_keeps_the_settings_and_the_cap():
 
 @pytest.mark.unit
 async def test_titles_ignore_option_settings_they_do_not_have():
-    client = _client(ModelInfo(name="m", inference_controls=["temperature", "num_predict"]))
+    client = _client(ModelInfo(name="m", request_format="ollama", inference_controls=["temperature", "num_predict"]))
 
     call, _ = await _prepare("title", {
         "title_provider": "ollama", "title_model": "m", "title_options": {"temperature": 1.5},
@@ -153,7 +153,7 @@ async def test_titles_ignore_option_settings_they_do_not_have():
 
 @pytest.mark.unit
 async def test_a_model_override_replaces_the_configured_model():
-    client = _client(ModelInfo(name="other", inference_controls=["num_predict"]))
+    client = _client(ModelInfo(name="other", request_format="ollama", inference_controls=["num_predict"]))
 
     call, _ = await _prepare(
         "compaction", {"compaction_provider": "ollama", "compaction_model": "configured"}, client, model="other",

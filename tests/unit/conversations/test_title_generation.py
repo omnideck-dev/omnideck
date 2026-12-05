@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from llm import ChatMessage, ChatResponse, ModelInfo
+from providers import ChatMessage, ChatResponse, ModelInfo
 from conversations._title_generation import generate_conversation_title
 
 
@@ -11,7 +11,7 @@ from conversations._title_generation import generate_conversation_title
 async def test_title_generation_uses_native_sampling_with_small_output_cap():
     client = MagicMock()
     client.list_models = AsyncMock(return_value=[ModelInfo(
-        name="openai.gpt-5.6-luna",
+        name="openai.gpt-5.6-luna", request_format="openai_responses",
         max_output_tokens=128_000,
         inference_controls=["temperature", "top_p", "num_predict"],
     )])

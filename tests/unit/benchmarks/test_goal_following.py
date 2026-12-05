@@ -140,12 +140,7 @@ def last_tool(request):
 async def test_scheduled_goal_comes_back_to_the_step_in_progress_and_its_notes(tmp_path, monkeypatch):
     provider = ScriptedClient()
 
-    class Entry:
-        @staticmethod
-        def client(base_url):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.connect', lambda *_, **__: provider)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     step = 'Inspect the delivery report and confirm delivery'
     notes = f'Sent to the library. Receipt {receipt}. The report is ready tomorrow at 9 AM.'

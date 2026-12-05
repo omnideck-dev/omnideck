@@ -211,7 +211,7 @@ async def describe_screen() -> str:
     Returns:
         Text description of the desktop from the vision model.
     """
-    from llm import ProviderError
+    from providers import ProviderError
     from utility_models import vision_generate
     from settings import load_settings
 

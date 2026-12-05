@@ -11,7 +11,7 @@ import pytest
 
 from agent_core.context import APP_TEXT_PREFIX
 from agent_core.context._view import build_llm_view
-from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from providers import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 from agent_core.turn import ExecutionResult
 from agent_runtime import AgentRunRequest, AgentRuntime
 from agent_runtime import _factory as factory_module

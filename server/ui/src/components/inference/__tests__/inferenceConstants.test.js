@@ -13,7 +13,7 @@ describe('resolveInferenceCapabilities', () => {
         const capabilities = resolveInferenceCapabilities('aperture', {
             name: 'gpt-5.6-luna',
             wire_api: 'Responses',
-            inference_api: 'openai_responses',
+            request_format: 'openai_responses',
             inference_controls: [
                 'num_predict', 'max_iterations', 'compaction_threshold', 'think',
                 'reasoning_effort', 'reasoning_summary',
@@ -42,7 +42,7 @@ describe('resolveInferenceCapabilities', () => {
         const capabilities = resolveInferenceCapabilities('aperture', {
             name: 'claude-sonnet-4-6',
             wire_api: 'Anthropic Messages',
-            inference_api: 'anthropic_messages',
+            request_format: 'anthropic_messages',
             inference_controls: [
                 'context_window', 'num_predict', 'max_iterations', 'compaction_threshold',
                 'think', 'reasoning_effort',
@@ -67,7 +67,7 @@ describe('resolveInferenceCapabilities', () => {
     it('honors an explicit non-thinking model descriptor', () => {
         const capabilities = resolveInferenceCapabilities('aperture', {
             name: 'openai/gpt-4.1',
-            inference_api: 'openai_responses',
+            request_format: 'openai_responses',
             inference_controls: ['temperature', 'top_p', 'num_predict', 'max_iterations'],
             supports_thinking: false,
         });
@@ -88,7 +88,7 @@ describe('resolveInferenceCapabilities', () => {
     it('uses model-provided Ollama thinking levels and required-thinking metadata', () => {
         const capabilities = resolveInferenceCapabilities('ollama', {
             name: 'gpt-oss:20b',
-            inference_api: 'ollama',
+            request_format: 'ollama',
             inference_controls: ['think', 'reasoning_effort'],
             thinking_control: 'reasoning_effort',
             thinking_levels: ['low', 'medium', 'high'],
@@ -102,7 +102,7 @@ describe('resolveInferenceCapabilities', () => {
     it('removes legacy Ollama overrides from an Aperture Responses model', () => {
         const capabilities = resolveInferenceCapabilities('aperture', {
             name: 'openai.gpt-5.6-luna',
-            inference_api: 'openai_responses',
+            request_format: 'openai_responses',
             inference_controls: ['temperature', 'top_p', 'num_predict'],
         });
 
@@ -120,7 +120,7 @@ describe('resolveInferenceCapabilities', () => {
     it('clears hidden model-specific profile values when switching to cloud', () => {
         const modelInfo = {
             name: 'gpt-5.6-luna',
-            inference_api: 'openai_responses',
+            request_format: 'openai_responses',
             inference_controls: [
                 'temperature', 'top_p', 'num_predict',
                 'max_iterations', 'compaction_threshold', 'think', 'reasoning_effort',
@@ -161,7 +161,7 @@ describe('resolveInferenceCapabilities', () => {
 describe('values the model refuses', () => {
     const olderClaude = resolveInferenceCapabilities('anthropic', {
         name: 'claude-sonnet-4-5',
-        inference_api: 'anthropic_messages',
+        request_format: 'anthropic_messages',
         inference_controls: ['temperature', 'top_p', 'top_k', 'think', 'thinking_budget'],
         supports_thinking: true,
         thinking_control: 'thinking_budget',
@@ -177,7 +177,7 @@ describe('values the model refuses', () => {
 
     it('takes refusal rules only from the model details', () => {
         const capabilities = resolveInferenceCapabilities('openai', {
-            inference_api: 'openai_responses',
+            request_format: 'openai_responses',
             inference_controls: ['temperature', 'top_p', 'think', 'reasoning_effort'],
         });
 

@@ -10,10 +10,15 @@ APPLICATION_MODULES = {
     p.stem if p.is_file() else p.name
     for p in ROOT.iterdir()
     if (p.is_file() and p.suffix == ".py") or (p.is_dir() and (p / "__init__.py").exists())
-# Tool schemas and the model client library are reusable leaf dependencies,
+# Tool schemas and the provider library are reusable leaf dependencies,
 # not application packages. Their own boundary tests block every consumer,
-# including the agent core.
-} - {"agent_core", "llm", "tool_schemas"}
+# including the agent core. The provider catalog reads app settings, so it
+# counts as an application package.
+} - {"agent_core", "providers", "tool_schemas"} | {"providers.catalog"}
+
+
+def _is_application(module: str) -> bool:
+    return any(module == name or module.startswith(f"{name}.") for name in APPLICATION_MODULES)
 
 
 def test_agent_core_imports_do_not_cross_into_application_packages():
@@ -30,7 +35,7 @@ def test_agent_core_imports_do_not_cross_into_application_packages():
                 if function in ("import_module", "__import__") and isinstance(node.args[0].value, str):
                     modules = [node.args[0].value]
             for module in modules:
-                if module.split(".")[0] in APPLICATION_MODULES:
+                if _is_application(module):
                     violations.append(f"{path.relative_to(ROOT)}:{node.lineno}: {module}")
     assert violations == []
 
@@ -48,14 +53,14 @@ import sys
 blocked = set(sys.argv[1:])
 class ApplicationBlocker(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split(".")[0] in blocked:
+        if any(fullname == name or fullname.startswith(name + ".") for name in blocked):
             raise ImportError("agent core attempted application import: " + fullname)
 sys.meta_path.insert(0, ApplicationBlocker())
 
 import agent_core
 for module in pkgutil.walk_packages(agent_core.__path__, "agent_core."):
     importlib.import_module(module.name)
-from llm import ChatResponse, ChatMessage
+from providers import ChatResponse, ChatMessage
 from agent_core.events import AgentEvent, UserMessagePayload, agent_span, publish_event
 
 class Client:
@@ -83,7 +88,7 @@ asyncio.run(main())
 def test_application_imports_use_public_agent_core_modules():
     violations = []
     for module in APPLICATION_MODULES - {"tests"}:
-        root = ROOT / module
+        root = ROOT / module.replace(".", "/")
         paths = root.rglob("*.py") if root.is_dir() else [root.with_suffix(".py")]
         for path in paths:
             for node in ast.walk(ast.parse(path.read_text())):

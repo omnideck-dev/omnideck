@@ -1,0 +1,134 @@
+"""The client for one connected provider."""
+
+from collections.abc import AsyncGenerator, Callable, Mapping
+from typing import Any, Protocol
+
+from ._model_metadata import build_model_info
+from ._types import ChatDelta, ChatResponse, ModelInfo, ProviderError, RequestFormat
+
+
+class ModelLister(Protocol):
+    """Reports the models a provider offers."""
+
+    async def list_models(self) -> list[ModelInfo]:
+        """Return available models with metadata."""
+        ...
+
+    def invalidate_model_cache(self) -> None:
+        """Clear cached model metadata."""
+        ...
+
+
+class FormatApi(ModelLister, Protocol):
+    """Sends requests in one request format."""
+
+    async def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+        model_info: ModelInfo,
+    ) -> ChatResponse:
+        """Send a chat request and return a normalized response."""
+        ...
+
+    def chat_stream(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+        model_info: ModelInfo,
+    ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
+        """Stream token deltas followed by a final ChatResponse."""
+        ...
+
+
+class ProviderClient:
+    """Talks to one connected provider.
+
+    Each model names its request format. A request goes to the format API for
+    that model's format.
+    """
+
+    def __init__(self, models: ModelLister, apis: Mapping[RequestFormat, FormatApi]) -> None:
+        self._models = models
+        self._apis = dict(apis)
+
+    async def list_models(self) -> list[ModelInfo]:
+        """Return the provider's models, each with its request format."""
+        return await self._models.list_models()
+
+    async def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+        model_info: ModelInfo | None = None,
+    ) -> ChatResponse:
+        """Send a chat request and return a normalized response."""
+        api, info = await self._route(model, model_info)
+        return await api.chat(
+            model=model,
+            messages=messages,
+            tools=tools,
+            options=options,
+            think=think,
+            model_info=info,
+        )
+
+    async def chat_stream(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+        model_info: ModelInfo | None = None,
+    ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
+        """Stream token deltas followed by a final ChatResponse."""
+        api, info = await self._route(model, model_info)
+        async for event in api.chat_stream(
+            model=model,
+            messages=messages,
+            tools=tools,
+            options=options,
+            think=think,
+            model_info=info,
+        ):
+            yield event
+
+    def invalidate_model_cache(self) -> None:
+        """Clear cached model metadata."""
+        self._models.invalidate_model_cache()
+        for api in self._apis.values():
+            if api is not self._models:
+                api.invalidate_model_cache()
+
+    async def _route(self, model: str, model_info: ModelInfo | None) -> tuple[FormatApi, ModelInfo]:
+        info = model_info or await self._model_details(model)
+        api = self._apis.get(info.request_format) if info else None
+        if info is None or api is None:
+            raise ProviderError(
+                f"Model {model!r} is not available through a supported request format on this provider. "
+                "Refresh the model list."
+            )
+        return api, info
+
+    async def _model_details(self, model: str) -> ModelInfo | None:
+        if len(self._apis) == 1:
+            return build_model_info(model, next(iter(self._apis)), {})
+        models = await self._models.list_models()
+        return next((candidate for candidate in models if candidate.name == model), None)
+
+
+__all__ = ["FormatApi", "ModelLister", "ProviderClient"]

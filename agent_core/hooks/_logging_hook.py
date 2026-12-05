@@ -11,7 +11,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from llm import llm_runtime_stats
+from providers import llm_runtime_stats
 
 logger = logging.getLogger(__name__)
 

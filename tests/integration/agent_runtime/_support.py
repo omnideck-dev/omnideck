@@ -12,7 +12,7 @@ from agent_runtime import AgentRuntime, AgentRunRequest
 from agents import AgentProfile
 from agents._agent_profiles import save_agent_profile
 from agent_core.events import AgentEvent, get_current_agent_id
-from llm import ChatDelta, ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction, build_model_info
+from providers import ChatDelta, ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction, build_model_info
 from skills._store import SkillRecord, save_skill_record
 from skills._tool_categories import ToolCategory
 from agent_core.turn import get_conversation_id

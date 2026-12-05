@@ -12,12 +12,7 @@ from ._support import ScriptedClient, call, reply
 async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch, premature):
     provider = ScriptedClient()
 
-    class Entry:
-        @staticmethod
-        def client(base_url):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.connect', lambda *_, **__: provider)
     steps = [reply(calls=[call('read_goal')])]
     if not premature:
         receipt = 'receipt-' + hashlib.sha256(b'verified_deliverydevelopment').hexdigest()[:10]
@@ -44,12 +39,7 @@ async def test_goal_benchmark_grades_real_runtime_effects(tmp_path, monkeypatch,
 async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wake(tmp_path, monkeypatch):
     provider = ScriptedClient()
 
-    class Entry:
-        @staticmethod
-        def client(base_url):
-            return provider
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.connect', lambda *_, **__: provider)
     receipt = 'receipt-' + hashlib.sha256(b'scheduled_returndevelopment').hexdigest()[:10]
     provider.plan('contract',
         reply(calls=[call('read_goal')]),
@@ -77,12 +67,7 @@ async def test_goal_benchmark_drains_scheduler_completion_before_next_virtual_wa
 
 @pytest.mark.parametrize('identifier', [s.id for s in SCENARIOS])
 async def test_every_benchmark_fixture_starts_with_one_due_goal(tmp_path, monkeypatch, identifier):
-    class Entry:
-        @staticmethod
-        def client(base_url):
-            return ScriptedClient()
-
-    monkeypatch.setattr('tests.benchmarks.goals.harness.provider_entry', lambda _: Entry)
+    monkeypatch.setattr('tests.benchmarks.goals.harness.connect', lambda *_, **__: ScriptedClient())
     settings = {'provider': 'ollama', 'model': 'contract', 'base_url': 'http://unused',
                 'split': 'development', 'max_calls': 20, 'max_iterations': 12,
                 'context_window': 32000, 'run_timeout': 10, 'options': {'temperature': 0.2}}

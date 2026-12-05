@@ -14,7 +14,7 @@ from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
 from browser.profile_store import BrowserProfileStore
 from browser.runtime import BrowserRuntime, get_browser
 from browser.session_pool import BrowserSessionPool
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from tasks import TaskExecutor
 from tests.e2e._protocol import call_tool, fail, say, spawn
 

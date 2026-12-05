@@ -38,7 +38,7 @@ const OPTION_CONTROLS = {
  * be set that the model might refuse.
  */
 export function resolveInferenceCapabilities(provider, modelInfo = null) {
-    const api = modelInfo?.inference_api || null;
+    const api = modelInfo?.request_format || null;
     const controls = [...new Set(modelInfo?.inference_controls || [])];
     const thinkingLevels = modelInfo?.thinking_levels || [];
     const thinkingDefault = thinkingLevels.includes(modelInfo?.thinking_default)

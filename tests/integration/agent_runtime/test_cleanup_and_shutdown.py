@@ -9,7 +9,7 @@ from agent_core.control import StopRequestedError
 from agent_core.turn import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictError, RunPolicy
 from conversations import load_events_jsonl
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from tasks import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 

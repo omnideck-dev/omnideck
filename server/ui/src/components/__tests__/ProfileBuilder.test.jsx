@@ -388,7 +388,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
                 models: [{
                     name: 'gpt-5.6-luna',
                     wire_api: 'Responses',
-                    inference_api: 'openai_responses',
+                    request_format: 'openai_responses',
                     inference_controls: [
                         'num_predict', 'max_iterations', 'compaction_threshold', 'think',
                         'reasoning_effort', 'reasoning_summary',
@@ -444,7 +444,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
             json: async () => ({
                 models: [{
                     name: 'claude-sonnet-4-5',
-                    inference_api: 'anthropic_messages',
+                    request_format: 'anthropic_messages',
                     inference_controls: [
                         'temperature', 'top_p', 'top_k', 'num_predict',
                         'max_iterations', 'compaction_threshold', 'think', 'thinking_budget',
@@ -488,7 +488,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
             json: async () => ({
                 models: [{
                     name: 'test-model:7b',
-                    inference_api: 'ollama',
+                    request_format: 'ollama',
                     inference_controls: [
                         'temperature', 'top_p', 'num_predict', 'max_iterations',
                         'compaction_threshold', 'top_k', 'repeat_penalty', 'context_window',

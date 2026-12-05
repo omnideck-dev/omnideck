@@ -18,14 +18,14 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from agents import apply_llm_config_to_profiles
-from llm import find_model
+from providers import find_model
 from artifacts import list_artifacts, reconcile
 from conversations import conversation_exists
 from migrations._welcome_constants import (
     WELCOME_CONVERSATION_ID,
     WELCOME_DASHBOARD_FILENAME,
 )
-from provider_catalog import get_client
+from providers.catalog import get_client
 from settings import load_settings, save_settings
 from setup import mark_ready
 

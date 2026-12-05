@@ -11,12 +11,13 @@ rather than naming either architectural layer.
 
 - `agent_core`: `Agent`, `AgentCapabilities`, `AgentExecutor`, generic `Skill`,
   context/history, events, controls, and hooks. It talks to a model only through
-  the shared `llm` types and a supplied `ModelClient`. It does not import
+  the shared `providers` types and a supplied `ProviderClient`. It does not import
   application packages or read application settings. Application callers use the
   public agent core exports.
-- `llm`: the shared model types (`ModelClient`, `ChatResponse`, `ModelInfo`,
-  `ProviderError`), model details and request rules, and one client per request
-  format in `llm.clients`. Its only first-party dependency is `tool_schemas`.
+- `providers`: the shared model types (`ProviderClient`, `ChatResponse`,
+  `ModelInfo`, `RequestFormat`, `ProviderError`), model details and request
+  rules, and one API per request format in `providers.apis`. Outside its catalog,
+  its only first-party dependency is `tool_schemas`.
 - `tool_schemas`: tool input contracts: `SchemaTool`, `callable_to_json_schema`,
   and schema validation.
 - `agent_runtime`: `AgentFactory`, `AgentRunner`, `AgentRuntime`, `RunSession`,
@@ -26,9 +27,9 @@ rather than naming either architectural layer.
 - `browser`: `BrowserRuntime` assigns browser sessions to conversation or
   execution scopes.
 - `agents`: saved `AgentProfile` configuration.
-- `provider_catalog`: the providers a user can connect, the cached client for
-  each connected provider, and the application-aware FakeClient directive
-  protocol.
+- `providers.catalog`: the provider catalog of services a user can connect, the
+  cached client for each connected provider, and the application-aware
+  FakeClient directive protocol.
 - `utility_models`: the vision, compaction and title models, which each have
   their own provider and model in settings.
 - `skills`: stored skill catalog, resolution, policy, and skill management tools.
@@ -43,7 +44,7 @@ channel. `agent_core` holds no feature logic.
 ## Agent preparation and execution
 
 `AgentFactory` resolves an `AgentProfile` into `PreparedAgent`: an `Agent` holding
-instructions/model settings/limits, an injected `ModelClient`, `AgentCapabilities`
+instructions/model settings/limits, an injected `ProviderClient`, `AgentCapabilities`
 holding effective tools and loaded-skill guidance, and the base system prompt.
 
 `AgentRunner` prepares each root or child through that factory and calls

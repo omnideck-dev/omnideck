@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from agent_core.control import StopRequestedError
-from llm import ChatResponse
+from providers import ChatResponse
 from tool_schemas import callable_to_json_schema
 from agent_runtime import AgentRuntime, AgentRunRequest
 from agents import AgentProfile
@@ -22,7 +22,7 @@ from goals import (
 )
 from goals._scheduling import GoalWorkSource
 from scheduling import Scheduler
-from provider_catalog import get_client, provider_entry
+from providers.catalog import connect, get_client, get_provider
 from skills._store import SkillRecord, save_skill_record
 from skills._tool_categories import ToolCategory
 
@@ -127,7 +127,7 @@ class Episode:
 
     def prepare(self):
         provider = (
-            provider_entry(self.settings['provider']).client(base_url=self.settings['base_url'])
+            connect(get_provider(self.settings['provider']), base_url=self.settings['base_url'])
             if self.settings['base_url'] else get_client(self.settings['provider'])
         )
         self.provider = RecordedProvider(provider, self, self.output / 'requests', self.settings['max_calls'])

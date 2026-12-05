@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import server._setup_routes as setup_routes
-from llm import ModelInfo
+from providers import ModelInfo
 from server._setup_routes import handle_complete, handle_defaults
 
 
@@ -89,7 +89,7 @@ async def test_setup_keeps_a_context_size_only_when_the_model_lets_users_set_one
     request.app = {}
     provider = MagicMock()
     provider.list_models = AsyncMock(return_value=[
-        ModelInfo(name="test-model", inference_controls=controls),
+        ModelInfo(name="test-model", request_format="ollama", inference_controls=controls),
     ])
     apply_config = MagicMock()
 

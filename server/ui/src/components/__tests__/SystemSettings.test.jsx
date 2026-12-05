@@ -254,7 +254,7 @@ describe('SystemSettings', () => {
                         supports_images: true,
                         supports_thinking: true,
                         wire_api: 'Responses',
-                        inference_api: 'openai_responses',
+                        request_format: 'openai_responses',
                         inference_controls: [
                             'temperature', 'top_p', 'num_predict',
                             'think', 'reasoning_effort', 'reasoning_summary',

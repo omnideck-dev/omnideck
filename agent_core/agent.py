@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from llm import ModelInfo
+from providers import ModelInfo
 
 
 class Agent(BaseModel):

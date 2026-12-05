@@ -179,7 +179,7 @@ test('resolves the selected model metadata while the picker is closed', async ()
         json: async () => ({
             models: [{
                 name: 'gpt-5.6-luna',
-                inference_api: 'openai_responses',
+                request_format: 'openai_responses',
                 inference_controls: ['think', 'reasoning_effort'],
             }],
         }),
@@ -198,7 +198,7 @@ test('resolves the selected model metadata while the picker is closed', async ()
     await waitFor(() => expect(onModelResolved).toHaveBeenCalledWith(
         'aperture',
         'gpt-5.6-luna',
-        expect.objectContaining({ inference_api: 'openai_responses' }),
+        expect.objectContaining({ request_format: 'openai_responses' }),
     ));
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 });

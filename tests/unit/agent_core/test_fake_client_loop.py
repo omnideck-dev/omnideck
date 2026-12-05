@@ -12,7 +12,7 @@ from tests.unit.agent_core._execution_inputs import execution_inputs
 
 from agent_core.agent import Agent
 from agent_core.context import ConversationHistory
-from provider_catalog._fake import FakeClient
+from providers.catalog._fake import FakeClient
 from agent_core.agent_capabilities import AgentCapabilities, _active_agent_capabilities
 from agent_core.turn import AgentExecutor
 from tests.e2e._protocol import bash, say

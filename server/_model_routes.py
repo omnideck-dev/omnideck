@@ -7,8 +7,8 @@ import re
 
 from aiohttp import web
 
-from llm import ModelClient
-from provider_catalog import get_client
+from providers import ProviderClient
+from providers.catalog import get_client
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ def _sanitize(msg: str) -> str:
     return msg
 
 
-def _resolve_client(request: web.Request) -> tuple[ModelClient | None, web.Response | None]:
+def _resolve_client(request: web.Request) -> tuple[ProviderClient | None, web.Response | None]:
     """Resolve the ``?provider=`` query to its client, or build an error response.
 
     Exactly one of the two return values is non-None.
