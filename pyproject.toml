@@ -71,6 +71,7 @@ select = [
     "F82",
     # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
     "B",
+    "G",
     "SLF001",
     "TID251",
 ]
