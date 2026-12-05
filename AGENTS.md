@@ -24,8 +24,26 @@ These have no check:
 
 ## Passing things in
 
-- Code never finds or builds its own settings, folders, stores, LLM provider or event publisher. Its caller passes each one in.
-- Example: `GoalRunExtension` needs a `GoalStore`. It takes one as an argument. The argument has no default, and the class never makes a store itself.
+Code gets its settings, folders and services from its caller. It never looks them up itself. Then a test can pass in its own without patching anything.
+
+Bad. The browser looks up its own settings:
+
+```python
+class Browser:
+    async def new_tab(self) -> Tab:
+        limit = load_config().tools.browser.max_open_tabs
+```
+
+Good. Whoever creates the browser passes the settings in:
+
+```python
+class Browser:
+    def __init__(self, config: BrowserToolsConfig) -> None:
+        self._config = config
+
+    async def new_tab(self) -> Tab:
+        limit = self._config.max_open_tabs
+```
 
 ## Tests
 
