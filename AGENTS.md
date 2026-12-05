@@ -1,14 +1,49 @@
 # Repository guide
 
-- Before making any UI change, read `docs/design/design_language.md` and consult
-  the canonical patterns in `docs/design/design_language.html`. Reuse the
-  documented SIGNAL components and tokens; do not introduce a parallel visual
-  pattern when a canonical one already exists.
-- Run `just check` and focused tests for the behavior you changed before handoff.
-- Never add code comments. Do not write a new comment in any file, and never tell
-  another agent to add one. When a change makes an existing comment wrong, delete
-  it. Docstrings the code requires, such as the `Args:` docs on model tools, are
-  not comments.
-- Model-exposed Python tools need a useful summary and Google-style `Args:` entries for every parameter; verify them with `just tool-docs`.
-- Desktop package and OS testing uses the disposable VM lab. Set `OMNIDECK_VM_LAB_DIR=/mnt/data/VMs/omnideck-release-lab` and read `desktop/TESTING.md` and `desktop/tests/e2e/README.md` for the VM entry points.
-- UX mockups must depict the real product surface with realistic user-facing copy. Do not place implementation notes, proposed-behavior explanations, feature descriptions, or reviewer annotations inside the simulated product UI; keep any necessary review controls outside that surface.
+Before you finish, run `just check` and the tests for what you changed. `just --list` shows every command.
+
+## Packages
+
+`just check` enforces these.
+
+- A package imports only packages in lower rows of the layers list in `pyproject.toml`. Imports never form a loop.
+- A leading `_` means internal. On a file or folder, internal to its package. On a function, class or constant, internal to its file. On a method or attribute, internal to its class and subclasses.
+- Every Python file and folder inside a package starts with `_`. `__init__.py` and `__main__.py` are the exceptions.
+- Every package has `__all__` in `__init__.py`. It lists the public names. None of them starts with `_`.
+- `__init__.py` holds only imports and `__all__`.
+- Code outside a package uses only the names in its `__all__`. Tests too.
+- If another file imports a name, that name has no `_`.
+
+These have no check:
+
+- `__all__` is the package's public interface, even if the app does not use every name today.
+- Never add a name, parameter or hook only for tests.
+- A public type that a public function takes or returns may be exported, even if only tests use it.
+- A single file does not need `__all__`. Do not add one.
+- Never reach another package's private files through text names, `sys.modules` or `vars()`.
+
+## Passing things in
+
+- Code never finds or builds its own settings, folders, stores, LLM provider or event publisher. Its caller passes each one in.
+- Example: `GoalRunExtension` needs a `GoalStore`. It takes one as an argument. The argument has no default, and the class never makes a store itself.
+
+## Tests
+
+- Tests patch only the operating system and outside libraries. A check enforces this.
+- Pass fakes in through arguments. Never replace a method on one of our objects, such as `store.load = fake`.
+- Test private code by calling the package's public functions.
+- If that is too hard, and the private code does a whole job by itself, make it public. Give it a clear name and add it to `__all__`.
+- Tests never check log messages, such as `assert "goal saved" in caplog.text`. Check the result instead, such as the value a function returns or the file it saves.
+- Never change app code just to make a test pass.
+
+## Code
+
+- When new code replaces old code, delete the old code in the same change.
+- Log with `logger.info("saved %s", name)`, never an f-string. Ruff checks this.
+- Never add code comments, in Python or in the web UI. Delete a comment your change makes wrong.
+- Do not add docstrings that describe code.
+- Some functions are tools the AI agent can call. The model reads the tool's docstring to learn how to use it. Each tool docstring needs one line saying what the tool does, and an `Args:` section with one line per parameter. `just tool-docs` checks this.
+
+## UI
+
+- Before a UI change, read `docs/design/design_language.md` and reuse the patterns in `docs/design/design_language.html`.
