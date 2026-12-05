@@ -8,7 +8,7 @@ import pytest
 from agent_runtime import RunAttachment, publish_current
 from events import AgentEvent, BrowserScreenshotPayload, FileOutputPayload, TerminalOutputPayload
 from llm import ProviderError
-from routine_runner import TaskExecutor
+from routines import TaskExecutor
 
 from ._support import assert_lifecycle, call, payloads, reply
 

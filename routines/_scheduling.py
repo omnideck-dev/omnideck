@@ -9,12 +9,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from scheduling import ScheduledWork
 
 if TYPE_CHECKING:
     from settings import RoutinesConfig
+    from routines._executor import TaskExecutor
     from routines._models import Task, TaskResult
     from routines._notifier import TelegramNotifier
     from routines._store import RoutineStore
@@ -22,23 +23,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class TaskExecutorProtocol(Protocol):
-    """Runs one task step as an agent and reports its output.
-
-    The work source only schedules steps. Starting agents belongs to the layer
-    above this package, which supplies the concrete executor.
-    """
-
-    async def run(self, task_result: TaskResult, task: Task) -> tuple[str, list[str]]:
-        """Execute a task and return its result text and file output paths."""
-        ...
-
-
 class RoutineWorkSource:
     """Supply routine tasks; keep dependency, retry, deletion and notification policy here."""
     name = "routines"
 
-    def __init__(self, store: RoutineStore, executor: TaskExecutorProtocol, config: RoutinesConfig, *,
+    def __init__(self, store: RoutineStore, executor: TaskExecutor, config: RoutinesConfig, *,
                  max_concurrent: int, notifier: TelegramNotifier | None) -> None:
         self._store = store
         self._executor = executor
@@ -243,4 +232,4 @@ class RoutineWorkSource:
         await self._notifier.send(message, all_files if all_files else None)
 
 
-__all__ = ["RoutineWorkSource", "TaskExecutorProtocol"]
+__all__ = ["RoutineWorkSource"]

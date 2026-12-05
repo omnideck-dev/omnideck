@@ -6,7 +6,7 @@ import pytest
 
 from agent_runtime import AgentRunRequest
 from agent_core import get_execution_context
-from routine_runner import TaskExecutor
+from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
 from ._support import WrappedProvider, fake_provider

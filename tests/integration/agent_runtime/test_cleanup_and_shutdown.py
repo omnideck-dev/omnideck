@@ -7,7 +7,7 @@ import pytest
 from events import StopRequestedError
 from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntimeClosedError, RunConflictError, RunPolicy
-from routine_runner import TaskExecutor
+from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 from tests.short_waits import short_waits
 

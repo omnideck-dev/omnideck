@@ -13,7 +13,7 @@ from agent_core import get_execution_context
 from agent_runtime import AgentRunRequest, AgentRuntime
 from conversations import ConversationStore
 from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool
-from routine_runner import TaskExecutor
+from routines import TaskExecutor
 from tests.no_integrations import no_integrations
 from tests.e2e._protocol import call_tool, fail, say, spawn
 

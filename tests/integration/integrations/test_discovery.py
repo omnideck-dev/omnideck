@@ -7,6 +7,7 @@ from agent_runtime import AgentFactory
 from agents import AgentProfile
 from integrations import call_supervisor
 from providers import FakeProvider
+from routines import make_routine_tools
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
@@ -41,7 +42,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
                 container_home=Path(h.config.virtual_computer.home_dir), current_browser=_no_browser,
                 browser_config=h.config.tools.browser, fetch_dir=Path(h.config.settings.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision, memory=memory,
-                routines=h.routine_store, profiles=h.profiles,
+                planning_tools=make_routine_tools(h.routine_store, h.profiles),
                 custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,
                 desktop=None, invoke=h.integrations.invoke,
             )

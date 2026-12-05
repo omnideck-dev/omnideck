@@ -16,7 +16,7 @@ from conversations import ConversationFiles, ConversationStore, generate_convers
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
 from providers import ProviderSource, VisionModel
-from routines import RoutineStore, TelegramNotifier
+from routines import RoutineStore, TelegramNotifier, make_routine_tools
 from scheduling import Scheduler
 from server._aiohttp_app import create_app
 from server._brokering import SupervisorCall
@@ -84,7 +84,7 @@ def build_app(
         container_home=container_home, current_browser=browser_runtime.current_browser, browser_config=config.tools.browser,
         fetch_dir=Path("/tmp"), conversations_dir=conversation_files.root,
         conversation_id=current_conversation_id, publish=publish_current, vision=vision, memory=memory,
-        custom_tools=custom_tools, routines=routine_store, profiles=profiles,
+        custom_tools=custom_tools, planning_tools=make_routine_tools(routine_store, profiles),
         custom_tools_enabled=settings.custom_tools_enabled, desktop=desktop if config.features.desktop else None, invoke=integrations.invoke,
     )
     factory = AgentFactory(

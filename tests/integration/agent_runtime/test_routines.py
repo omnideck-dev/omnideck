@@ -8,9 +8,8 @@ import pytest
 from agent_runtime import publish_current
 from events import AgentEvent, FileOutputPayload
 from llm import ProviderError
-from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import RoutineStore, RoutineWorkSource
+from routines import RoutineStore, RoutineWorkSource, TaskExecutor
 
 from ._support import call, reply
 

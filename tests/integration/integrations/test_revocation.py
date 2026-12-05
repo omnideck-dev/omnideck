@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from integrations import IntegrationPermissionDenied
+from routines import make_routine_tools
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
@@ -39,7 +40,7 @@ async def test_revocation_removes_discovery_and_blocks_previously_usable_operati
                 container_home=Path(h.config.virtual_computer.home_dir), current_browser=_no_browser,
                 browser_config=h.config.tools.browser, fetch_dir=Path(h.config.settings.home_dir),
                 conversations_dir=Path(h.config.settings.home_dir) / "conversations", conversation_id=lambda: None, publish=lambda _event: None, vision=h.vision,
-                memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), routines=h.routine_store, profiles=h.profiles,
+                memory=MemoryStore(Path(h.config.settings.home_dir) / "memory.json"), planning_tools=make_routine_tools(h.routine_store, h.profiles),
                 custom_tools=CustomToolRegistry(Path(h.config.settings.home_dir) / "registry.json", Path(h.config.virtual_computer.home_dir)), custom_tools_enabled=lambda: False,
                 desktop=None, invoke=h.integrations.invoke,
             ).categories

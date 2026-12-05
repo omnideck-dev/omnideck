@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from routines._executor import TaskExecutor
 from routines._notifier import TelegramNotifier
-from routines._scheduling import RoutineWorkSource, TaskExecutorProtocol
+from routines._scheduling import RoutineWorkSource
 from routines._service import RoutineService
 from routines._store import RoutineStore
 from routines._tools import make_routine_tools
@@ -15,7 +16,7 @@ __all__ = [
     "RoutineWorkSource",
     "Run",
     "Task",
-    "TaskExecutorProtocol",
+    "TaskExecutor",
     "TaskResult",
     "RoutineStore",
     "TelegramNotifier",

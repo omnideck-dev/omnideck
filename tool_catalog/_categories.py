@@ -15,12 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agents import ProfileLookup
 from events import Publish
 from integration_catalog import operation_descriptors
 from integrations import ConnectionSnapshot
 from providers import VisionModel
-from routines import RoutineStore, make_routine_tools
 from browser import Browser
 from settings import BrowserToolsConfig
 from tools import (
@@ -66,8 +64,7 @@ class ToolCatalog:
         vision: The vision model the image and page inspection tools ask.
         memory: Where the memory tools keep memories.
         custom_tools: Where the custom tool tools save custom tools.
-        routines: Where the routine planning tools save routines.
-        profiles: The agent profiles the routine planning tools may assign.
+        planning_tools: The routine planning tools.
         custom_tools_enabled: Whether the user turned on Custom Tools.
         desktop: The desktop the Desktop Control tools drive, or None when that category is not offered.
         invoke: Runs one operation on a connected integration.
@@ -86,8 +83,7 @@ class ToolCatalog:
         vision: VisionModel,
         memory: MemoryStore,
         custom_tools: CustomToolRegistry,
-        routines: RoutineStore,
-        profiles: ProfileLookup,
+        planning_tools: list[Callable[..., Any]],
         custom_tools_enabled: Callable[[], bool],
         desktop: Desktop | None,
         invoke: Callable[..., Any],
@@ -104,7 +100,7 @@ class ToolCatalog:
         self._custom_tools_enabled = custom_tools_enabled
         self._desktop = desktop
         self._invoke = invoke
-        self._planning_tools = make_routine_tools(routines, profiles)
+        self._planning_tools = planning_tools
 
     @property
     def base_tools(self) -> list[Callable[..., Any]]:

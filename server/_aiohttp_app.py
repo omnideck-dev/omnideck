@@ -429,8 +429,7 @@ async def _configure_routines(
     app: web.Application, *, routines: RoutinesConfig, max_concurrent: int, notifier: TelegramNotifier | None,
 ) -> None:
     """Compose routine services before requests; defer execution until readiness."""
-    from routine_runner import TaskExecutor
-    from routines import RoutineService, RoutineWorkSource
+    from routines import RoutineService, RoutineWorkSource, TaskExecutor
 
     store = app[ROUTINE_STORE_KEY]
     if not routines.enabled:

@@ -9,9 +9,8 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from agent_core import get_execution_context
-from routine_runner import TaskExecutor
 from scheduling import Scheduler
-from routines import RoutineStore, RoutineService, RoutineWorkSource
+from routines import RoutineStore, RoutineService, RoutineWorkSource, TaskExecutor
 from tests.e2e._protocol import call_tool, say
 
 from ._support import SAME_ORIGIN, app_for, call, fake_provider, reply

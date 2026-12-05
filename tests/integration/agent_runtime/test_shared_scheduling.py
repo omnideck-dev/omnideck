@@ -4,8 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from goals import GoalChoice, GoalStep, GoalStore, GoalWorkSource
 from scheduling import Scheduler
-from routine_runner import TaskExecutor
-from routines import RoutineWorkSource
+from routines import RoutineWorkSource, TaskExecutor
 from tests.short_waits import short_waits
 from tests.unit.goals.support import due_goals
 

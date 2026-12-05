@@ -16,7 +16,7 @@ from settings import BrowserToolsConfig, SettingsFile
 from conversations import ConversationFiles, ConversationStore
 from goals import GoalRunExtension, GoalStore
 from providers import VisionModel
-from routines import RoutineStore
+from routines import RoutineStore, make_routine_tools
 from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
@@ -62,7 +62,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
         container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: h.provider),
-        memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), routines=routines, profiles=profiles,
+        memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), planning_tools=make_routine_tools(routines, profiles),
         custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
     )
     factory = AgentFactory(

@@ -110,7 +110,6 @@ root_packages = [
     "migrations",
     "packs",
     "providers",
-    "routine_runner",
     "routines",
     "scheduling",
     "server",
@@ -127,10 +126,10 @@ name = "App layers: a package may import rows below it, never rows above"
 type = "layers"
 layers = [
     "server",
-    "goals | routine_runner",
+    "goals | routines",
     "agent_runtime",
     "packs | tool_catalog",
-    "migrations | routines",
+    "migrations",
     "conversations | tools",
     "agent_core | integrations | providers",
     "brokers | supervisor",
@@ -232,7 +231,6 @@ include = [
     "migrations*",
     "packs*",
     "providers*",
-    "routine_runner*",
     "routines*",
     "scheduling*",
     "server*",
