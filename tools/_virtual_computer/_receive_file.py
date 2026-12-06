@@ -32,7 +32,8 @@ def receive_attachment(
     uploads_dir = home_dir / "uploads"
     uploads_dir.mkdir(parents=True, exist_ok=True)
 
-    if not filename:
+    filename = Path(filename).name if filename else None
+    if not filename or filename in {".", ".."}:
         ext = mimetypes.guess_extension(content_type) or ""
         filename = f"{uuid.uuid4().hex}{ext}"
 
@@ -43,8 +44,9 @@ def receive_attachment(
         filename = f"{stem}_{uuid.uuid4().hex[:8]}{suffix}"
         dest = uploads_dir / filename
 
-    raw = base64.b64decode(base64_encoded)
-    dest.write_bytes(raw)
+    raw = base64.b64decode(base64_encoded, validate=True)
+    with dest.open("xb") as output:
+        output.write(raw)
     logger.info("Wrote attachment to %s (%d bytes, %s)", dest, len(raw), content_type)
 
     return str(dest)
