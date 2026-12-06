@@ -50,7 +50,6 @@ export default function ProfileBuilder({
 
     useEffect(() => {
         setSaveError(null);
-        setResolvedModel(null);
         setDraft(profile ? clone(profile) : null);
         setBaseline(profile ? clone(profile) : null);
         setIconOpen(false);

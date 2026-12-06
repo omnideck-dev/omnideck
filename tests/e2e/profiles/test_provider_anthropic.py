@@ -73,3 +73,18 @@ def test_anthropic_max_output_placeholder(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(agents.builder.field("num_predict")).to_have_attribute("placeholder", "auto (16,384 typical)")
+
+
+def test_anthropic_fields_stay_after_save(page, provider_profile, save_profile):
+    """Saving keeps every Anthropic model setting on screen."""
+    profile_id = provider_profile("test_prov_anth_save", "anthropic")
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+    agents.builder.field("temperature").fill("0.7")
+    save_profile(agents, profile_id)
+
+    for name in VISIBLE_FIELDS:
+        expect(agents.builder.field(name)).to_be_visible()
+    expect(agents.builder.field("temperature")).to_have_value("0.7")

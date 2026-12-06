@@ -5,7 +5,7 @@ The API reads profiles from JSON files on disk (no in-memory cache),
 so asserting via the API proves disk persistence.
 """
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import AgentsPage
 
@@ -105,3 +105,28 @@ def test_new_button_does_not_persist_until_save(page: Page):
 
     after = {p["id"] for p in page.request.get("/api/profiles").json()}
     assert before == after, "A profile was persisted without clicking Save"
+
+
+def test_model_settings_stay_after_create(page: Page):
+    """Creating an agent keeps its model settings on screen."""
+    agents = AgentsPage(page).goto()
+    agents.profiles.new()
+    builder = agents.builder
+    builder.name_input.fill("Create Keeps Settings")
+
+    picker = builder.model_picker
+    picker.open()
+    picker.items().first.click()
+    builder.open_advanced()
+    expect(builder.field("num_predict")).to_be_visible()
+
+    with page.expect_response(lambda response: response.url.endswith("/api/profiles")
+                              and response.request.method == "POST") as created:
+        builder.save()
+    profile_id = created.value.json()["id"]
+
+    expect(page.get_by_role("button", name="Save")).to_be_visible()
+    expect(builder.field("num_predict")).to_be_visible()
+    expect(page.get_by_test_id("inference-detection")).not_to_contain_text("details are available")
+
+    assert page.request.delete(f"/api/profiles/{profile_id}").status == 204
