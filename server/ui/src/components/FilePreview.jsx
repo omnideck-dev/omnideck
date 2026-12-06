@@ -10,7 +10,6 @@ import RefreshIcon from './icons/RefreshIcon.jsx';
 import FileContentRenderer from './FileContentRenderer.jsx';
 import FileDownloadButton from './FileDownloadButton.jsx';
 import IconButton from './primitives/IconButton.jsx';
-import { useFileControls } from './FileControls.jsx';
 import useFileContent from '../hooks/useFileContent.js';
 
 function getFileIcon(contentType, filename) {
@@ -22,8 +21,6 @@ function getFileIcon(contentType, filename) {
     }
     return <FileIcon size={14} />;
 }
-
-const DESKTOP_PREVIEW = { Actions: FileDownloadButton };
 
 /**
  * A file preview rendered inside its stable artifact tab.
@@ -55,7 +52,6 @@ export default function FilePreview({ item }) {
         stale,
         refresh,
     } = useFileContent(item);
-    const { Actions } = useFileControls()?.preview ?? DESKTOP_PREVIEW;
 
     const [copied, setCopied] = useState(false);
     const onCopyClick = async () => {
@@ -158,7 +154,7 @@ export default function FilePreview({ item }) {
                             <CopyIcon size={14} />
                         </IconButton>
                     )}
-                    {Actions && <Actions item={item} download={handleDownload} />}
+                    <FileDownloadButton download={handleDownload} />
                 </div>
             </div>
 
@@ -176,7 +172,6 @@ export default function FilePreview({ item }) {
                     iframeSrc={iframeSrc}
                     pdfSrc={pdfSrc}
                     imageSrc={imageSrc}
-                    styles={styles}
                 />
             </div>
         </div>

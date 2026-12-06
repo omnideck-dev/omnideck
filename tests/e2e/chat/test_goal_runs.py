@@ -309,3 +309,21 @@ def test_wake_due_during_a_chat_turn_runs_after_it(goal_ui):
                    if e['type'] == 'iteration' and 'Finished the long reply.' in (e.get('content') or ''))
     wakes = [index for index, e in enumerate(events) if e['type'] == 'goal' and e['data']['kind'] == 'wakeup']
     assert len(wakes) == 2 and wakes[-1] > finished
+
+
+def test_goal_run_that_starts_before_the_reply_ends_in_the_page_is_shown(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    view.assign()
+
+    def hold_reply_until_goal_run_ends(route):
+        reply = route.fetch()
+        view.until(lambda: view.transitions().count('run') == 2)
+        view.idle()
+        route.fulfill(response=reply)
+
+    page.route('**/api/chat', hold_reply_until_goal_run_ends, times=1)
+    view.composer.fill(read_goal() + work_on(say('Goal run reply.')) + choose('continue', 'Running the step next.')
+                       + say('Starting the next step.'))
+    page.get_by_role('button', name='Send message', exact=True).click()
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Starting the next step.')).to_be_visible(timeout=30000)
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Goal run reply.')).to_be_visible(timeout=15000)

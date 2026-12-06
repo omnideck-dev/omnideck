@@ -1,15 +1,12 @@
 import { useState } from 'react';
 
-import FileDownloadButton from '../../components/FileDownloadButton.jsx';
 import IconButton from '../../components/primitives/IconButton.jsx';
 import { useToast } from '../../components/ToastProvider.jsx';
-import { canShareFiles, shareFile } from './shareFile.js';
+import { shareFile } from './shareFile.js';
 
-export default function PhoneFileAction({ item, download }) {
+export default function PhoneShareButton({ item, size = 'sm' }) {
     const { addToast } = useToast();
     const [sharing, setSharing] = useState(false);
-
-    if (!canShareFiles()) return <FileDownloadButton download={download} />;
 
     const share = async (e) => {
         e.stopPropagation();
@@ -25,7 +22,7 @@ export default function PhoneFileAction({ item, download }) {
 
     return (
         <IconButton
-            size="sm"
+            size={size}
             onClick={share}
             disabled={sharing}
             title="Share"

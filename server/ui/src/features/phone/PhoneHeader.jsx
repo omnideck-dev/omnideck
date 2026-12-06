@@ -7,7 +7,7 @@ export default function PhoneHeader({ onBack, backLabel = 'Back', title, subtitl
                 {onBack && (
                     <button type="button" className={styles.back} onClick={onBack} data-testid="phone-back">
                         <i className="bi bi-chevron-left" aria-hidden="true" />
-                        {backLabel}
+                        <span className={styles.backLabel}>{backLabel}</span>
                     </button>
                 )}
             </div>
