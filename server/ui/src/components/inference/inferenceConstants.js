@@ -1,10 +1,8 @@
-export const INFERENCE_FIELDS = [
+const INFERENCE_FIELDS = [
     'temperature', 'top_k', 'top_p', 'repeat_penalty',
     'think', 'reasoning_effort', 'reasoning_summary', 'thinking_budget',
 ];
 
-// Presets intentionally leave output limits alone, but model switches must
-// clear every transport-specific value the next model cannot accept.
 export const MODEL_OPTION_FIELDS = [...INFERENCE_FIELDS, 'num_predict'];
 
 const API_LABELS = {

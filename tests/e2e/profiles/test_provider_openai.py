@@ -1,6 +1,4 @@
-"""E2E tests: OpenAI provider field visibility and presets."""
-
-import re
+"""E2E tests: OpenAI provider field visibility."""
 
 from playwright.sync_api import expect
 
@@ -23,26 +21,6 @@ def test_openai_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).to_be_visible()
     for name in HIDDEN_FIELDS:
         expect(agents.builder.field(name)).not_to_be_attached()
-
-
-def test_openai_code_preset_saves_no_sampling_while_thinking(page, provider_profile, save_profile):
-    """Code turns reasoning on, so it must not keep sampling values the Responses API refuses."""
-    profile_id = provider_profile("test_prov_openai_code", "openai", temperature=0.7)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select(profile_id)
-    expect(agents.builder.preset("Balanced")).to_have_class(re.compile(r"presetActive"))
-
-    agents.builder.preset("Code").click()
-
-    expect(agents.builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
-    expect(agents.builder.field("temperature")).not_to_be_attached()
-    expect(agents.builder.field("top_p")).not_to_be_attached()
-    stored = save_profile(agents, profile_id)
-    assert stored.get("think") is True
-    assert stored.get("reasoning_effort") == "medium"
-    assert stored.get("temperature") is None
-    assert stored.get("top_p") is None
 
 
 def test_openai_reasoning_fields_with_think(page, provider_profile):

@@ -1,6 +1,4 @@
-"""E2E tests: Ollama provider field visibility and presets."""
-
-import re
+"""E2E tests: Ollama provider field visibility."""
 
 from playwright.sync_api import expect
 
@@ -23,16 +21,6 @@ def test_ollama_shows_all_fields(page, provider_profile):
 
     for name in OLLAMA_FIELDS:
         expect(agents.builder.field(name)).to_be_visible()
-
-
-def test_ollama_code_preset(page, provider_profile):
-    """Code preset on Ollama sets temperature=0.3 and think=true."""
-    provider_profile("test_prov_ollama_code", "ollama", temperature=0.3, think=True)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select("test_prov_ollama_code")
-
-    expect(agents.builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
 
 
 def test_ollama_hides_reasoning_fields(page, provider_profile):

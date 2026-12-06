@@ -1,6 +1,4 @@
-"""E2E tests: Anthropic provider field visibility and presets."""
-
-import re
+"""E2E tests: Anthropic provider field visibility."""
 
 from playwright.sync_api import expect
 
@@ -23,23 +21,6 @@ def test_anthropic_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).to_be_visible()
     for name in HIDDEN_FIELDS:
         expect(agents.builder.field(name)).not_to_be_attached()
-
-
-def test_anthropic_code_preset_saves_no_temperature_while_thinking(page, provider_profile, save_profile):
-    """Code turns thinking on, so it must not keep a temperature Claude refuses."""
-    profile_id = provider_profile("test_prov_anth_code", "anthropic", temperature=0.7)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select(profile_id)
-    expect(agents.builder.preset("Balanced")).to_have_class(re.compile(r"presetActive"))
-
-    agents.builder.preset("Code").click()
-
-    expect(agents.builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
-    expect(agents.builder.field("temperature")).not_to_be_attached()
-    stored = save_profile(agents, profile_id)
-    assert stored.get("think") is True
-    assert stored.get("temperature") is None
 
 
 def test_anthropic_thinking_clears_temperature_and_top_k(page, provider_profile, save_profile):

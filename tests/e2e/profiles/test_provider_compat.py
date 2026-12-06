@@ -1,6 +1,4 @@
-"""E2E tests: OpenAI-compatible provider field visibility and presets."""
-
-import re
+"""E2E tests: OpenAI-compatible provider field visibility."""
 
 from playwright.sync_api import expect
 
@@ -23,16 +21,6 @@ def test_compat_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).to_be_visible()
     for name in HIDDEN_FIELDS:
         expect(agents.builder.field(name)).not_to_be_attached()
-
-
-def test_compat_code_preset(page, provider_profile):
-    """Code preset on openai_compat sets temperature=0.3 and thinking at the default level."""
-    provider_profile("test_prov_compat_code", "openai_compat", temperature=0.3, think=True)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select("test_prov_compat_code")
-
-    expect(agents.builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
 
 
 def test_compat_reasoning_fields_with_think(page, provider_profile):

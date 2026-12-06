@@ -420,10 +420,6 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.queryByTestId('field-thinking_budget')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-context_window')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
-        expect(screen.queryByText('Balanced')).not.toBeInTheDocument();
-        expect(screen.queryByText('Creative')).not.toBeInTheDocument();
-        expect(screen.queryByText('Precise')).not.toBeInTheDocument();
-        expect(screen.getByText('Code')).toBeInTheDocument();
         expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
         expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
         expect(screen.getByTestId('field-num_predict')).toHaveAttribute('max', '128000');

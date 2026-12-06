@@ -36,55 +36,6 @@
     color: var(--accent);
 }
 
-/* ---- Preset buttons ---- */
-.presetGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    gap: var(--sp-2);
-}
-
-.presetBtn {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--sp-1);
-    padding: var(--sp-2) var(--sp-3);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    text-align: left;
-    box-shadow: none;
-    transition: border-color 0.12s, background 0.12s;
-}
-
-.presetBtn:hover:not(:disabled) {
-    border-color: var(--border-strong);
-}
-
-.presetBtn:disabled {
-    cursor: not-allowed;
-}
-
-.presetActive {
-    border-color: var(--accent);
-    background: var(--accent-muted);
-}
-
-.presetLabel {
-    font-size: var(--font-size-body);
-    font-weight: 600;
-    color: var(--text-primary);
-    line-height: 1;
-}
-
-.presetHint {
-    font-size: var(--font-size-label);
-    color: var(--text-tertiary);
-    line-height: 1.2;
-}
-
 /* ---- Advanced body ---- */
 .advancedBody {
     display: grid;

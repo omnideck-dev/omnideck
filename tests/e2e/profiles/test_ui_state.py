@@ -1,7 +1,5 @@
 """E2E test: profile builder UI reflects saved profile state when loaded."""
 
-import re
-
 from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import AgentsPage
@@ -13,7 +11,6 @@ def test_profile_ui_reflects_saved_state(page: Page):
     models = page.request.get("/api/models?provider=ollama").json().get("models", [])
     model_name = models[0]["name"] if models else ""
 
-    # Create a profile with known values — use "code" preset (temperature=0.3, think=true)
     profile_id = "test_ui_state"
     page.request.post("/api/profiles", data={
         "id": profile_id,
@@ -53,13 +50,6 @@ def test_profile_ui_reflects_saved_state(page: Page):
         expect(page.locator('[data-testid^="selected-skill:"]')).to_have_count(2)
         for skill_id in ("coder", "routine_planner"):
             expect(builder.tools.row("skill", skill_id)).to_be_visible()
-
-        # --- Inference preset: "Code" should be active (temp=0.3, think=true) ---
-        expect(builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
-
-        # Other presets should NOT be active
-        for label in ["Balanced", "Creative", "Precise"]:
-            expect(builder.preset(label)).not_to_have_class(re.compile(r"presetActive"))
 
         # --- Advanced settings ---
         builder.open_advanced()

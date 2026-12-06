@@ -1,6 +1,4 @@
-"""E2E tests: OpenRouter provider field visibility and presets."""
-
-import re
+"""E2E tests: OpenRouter provider field visibility."""
 
 from playwright.sync_api import expect
 
@@ -49,16 +47,6 @@ def test_openrouter_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).to_be_visible()
     for name in HIDDEN_FIELDS:
         expect(agents.builder.field(name)).not_to_be_attached()
-
-
-def test_openrouter_code_preset(page, provider_profile):
-    """Code preset on OpenRouter sets temperature=0.3 and think=true."""
-    provider_profile("test_prov_or_code", "openrouter", temperature=0.3, think=True)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select("test_prov_or_code")
-
-    expect(agents.builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
 
 
 def test_openrouter_reasoning_fields_with_think(page, provider_profile):

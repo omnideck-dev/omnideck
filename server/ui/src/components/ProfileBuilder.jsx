@@ -14,9 +14,6 @@ import { useBrowserProfilesCatalog } from '../features/browser/BrowserProfilesCo
 import ToolSelection from './skills/ToolSelection.jsx';
 import {
     InferenceSettings,
-    resolvePreset,
-    detectPreset,
-    INFERENCE_FIELDS,
     resolveInferenceCapabilities,
     sanitizeProfileForModel,
 } from './inference';
@@ -84,23 +81,7 @@ export default function ProfileBuilder({
         () => resolveInferenceCapabilities(draftProvider, modelInfo),
         [draftProvider, modelInfo],
     );
-    const activePreset = useMemo(
-        () => draft ? detectPreset(draft, inferenceCapabilities) : null,
-        [draft, inferenceCapabilities],
-    );
     const update = useCallback((field, value) => setDraft(prev => prev ? { ...prev, [field]: value } : prev), []);
-    const applyPreset = useCallback(presetId => {
-        const values = resolvePreset(presetId, inferenceCapabilities);
-        if (!values) return;
-        setDraft(prev => {
-            if (!prev) return prev;
-            const next = { ...prev };
-            for (const key of INFERENCE_FIELDS) next[key] = null;
-            for (const [key, value] of Object.entries(values)) next[key] = value;
-            if (inferenceCapabilities.thinkingRequired) next.think = true;
-            return next;
-        });
-    }, [inferenceCapabilities]);
     const handleModelResolved = useCallback((provider, model, info) => {
         setResolvedModel({ provider, model, info });
     }, []);
@@ -234,9 +215,9 @@ export default function ProfileBuilder({
                 </section>
                 <details className={styles.modelSettings} key={profile.id}>
                     <summary><i className="bi bi-chevron-right" aria-hidden="true" /><span><span className={styles.modelTitle}>Model settings</span>
-                        <span className={styles.hint}>Preset, thinking, sampling and length limits.</span></span></summary>
+                        <span className={styles.hint}>Thinking, sampling and length limits.</span></span></summary>
                     <div className={styles.modelSettingsBody}>
-                        <InferenceSettings draft={draft} capabilities={inferenceCapabilities} activePreset={activePreset} onFieldChange={update} onApplyPreset={applyPreset} />
+                        <InferenceSettings draft={draft} capabilities={inferenceCapabilities} onFieldChange={update} />
                     </div>
                 </details>
             </fieldset>
