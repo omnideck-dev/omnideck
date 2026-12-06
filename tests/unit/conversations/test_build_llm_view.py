@@ -307,13 +307,13 @@ def test_llm_view_augments_first_user_message_with_attachments():
     user_evt = _user(ROOT, "look at this")
     user_evt["attachments"] = [{
         "filename": "a.txt", "content_type": "text/plain",
-        "path": "/home/computron/uploads/a.txt",
+        "path": "/home/omnideck/uploads/a.txt",
     }]
     events = [_started(ROOT, "COMPUTRON"), user_evt]
     assert build_llm_view(events) == [
         {"role": "user", "content":
             "look at this\n\n[Attached files written to virtual computer]\n"
-            "  - a.txt (text/plain) -> /home/computron/uploads/a.txt"},
+            "  - a.txt (text/plain) -> /home/omnideck/uploads/a.txt"},
     ]
 
 

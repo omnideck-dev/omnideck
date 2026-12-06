@@ -628,7 +628,7 @@ async def test_download_email_attachment_returns_path_and_filename(
     _patch_call(
         monkeypatch,
         result={
-            "path": "/home/computron/uploads/resume.pdf",
+            "path": "/home/omnideck/uploads/resume.pdf",
             "filename": "resume.pdf",
             "mime_type": "application/pdf",
             "size": 245_120,
@@ -638,7 +638,7 @@ async def test_download_email_attachment_returns_path_and_filename(
         "icloud_personal", "INBOX", "100", "2",
     )
     assert out == (
-        "Saved 'resume.pdf' to /home/computron/uploads/resume.pdf (239.4KB)."
+        "Saved 'resume.pdf' to /home/omnideck/uploads/resume.pdf (239.4KB)."
     )
 
 

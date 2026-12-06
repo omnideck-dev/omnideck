@@ -75,14 +75,14 @@ async def test_spilled_response_reports_path(
             "content_type": "image/png",
             "size": 4096,
             "body": None,
-            "body_path": "/home/computron/downloads/http_linear_abc.png",
+            "body_path": "/home/omnideck/downloads/http_linear_abc.png",
         },
     )
 
     out = await call_api("linear", "GET", "/avatar.png")
     assert "4096 bytes" in out
     assert "image/png" in out
-    assert "body written to /home/computron/downloads/http_linear_abc.png" in out
+    assert "body written to /home/omnideck/downloads/http_linear_abc.png" in out
 
 
 @pytest.mark.asyncio

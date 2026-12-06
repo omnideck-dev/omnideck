@@ -25,7 +25,7 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
     description = f"E2E background routine {nonce}"
     task_description = f"Write routine proof {nonce}"
     output_text = f"routine output {nonce}"
-    output_path = f"/home/computron/routine-output-{nonce}.txt"
+    output_path = f"/home/omnideck/routine-output-{nonce}.txt"
     task_reply = f"Routine {nonce} completed"
     routine_id: str | None = None
 

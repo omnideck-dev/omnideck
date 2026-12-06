@@ -59,11 +59,11 @@ def test_typed_first_message_stays_pinned_after_compaction():
 
 
 def test_user_message_model_text_replaces_content_with_no_prefix_then_attachments():
-    attachment = {"filename": "a.txt", "content_type": "text/plain", "path": "/home/computron/uploads/a.txt"}
+    attachment = {"filename": "a.txt", "content_type": "text/plain", "path": "/home/omnideck/uploads/a.txt"}
     event = {**_user(ROOT, "Saturday", attachments=[attachment]), "model_text": "The answer is Saturday."}
     assert build_llm_view([_started(ROOT, "Agent"), event])[0]["content"] == (
         "The answer is Saturday.\n\n[Attached files written to virtual computer]\n"
-        "  - a.txt (text/plain) -> /home/computron/uploads/a.txt"
+        "  - a.txt (text/plain) -> /home/omnideck/uploads/a.txt"
     )
 
 

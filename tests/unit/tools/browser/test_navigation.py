@@ -63,12 +63,12 @@ class _Download:
 @pytest.mark.asyncio
 async def test_goto_reports_download_instead_of_page(browser_tools, fake_browser) -> None:
     await browser_tools.new_tab("https://a.com")
-    fake_browser.download = _Download("/home/computron/test.pdf", "application/pdf", 13, "test.pdf")
+    fake_browser.download = _Download("/home/omnideck/test.pdf", "application/pdf", 13, "test.pdf")
 
     output = await browser_tools.goto("https://example.com/test.pdf", tab="1")
 
     assert "test.pdf" in output
-    assert "/home/computron/test.pdf" in output
+    assert "/home/omnideck/test.pdf" in output
     assert "application/pdf" in output
 
 
