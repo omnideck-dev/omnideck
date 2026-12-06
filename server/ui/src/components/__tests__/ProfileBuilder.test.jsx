@@ -411,10 +411,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
             providers: [{ name: 'aperture', label: 'Tailscale Aperture' }],
         });
 
-        expect(await screen.findByTestId('inference-detection')).toHaveTextContent(
-            'Responses · 1.1M context',
-        );
-        const thinkingLevel = screen.getByTestId('field-thinking-level');
+        const thinkingLevel = await screen.findByTestId('field-thinking-level');
         expect(within(thinkingLevel).getByText('Thinking Level')).toBeInTheDocument();
         expect(screen.queryByTestId('field-reasoning_summary')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-thinking_budget')).not.toBeInTheDocument();
@@ -464,8 +461,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
             providers: [{ name: 'anthropic', label: 'Anthropic' }],
         });
 
-        await screen.findByTestId('inference-detection');
-        expect(screen.getByTestId('field-temperature')).toHaveValue(0.4);
+        expect(await screen.findByTestId('field-temperature')).toHaveValue(0.4);
         await user.type(screen.getByTestId('field-top_p'), '1');
         expect(screen.getByTestId('field-temperature')).toHaveValue(null);
         expect(screen.getByTestId('field-top_p')).toHaveValue(1);
@@ -512,7 +508,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
             providers: [{ name: 'ollama', label: 'Ollama' }],
         });
 
-        expect(screen.getByTestId('inference-detection')).toHaveTextContent(
+        expect(screen.getByTestId('inference-details-pending')).toHaveTextContent(
             "Model settings show once this model's details are available.",
         );
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();

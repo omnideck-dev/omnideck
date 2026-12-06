@@ -9,7 +9,7 @@
     padding-top: 0;
 }
 
-.detectedCapabilities {
+.detailsPending {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -23,7 +23,7 @@
     line-height: 1.35;
 }
 
-.detectedCapabilities i {
+.detailsPending i {
     color: var(--accent);
 }
 

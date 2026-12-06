@@ -127,6 +127,6 @@ def test_model_settings_stay_after_create(page: Page):
 
     expect(page.get_by_role("button", name="Save")).to_be_visible()
     expect(builder.field("num_predict")).to_be_visible()
-    expect(page.get_by_test_id("inference-detection")).not_to_contain_text("details are available")
+    expect(page.get_by_test_id("inference-details-pending")).not_to_be_attached()
 
     assert page.request.delete(f"/api/profiles/{profile_id}").status == 204

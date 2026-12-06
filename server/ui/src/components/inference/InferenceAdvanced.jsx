@@ -14,13 +14,6 @@ const ADVANCED_HELP = {
     thinking_budget: 'How many tokens the model can use for reasoning before answering',
 };
 
-function formatTokens(tokens) {
-    if (!tokens) return null;
-    if (tokens >= 1_000_000) return `${Math.round(tokens / 100_000) / 10}M context`;
-    if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K context`;
-    return `${tokens} context`;
-}
-
 const EFFORT_LABELS = {
     none: 'None',
     minimal: 'Minimal',
@@ -45,10 +38,6 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
         }
     };
     const thinking = draft.think || capabilities.thinkingRequired;
-    const detectedDetails = [
-        capabilities.apiLabel,
-        formatTokens(capabilities.contextWindow),
-    ].filter(Boolean);
     const maxOutputPlaceholder = capabilities.maxOutputTokens
         ? `auto (max ${capabilities.maxOutputTokens.toLocaleString()})`
         : capabilities.api === 'anthropic_messages'
@@ -80,13 +69,8 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
 
     return (
         <>
-            {capabilities.detected ? (
-                <div className={styles.detectedCapabilities} data-testid="inference-detection">
-                    <i className="bi bi-stars" aria-hidden="true" />
-                    <span>Controls detected from {detectedDetails.join(' · ')}</span>
-                </div>
-            ) : (
-                <div className={styles.detectedCapabilities} data-testid="inference-detection">
+            {!capabilities.detected && (
+                <div className={styles.detailsPending} data-testid="inference-details-pending">
                     <i className="bi bi-info-circle" aria-hidden="true" />
                     <span>Model settings show once this model&apos;s details are available.</span>
                 </div>
