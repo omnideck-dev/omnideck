@@ -365,7 +365,7 @@ lint:
     uv run --extra dev ruff check .
     npm --prefix {{UI_DIR}} run lint
 
-# Enforce the package structure rules: import-linter contracts in pyproject.toml and tests/architecture/
+# Enforce the package structure rules: import-linter contracts in .importlinter and tests/architecture/
 architecture:
     uv run --extra dev lint-imports
     uv run --extra test pytest -p no:warnings -q tests/architecture/
