@@ -9,15 +9,6 @@
     padding-top: 0;
 }
 
-.sectionLabel {
-    font-family: var(--font-brand);
-    font-size: var(--font-size-caption);
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin-bottom: var(--sp-2);
-}
-
 .detectedCapabilities {
     display: flex;
     align-items: center;

@@ -80,7 +80,6 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
 
     return (
         <>
-            <div className={styles.sectionLabel}>Advanced Settings</div>
             {capabilities.detected ? (
                 <div className={styles.detectedCapabilities} data-testid="inference-detection">
                     <i className="bi bi-stars" aria-hidden="true" />
