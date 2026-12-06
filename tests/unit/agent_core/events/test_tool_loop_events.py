@@ -10,23 +10,12 @@ from __future__ import annotations
 from typing import Any, List
 
 import pytest
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.no_skills import no_skills
+from tests.unit.agent_core._execution_inputs import make_context, make_history
 
-from agent_core.context import ConversationHistory
-from agent_core.events import (
-    AgentEvent,
-    ContentPayload,
-    IterationPayload,
-    ToolCallPayload,
-    ToolResultPayload,
-    agent_span,
-    reset_current_conversation,
-    set_current_conversation,
-)
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.providers._models import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from agent_core.turn import AgentExecutor
-from agent_core.agent import Agent
+from agent_core import Agent, AgentCapabilities, AgentExecutor
+from events import AgentEvent, ContentPayload, IterationPayload, ToolCallPayload, ToolResultPayload
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
 
 
 def _make_response(
@@ -82,20 +71,13 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
 
     captured: List[AgentEvent] = []
 
-    async def _handler(evt: AgentEvent) -> None:
+    def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
-    # Pass conversation_id so the autouse conftest bridge skips this
-    # history — we're driving the new conversation-owned path directly.
-    history = ConversationHistory(
-        [{"role": "system", "content": "ctx"}],
-        conversation_id="conv-tool-loop",
-    )
+    history = make_history("go")
 
-    # Act: run the tool loop inside a turn scope; drain is automatic on exit
     agent = Agent(
         name="Test Agent",
-        description="desc",
         instruction="ctx",
         provider="ollama",
         model="dummy",
@@ -104,14 +86,11 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    conv_token = set_current_conversation(history)
-    try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([echo_tool])):
-            execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-            execution.raise_for_status()
-    finally:
-        reset_current_conversation(conv_token)
-        await history.drain_observers()
+    execution = await AgentExecutor().execute(
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        provider=provider, context=make_context(history),
+    )
+    execution.raise_for_status()
 
     # Assert: at least two events: one model output and one tool_call
     assert any(
@@ -158,16 +137,12 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
 
     captured: List[AgentEvent] = []
 
-    async def _handler(evt: AgentEvent) -> None:
+    def _handler(evt: AgentEvent) -> None:
         captured.append(evt)
 
-    history = ConversationHistory(
-        [{"role": "system", "content": "ctx"}],
-        conversation_id="conv-iter-tool-results",
-    )
+    history = make_history("go")
     agent = Agent(
         name="Test Agent",
-        description="desc",
         instruction="ctx",
         provider="ollama",
         model="dummy",
@@ -176,14 +151,11 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     )
 
     history.subscribe(_handler)
-    conv_token = set_current_conversation(history)
-    try:
-        async with agent_span("Test", agent_capabilities=AgentCapabilities([echo_tool])):
-            execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-            execution.raise_for_status()
-    finally:
-        reset_current_conversation(conv_token)
-        await history.drain_observers()
+    execution = await AgentExecutor().execute(
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
+        provider=provider, context=make_context(history),
+    )
+    execution.raise_for_status()
 
     iterations = [e.payload for e in captured if isinstance(e.payload, IterationPayload)]
     tool_results = [e.payload for e in captured if isinstance(e.payload, ToolResultPayload)]

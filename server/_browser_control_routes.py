@@ -43,8 +43,8 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from browser.core.browser import Browser
-from browser.core.tab import Tab
+from browser import Browser
+from browser import Tab
 from server._browser_runtime import BROWSER_RUNTIME_KEY
 
 if TYPE_CHECKING:  # pragma: no cover - typing only

@@ -2,19 +2,17 @@
 
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 
-from agent_core.context import APP_TEXT_PREFIX
-from agent_core.context._view import build_llm_view
-from agent_core.events import AgentEvent, UserMessagePayload
+from events import APP_TEXT_PREFIX, AgentEvent, UserMessagePayload
+from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest
-from conversations import load_events_jsonl
 from agent_runtime import QueuedMessage
 from goals import (
-    GoalAnswerRecorder, GoalAnswerSubmission, GoalQuestionChange, GoalRunTrigger, GoalStep, answer_message,
+    GoalAnswerRecorder, GoalAnswerSubmission, GoalChoice, GoalQuestionChange, GoalStep, GoalWorkSource, answer_message,
 )
-from goals._models import GoalChoice, local_time
 
 from ._support import call, reply
 
@@ -40,23 +38,25 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
     h = harness
     h.profile()
     store = h.goals
-    h.manager.observe_events(GoalAnswerRecorder(store).handle_event)
+    h.manager.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     scheduled = setup_scheduled_goal(h, "scheduled-answer")
     submission = GoalAnswerSubmission(goal_id=scheduled.id, answers=[{
         "question_id": "place", "question_revision": 1, "answer": "Library entrance",
     }]) if cause == "answer" else None
-    trigger = None
-    if cause == "scheduled":
-        assert store.claim(scheduled.id, scheduled.next.id, "scheduled-run", now=scheduled.next.at) is not None
-        trigger = GoalRunTrigger(scheduled.id, scheduled.next.id, "scheduled-run", "planned",
-                                 "Check the forecast for cleanup day")
     h.provider.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
-    message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
-        scheduled.id, store.check_answers("scheduled-answer", submission))
-    handle = await h.manager.start(AgentRunRequest(
-        "scheduled-answer", message, None, "leaf", context=context, trigger=trigger, model_text=model_text,
-    ))
-    assert (await handle.wait()).status == "success"
+    if cause == "scheduled":
+        h.files.save_conversation_profile("scheduled-answer", "leaf")
+        due = datetime.fromisoformat(scheduled.next.at)
+        (work,) = GoalWorkSource(store, h.manager, enabled=lambda: True, on_change=lambda: None).pending(due)
+        result = await (await work.dispatch())
+    else:
+        message, context, model_text = ("Continue", (), None) if submission is None else answer_message(
+            scheduled.id, store.check_answers("scheduled-answer", submission))
+        handle = await h.manager.start(AgentRunRequest(
+            "scheduled-answer", message, None, "leaf", context=context, model_text=model_text,
+        ))
+        result = await handle.wait()
+    assert result.status == "success"
     state = next(json.loads(m["content"]) for m in h.provider.requests[-1]["messages"]
                  if m["role"] == "tool" and '"objective"' in m.get("content", ""))
     assert not {"revision", "claim", "current_run_reason", "resume_at", "wake_reason"} & state.keys()
@@ -64,10 +64,10 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
         assert "next_action" not in state
         assert h.provider.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
     else:
-        assert state["next_action"] == {"action": "schedule", "at": local_time(scheduled.next.at)}
+        assert state["next_action"]["action"] == "schedule" and state["next_action"]["at"]
         assert store.get(scheduled.id).next == scheduled.next
         assert not any(e["type"] == "goal" and e["data"]["kind"] == "wakeup"
-                       for e in load_events_jsonl("scheduled-answer"))
+                       for e in h.files.load_events("scheduled-answer"))
     if cause == "answer":
         assert state["questions"][0]["answers"] == [{"answer": "Library entrance", "new": True}]
 
@@ -78,7 +78,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     h = harness
     h.profile()
     store = h.goals
-    h.manager.observe_events(GoalAnswerRecorder(store).handle_event)
+    h.manager.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     goal = h.goal("answer-context", "Plan a cleanup", 'leaf')
     store.claim_for_turn(goal.id, "setup")
     questions = [GoalQuestionChange(id="start_time", question="When should the cleanup start?")]
@@ -122,7 +122,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     finally:
         release.set()
 
-    persisted = load_events_jsonl("answer-context")
+    persisted = h.files.load_events("answer-context")
     answers = [e for e in persisted if e["type"] == "user_message" and e["content"] == answer_text]
     assert len(answers) == 1
     assert answers[0]["context"] == [{
@@ -137,7 +137,9 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
               for question, answer in zip(questions, submission.answers, strict=True)]
     rendered = "[Answers to your goal questions]\n" + "\n\n".join(blocks)
     assert any(m.get("content") == rendered for m in h.provider.requests[-1]["messages"])
-    assert any(m.get("content") == rendered for m in build_llm_view(persisted))
+    reloaded = ConversationHistory(conversation_id="answer-context")
+    reloaded.seed_events(persisted)
+    assert any(m.get("content") == rendered for m in reloaded.messages)
     assert any(e["type"] == "user_message" and e["content"] == answer_text for e in persisted)
     saved = store.get(goal.id)
     assert [question.answers[0].answer for question in saved.questions] == [answer.answer for answer in submission.answers]
@@ -148,23 +150,19 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
         assert not any(e["type"] in {"nudge_queued", "nudge_removed"} for e in persisted)
 
 
-async def test_goal_write_after_compaction_needs_a_new_read(harness, monkeypatch):
+async def test_goal_write_after_compaction_needs_a_new_read(harness):
     h = harness
     h.profile(context_window=1000, compaction_threshold=0.01)
     store = h.goals
     goal = h.goal('query-compaction', 'Private saved objective', 'leaf')
 
-    async def unload(_model):
-        pass
-
-    monkeypatch.setattr('agent_runtime._compaction._unload_model', unload)
     h.provider.plan('leaf', reply(calls=[call('read_goal')]),
                     *[reply(calls=[call('read_goal_history')]) for _ in range(3)],
                     reply(calls=[call('update_goal', summary='From memory')]), reply('Ready'))
     h.provider.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
     handle = await h.manager.start(AgentRunRequest('query-compaction', 'Continue', None, 'leaf'))
     assert (await handle.wait()).status == 'success'
-    persisted = load_events_jsonl('query-compaction')
+    persisted = h.files.load_events('query-compaction')
     assert any(e['type'] == 'compaction' for e in persisted)
     order = [e['type'] if e['type'] == 'compaction' else e.get('tool_name') for e in persisted
              if e['type'] == 'compaction' or e['type'] == 'tool_result']

@@ -4,11 +4,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from conversations import ConversationStore
+from conversations import ConversationFiles, ConversationStore
 
 
-async def test_resources_close_once_when_conversation_is_evicted():
-    store = ConversationStore()
+async def test_resources_close_once_when_conversation_is_evicted(tmp_path):
+    store = ConversationStore(ConversationFiles(tmp_path))
     cleanup = AsyncMock()
     async with store.acquire("conversation") as scope:
         scope.resources.push_async_callback(cleanup)
@@ -19,8 +19,8 @@ async def test_resources_close_once_when_conversation_is_evicted():
     cleanup.assert_awaited_once()
 
 
-async def test_failing_cleanup_is_reported_after_other_resources_close():
-    store = ConversationStore()
+async def test_failing_cleanup_is_reported_after_other_resources_close(tmp_path):
+    store = ConversationStore(ConversationFiles(tmp_path))
     failing = AsyncMock(side_effect=RuntimeError("cleanup failed"))
     succeeding = AsyncMock()
     async with store.acquire("conversation") as scope:
@@ -32,8 +32,8 @@ async def test_failing_cleanup_is_reported_after_other_resources_close():
     assert not await store.evict_conversation("conversation")
 
 
-async def test_store_refuses_eviction_and_shutdown_while_conversation_is_leased():
-    store = ConversationStore()
+async def test_store_refuses_eviction_and_shutdown_while_conversation_is_leased(tmp_path):
+    store = ConversationStore(ConversationFiles(tmp_path))
     async with store.acquire("conversation"):
         with pytest.raises(RuntimeError, match="leased"):
             await store.evict_conversation("conversation")
@@ -45,8 +45,8 @@ async def test_store_refuses_eviction_and_shutdown_while_conversation_is_leased(
             pytest.fail("Closed store admitted a lease")
 
 
-async def test_transient_conversation_waits_for_its_last_nested_lease():
-    store = ConversationStore()
+async def test_transient_conversation_waits_for_its_last_nested_lease(tmp_path):
+    store = ConversationStore(ConversationFiles(tmp_path))
     cleanup = AsyncMock()
     async with store.acquire("conversation") as outer:
         async with store.acquire("conversation", transient=True) as inner:
@@ -54,11 +54,12 @@ async def test_transient_conversation_waits_for_its_last_nested_lease():
             inner.resources.push_async_callback(cleanup)
         cleanup.assert_not_awaited()
     cleanup.assert_awaited_once()
-    assert not store._conversations and not store._leases
+    assert not await store.evict_conversation("conversation")
+    await store.close()
 
 
-async def test_shutdown_cleans_other_conversations_even_when_one_cleanup_fails():
-    store = ConversationStore()
+async def test_shutdown_cleans_other_conversations_even_when_one_cleanup_fails(tmp_path):
+    store = ConversationStore(ConversationFiles(tmp_path))
     failing = AsyncMock(side_effect=RuntimeError("cleanup failed"))
     succeeding = AsyncMock()
     async with store.acquire("first") as scope:
@@ -69,13 +70,14 @@ async def test_shutdown_cleans_other_conversations_even_when_one_cleanup_fails()
         await store.close()
     failing.assert_awaited_once()
     succeeding.assert_awaited_once()
-    assert not store._conversations
+    assert not await store.evict_conversation("first")
+    assert not await store.evict_conversation("second")
 
 
-async def test_cancelled_owner_releases_lease_after_another_eviction_unlocks():
+async def test_cancelled_owner_releases_lease_after_another_eviction_unlocks(tmp_path):
     import asyncio
 
-    store = ConversationStore()
+    store = ConversationStore(ConversationFiles(tmp_path))
     blocked, release_eviction, acquired, finish = (asyncio.Event() for _ in range(4))
     cleanup = AsyncMock()
 
@@ -101,8 +103,9 @@ async def test_cancelled_owner_releases_lease_after_another_eviction_unlocks():
     await asyncio.sleep(0)
     task.cancel()
     release_eviction.set()
-    await asyncio.wait_for(eviction, 5)
+    assert await asyncio.wait_for(eviction, 5)
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, 5)
     cleanup.assert_awaited_once()
-    assert not store._leases and not store._conversations
+    assert not await store.evict_conversation("transient")
+    await store.close()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from conversations import ConversationChange, subscribe_conversation_changes
+from conversations import ConversationChange, ConversationFiles
 from server._activity_messages import (
     ActivityMessage, ConversationChangedMessage, ConversationRemovedMessage, ConversationResyncMessage,
 )
@@ -26,10 +26,13 @@ class ConversationActivityFeed:
     one listing per connection instead of sending every chat on every reconnect.
     """
 
+    def __init__(self, files: ConversationFiles) -> None:
+        self._files = files
+
     def subscribe(self, send: Callable[[ActivityMessage], bool]) -> Callable[[], None]:
         def changed(change: ConversationChange) -> None:
             send(conversation_message(change))
-        return subscribe_conversation_changes(changed)
+        return self._files.subscribe_conversation_changes(changed)
 
     def snapshot(self) -> ActivityMessage | None:
         return ConversationResyncMessage(type="conversation_resync")

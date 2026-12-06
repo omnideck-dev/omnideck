@@ -35,9 +35,7 @@ def test_open_artifact_persists_across_turns(page: Page):
     """File preview tabs from turn 1 should still be visible after turn 2."""
     chat = ChatView(page).goto().new_conversation()
 
-    # Turn 1 — ask the agent to create a file. send_file only accepts absolute
-    # paths under the home directory (/home/computron), so write there.
-    persist = "/home/computron/persist_test.txt"
+    persist = "/home/omnideck/persist_test.txt"
     chat.send(
         write_file(persist, "hello") + send_file(persist)
     ).wait_streaming()

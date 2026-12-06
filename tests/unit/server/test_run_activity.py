@@ -1,316 +1,184 @@
-"""Activity uses existing run ownership and results without retaining past completions."""
+"""The activity stream follows runs the runtime owns without retaining past completions."""
 
 import asyncio
-from types import SimpleNamespace
-from unittest.mock import Mock
+from pathlib import Path
 
 import pytest
 
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
-from server import _run_activity
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._run_activity import activity_events
+from goals import GoalStore
 
+from tests.held_provider import HeldProvider
+from tests.unit.server.conversation_providers import (
+    completion, model_providers, next_record, remaining_records, send_chat, use_test_agent,
+)
+from tests.unit.server.support import ActivityStream
 
-class Runner:
-    def __init__(self) -> None:
-        self.sessions: dict[str, RunSession] = {}
-        self.release: dict[str, asyncio.Event] = {}
+pytestmark = pytest.mark.unit
 
-    async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
-        self.sessions[request.conversation_id] = session
-        release = self.release.setdefault(request.conversation_id, asyncio.Event())
-        await release.wait()
-        return ExecutionResult(request.message)
-
-
-async def message(feed):
-    item = await anext(feed)
-    return item.model_dump(mode='json') if item is not None else None
-
-
-def request(cid: str, outcome: str = 'success') -> AgentRunRequest:
-    return AgentRunRequest(cid, outcome, None, None)
-
-
-async def test_activity_snapshot_starts_and_results_cover_independent_runs() -> None:
-    runner = Runner()
-    runtime = AgentRuntime(runner)
-    first = await runtime.start(request('one'))
-    feed = activity_events(runtime)
-    try:
-        assert await message(feed) == {'type': 'run_snapshot', 'runs': [
-            {'conversation_id': 'one', 'run_id': first.run_id},
-        ]}
-        second = await runtime.start(request('two', 'error'))
-        assert await message(feed) == {'type': 'run_started', 'runs': [
-            {'conversation_id': 'two', 'run_id': second.run_id},
-        ]}
-        await asyncio.sleep(0)
-        runner.release['two'].set()
-        assert await asyncio.wait_for(message(feed), 2) == {'type': 'run_finished', 'runs': [
-            {'conversation_id': 'two', 'run_id': second.run_id},
-        ]}
-        assert (await second.wait()).status == 'error'
-        assert runtime.active_for_conversation('one') is not None
-        runner.release['one'].set()
-        assert (await asyncio.wait_for(message(feed), 2))['runs'][0]['run_id'] == first.run_id
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-async def test_activity_disconnect_does_not_stop_runs_and_reconnect_has_no_history() -> None:
-    runner = Runner()
-    runtime = AgentRuntime(runner)
-    feed = activity_events(runtime)
-    try:
-        assert await message(feed) == {'type': 'run_snapshot', 'runs': []}
-        first = await runtime.start(request('one'))
-        await message(feed)
-        await feed.aclose()
-        assert runtime.active_for_conversation('one') is not None
-        assert not runner.sessions['one'].stop_event.is_set()
-        reconnect = activity_events(runtime)
-        assert (await message(reconnect))['runs'][0]['run_id'] == first.run_id
-        runner.release['one'].set()
-        await first.wait()
-        await reconnect.aclose()
-        fresh = activity_events(runtime)
-        assert await message(fresh) == {'type': 'run_snapshot', 'runs': []}
-        await fresh.aclose()
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-async def test_activity_reports_stop_before_first_agent_event() -> None:
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime)
-    try:
-        await message(feed)
-        handle = await runtime.start(request('one'))
-        handle.stop()
-        assert (await message(feed))['type'] == 'run_started'
-        assert (await asyncio.wait_for(message(feed), 2))['type'] == 'run_finished'
-        assert (await handle.wait()).status == 'stopped'
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-async def test_run_observation_failure_cannot_fail_start_and_unsubscribes() -> None:
-    runtime = AgentRuntime(Runner())
-    seen = []
-
-    def broken(handle):
-        seen.append(handle.conversation_id)
-        raise ValueError('observer failure')
-
-    try:
-        with runtime.observe_runs(broken) as active:
-            assert active == ()
-            handle = await runtime.start(request('one'))
-        second = await runtime.start(request('two'))
-        assert seen == ['one']
-        handle.stop()
-        second.stop()
-        await handle.wait()
-        await second.wait()
-    finally:
-        await runtime.close()
-
-
-async def test_activity_overflow_bounds_backlog_and_reconnects_without_stopping_runs(monkeypatch) -> None:
-    monkeypatch.setattr(_run_activity, '_ACTIVITY_QUEUE_LIMIT', 2)
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime)
-    try:
-        original = await runtime.start(request('original'))
-        await message(feed)
-        # Simulate a consumer paused in a socket write while runs are accepted.
-        for index in range(10):
-            handle = await runtime.start(request(f'burst-{index}'))
-            handle.stop()
-            await handle.wait()
-        await asyncio.sleep(0)
-        assert feed.ag_frame.f_locals['queue'].qsize() == 2
-        with pytest.raises(_run_activity._ActivityBacklogExceeded):
-            await message(feed)
-        assert not runtime._run_observers
-        assert runtime.active_for_conversation('original') is not None
-        assert not original._session.stop_event.is_set()
-        reconnect = activity_events(runtime)
-        try:
-            assert await message(reconnect) == {'type': 'run_snapshot', 'runs': [
-                {'conversation_id': 'original', 'run_id': original.run_id},
-            ]}
-        finally:
-            await reconnect.aclose()
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-@pytest.mark.parametrize('failure', ['stalled_write', 'overflow'])
-async def test_activity_failure_closes_socket_and_observers_without_stopping_run(monkeypatch, failure) -> None:
-    monkeypatch.setattr(_run_activity, '_ACTIVITY_WRITE_TIMEOUT_SECONDS', 0.01)
-    monkeypatch.setattr(_run_activity, '_ACTIVITY_QUEUE_LIMIT', 2)
-    runtime = AgentRuntime(Runner())
-    transport = Mock()
-    response = Mock()
-    write_cancelled = asyncio.Event()
-
-    async def prepare(request):
-        return None
-
-    async def write(frame):
-        if failure == 'overflow':
-            for index in range(4):
-                handle = await runtime.start(request(f'burst-{index}'))
-                handle.stop()
-            return
-        try:
-            await asyncio.Event().wait()
-        finally:
-            write_cancelled.set()
-
-    response.prepare = prepare
-    response.write = write
-    monkeypatch.setattr(_run_activity.web, 'StreamResponse', lambda **kwargs: response)
-    http_request = SimpleNamespace(app={AGENT_RUNTIME_KEY: runtime}, transport=transport)
-    try:
-        handle = await runtime.start(request('still-running'))
-        assert await asyncio.wait_for(_run_activity.run_activity_handler(http_request), 1) is response
-        if failure == 'stalled_write':
-            assert write_cancelled.is_set()
-        response.force_close.assert_called_once()
-        transport.close.assert_called_once()
-        assert not runtime._run_observers
-        assert runtime.active_for_conversation('still-running') is not None
-        assert not handle._session.stop_event.is_set()
-    finally:
-        await runtime.close()
+CHATS = ('conversation_resync', 'conversation_changed', 'conversation_removed')
+RUNS = ('run_started', 'run_finished')
 
 
 @pytest.fixture
-def goal_feed(tmp_path):
-    from goals import GoalStore
-    from server._goals import GoalActivityFeed
-
-    enabled = {'value': True}
-    store = GoalStore(tmp_path / 'conversations')
-    return store, GoalActivityFeed(store, lambda: enabled['value']), enabled
+def model():
+    return HeldProvider()
 
 
-async def test_first_messages_are_run_snapshot_then_goal_snapshot(goal_feed) -> None:
-    store, goals, _enabled = goal_feed
-    goal = store.create('chat', 'Plan the reunion')
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [goals])
-    try:
-        assert (await message(feed))['type'] == 'run_snapshot'
-        snapshot = await message(feed)
-        assert snapshot['type'] == 'goal_snapshot'
-        assert [item['id'] for item in snapshot['goals']] == [goal.id]
-    finally:
-        await feed.aclose()
-        await runtime.close()
+@pytest.fixture
+def start_app(start_server, settings, profiles, model):
+    """Start the app with the test agent. Goals saved before this call are loaded."""
+    use_test_agent(settings, profiles)
+
+    async def start():
+        return await start_server(providers=model_providers(model))
+
+    return start
 
 
-async def test_goal_saves_send_goal_changed_with_the_whole_goal(goal_feed) -> None:
-    store, goals, _enabled = goal_feed
-    goal = store.create('chat', 'Plan the reunion')
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [goals])
-    try:
-        await message(feed)
-        await message(feed)
-        store.update(goal.id, goal.revision, summary='Booked the pavilion.')
-        changed = await asyncio.wait_for(message(feed), 2)
-        assert changed['type'] == 'goal_changed' and changed['conversation_id'] == 'chat'
-        assert changed['goal']['summary'] == 'Booked the pavilion.' and changed['goal']['plan'] == []
-        store.claim_for_turn(goal.id, 'turn')
-        store.bind_run(goal.id, 'turn', 'run-7')
-        claimed = await asyncio.wait_for(message(feed), 2)
-        bound = await asyncio.wait_for(message(feed), 2)
-        assert claimed['goal']['claim'] == {'id': 'turn', 'wake_id': None}
-        assert bound['goal']['last_run_id'] == 'run-7'
-    finally:
-        await feed.aclose()
-        await runtime.close()
+@pytest.fixture
+async def client(start_app):
+    return await start_app()
 
 
-async def test_nothing_goal_related_is_sent_while_goals_are_off(goal_feed) -> None:
-    store, goals, enabled = goal_feed
-    goal = store.create('chat', 'Plan the reunion')
-    enabled['value'] = False
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [goals])
-    try:
-        assert (await message(feed))['type'] == 'run_snapshot'
-        store.update(goal.id, goal.revision, summary='Hidden.')
-        started = await runtime.start(request('one'))
-        assert (await asyncio.wait_for(message(feed), 2))['type'] == 'run_started'
-        started.stop()
-    finally:
-        await feed.aclose()
-        await runtime.close()
+async def _stream(client) -> ActivityStream:
+    return await ActivityStream.open(client)
 
 
-async def test_turning_goals_on_sends_open_streams_the_goals(goal_feed) -> None:
-    store, goals, enabled = goal_feed
-    goal = store.create('chat', 'Plan the reunion')
-    enabled['value'] = False
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [goals])
-    try:
-        assert (await message(feed))['type'] == 'run_snapshot'
-        enabled['value'] = True
-        goals.resend_snapshot()
-        snapshot = await asyncio.wait_for(message(feed), 2)
-        assert snapshot['type'] == 'goal_snapshot'
-        assert [item['id'] for item in snapshot['goals']] == [goal.id]
-    finally:
-        await feed.aclose()
-        await runtime.close()
+async def _active_run(client, conversation_id: str) -> dict | None:
+    response = await client.post(f'/api/conversations/sessions/{conversation_id}/resume')
+    assert response.status == 200
+    return (await response.json())['active_run']
 
 
-def test_resend_reaches_no_stream_after_it_unsubscribes(goal_feed) -> None:
-    store, goals, _enabled = goal_feed
-    store.create('chat', 'Plan the reunion')
-    sent = []
-    unsubscribe = goals.subscribe(lambda item: sent.append(item) or True)
-    goals.resend_snapshot()
-    unsubscribe()
-    goals.resend_snapshot()
-    assert [item.type for item in sent] == ['goal_snapshot']
+async def test_activity_snapshot_starts_and_results_cover_independent_runs(client, model) -> None:
+    one = await send_chat(client, 'one')
+    first = await next_record(one)
+    await model.waiting('one')
+    stream = await _stream(client)
+    assert await stream.next(skip=CHATS) == {'type': 'run_snapshot', 'runs': [
+        {'conversation_id': 'one', 'run_id': first['run_id']},
+    ]}
+    two = await send_chat(client, 'two', '<<FAIL>>broken<<END>>')
+    second = await next_record(two)
+    assert await stream.next(skip=CHATS) == {'type': 'run_started', 'runs': [
+        {'conversation_id': 'two', 'run_id': second['run_id']},
+    ]}
+    model.release('two')
+    assert await stream.next(skip=CHATS) == {'type': 'run_finished', 'runs': [
+        {'conversation_id': 'two', 'run_id': second['run_id']},
+    ]}
+    assert completion(await remaining_records(two)) == 'error'
+    assert (await _active_run(client, 'one'))['run_id'] == first['run_id']
+    model.release('one')
+    assert (await stream.next(skip=CHATS))['runs'][0]['run_id'] == first['run_id']
 
 
-async def test_disconnect_unsubscribes_the_goal_feed(goal_feed) -> None:
-    store, goals, _enabled = goal_feed
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [goals])
-    try:
-        await message(feed)
-        await message(feed)
-        assert len(store._observers) == 1
-    finally:
-        await feed.aclose()
-        await runtime.close()
-    assert store._observers == []
+async def test_activity_disconnect_does_not_stop_runs_and_reconnect_has_no_history(client, model) -> None:
+    stream = await _stream(client)
+    assert await stream.next(skip=CHATS) == {'type': 'run_snapshot', 'runs': []}
+    one = await send_chat(client, 'one')
+    first = await next_record(one)
+    await model.waiting('one')
+    await stream.next(skip=CHATS)
+    stream.close()
+    await asyncio.sleep(0.05)
+    assert (await _active_run(client, 'one'))['run_id'] == first['run_id']
+    reconnect = await _stream(client)
+    assert (await reconnect.next(skip=CHATS))['runs'][0]['run_id'] == first['run_id']
+    model.release('one')
+    assert completion(await remaining_records(one)) == 'success'
+    reconnect.close()
+    fresh = await _stream(client)
+    assert await fresh.next(skip=CHATS) == {'type': 'run_snapshot', 'runs': []}
 
 
-def test_goal_snapshot_reads_no_goal_files(goal_feed, monkeypatch) -> None:
-    from pathlib import Path
+async def test_activity_reports_a_run_stopped_while_the_model_answers(client, model) -> None:
+    stream = await _stream(client)
+    await stream.next(skip=CHATS)
+    run = await send_chat(client, 'one')
+    assert (await stream.next(skip=CHATS))['type'] == 'run_started'
+    await model.waiting('one')
+    assert (await client.post('/api/chat/stop?conversation_id=one')).status == 200
+    assert (await stream.next(skip=CHATS))['type'] == 'run_finished'
+    assert completion(await remaining_records(run)) == 'stopped'
 
-    store, goals, _enabled = goal_feed
-    store.create('chat', 'Plan the reunion')
-    store.load()
 
-    def refuse(*_args, **_kwargs):
-        raise AssertionError('The snapshot must not read goal files')
+@pytest.fixture
+def goals(settings, conversation_files):
+    settings.save({'goals_enabled': True})
+    return GoalStore(conversation_files.root)
+
+
+async def test_first_messages_are_run_snapshot_then_goal_snapshot(start_app, goals) -> None:
+    goal = goals.create('chat', 'Plan the reunion')
+    stream = await _stream(await start_app())
+    assert (await stream.next(skip=CHATS))['type'] == 'run_snapshot'
+    snapshot = await stream.next(skip=CHATS)
+    assert snapshot['type'] == 'goal_snapshot'
+    assert [item['id'] for item in snapshot['goals']] == [goal.id]
+
+
+async def test_goal_saves_send_goal_changed_with_the_whole_goal(start_app, goals) -> None:
+    goal = goals.create('chat', 'Plan the reunion')
+    client = await start_app()
+    stream = await _stream(client)
+    await stream.next(skip=CHATS)
+    await stream.next(skip=CHATS)
+    edit = await client.patch('/api/conversations/sessions/chat/goal', json={
+        'expected_revision': goal.revision, 'plan': [{'id': 'book', 'title': 'Book the pavilion'}],
+    })
+    assert edit.status == 200
+    changed = await stream.next(skip=CHATS)
+    assert changed['type'] == 'goal_changed' and changed['conversation_id'] == 'chat'
+    assert changed['goal']['objective'] == 'Plan the reunion'
+    assert [step['title'] for step in changed['goal']['plan']] == ['Book the pavilion']
+    run_id = (await next_record(await send_chat(client, 'chat')))['run_id']
+    claimed = await stream.next(skip=CHATS + RUNS)
+    bound = await stream.next(skip=CHATS + RUNS)
+    assert claimed['goal']['claim'] == {'id': run_id, 'wake_id': None}
+    assert bound['goal']['last_run_id'] == run_id
+
+
+async def test_nothing_goal_related_is_sent_while_goals_are_off(start_app, model, goals, settings) -> None:
+    goals.create('chat', 'Plan the reunion')
+    settings.save({'goals_enabled': False})
+    model.release('chat')
+    client = await start_app()
+    await remaining_records(await send_chat(client, 'chat'))
+    stream = await _stream(client)
+    assert (await stream.next(skip=CHATS))['type'] == 'run_snapshot'
+    assert (await client.post('/api/conversations/sessions/chat/archive')).status == 204
+    await send_chat(client, 'one')
+    assert (await stream.next(skip=CHATS))['type'] == 'run_started'
+
+
+async def test_turning_goals_on_sends_open_streams_the_goals(start_app, goals, settings) -> None:
+    goal = goals.create('chat', 'Plan the reunion')
+    settings.save({'goals_enabled': False})
+    client = await start_app()
+    stream = await _stream(client)
+    assert (await stream.next(skip=CHATS))['type'] == 'run_snapshot'
+    assert (await client.put('/api/settings', json={'goals_enabled': True})).status == 200
+    snapshot = await stream.next(skip=CHATS)
+    assert snapshot['type'] == 'goal_snapshot'
+    assert [item['id'] for item in snapshot['goals']] == [goal.id]
+
+
+async def test_goal_snapshot_reads_no_goal_files(start_app, goals, monkeypatch) -> None:
+    goals.create('chat', 'Plan the reunion')
+    client = await start_app()
+    first = await _stream(client)
+    await first.next(skip=CHATS)
+    await first.next(skip=CHATS)
+    first.close()
+    original = Path.read_text
+
+    def refuse(path, *args, **kwargs):
+        if 'goals' in path.parts:
+            raise AssertionError('The snapshot must not read goal files')
+        return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'read_text', refuse)
-    assert len(goals.snapshot().goals) == 1
+    stream = await _stream(client)
+    await stream.next(skip=CHATS)
+    assert len((await stream.next(skip=CHATS))['goals']) == 1

@@ -8,9 +8,9 @@ import shutil
 import pytest
 from pydantic import ValidationError
 
-from goals import Goal, GoalConflictError, GoalRevisionError, GoalStateError, GoalStep, GoalStepChange, GoalStore
+from goals import Goal, GoalConflictError, GoalStateError, GoalStep, GoalStepChange, GoalStore
 
-from tests.unit.goals.support import claim_wake, completed, create, failed, future, scheduled, waiting, with_plan
+from tests.unit.goals.support import claim_wake, completed, create, due_goals, failed, future, scheduled, waiting, with_plan
 
 
 @pytest.fixture
@@ -21,21 +21,21 @@ def store(tmp_path):
 def test_constructor_initializes_file_store_without_creating_goals(tmp_path):
     path = tmp_path / "goals"
     store = GoalStore(path)
-    assert store.list() == []
+    assert store.latest_goals() == []
     assert path.is_dir()
     assert list(path.iterdir()) == []
 
 
-def test_new_goal_is_saved_with_a_planned_wake_due_now(store):
+def test_new_goal_is_saved_with_a_planned_wake_due_now(store, tmp_path):
     goal = create(store)
-    saved = json.loads((store._base / "chat" / "goals" / goal.id / "goal.json").read_text())
+    saved = json.loads((tmp_path / "session-goals" / "chat" / "goals" / goal.id / "goal.json").read_text())
     assert saved["next"]["kind"] == "wake"
     assert saved["next"]["reason"] == "planned"
     assert saved["paused"] is False and saved["claim"] is None and saved["note"] == ""
     assert not {"status", "status_reason", "next_action", "resume_at", "wake_id", "known_facts"} & saved.keys()
-    fresh = GoalStore(store._base)
+    fresh = GoalStore(tmp_path / "session-goals")
     assert fresh.current("chat") == goal
-    assert fresh.due() == [goal]
+    assert due_goals(fresh) == [goal]
     with pytest.raises(GoalConflictError):
         create(fresh)
 
@@ -60,7 +60,7 @@ def test_user_plan_edit_and_dependency_validation_keep_saved_plan(store):
     ]
     updated = store.update(goal.id, goal.revision, plan=plan)
     assert [step.id for step in updated.plan] == ["guests", "venue"]
-    with pytest.raises(GoalRevisionError):
+    with pytest.raises(GoalConflictError):
         store.update(goal.id, goal.revision, plan=[])
     for invalid in (
         [GoalStep(id="one", title="One", depends_on=["missing"])],
@@ -70,10 +70,6 @@ def test_user_plan_edit_and_dependency_validation_keep_saved_plan(store):
         with pytest.raises(ValueError):
             store.update(goal.id, updated.revision, plan=invalid)
     assert store.get(goal.id) == updated
-
-
-def test_revision_error_is_a_conflict_error():
-    assert issubclass(GoalRevisionError, GoalConflictError)
 
 
 def test_two_saves_on_one_store_conflict_once(store):
@@ -136,15 +132,15 @@ def test_ended_goal_refuses_edits_and_resume(store):
         store.pause(goal.id)
 
 
-def test_deleting_a_conversation_removes_only_its_goals(store):
+def test_deleting_a_conversation_removes_only_its_goals(store, tmp_path):
     goal = create(store)
     store.cancel(goal.id)
     create(store)
     unrelated = create(store, "other")
-    found = store.delete_conversation("chat", lambda: shutil.rmtree(store._base / "chat") is None)
+    found = store.delete_conversation("chat", lambda: shutil.rmtree(tmp_path / "session-goals" / "chat") is None)
     assert found
     assert store.history("chat") == []
-    assert store.list() == [unrelated]
+    assert store.history("other") == [unrelated]
     assert store.current("chat") is None
     assert [item.id for item in store.wakes()] == [unrelated.id]
     assert [item.id for item in store.latest_goals()] == [unrelated.id]
@@ -158,17 +154,17 @@ def test_due_and_wakes_list_only_unpaused_unclaimed_wakes(store):
     asking = waiting(store, create(store, "asking"))
     broken = failed(store, create(store, "broken"))
     done = completed(store, create(store, "done"))
-    assert [goal.id for goal in store.due()] == [due.id]
+    assert [goal.id for goal in due_goals(store)] == [due.id]
     assert {goal.id for goal in store.wakes()} == {due.id, later.id}
-    assert {goal.id for goal in store.due(future(days=2))} == {due.id, later.id}
-    assert not {paused.id, asking.id, broken.id, done.id} & {goal.id for goal in store.due(future(days=2))}
+    assert {goal.id for goal in due_goals(store, future(days=2))} == {due.id, later.id}
+    assert not {paused.id, asking.id, broken.id, done.id} & {goal.id for goal in due_goals(store, future(days=2))}
 
 
-def test_due_does_not_read_ended_goals(store, monkeypatch):
+def test_due_does_not_read_ended_goals(store, monkeypatch, tmp_path):
     for index in range(5):
         completed(store, create(store, f"done-{index}"))
     open_goal = create(store, "open")
-    fresh = GoalStore(store._base)
+    fresh = GoalStore(tmp_path / "session-goals")
     reads: list[Path] = []
     original = Path.read_text
 
@@ -181,7 +177,7 @@ def test_due_does_not_read_ended_goals(store, monkeypatch):
     assert len(reads) == 6
     reads.clear()
     for _ in range(20):
-        assert [goal.id for goal in fresh.due()] == [open_goal.id]
+        assert [goal.id for goal in due_goals(fresh)] == [open_goal.id]
         assert [goal.id for goal in fresh.wakes()] == [open_goal.id]
     assert reads == []
 

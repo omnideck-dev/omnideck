@@ -8,7 +8,7 @@ import tempfile
 
 import pytest
 
-from tools.virtual_computer.file_ops import write_file
+from tools import write_file
 
 
 @pytest.mark.unit

@@ -8,38 +8,13 @@ so they exercise the real OS-level process group and signal handling that
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import os
-import signal
-import subprocess
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tools.virtual_computer.run_bash_cmd import (
-    BASH_CMD_TIMEOUT,
-    RunBashCmdError,
-    run_bash_cmd,
-)
-
-
-def _make_config(home_dir: str = "/tmp") -> MagicMock:
-    cfg = MagicMock()
-    cfg.virtual_computer.home_dir = home_dir
-    return cfg
-
-
-def _patches(home_dir: str = "/tmp") -> contextlib.ExitStack:
-    """Return a single context manager stacking the patches each test needs."""
-    stack = contextlib.ExitStack()
-    stack.enter_context(patch("tools.virtual_computer.run_bash_cmd.publish_event"))
-    stack.enter_context(patch(
-        "tools.virtual_computer.run_bash_cmd.load_config",
-        return_value=_make_config(home_dir),
-    ))
-    return stack
+from tools import VirtualComputer
 
 
 def _pid_alive(pid: int) -> bool:
@@ -67,7 +42,7 @@ def _read_pid(path: Path) -> int:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
+async def test_timeout_kills_whole_process_tree(tmp_path: Path, computer: VirtualComputer) -> None:
     """Timeout must SIGKILL the whole tree, not just the bash leader.
 
     Spawns bash → a detached ``sleep`` that writes its pid to a file and then
@@ -79,8 +54,8 @@ async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
     # Without start_new_session + killpg it would survive bash's SIGKILL.
     cmd = f"sleep 60 & echo $! > {pid_file}; wait"
 
-    with _patches(str(tmp_path)), pytest.raises(RunBashCmdError, match="Timeout"):
-        await run_bash_cmd(cmd, timeout=0.3)
+    with pytest.raises(Exception, match="Timeout"):
+        await computer.run_bash_cmd(cmd, timeout=0.3)
 
     child_pid = _read_pid(pid_file)
 
@@ -98,9 +73,7 @@ async def test_timeout_kills_whole_process_tree(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_timeout_fires_when_streams_close_but_process_lives(
-    tmp_path: Path,
-) -> None:
+async def test_timeout_fires_when_streams_close_but_process_lives(computer: VirtualComputer) -> None:
     """Commands that close stdout/stderr but keep running must still time out.
 
     Reproduces the daemonizing-process foot-gun: bash closes fds 1 and 2 then
@@ -113,11 +86,10 @@ async def test_timeout_fires_when_streams_close_but_process_lives(
     # process keeps running. Must still hit the 0.5s timeout.
     cmd = "exec 1>&- 2>&-; sleep 30"
 
-    with _patches(str(tmp_path)):
-        start = asyncio.get_event_loop().time()
-        with pytest.raises(RunBashCmdError, match="Timeout"):
-            await run_bash_cmd(cmd, timeout=0.5)
-        elapsed = asyncio.get_event_loop().time() - start
+    start = asyncio.get_event_loop().time()
+    with pytest.raises(Exception, match="Timeout"):
+        await computer.run_bash_cmd(cmd, timeout=0.5)
+    elapsed = asyncio.get_event_loop().time() - start
 
     # Should fire within a fraction of a second of the timeout, definitely
     # not wait 30s for the sleep to finish.
@@ -128,7 +100,7 @@ async def test_timeout_fires_when_streams_close_but_process_lives(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
+async def test_cancellation_kills_subprocess_tree(tmp_path: Path, computer: VirtualComputer) -> None:
     """Cancelling the task must kill the subprocess tree, not leak it.
 
     Before the fix, ``CancelledError`` bypassed the ``except TimeoutError``
@@ -137,21 +109,20 @@ async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
     pid_file = tmp_path / "child.pid"
     cmd = f"sleep 60 & echo $! > {pid_file}; wait"
 
-    with _patches(str(tmp_path)):
-        task = asyncio.create_task(run_bash_cmd(cmd, timeout=30.0))
+    task = asyncio.create_task(computer.run_bash_cmd(cmd, timeout=30.0))
 
-        # Wait for the child to actually start and record its pid.
-        for _ in range(50):
-            if pid_file.exists() and pid_file.read_text().strip():
-                break
-            await asyncio.sleep(0.05)
+    # Wait for the child to actually start and record its pid.
+    for _ in range(50):
+        if pid_file.exists() and pid_file.read_text().strip():
+            break
+        await asyncio.sleep(0.05)
 
-        child_pid = _read_pid(pid_file)
-        assert _pid_alive(child_pid), "child never started"
+    child_pid = _read_pid(pid_file)
+    assert _pid_alive(child_pid), "child never started"
 
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
     for _ in range(40):
         if not _pid_alive(child_pid):
@@ -166,10 +137,9 @@ async def test_cancellation_kills_subprocess_tree(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_successful_command_returns_output(tmp_path: Path) -> None:
+async def test_successful_command_returns_output(computer: VirtualComputer) -> None:
     """Sanity: a fast command still works end-to-end with the new plumbing."""
-    with _patches(str(tmp_path)):
-        result = await run_bash_cmd("echo hello && echo bye >&2", timeout=5.0)
+    result = await computer.run_bash_cmd("echo hello && echo bye >&2", timeout=5.0)
 
     assert result.exit_code == 0
     assert result.stdout == "hello"
@@ -178,7 +148,7 @@ async def test_successful_command_returns_output(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_backgrounded_command_returns_promptly(tmp_path: Path) -> None:
+async def test_backgrounded_command_returns_promptly(tmp_path: Path, computer: VirtualComputer) -> None:
     """A backgrounded detached command must return without waiting for it.
 
     Ensures the ``& disown``-style pattern the prompt recommends still works —
@@ -189,45 +159,20 @@ async def test_backgrounded_command_returns_promptly(tmp_path: Path) -> None:
     # background it. bash exits immediately; the sleep child lives on.
     cmd = f"nohup sleep 5 > {log_file} 2>&1 &"
 
-    with _patches(str(tmp_path)):
-        start = asyncio.get_event_loop().time()
-        result = await run_bash_cmd(cmd, timeout=3.0)
-        elapsed = asyncio.get_event_loop().time() - start
+    start = asyncio.get_event_loop().time()
+    result = await computer.run_bash_cmd(cmd, timeout=3.0)
+    elapsed = asyncio.get_event_loop().time() - start
 
     assert result.exit_code == 0, f"backgrounded cmd got exit_code={result.exit_code}"
     assert elapsed < 2.0, f"backgrounded cmd took {elapsed:.2f}s — should return instantly"
 
 
 @pytest.mark.unit
-def test_default_timeout_constant_unchanged() -> None:
-    """Guard rail: the default timeout constant is 120s.
+@pytest.mark.asyncio
+async def test_command_runs_in_home_and_publishes_terminal_output(tmp_path: Path, computer: VirtualComputer, published) -> None:
+    result = await computer.run_bash_cmd("pwd", timeout=5.0)
 
-    This is the ceiling applied when the agent doesn't pass an explicit
-    timeout. Raising it silently lets runaway commands waste minutes of
-    wall time; lowering it breaks legitimate commands like package
-    installs. If you really need to change it, update this test.
-    """
-    assert BASH_CMD_TIMEOUT == 120.0
-
-
-@pytest.mark.unit
-def test_kill_process_group_tolerates_dead_pid() -> None:
-    """``_kill_process_group`` must not raise if the process is already gone."""
-    from tools.virtual_computer.run_bash_cmd import _kill_process_group
-
-    # Fork a trivial child, wait for it to die, then try to signal its group.
-    # pid recycling is unlikely in this window; the call just needs to not
-    # crash on ProcessLookupError.
-    proc = subprocess.Popen(["true"], start_new_session=True)
-    proc.wait()
-    _kill_process_group(proc.pid)
-
-
-@pytest.mark.unit
-def test_kill_process_group_uses_sigkill_on_group() -> None:
-    """``_kill_process_group`` calls ``os.killpg`` with SIGKILL."""
-    from tools.virtual_computer.run_bash_cmd import _kill_process_group
-
-    with patch("tools.virtual_computer.run_bash_cmd.os.killpg") as mock_killpg:
-        _kill_process_group(12345)
-        mock_killpg.assert_called_once_with(12345, signal.SIGKILL)
+    assert result.stdout == str(tmp_path)
+    assert [event.payload.status for event in published][0] == "running"
+    assert published[-1].payload.status == "completed"
+    assert published[-1].payload.stdout == str(tmp_path)

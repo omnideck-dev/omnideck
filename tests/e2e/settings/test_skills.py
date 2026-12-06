@@ -34,7 +34,7 @@ def _seed_skills(skills: list[dict]) -> None:
     script = textwrap.dedent(f"""
         import json, shutil
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         d = Path(load_config().settings.home_dir) / 'skills'
         if d.exists():
             shutil.rmtree(d)
@@ -50,7 +50,7 @@ def _read_skills() -> list[dict]:
     script = textwrap.dedent("""
         import json
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         d = Path(load_config().settings.home_dir) / 'skills'
         out = []
         if d.exists():

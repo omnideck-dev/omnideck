@@ -6,9 +6,10 @@ to generate concise titles (3-5 words) that capture the essence of the conversat
 """
 
 import logging
+from collections.abc import Callable
 
-from settings import load_settings
-from providers import get_provider
+from llm import Provider
+from settings import SettingsReader
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,12 @@ Return ONLY the title text, with no quotes, no formatting, and no explanation.
 """
 
 
-async def generate_conversation_title(first_message: str) -> str:
+async def generate_conversation_title(
+    first_message: str,
+    *,
+    settings: SettingsReader,
+    provider_for: Callable[[str], Provider],
+) -> str:
     """Generate a descriptive title for a conversation based on the first message.
     
     Uses the configured summary model to generate a concise title.
@@ -27,19 +33,21 @@ async def generate_conversation_title(first_message: str) -> str:
     
     Args:
         first_message: The first message from the user.
+        settings: The user's settings, which name the title model.
+        provider_for: Resolves a configured LLM provider by name.
         
     Returns:
         A generated title string (3-5 words recommended).
     """
     try:
-        settings = load_settings()
-        title_model = settings.get("title_model")
-        title_provider = settings.get("title_provider")
+        current = settings.load()
+        title_model = current.get("title_model")
+        title_provider = current.get("title_provider")
         if not title_model or not title_provider:
             logger.debug("No title model/provider configured, skipping title generation")
             return _truncate_for_title(first_message)
 
-        provider = get_provider(title_provider)
+        provider = provider_for(title_provider)
 
         messages = [
             {"role": "system", "content": _TITLE_GENERATION_PROMPT},

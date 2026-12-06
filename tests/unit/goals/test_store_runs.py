@@ -1,11 +1,13 @@
 """Run ownership: claims, the end-of-run rule, failures, restarts and revisions."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from goals import GoalConflictError, GoalStateError, GoalStore
 
 from tests.unit.goals.support import (
-    ask, chat_turn, choose, claim_wake, completed, create, failed, future, past, scheduled, waiting, with_plan,
+    ask, chat_turn, choose, claim_wake, completed, create, due_goals, failed, future, past, scheduled, waiting, with_plan,
 )
 
 
@@ -19,18 +21,19 @@ def test_claim_keeps_the_wake_in_place(store):
     claimed = claim_wake(store, goal)
     assert claimed.next == goal.next
     assert claimed.claim.id == "claim" and claimed.claim.wake_id == goal.next.id
-    assert store.due() == []
-    assert store.claim(goal.id, goal.next.id, "duplicate") is None
+    assert due_goals(store) == []
+    assert store.claim(goal.id, goal.next.id, "duplicate", datetime.now(timezone.utc)) is None
 
 
 def test_claim_refuses_a_future_wake_another_wake_or_a_paused_goal(store):
     goal = scheduled(store, create(store))
-    assert store.claim(goal.id, goal.next.id, "early") is None
-    assert store.claim(goal.id, "another-wake", "stale", now=future(days=2)) is None
+    later = datetime.now(timezone.utc) + timedelta(days=2)
+    assert store.claim(goal.id, goal.next.id, "early", datetime.now(timezone.utc)) is None
+    assert store.claim(goal.id, "another-wake", "stale", now=later) is None
     store.pause(goal.id)
-    assert store.claim(goal.id, goal.next.id, "paused", now=future(days=2)) is None
+    assert store.claim(goal.id, goal.next.id, "paused", now=later) is None
     store.resume(goal.id)
-    assert store.claim(goal.id, goal.next.id, "on-time", now=future(days=2)) is not None
+    assert store.claim(goal.id, goal.next.id, "on-time", now=later) is not None
 
 
 def test_claim_for_turn_refuses_ended_and_already_claimed_goals(store):
@@ -51,7 +54,7 @@ def test_wake_run_without_choice_waits_for_user(store):
     assert finished.next.kind == "wait" and finished.next.question_ids == []
     assert finished.claim is None
     assert finished.last_run_id == "run-1"
-    assert store.due() == []
+    assert due_goals(store) == []
 
 
 def test_wake_run_with_choice_keeps_choice(store):
@@ -84,10 +87,10 @@ def test_chat_turn_keeps_waiting_goal_waiting(store):
 def test_chat_turn_leaves_due_wake_to_run_after(store):
     goal = create(store)
     chat_turn(store, goal)
-    assert store.due() == []
+    assert due_goals(store) == []
     finished = store.finish_run(goal.id, "turn", "run-1", "success")
     assert finished.next == goal.next
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_failed_wake_run_without_choice_sets_error(store):
@@ -144,12 +147,12 @@ def test_chat_turn_choice_replaces_error(store):
     choose(store, goal, "turn", action="continue")
     finished = store.finish_run(goal.id, "turn", "run-1", "success")
     assert finished.next.kind == "wake" and finished.next.reason == "planned"
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_due_skips_error_goals(store):
     goal = failed(store, create(store))
-    assert store.due(future(days=30)) == []
+    assert due_goals(store, future(days=30)) == []
     assert store.wakes() == []
     assert store.get(goal.id).next.kind == "error"
 
@@ -172,7 +175,7 @@ def test_release_keeps_revision_and_wake(store):
     assert released.claim is None
     assert released.revision == goal.revision
     assert released.next == goal.next
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_release_and_finish_by_another_claim_do_nothing(store):
@@ -191,10 +194,10 @@ def test_wake_change_raises_revision(store):
     assert chosen.revision == goal.revision + 1
 
 
-def test_recover_claims_marks_held_wake_interrupted(store):
+def test_recover_claims_marks_held_wake_interrupted(store, tmp_path):
     goal = create(store)
     claim_wake(store, goal)
-    restarted = GoalStore(store._base)
+    restarted = GoalStore(tmp_path / "session-goals")
     recovered = restarted.recover_claims()
     assert [item.id for item in recovered] == [goal.id]
     current = restarted.get(goal.id)
@@ -202,25 +205,25 @@ def test_recover_claims_marks_held_wake_interrupted(store):
     assert current.next.id == goal.next.id and current.next.at == goal.next.at
     assert current.next.reason == "interrupted"
     assert current.revision == goal.revision + 1
-    assert [item.id for item in restarted.due()] == [goal.id]
+    assert [item.id for item in due_goals(restarted)] == [goal.id]
     assert restarted.recover_claims() == []
 
 
-def test_recover_claims_keeps_the_agent_choice_of_an_interrupted_run(store):
+def test_recover_claims_keeps_the_agent_choice_of_an_interrupted_run(store, tmp_path):
     goal = with_plan(store, create(store))
     claim_wake(store, goal)
     chosen = choose(store, goal, action="schedule", at=future())
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     current = store.get(goal.id)
     assert current.next == chosen.next
     assert current.claim is None
     assert current.revision == chosen.revision
 
 
-def test_recover_claims_leaves_chat_turn_goal_unchanged(store):
+def test_recover_claims_leaves_chat_turn_goal_unchanged(store, tmp_path):
     goal = waiting(store, create(store))
     chat_turn(store, goal)
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     current = store.get(goal.id)
     assert current.claim is None
     assert current.next == goal.next
@@ -284,10 +287,10 @@ def test_complete_ends_the_goal_and_keeps_the_note(store):
     assert finished.next == done.next and finished.claim is None
 
 
-def test_interrupt_without_held_wake_only_clears_claim(store):
+def test_recovery_without_held_wake_only_clears_claim(store):
     goal = waiting(store, create(store))
     chat_turn(store, goal)
-    interrupted = store.interrupt(goal.id)
+    [interrupted] = store.recover_claims()
     assert interrupted.claim is None
     assert interrupted.revision == goal.revision
     assert interrupted.next == goal.next

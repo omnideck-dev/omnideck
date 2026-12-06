@@ -2,86 +2,87 @@
 
 from __future__ import annotations
 
-import asyncio
+import json
 
 import pytest
-from aiohttp import web
 
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
-from goals import GoalRunExtension, GoalStore
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._agent_run_routes import register_agent_run_routes
-from server._goals import GOAL_FEED_KEY, GOAL_STORE_KEY, GoalActivityFeed
-from server._settings_routes import register_settings_routes
-from server.aiohttp_app import cors_and_error_middleware
-from settings import goals_enabled, save_settings
+from agents import AgentProfile
+from goals import GoalStore
 
 from tests.unit.goals.support import create, scheduled, waiting
-
-HEADERS = {"X-Requested-With": "XMLHttpRequest"}
-
-
-class StoppableRunner:
-    """Runs until the run is asked to stop."""
-
-    def __init__(self) -> None:
-        self.entered = asyncio.Event()
-
-    async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
-        self.entered.set()
-        await session.stop_event.wait()
-        return ExecutionResult("stopped")
+from tests.unit.server.held_reply_provider import HeldReplyProvider
+from tests.unit.server.support import StubProviders
 
 
 @pytest.fixture
-async def app_client(tmp_path, monkeypatch, aiohttp_client):
-    monkeypatch.setattr("settings._settings_path", lambda: tmp_path / "settings.json")
-    save_settings({"goals_enabled": True})
-    store = GoalStore(tmp_path / "goals")
-    runner = StoppableRunner()
-    runtime = AgentRuntime(runner, extensions=[GoalRunExtension(store, enabled=goals_enabled)])
-    app = web.Application(middlewares=[cors_and_error_middleware])
-    app[GOAL_STORE_KEY] = store
-    app[GOAL_FEED_KEY] = GoalActivityFeed(store, goals_enabled)
-    app[AGENT_RUNTIME_KEY] = runtime
-    register_agent_run_routes(app)
-    register_settings_routes(app)
-    client = await aiohttp_client(app, headers=HEADERS)
-    yield client, store, runtime, runner
-    await runtime.close()
+def model() -> HeldReplyProvider:
+    return HeldReplyProvider(held=True)
 
 
-async def start_chat_turn(runtime, runner, conversation_id="chat"):
-    handle = await runtime.start(AgentRunRequest(conversation_id, "How is it going?", None, "assistant"))
-    await runner.entered.wait()
-    return handle
+@pytest.fixture
+def start(start_server, settings, profiles, model):
+    profiles.save(AgentProfile(id="assistant", name="Assistant", provider="fake", model="fake-model"))
+    settings.save({"default_agent": "assistant", "goals_enabled": True})
+
+    async def start_app():
+        return await start_server(providers=StubProviders(provider_for=lambda _name: model))
+
+    yield start_app
+    model.release.set()
 
 
-async def test_stop_does_not_pause_goal(app_client):
-    client, store, runtime, runner = app_client
-    goal = scheduled(store, create(store))
-    handle = await start_chat_turn(runtime, runner)
-    assert store.get(goal.id).claim is not None
+def goal_in_chat(conversation_files, shape):
+    """Save a goal in the chat before the app starts, shaped by one of the goal store helpers."""
+    conversation_files.ensure_conversation("chat", title="Plan the family reunion", profile_id="assistant")
+    store = GoalStore(conversation_files.root)
+    return shape(store, create(store))
+
+
+def saved_goal(conversation_files, goal_id):
+    return GoalStore(conversation_files.root).get(goal_id)
+
+
+async def start_chat_turn(client, model):
+    response = await client.post("/api/chat", json={
+        "conversation_id": "chat", "profile_id": "assistant", "message": "How is it going?",
+    })
+    assert response.status == 200
+    await model.received.wait()
+    return response
+
+
+async def run_status(response) -> str:
+    events = [json.loads(line) for line in (await response.text()).splitlines()]
+    (completed,) = [event["payload"] for event in events if event["payload"]["type"] == "agent_completed"]
+    return completed["status"]
+
+
+async def test_stop_does_not_pause_goal(start, model, conversation_files):
+    goal = goal_in_chat(conversation_files, scheduled)
+    client = await start()
+    turn = await start_chat_turn(client, model)
+    assert saved_goal(conversation_files, goal.id).claim is not None
     response = await client.post("/api/chat/stop?conversation_id=chat")
     assert response.status == 200
-    assert (await handle.wait()).status == "stopped"
-    current = store.get(goal.id)
+    model.release.set()
+    assert await run_status(turn) == "stopped"
+    current = saved_goal(conversation_files, goal.id)
     assert current.paused is False
     assert current.next == goal.next
     assert current.claim is None
     assert current.revision == goal.revision
 
 
-async def test_turning_goals_off_in_settings_stops_a_goal_chat_turn(app_client):
-    client, store, runtime, runner = app_client
-    goal = waiting(store, create(store))
-    handle = await start_chat_turn(runtime, runner)
-    assert store.get(goal.id).claim is not None
+async def test_turning_goals_off_in_settings_stops_a_goal_chat_turn(start, model, conversation_files):
+    goal = goal_in_chat(conversation_files, waiting)
+    client = await start()
+    turn = await start_chat_turn(client, model)
+    assert saved_goal(conversation_files, goal.id).claim is not None
     response = await client.put("/api/settings", json={"goals_enabled": False})
     assert response.status == 200
-    assert (await handle.wait()).status == "stopped"
-    current = store.get(goal.id)
+    model.release.set()
+    assert await run_status(turn) == "stopped"
+    current = saved_goal(conversation_files, goal.id)
     assert current.claim is None
     assert current.next == goal.next
     assert current.revision == goal.revision

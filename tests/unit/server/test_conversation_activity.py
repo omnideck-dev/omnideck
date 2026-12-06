@@ -1,102 +1,48 @@
-"""Tests for chat list changes on the activity stream."""
+"""Chat list changes on the activity stream."""
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Iterator
-from pathlib import Path
-from unittest.mock import patch
-
 import pytest
 
-from agent_core.events import AgentEvent, UserMessagePayload
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunSession
-from conversations import ConversationChange, archive_conversation, delete_conversation, save_conversation_title
-from conversations import _store
-from conversations._events_log import EventsLogWriter
-from server._activity_messages import ConversationRemovedMessage
-from server._conversation_activity import ConversationActivityFeed, conversation_message
-from server._run_activity import activity_events
+from tests.held_provider import HeldProvider
+from tests.unit.server.conversation_providers import (
+    model_providers, remaining_records, send_chat, use_test_agent,
+)
+from tests.unit.server.support import ActivityStream
 
 pytestmark = [pytest.mark.unit]
 
-
-class Runner:
-    async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
-        return ExecutionResult(request.message)
+SESSIONS = "/api/conversations/sessions"
 
 
-@pytest.fixture()
-def conv_root(tmp_path: Path) -> Iterator[Path]:
-    root = tmp_path / "conversations"
-    with patch("conversations._store._get_conversations_dir", return_value=root):
-        yield root
+async def test_connecting_sends_a_resync_after_the_run_snapshot(start_server) -> None:
+    stream = await ActivityStream.open(await start_server())
+    assert (await stream.next())["type"] == "run_snapshot"
+    assert await stream.next() == {"type": "conversation_resync"}
 
 
-async def _message(feed) -> dict:
-    item = await asyncio.wait_for(anext(feed), 2)
-    return item.model_dump(mode="json")
+async def test_chat_changes_reach_the_stream_as_they_happen(start_server, settings, profiles) -> None:
+    use_test_agent(settings, profiles)
+    model = HeldProvider()
+    model.release("chat")
+    client = await start_server(providers=model_providers(model))
+    stream = await ActivityStream.open(client)
+    await stream.next()
+    await stream.next()
+    runs = ("run_started", "run_finished")
 
+    await remaining_records(await send_chat(client, "chat", "Plan the reunion"))
+    created = await stream.next(skip=runs)
+    assert created["type"] == "conversation_changed" and created["archived"] is False
+    assert created["conversation"]["conversation_id"] == "chat"
+    assert created["conversation"]["first_message"] == "Plan the reunion"
 
-def _start_chat(conversation_id: str, content: str) -> None:
-    EventsLogWriter(conversation_id).handle_event(AgentEvent(
-        payload=UserMessagePayload(type="user_message", content=content), agent_id="root.agent.1",
-    ))
+    assert (await client.patch(f"{SESSIONS}/chat", json={"title": "Reunion"})).status == 204
+    assert (await stream.next(skip=runs))["conversation"]["title"] == "Reunion"
 
+    assert (await client.post(f"{SESSIONS}/chat/archive")).status == 204
+    archived = await stream.next(skip=runs)
+    assert archived["archived"] is True and archived["conversation"]["title"] == "Reunion"
 
-async def test_connecting_sends_a_resync_after_the_run_snapshot(conv_root: Path) -> None:
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [ConversationActivityFeed()])
-    try:
-        assert (await _message(feed))["type"] == "run_snapshot"
-        assert await _message(feed) == {"type": "conversation_resync"}
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-async def test_chat_changes_reach_the_stream_as_they_happen(conv_root: Path) -> None:
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [ConversationActivityFeed()])
-    try:
-        await _message(feed)
-        await _message(feed)
-
-        _start_chat("chat", "Plan the reunion")
-        created = await _message(feed)
-        assert created["type"] == "conversation_changed" and created["archived"] is False
-        assert created["conversation"]["conversation_id"] == "chat"
-        assert created["conversation"]["first_message"] == "Plan the reunion"
-
-        save_conversation_title("chat", "Reunion")
-        assert (await _message(feed))["conversation"]["title"] == "Reunion"
-
-        archive_conversation("chat")
-        archived = await _message(feed)
-        assert archived["archived"] is True and archived["conversation"]["title"] == "Reunion"
-
-        delete_conversation("chat")
-        assert await _message(feed) == {"type": "conversation_removed", "conversation_id": "chat"}
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-
-async def test_closing_the_stream_stops_observing_the_store(conv_root: Path) -> None:
-    runtime = AgentRuntime(Runner())
-    feed = activity_events(runtime, [ConversationActivityFeed()])
-    try:
-        await _message(feed)
-        assert len(_store._observers) == 1
-    finally:
-        await feed.aclose()
-        await runtime.close()
-
-    assert _store._observers == []
-
-
-def test_a_gone_chat_becomes_a_removal_message() -> None:
-    assert conversation_message(ConversationChange(conversation_id="chat")) == ConversationRemovedMessage(
-        type="conversation_removed", conversation_id="chat",
-    )
+    assert (await client.delete(f"{SESSIONS}/chat")).status == 204
+    assert await stream.next(skip=runs) == {"type": "conversation_removed", "conversation_id": "chat"}

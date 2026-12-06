@@ -70,9 +70,10 @@ export async function startIntegrationOAuth(payload) {
     }));
 }
 
-export async function getMCPConnectionSettings(connectionId) {
-    const query = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
-    return readJson(await fetch(`/api/integrations/mcp/connection-settings${query}`));
+export async function getMCPConnectionSettings(slug, connectionId) {
+    const query = new URLSearchParams({ slug });
+    if (connectionId) query.set('connection_id', connectionId);
+    return readJson(await fetch(`/api/integrations/mcp/connection-settings?${query}`));
 }
 
 export async function getIntegrationOAuthStatus(state) {

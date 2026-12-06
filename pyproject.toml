@@ -37,6 +37,7 @@ test = [
     "pytest-watch",
     "pytest-playwright",
     "pytest-xdist",
+    "time-machine>=3.6.0",
 ]
 dev = [
     "ruff",
@@ -46,6 +47,7 @@ dev = [
     "types-oauthlib",
     "types-PyYAML",
     "types-jsonschema>=4.26.0.20261006",
+    "import-linter>=2.16",
 ]
 
 [tool.uv]
@@ -55,8 +57,7 @@ dev = [
 target-version = "py312"
 line-length = 120
 extend-exclude = [
-    "tests",
-    "tests/**",
+    "desktop/tests",
     "repls",
     "repls/**",
 ]
@@ -70,12 +71,84 @@ select = [
     "F82",
     # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
     "B",
+    "G",
+    "LOG",
+    "SLF001",
+    "TID251",
 ]
 ignore = [
     # These require contextual judgment and produce noise in this codebase.
     "B904",
     "B905",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"browser/_core/_host.py" = ["SLF001"]
+"{main.py,migrations/__main__.py,tests/**}" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"settings.load_config".msg = "Only an entrypoint loads the config. Take what you need as a required argument."
+
+[tool.importlinter]
+root_packages = [
+    "agent_core",
+    "agent_runtime",
+    "agents",
+    "artifacts",
+    "broker_protocol",
+    "broker_runtime",
+    "brokers",
+    "browser",
+    "conversations",
+    "custom_apps",
+    "events",
+    "goals",
+    "integration_catalog",
+    "integrations",
+    "llm",
+    "mcp_protocol",
+    "migrations",
+    "packs",
+    "providers",
+    "routines",
+    "scheduling",
+    "server",
+    "settings",
+    "skills",
+    "supervisor",
+    "tool_catalog",
+    "tool_schemas",
+    "tools",
+]
+
+[[tool.importlinter.contracts]]
+name = "App layers: a package may import rows below it, never rows above"
+type = "layers"
+layers = [
+    "server",
+    "goals | routines",
+    "agent_runtime",
+    "packs | tool_catalog",
+    "migrations",
+    "conversations | tools",
+    "agent_core | integrations | providers",
+    "brokers | supervisor",
+    "broker_runtime | llm | mcp_protocol | skills",
+    "agents | artifacts | broker_protocol | browser | integration_catalog | tool_schemas",
+    "custom_apps | events | scheduling | settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only agent_runtime may import agent_core"
+type = "protected"
+protected_modules = ["agent_core"]
+allowed_importers = ["agent_runtime"]
+
+[[tool.importlinter.contracts]]
+name = "Only brokers and supervisor may import broker_runtime"
+type = "protected"
+protected_modules = ["broker_runtime"]
+allowed_importers = ["brokers", "supervisor"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -100,7 +173,7 @@ exclude = "^(tests|repls|container|migrations|desktop/tests)/|^artifacts/(broker
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["brokering.brokers.*"]
+module = ["brokers.*"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]
@@ -138,33 +211,40 @@ requires = ["setuptools>=65", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-# Explicitly include our flat-layout top-level packages
 include = [
-    "brokering*",
-    "integrations*",
-    "agent_runtime*",
     "agent_core*",
-    "providers*",
-    "skills*",
+    "agent_runtime*",
     "agents*",
+    "artifacts*",
+    "broker_protocol*",
+    "broker_runtime*",
+    "brokers*",
     "browser*",
-    "config*",
-    "migrations*",
-    "models*",
+    "conversations*",
     "custom_apps*",
-    "repls*",
-    "server*",
-    "tasks*",
+    "events*",
     "goals*",
+    "integration_catalog*",
+    "integrations*",
+    "llm*",
+    "mcp_protocol*",
+    "migrations*",
+    "packs*",
+    "providers*",
+    "routines*",
     "scheduling*",
-    "tools*",
+    "server*",
+    "settings*",
+    "skills*",
+    "supervisor*",
+    "tool_catalog*",
     "tool_schemas*",
-    "utils*",
+    "tools*",
 ]
 exclude = [
     "tests*",
 ]
 
 [tool.setuptools.package-data]
-"agent_core.skills" = ["default_skills/*.json"]
-"tools.browser" = ["capability.json"]
+"skills" = ["default_skills/*.json"]
+"tools._browser" = ["capability.json"]

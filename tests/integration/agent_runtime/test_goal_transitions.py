@@ -6,8 +6,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from agent_runtime import AgentRuntime
-from conversations import load_events_jsonl
+from conversations import ConversationStore
 from goals import GoalRunExtension, GoalStateError, GoalStep, GoalWorkSource
+
+from tests.no_integrations import no_integrations
+from tests.no_browser import NoBrowser
 
 from ._support import call, reply
 
@@ -27,13 +30,13 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     with pytest.raises(GoalStateError):
         store.pause(goal.id)
     store.resume(goal.id)
-    assert load_events_jsonl('transitions') == []
+    assert h.files.load_events('transitions') == []
     when = datetime.now(timezone.utc) + timedelta(hours=1)
     h.provider.plan('leaf', reply(calls=[call('read_goal')]), reply(calls=[call(
         'choose_next_action', action='schedule', at=when.isoformat(), note='Checked the calendar.',
     )]), reply('I will check again later.'))
     first = await h.run(conversation='transitions')
-    events = load_events_jsonl('transitions')
+    events = h.files.load_events('transitions')
     assert dividers(events) == ['scheduled']
     assert len({e['id'] for e in events}) == len(events)
 
@@ -47,7 +50,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     h.provider.plan('leaf', hold, reply(calls=[call(
         'choose_next_action', action='complete', note='Verified every date.', outcome='Calendar verified',
     )]), reply('Done.'))
-    source = GoalWorkSource(store, h.manager, enabled=lambda: True)
+    source = GoalWorkSource(store, h.manager, enabled=lambda: True, on_change=lambda: None)
     completion = await source.pending(when + timedelta(seconds=1))[0].dispatch()
     await asyncio.wait_for(entered.wait(), 3)
     handle = h.manager.active_for_conversation('transitions')
@@ -59,7 +62,7 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     assert live_goals[0].payload.data.reason == 'planned'
     assert live_goals[0].payload.data.step == 'Review dates'
     assert [event.payload.type for event in live][-2:] == ['goal', 'turn_end']
-    persisted = load_events_jsonl('transitions')
+    persisted = h.files.load_events('transitions')
     assert dividers(persisted) == ['scheduled', 'wakeup', 'completed']
     assert len({e['id'] for e in persisted}) == len(persisted)
     for event in [*first, *live]:
@@ -68,7 +71,13 @@ async def test_goal_events_persist_once_for_live_idle_and_cold_transcript_reads(
     warm = await h.manager.conversations.load_conversation_resume_state('transitions')
     assert warm.events == persisted
     await h.manager.close()
-    h.manager = AgentRuntime(extensions=[GoalRunExtension(store, enabled=lambda: True)])
+    browser = NoBrowser()
+    h.manager = AgentRuntime(
+        factory=h.factory, settings=h.settings,
+        conversations=ConversationStore(h.files), artifacts=h.artifacts, browser_runtime=browser,
+        integration_cache=no_integrations(), container_home=h.home, max_parallel_tools=1, spill_dir=h.home,
+        extensions=[GoalRunExtension(store, enabled=lambda: True)],
+    )
     cold = await h.manager.conversations.load_conversation_resume_state('transitions')
     assert cold.events == persisted
 
@@ -81,4 +90,4 @@ async def test_user_goal_actions_write_no_chat_event(harness):
     store.resume(goal.id)
     store.cancel(goal.id)
     store.reopen(goal.id)
-    assert load_events_jsonl('existing-goal') == []
+    assert h.files.load_events('existing-goal') == []

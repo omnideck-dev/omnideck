@@ -20,8 +20,8 @@ def isolation_page(browser, browser_context_args):
     page = context.new_page()
     chat = ChatView(page).goto().new_conversation()
 
-    one = "/home/computron/one.txt"
-    two = "/home/computron/two.txt"
+    one = "/home/omnideck/one.txt"
+    two = "/home/omnideck/two.txt"
     agent_one = (
         bash('echo "agent-one"')
         + open_url("https://example.com")

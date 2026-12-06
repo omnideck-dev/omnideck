@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
-from ._store import record_artifact
+from ._store import ArtifactStore
 
 logger = logging.getLogger(__name__)
 
@@ -14,12 +14,13 @@ logger = logging.getLogger(__name__)
 class ArtifactsIndexWriter:
     """Subscribes to a conversation's events and records each file sent.
 
-    Mirrors the per-turn disk writers: construct with the conversation id,
+    Mirrors the per-turn disk writers: construct with the store and conversation id,
     subscribe ``handle_event``, unsubscribe when the turn ends. Synchronous, so
     the event loop serializes its writes to the shared index.
     """
 
-    def __init__(self, conversation_id: str) -> None:
+    def __init__(self, store: ArtifactStore, conversation_id: str) -> None:
+        self._store = store
         self._conversation_id = conversation_id
 
     def handle_event(self, event: AgentEvent) -> None:
@@ -32,7 +33,7 @@ class ArtifactsIndexWriter:
         if not payload.path:
             return
         try:
-            record_artifact(
+            self._store.record(
                 conversation_id=self._conversation_id,
                 path=payload.path,
                 filename=payload.filename,

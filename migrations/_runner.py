@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path
 import fcntl
 
-from brokering.migrations._001_operation_grants import migrate as _broker_operation_grants
+from supervisor import migrate as _broker_operation_grants
 
 from migrations._001_task_agent_to_profile import migrate as _001_task_agent_to_profile
 from migrations._002_install_default_profiles import migrate as _002_install_default_profiles
@@ -27,13 +27,13 @@ from migrations._015_browser_profiles import migrate as _015_browser_profiles
 from migrations._016_connection_tool_categories import migrate_connections, cleanup, NAME, CLEANUP_NAME
 
 
-from migrations._engine import _load_applied, _save_applied, run_migration_plan
+from migrations._engine import load_applied, save_applied, run_migration_plan
 
 
 # Migrations run top-to-bottom on first startup; already-applied entries are
 # skipped on subsequent runs. Insert new migrations at the bottom — the order
 # must stay stable across releases.
-def _migration_plan(vault_dir: Path) -> list[tuple[str, Callable[[Path], None]]]:
+def _migration_plan(vault_dir: Path, container_home: Path) -> list[tuple[str, Callable[[Path], None]]]:
     """The one ordered registry, including migrations spanning both stores."""
     return [
         ("001_task_agent_to_profile", _001_task_agent_to_profile),
@@ -45,8 +45,8 @@ def _migration_plan(vault_dir: Path) -> list[tuple[str, Callable[[Path], None]]]
         ("007_events_first", _007_events_first),
         ("008_scrub_browser_screenshots", _008_scrub_browser_screenshots),
         ("009_terminal_sidecar", _009_terminal_sidecar),
-        ("010_backfill_artifacts_index", _010_backfill_artifacts_index),
-        ("011_seed_welcome_conversation", _011_seed_welcome_conversation),
+        ("010_backfill_artifacts_index", partial(_010_backfill_artifacts_index, container_home=container_home)),
+        ("011_seed_welcome_conversation", partial(_011_seed_welcome_conversation, container_home=container_home)),
         ("012_computron_path_rename", _012_computron_path_rename),
         ("013_goals_to_routines", _013_goals_to_routines),
         ("014_software_updates_setting", _014_software_updates_setting),
@@ -57,23 +57,17 @@ def _migration_plan(vault_dir: Path) -> list[tuple[str, Callable[[Path], None]]]
     ]
 
 
-def run_migrations(state_dir: Path, vault_dir: Path) -> None:
+def run_migrations(state_dir: Path, vault_dir: Path, *, container_home: Path) -> None:
     """Import legacy histories without replay, then run before either service.
 
     Existing app IDs are unchanged. The old vault ledger is read-only historical
     input; broker IDs are namespaced in the existing app ledger. Invalid history
     aborts before any migration runs. The lock covers import and execution.
     """
-    state_dir = Path(state_dir)
-    if not state_dir.is_dir():
-        return
-    vault_dir = Path(vault_dir)
-    if vault_dir.resolve() == state_dir.resolve():
-        raise ValueError("Vault and application state must be separate directories")
     with (state_dir / ".migrations.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        applied = _load_applied(state_dir)
-        imported = {f"broker:{name}" for name in _load_applied(vault_dir)}
+        applied = load_applied(state_dir)
+        imported = {f"broker:{name}" for name in load_applied(vault_dir)}
         if imported - applied:
-            _save_applied(state_dir, applied | imported)
-        run_migration_plan(state_dir, _migration_plan(vault_dir))
+            save_applied(state_dir, applied | imported)
+        run_migration_plan(state_dir, _migration_plan(vault_dir, container_home))

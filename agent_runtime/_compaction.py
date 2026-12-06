@@ -2,28 +2,24 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import datetime
 
 from rich.console import Console
 
-from agent_core.providers import ProviderError
-from providers import get_provider
+from llm import Provider, ProviderError
 from rich.panel import Panel
 from rich.text import Text
 
-from agent_core.events import (
-    AgentEvent,
-    CompactionPayload,
-    CompactionScope,
-    CompactionStats,
-    publish_event,
-)
-from settings import load_settings
+from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
+from settings import SettingsReader
 
-from agent_core.context import ContextStats, ConversationHistory, TriggerPoint, pinned_message
+from agent_core import ContextStats
+from conversations import ConversationHistory, pinned_message
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
+_KEEP_RECENT_GROUPS = 2
 
 # Default cap on tool result chars in serialized summarization input.
 # Overridden per tool type below — code tools need more content since
@@ -94,7 +90,6 @@ _SUMMARIZE_PROMPT = (
     "reference document that the assistant can use to continue working. The "
     "conversation may be browser research, code analysis, or both.\n"
     "\n"
-    "{objective_line}"
     "You MUST use EXACTLY this structure with these exact headings. Do not use "
     "any other format. Do not write prose or commentary. Start your response "
     "with '## Completed Work'.\n"
@@ -151,18 +146,6 @@ _SUMMARIZE_PROMPT = (
 )
 
 
-def _build_summarize_prompt(objective: str = "") -> str:
-    """Build the summarizer system prompt, optionally injecting the objective."""
-    if objective:
-        objective_line = (
-            f'THE AGENT\'S OBJECTIVE: "{objective}"\n'
-            "Prioritize information the agent needs to complete this objective.\n\n"
-        )
-    else:
-        objective_line = ""
-    return _SUMMARIZE_PROMPT.format(objective_line=objective_line)
-
-
 _SUMMARY_PREFIX = "[Conversation summary — earlier messages were compacted]\n\n"
 
 # Prefix for the synthetic user message that replaces the stale pinned
@@ -209,33 +192,28 @@ class LLMCompactionStrategy:
 
     When the context fill ratio exceeds *threshold*, sends the oldest
     messages to an LLM for summarization and replaces them with a compact
-    summary. The most recent messages are preserved verbatim, with the
-    boundary determined by assistant message groups to avoid splitting
-    tool calls from their results.
+    summary. The two most recent assistant message groups are preserved
+    verbatim, each with its tool results and any messages between them,
+    so tool calls are never split from their results.
 
     Args:
         threshold: Fill ratio above which the strategy activates (0.0–1.0).
-        keep_recent_groups: Number of recent assistant message groups to
-            preserve. Each group is an assistant message plus its tool
-            results. Any user or other messages interleaved between kept
-            groups are also preserved.
-        summary_model: Model identifier string override.
-            Falls back to the ``summary`` section in config.
+        settings: The user's settings, which name the compaction model.
+        publish: Sends the compaction event for the agent being compacted.
     """
 
     def __init__(
         self,
-        threshold: float = 0.75,
-        keep_recent_groups: int = 2,
-        summary_model: str | None = None,
+        *,
+        threshold: float,
+        get_provider: Callable[[str], Provider],
+        settings: SettingsReader,
+        publish: Callable[[AgentEvent], None],
     ) -> None:
+        self._publish = publish
+        self._settings = settings
+        self._get_provider = get_provider
         self._threshold = threshold
-        self._keep_recent_groups = keep_recent_groups
-        self._summary_model = summary_model
-
-    @property
-    def trigger(self) -> TriggerPoint:
-        return TriggerPoint.BEFORE_MODEL_CALL
 
     def should_apply(self, history: ConversationHistory, stats: ContextStats) -> bool:
         return stats.fill_ratio >= self._threshold
@@ -253,7 +231,7 @@ class LLMCompactionStrategy:
 
         body = non_system[pin_offset:]
         keep_count = _count_kept_by_assistant_groups(
-            body, self._keep_recent_groups,
+            body, _KEEP_RECENT_GROUPS,
         )
         if keep_count >= len(body):
             return
@@ -262,11 +240,6 @@ class LLMCompactionStrategy:
         if not compactable:
             return
 
-        # Resolve kept_from_id / kept_to_id from the agent's own event log.
-        # kept_from_id is the event id of the (keep_recent_groups)-th-from-
-        # last iteration event — everything earlier (within this agent's
-        # scope) gets compacted. kept_to_id is the most recent event for
-        # this agent at the moment compaction fires.
         kept_from_id, kept_to_id = self._resolve_kept_bounds(history)
         if kept_from_id is None or kept_to_id is None:
             return
@@ -291,14 +264,12 @@ class LLMCompactionStrategy:
                 "LLMCompactionStrategy: compaction timed out after %ds",
                 _CALL_TIMEOUT,
             )
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, f"failed: {exc}"),
                 retryable=exc.retryable,
@@ -306,7 +277,6 @@ class LLMCompactionStrategy:
             ) from exc
         except Exception as exc:
             logger.exception("LLMCompactionStrategy: compaction failed")
-            await _unload_model(resolved_model)
             raise ProviderError(
                 _compaction_error_message(resolved_model, "failed with an unexpected error"),
             ) from exc
@@ -344,7 +314,7 @@ class LLMCompactionStrategy:
             elapsed_seconds=round(elapsed, 1),
         )
         try:
-            publish_event(AgentEvent(payload=CompactionPayload(
+            self._publish(AgentEvent(payload=CompactionPayload(
                 type="compaction",
                 kept_from_id=kept_from_id,
                 kept_to_id=kept_to_id,
@@ -355,7 +325,6 @@ class LLMCompactionStrategy:
         except Exception:  # pragma: no cover - defensive
             logger.exception("Failed to publish compaction event")
 
-        await _unload_model(model_name)
 
     def _resolve_kept_bounds(
         self, history: ConversationHistory,
@@ -376,9 +345,9 @@ class LLMCompactionStrategy:
         if not my_events:
             return None, None
         my_iterations = [e for e in my_events if e["type"] == "iteration"]
-        if len(my_iterations) < self._keep_recent_groups:
+        if len(my_iterations) < _KEEP_RECENT_GROUPS:
             return None, None
-        kept_from_id = my_iterations[-self._keep_recent_groups]["id"]
+        kept_from_id = my_iterations[-_KEEP_RECENT_GROUPS]["id"]
         kept_to_id = my_events[-1]["id"]
         return kept_from_id, kept_to_id
 
@@ -465,7 +434,6 @@ class LLMCompactionStrategy:
         self,
         messages: list[dict],
         prior_summary: str | None = None,
-        objective: str = "",
     ) -> tuple[str, str]:
         """Summarize messages, chunking if necessary.
 
@@ -485,7 +453,7 @@ class LLMCompactionStrategy:
         serialized = _serialize_messages(copy.deepcopy(messages))
         if len(serialized) <= chunk_threshold:
             return await self._call_summarizer(
-                serialized, prior_summary, objective,
+                serialized, prior_summary,
             )
 
         # Split messages into chunks and summarize each independently.
@@ -502,7 +470,7 @@ class LLMCompactionStrategy:
             # Include prior summary context only in the first chunk.
             ps = prior_summary if i == 0 else None
             summary, model_name = await self._call_summarizer(
-                chunk_text, ps, objective,
+                chunk_text, ps,
             )
             chunk_summaries.append(summary)
 
@@ -512,7 +480,7 @@ class LLMCompactionStrategy:
             for i, s in enumerate(chunk_summaries)
         )
         final_summary, model_name = await self._call_summarizer(
-            merged_input, prior_summary=None, objective=objective,
+            merged_input, prior_summary=None,
         )
         return final_summary, model_name
 
@@ -520,13 +488,12 @@ class LLMCompactionStrategy:
         self,
         conversation_text: str,
         prior_summary: str | None = None,
-        objective: str = "",
     ) -> tuple[str, str]:
         """Call the summarization LLM and return (summary_text, model_name)."""
         resolved = self._resolve_model()
         assert resolved is not None
         provider_name, model, options = resolved
-        provider = get_provider(provider_name)
+        provider = self._get_provider(provider_name)
 
         user_content = ""
         if prior_summary:
@@ -538,12 +505,11 @@ class LLMCompactionStrategy:
             )
         user_content += conversation_text
 
-        system_prompt = _build_summarize_prompt(objective)
         response = await asyncio.wait_for(
             provider.chat(
                 model=model,
                 messages=[
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": _SUMMARIZE_PROMPT},
                     {"role": "user", "content": user_content},
                 ],
                 think=False,
@@ -563,7 +529,7 @@ class LLMCompactionStrategy:
         resolved = self._resolve_model()
         assert resolved is not None
         provider_name, model, options = resolved
-        provider = get_provider(provider_name)
+        provider = self._get_provider(provider_name)
 
         # Build the user content with numbered messages.
         # Truncate individual messages to keep the input focused.
@@ -592,39 +558,21 @@ class LLMCompactionStrategy:
     def _resolve_model(self) -> tuple[str, str, dict] | None:
         """Determine the (provider, model, options) to use for summarization.
 
-        The model comes from an explicit constructor arg or the
-        ``compaction_model`` setting; the provider from ``compaction_provider``;
+        The model comes from the ``compaction_model`` setting; the provider
+        from ``compaction_provider``;
         inference options from ``compaction_options``. Returns None if no
         model/provider is configured.
         """
-        settings = load_settings()
+        settings = self._settings.load()
         options = dict(settings.get("compaction_options") or {})
         provider = settings.get("compaction_provider") or ""
-        model = self._summary_model or settings.get("compaction_model") or ""
+        model = settings.get("compaction_model") or ""
 
         if model and provider:
             return provider, model, options
 
         logger.warning("No compaction model/provider configured — compaction disabled")
         return None
-
-
-async def _unload_model(model: str) -> None:
-    """Unload a model from Ollama to free VRAM."""
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            "ollama", "stop", model,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        try:
-            await asyncio.wait_for(proc.communicate(), timeout=30)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
-            logger.debug("Unload model %s timed out after 30s", model)
-    except Exception:
-        logger.debug("Failed to unload model %s", model)
 
 
 def _log_compaction(
