@@ -558,8 +558,9 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(await screen.findByTestId('field-context_window')).toHaveValue(32_000);
         expect(screen.getByText('Runtime Context Window')).toBeInTheDocument();
         expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
-        expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '-1');
+        expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
         expect(screen.getByTestId('field-num_predict')).not.toHaveAttribute('max');
+        expect(screen.getByText('Max tokens per response. Leave empty to use the provider default.')).toBeInTheDocument();
     });
 
     it('offers no model settings until the model details arrive', () => {

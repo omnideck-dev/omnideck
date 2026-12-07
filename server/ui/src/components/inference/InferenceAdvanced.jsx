@@ -43,12 +43,9 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
         : capabilities.maxOutputTokens
             ? `auto (max ${capabilities.maxOutputTokens.toLocaleString()})`
             : 'auto';
-    const maxOutputMinimum = capabilities.api === 'ollama' ? -1 : 1;
-    const maxOutputHelp = capabilities.api === 'ollama'
-        ? 'Max tokens per response. Leave empty for the model default; -1 allows unlimited output.'
-        : capabilities.defaultOutputTokens
-            ? 'Max tokens per response. Leave empty to use the number shown.'
-            : 'Max tokens per response. Leave empty to use the provider default.';
+    const maxOutputHelp = capabilities.defaultOutputTokens
+        ? 'Max tokens per response. Leave empty to use the number shown.'
+        : 'Max tokens per response. Leave empty to use the provider default.';
     const hasThinkingLevels = capabilities.thinkingLevels.length > 0;
     const thinkingOptionField = capabilities.thinkingControl;
     const defaultThinkingLevel = capabilities.thinkingDefault;
@@ -134,7 +131,7 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                     <div className={styles.advancedField}>
                         <label className={styles.fieldRow}>
                             <span className={styles.fieldLabel}>Max Output</span>
-                            <input className={styles.numInput} type="number" data-testid="field-num_predict" value={draft.num_predict ?? ''} onChange={(e) => change('num_predict', e.target.value === '' ? null : Number(e.target.value))} min={maxOutputMinimum} max={capabilities.maxOutputTokens || undefined} step={1} placeholder={maxOutputPlaceholder} />
+                            <input className={styles.numInput} type="number" data-testid="field-num_predict" value={draft.num_predict ?? ''} onChange={(e) => change('num_predict', e.target.value === '' ? null : Number(e.target.value))} min={1} max={capabilities.maxOutputTokens || undefined} step={1} placeholder={maxOutputPlaceholder} />
                         </label>
                         <span className={styles.fieldHint}>{maxOutputHelp}</span>
                     </div>
