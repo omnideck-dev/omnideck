@@ -27,7 +27,7 @@ class ChatView:
         return self
 
     def send(self, text: str) -> "ChatView":
-        textarea = self.page.locator("textarea")
+        textarea = self.composer
         textarea.fill(text)
         textarea.press("Enter")
         return self
@@ -35,7 +35,7 @@ class ChatView:
     @property
     def composer(self) -> Locator:
         """The message composer textarea."""
-        return self.page.locator("textarea").first
+        return self.page.get_by_role("textbox", name="Message", exact=True)
 
     @property
     def expand_button(self) -> Locator:

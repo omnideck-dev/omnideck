@@ -87,6 +87,10 @@ class GoalsView:
     def questions(self):
         return self.page.get_by_label('Goal questions', exact=True)
 
+    @property
+    def answer(self):
+        return self.questions.get_by_role('textbox', name='Your answer', exact=True)
+
     def dividers(self, transition: str | None = None):
         dividers = self.page.get_by_test_id('goal-transition')
         if transition is None:
@@ -216,17 +220,10 @@ class GoalsView:
     def send(self, directives, answer='Agent finished this step.'):
         """Send a chat message and wait for its reply and for any run it set up to finish."""
         self.chat()
-        show = self.page.get_by_role('button', name='Show goal questions', exact=True)
-        if self.questions.is_visible():
-            self.questions.get_by_role('button', name='Hide', exact=True).click()
-            expect(show).to_be_visible()
         self.composer.fill(directives + say(answer))
         self.page.get_by_role('button', name='Send message', exact=True).click()
         expect(self.page.get_by_test_id('message-assistant').filter(has_text=answer).last).to_be_visible(timeout=15000)
-        goal = self.idle()
-        if show.is_visible():
-            show.click()
-        return goal
+        return self.idle()
 
     def background(self, directives):
         """Run a chat turn through the API while the page stays as it is."""
@@ -242,8 +239,8 @@ class GoalsView:
 
     def ask(self, *, wait=True, choices=None):
         changes = [
-            {'id': 'day', 'question': 'Which day works for you?', 'choices': choices or ['Saturday', 'Sunday']},
-            {'id': 'place', 'question': 'Where should we meet?'},
+            {'id': 'day', 'label': 'Day', 'question': 'Which day works for you?', 'choices': choices or ['Saturday', 'Sunday']},
+            {'id': 'place', 'label': 'Place', 'question': 'Where should we meet?'},
         ]
         script = read_goal() + update_questions(*changes)
         if wait:

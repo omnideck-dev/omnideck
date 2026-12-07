@@ -36,7 +36,7 @@ async def test_each_action_returns_only_the_next_action(owned):
     assert json.loads(await choose(tools, action="continue", note="More to do.")) == {"action": "continue"}
     scheduled = json.loads(await choose(tools, action="schedule", note="Wait for the reply.", at=future()))
     assert set(scheduled) == {"action", "at"} and scheduled["action"] == "schedule"
-    await call(tools["update_goal_questions"], changes=[{"id": "day", "question": "Which Saturday?"}])
+    await call(tools["update_goal_questions"], changes=[{"id": "day", "label": "day", "question": "Which Saturday?"}])
     waiting = json.loads(await choose(tools, action="wait_for_input", note="Need a day.", question_ids=["day"]))
     assert waiting == {"action": "wait_for_input", "question_ids": ["day"]}
     done = json.loads(await choose(tools, action="complete", note="Booked it.", outcome="Booked June 14."))

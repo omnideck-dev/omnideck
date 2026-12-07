@@ -130,7 +130,7 @@ def test_question_keeps_every_answer(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
     claim_wake(store, goal)
-    question = GoalQuestionChange(id='q', question='Which plan?')
+    question = GoalQuestionChange(id='q', label='q', question='Which plan?')
     goal = change_question(store, goal.id, question)
     for index in range(8):
         store.save_answers('chat', GoalAnswerSubmission(goal_id=goal.id, answers=[{
@@ -148,7 +148,7 @@ def test_resolved_question_is_saved_and_can_be_reopened(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
     claim_wake(store, goal)
-    goal = change_question(store, goal.id, GoalQuestionChange(id='q', question='Which plan?'))
+    goal = change_question(store, goal.id, GoalQuestionChange(id='q', label='q', question='Which plan?'))
     goal = change_question(store, goal.id, GoalQuestionChange(id='q', status='resolved'))
     saved = GoalStore(tmp_path).get(goal.id)
     assert [(item.id, item.status) for item in saved.questions] == [('q', 'resolved')]
@@ -161,7 +161,7 @@ def test_new_question_id_reads_no_history_files(tmp_path):
     store = GoalStore(tmp_path)
     goal = store.create('chat', 'Goal')
     corrupt_latest_history(tmp_path, claim_wake(store, goal))
-    goal = change_question(store, goal.id, GoalQuestionChange(id='new', question='Which venue?'))
+    goal = change_question(store, goal.id, GoalQuestionChange(id='new', label='new', question='Which venue?'))
     assert [item.id for item in goal.questions] == ['new']
 
 
