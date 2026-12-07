@@ -1,6 +1,12 @@
 import styles from './inference.module.css';
 import Select from '../primitives/Select.jsx';
-import { conflictingFields, isAvailable, isSupported } from './inferenceConstants.js';
+import {
+    conflictingFields,
+    isAvailable,
+    isSupported,
+    isUnsetThinkingChoice,
+    thinkingMenu,
+} from './inferenceConstants.js';
 
 const ADVANCED_HELP = {
     temperature: '0.0 = deterministic, 0.7 = general, 1.0+ = creative',
@@ -12,16 +18,6 @@ const ADVANCED_HELP = {
     reasoning_effort: 'Higher effort can improve difficult work at the cost of latency and tokens',
     think: 'Thinking can improve difficult work at the cost of latency and tokens',
     thinking_budget: 'How many tokens the model can use for reasoning before answering',
-};
-
-const EFFORT_LABELS = {
-    none: 'None',
-    minimal: 'Minimal',
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
-    xhigh: 'Extra high',
-    max: 'Maximum',
 };
 
 export default function InferenceAdvanced({ draft, capabilities, onChange }) {
@@ -48,24 +44,10 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
         : 'Max tokens per response. Leave empty to use the provider default.';
     const hasThinkingLevels = capabilities.thinkingLevels.length > 0;
     const thinkingOptionField = capabilities.thinkingControl;
-    const defaultThinkingLevel = capabilities.thinkingDefault;
-    const thinkingUsesAutomatic = capabilities.thinkingRequired
-        || capabilities.api === 'openai_responses'
-        || capabilities.api === 'openai_chat';
-    const idleThinkingValue = thinkingUsesAutomatic ? 'automatic' : 'off';
-    const thinkingOnValue = thinkingOptionField
-        ? draft[thinkingOptionField] || defaultThinkingLevel
-        : 'on';
-    const thinkingValue = draft.think ? thinkingOnValue : idleThinkingValue;
-    const thinkingOnOptions = hasThinkingLevels
-        ? capabilities.thinkingLevels.map((level) => ({
-            value: level,
-            label: EFFORT_LABELS[level] || level,
-        }))
-        : [{ value: 'on', label: 'On' }];
+    const thinkingLevelMenu = thinkingMenu(capabilities, draft.think, draft[thinkingOptionField]);
     const setThinkingLevel = (value) => {
-        if (value === 'off' || value === 'automatic') {
-            change('think', value === 'automatic' && capabilities.thinkingRequired ? true : null);
+        if (isUnsetThinkingChoice(value)) {
+            change('think', null);
             if (thinkingOptionField) change(thinkingOptionField, null);
             return;
         }
@@ -164,16 +146,11 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                                 </span>
                                 <Select
                                     className={styles.selectInput}
-                                    value={thinkingValue}
+                                    value={thinkingLevelMenu.value}
                                     onChange={setThinkingLevel}
                                     ariaLabel="Thinking level"
                                     testId="thinking-level-select"
-                                    options={[
-                                        thinkingUsesAutomatic
-                                            ? { value: 'automatic', label: 'Automatic' }
-                                            : { value: 'off', label: 'Off' },
-                                        ...thinkingOnOptions,
-                                    ]}
+                                    options={thinkingLevelMenu.options}
                                 />
                             </div>
                             <span className={styles.fieldHint}>

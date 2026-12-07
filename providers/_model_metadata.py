@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ._types import ModelInfo, RequestFormat
+from ._types import ModelInfo, RequestFormat, ThinkingWhenUnset
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +82,8 @@ _THINKING_EXCLUDED_CONTROLS: dict[RequestFormat, tuple[str, ...]] = {
     "openai_responses": ("temperature", "top_p"),
     "anthropic_messages": ("temperature", "top_k"),
 }
+
+_UNSET_THINKING_OFF_FORMATS: frozenset[RequestFormat] = frozenset({"anthropic_messages", "ollama"})
 
 
 def model_slug(model_id: str) -> str:
@@ -276,16 +278,45 @@ def thinking_configuration(
     return None, None, bool(meta.get("thinking_required", False))
 
 
-def thinking_default(model_id: str, control: str | None, levels: list[str] | None) -> str | None:
-    """Return the thinking level the model uses when none is chosen."""
+def configured_thinking_default(model_id: str, levels: list[str] | None) -> str | None:
+    """Return the catalog's thinking level for a model, or None when the catalog has none."""
     configured = fallback_metadata(model_id).get("thinking_default")
     if isinstance(configured, str) and levels and configured in levels:
+        return configured
+    return None
+
+
+def thinking_default(model_id: str, control: str | None, levels: list[str] | None) -> str | None:
+    """Return the thinking level the model uses when none is chosen."""
+    configured = configured_thinking_default(model_id, levels)
+    if configured:
         return configured
     if control == "thinking_budget":
         return "standard"
     if levels:
         return "medium" if "medium" in levels else levels[0]
     return None
+
+
+def thinking_when_unset(
+    request_format: RequestFormat,
+    *,
+    supports_thinking: bool,
+    required: bool,
+    levels: list[str] | None,
+    known_default: str | None,
+) -> ThinkingWhenUnset | None:
+    """Return what a model does when a request names no thinking level.
+
+    "off" means it does not think. "default" means it thinks at its known
+    default level, or simply thinks when it has no levels. "provider" means it
+    thinks at a level the provider picks and the model details do not name.
+    """
+    if not supports_thinking:
+        return None
+    if not required and request_format in _UNSET_THINKING_OFF_FORMATS:
+        return "off"
+    return "default" if known_default or not levels else "provider"
 
 
 def metadata_value(model_id: str, field: str, discovered: Any = None) -> Any:
@@ -416,6 +447,11 @@ def build_model_info(
     if fields.get("is_cloud"):
         controls = [control for control in controls if control != "context_window"]
     max_output_tokens = value("max_output_tokens")
+    listed_default = discovered.get("thinking_default")
+    known_default = (
+        listed_default if listed_default in (levels or ())
+        else configured_thinking_default(name, levels)
+    )
     return ModelInfo(
         name=name,
         context_window=value("context_window"),
@@ -427,10 +463,15 @@ def build_model_info(
         inference_controls=controls,
         thinking_control=control,
         thinking_levels=levels,
-        thinking_default=discovered.get("thinking_default") or thinking_default(
-            name, control, levels,
-        ),
+        thinking_default=known_default or thinking_default(name, control, levels),
         thinking_required=required,
+        thinking_when_unset=thinking_when_unset(
+            request_format,
+            supports_thinking=supports_thinking,
+            required=required,
+            levels=levels,
+            known_default=known_default,
+        ),
         thinking_excluded_controls=[
             excluded for excluded in _THINKING_EXCLUDED_CONTROLS.get(request_format, ()) if excluded in controls
         ],

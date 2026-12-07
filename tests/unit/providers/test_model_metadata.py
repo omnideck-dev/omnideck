@@ -168,6 +168,41 @@ def test_claude_models_that_cannot_turn_thinking_off_are_marked(model: str, requ
     assert _thinking(model, "anthropic_messages").thinking_required is required
 
 
+@pytest.mark.parametrize(
+    ("model", "request_format", "when_unset", "default"),
+    [
+        ("claude-opus-5-5", "anthropic_messages", "default", "medium"),
+        ("gpt-oss:20b", "ollama", "default", "medium"),
+        ("us.moonshotai.kimi-k3", "openai_chat", "default", "max"),
+        ("gpt-5.6", "openai_responses", "provider", "medium"),
+        ("claude-sonnet-4-5-20250929", "anthropic_messages", "off", "standard"),
+        ("claude-haiku-5-5", "anthropic_messages", "off", "medium"),
+        ("qwen3:8b", "ollama", "off", None),
+    ],
+)
+def test_models_say_what_happens_when_no_thinking_level_is_sent(
+    model: str, request_format: str, when_unset: str, default: str | None,
+) -> None:
+    info = _thinking(model, request_format)
+
+    assert info.thinking_when_unset == when_unset
+    assert info.thinking_default == default
+
+
+def test_models_without_thinking_have_no_unset_thinking_behavior() -> None:
+    assert build_model_info("llama3.2", "ollama", {}).thinking_when_unset is None
+
+
+def test_a_listed_default_outside_the_levels_is_not_treated_as_known() -> None:
+    model = build_model_info("custom-reasoning-model", "openai_responses", {
+        "supports_thinking": True,
+        "thinking_levels": ["low", "high"],
+        "thinking_default": "medium",
+    })
+
+    assert model.thinking_when_unset == "provider"
+
+
 def test_provider_listing_wins_over_the_catalog() -> None:
     model = build_model_info("claude-opus-5-5", "anthropic_messages", {
         "context_window": 200_000,

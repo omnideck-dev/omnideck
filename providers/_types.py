@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 RequestFormat = Literal["anthropic_messages", "openai_chat", "openai_responses", "ollama"]
 
+ThinkingWhenUnset = Literal["off", "default", "provider"]
+
 
 class ProviderError(Exception):
     """Error raised by an LLM provider with retryability information.
@@ -104,6 +106,7 @@ class ModelInfo(BaseModel):
     thinking_levels: list[str] | None = None
     thinking_default: str | None = None
     thinking_required: bool = False
+    thinking_when_unset: ThinkingWhenUnset | None = None
     thinking_excluded_controls: list[str] | None = None
     exclusive_controls: list[list[str]] | None = None
     capabilities: list[str] = Field(default_factory=list)

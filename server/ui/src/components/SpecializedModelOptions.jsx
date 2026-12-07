@@ -4,18 +4,10 @@ import {
     conflictingFields,
     isAvailable,
     isSupported,
+    isUnsetThinkingChoice,
+    thinkingMenu,
 } from './inference';
 import styles from './SystemSettings.module.css';
-
-const EFFORT_LABELS = {
-    none: 'None',
-    minimal: 'Minimal',
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
-    xhigh: 'Extra high',
-    max: 'Maximum',
-};
 
 function formatTokens(tokens) {
     if (!tokens) return null;
@@ -87,27 +79,12 @@ export default function SpecializedModelOptions({
     });
     const hasThinkingLevels = capabilities.thinkingLevels.length > 0;
     const thinkingOptionField = capabilities.thinkingControl;
-    const defaultThinkingLevel = capabilities.thinkingDefault;
-    const thinkingUsesAutomatic = capabilities.thinkingRequired
-        || capabilities.api === 'openai_responses'
-        || capabilities.api === 'openai_chat';
-    const idleThinkingValue = thinkingUsesAutomatic ? 'automatic' : 'off';
-    const thinkingOnValue = thinkingOptionField
-        ? options?.[thinkingOptionField] || defaultThinkingLevel
-        : 'on';
-    const thinkingValue = think ? thinkingOnValue : idleThinkingValue;
-    const thinkingOnOptions = hasThinkingLevels
-        ? capabilities.thinkingLevels.map((level) => ({
-            value: level,
-            label: EFFORT_LABELS[level] || level,
-        }))
-        : [{ value: 'on', label: 'On' }];
+    const thinkingLevelMenu = thinkingMenu(capabilities, think, options?.[thinkingOptionField]);
     const setThinkingLevel = (value) => {
-        const enabled = value !== 'off'
-            && (value !== 'automatic' || capabilities.thinkingRequired);
+        const enabled = !isUnsetThinkingChoice(value);
         const next = { ...(options || {}) };
         if (thinkingOptionField) {
-            next[thinkingOptionField] = value === 'off' || value === 'automatic' ? null : value;
+            next[thinkingOptionField] = enabled ? value : null;
         }
         onPatch({
             vision_think: enabled,
@@ -159,15 +136,10 @@ export default function SpecializedModelOptions({
                             </div>
                             <Select
                                 className={styles.roleSelect}
-                                value={thinkingValue}
+                                value={thinkingLevelMenu.value}
                                 onChange={setThinkingLevel}
                                 ariaLabel="Vision thinking level"
-                                options={[
-                                    thinkingUsesAutomatic
-                                        ? { value: 'automatic', label: 'Automatic' }
-                                        : { value: 'off', label: 'Off' },
-                                    ...thinkingOnOptions,
-                                ]}
+                                options={thinkingLevelMenu.options}
                             />
                         </div>
                     )}

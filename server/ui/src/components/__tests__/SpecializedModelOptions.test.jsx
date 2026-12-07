@@ -51,7 +51,9 @@ describe('SpecializedModelOptions thinking controls', () => {
                     controls: ['think'],
                     thinkingControl: 'reasoning_effort',
                     thinkingLevels: ['low', 'medium', 'high'],
+                    thinkingDefault: 'medium',
                     thinkingRequired: true,
+                    thinkingWhenUnset: 'default',
                 }}
                 options={{}}
                 open
@@ -62,8 +64,9 @@ describe('SpecializedModelOptions thinking controls', () => {
 
         expect(screen.getByTestId('vision-thinking-level')).toBeInTheDocument();
         await user.click(screen.getByRole('combobox', { name: 'Vision thinking level' }));
-        expect(screen.getByRole('option', { name: 'Automatic' })).toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'High' })).toBeInTheDocument();
+        expect(screen.getAllByRole('option').map((option) => option.getAttribute('title'))).toEqual([
+            'Low', 'Medium (default)', 'High',
+        ]);
     });
 
     it('turns vision thinking on without a level for an on or off model', async () => {
@@ -79,6 +82,7 @@ describe('SpecializedModelOptions thinking controls', () => {
                     thinkingControl: null,
                     thinkingLevels: [],
                     thinkingRequired: false,
+                    thinkingWhenUnset: 'off',
                 }}
                 options={{ temperature: 0.2 }}
                 open
@@ -96,10 +100,10 @@ describe('SpecializedModelOptions thinking controls', () => {
     });
 
     it.each([
-        ['can be turned off', false, 'Off', 'Automatic'],
-        ['always think', true, 'Automatic', 'Off'],
+        ['can be turned off', false, 'off', 'Off', 'Medium (default)'],
+        ['always think', true, 'default', 'Medium (default)', 'Off'],
     ])('offers the honest idle choice for Claude models that %s', async (
-        _label, thinkingRequired, shown, hidden,
+        _label, thinkingRequired, thinkingWhenUnset, shown, hidden,
     ) => {
         const user = userEvent.setup();
         render(
@@ -113,6 +117,7 @@ describe('SpecializedModelOptions thinking controls', () => {
                     thinkingLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
                     thinkingDefault: 'medium',
                     thinkingRequired,
+                    thinkingWhenUnset,
                 }}
                 options={{}}
                 open
@@ -124,6 +129,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         await user.click(screen.getByRole('combobox', { name: 'Vision thinking level' }));
         expect(screen.getByRole('option', { name: shown })).toBeInTheDocument();
         expect(screen.queryByRole('option', { name: hidden })).not.toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Automatic' })).not.toBeInTheDocument();
     });
 
     it('hides fields thinking turns off and clears a refused pair', async () => {

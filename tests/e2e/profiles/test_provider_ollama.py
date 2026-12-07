@@ -85,7 +85,7 @@ def test_ollama_gpt_oss_keeps_its_thinking_levels(page, provider_profile, save_p
     agents.builder.open_advanced()
 
     expect(agents.builder.field("thinking-level")).to_contain_text("Thinking Level")
-    assert _thinking_options(page) == ["automatic", "low", "medium", "high"]
+    assert _thinking_options(page) == ["low", "medium", "high"]
     page.locator('[role="option"][data-value="high"]').click()
 
     stored = save_profile(agents, profile_id)

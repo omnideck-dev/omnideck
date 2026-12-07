@@ -45,3 +45,30 @@ def test_openai_reasoning_fields_hidden_without_think(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "automatic")
+
+
+def test_gpt_56_thinking_level_keeps_automatic_for_the_provider_default(page, provider_profile, save_profile):
+    """GPT-5.6's provider picks the effort when none is sent, so Automatic stays and no level is marked default."""
+    profile_id = provider_profile("test_prov_openai_gpt56", "openai", model="gpt-5.6")
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+
+    select = page.get_by_test_id("thinking-level-select")
+    expect(select).to_have_attribute("data-value", "automatic")
+    select.click()
+    expect(page.get_by_role("option")).to_have_count(7)
+    for value in ("automatic", "none", "low", "medium", "high", "xhigh", "max"):
+        expect(page.locator(f'[role="option"][data-value="{value}"]')).to_be_visible()
+    expect(page.get_by_role("option").filter(has_text="(default)")).to_have_count(0)
+    page.locator('[role="option"][data-value="low"]').click()
+
+    stored = save_profile(agents, profile_id)
+    assert stored.get("think") is True
+    assert stored.get("reasoning_effort") == "low"
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+    expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "low")

@@ -5,6 +5,7 @@ import {
     isSupported,
     resolveInferenceCapabilities,
     sanitizeProfileForModel,
+    thinkingMenu,
 } from '../inferenceConstants.js';
 
 describe('resolveInferenceCapabilities', () => {
@@ -91,10 +92,12 @@ describe('resolveInferenceCapabilities', () => {
             thinking_control: 'reasoning_effort',
             thinking_levels: ['low', 'medium', 'high'],
             thinking_required: true,
+            thinking_when_unset: 'default',
         });
 
         expect(capabilities.thinkingLevels).toEqual(['low', 'medium', 'high']);
         expect(capabilities.thinkingRequired).toBe(true);
+        expect(capabilities.thinkingWhenUnset).toBe('default');
     });
 });
 
@@ -175,5 +178,42 @@ describe('values the model refuses', () => {
 
         expect(capabilities.thinkingExcludedControls).toEqual([]);
         expect(capabilities.exclusiveControls).toEqual([]);
+    });
+});
+
+describe('thinkingMenu', () => {
+    const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const menu = (thinkingWhenUnset, thinkingDefault, think = null, level = null) => thinkingMenu(
+        { thinkingLevels: efforts, thinkingDefault, thinkingWhenUnset },
+        think,
+        level,
+    );
+    const labels = ({ options }) => options.map((option) => option.label);
+
+    it('lists only the levels and marks the default when the model thinks at a known level unprompted', () => {
+        const result = menu('default', 'medium');
+
+        expect(result.value).toBe('medium');
+        expect(labels(result)).toEqual(['None', 'Low', 'Medium (default)', 'High', 'Extra high', 'Maximum']);
+    });
+
+    it('offers Automatic and marks no level when the provider picks the level', () => {
+        const result = menu('provider', 'medium');
+
+        expect(result.value).toBe('automatic');
+        expect(labels(result)).toEqual(['Automatic', 'None', 'Low', 'Medium', 'High', 'Extra high', 'Maximum']);
+    });
+
+    it('offers Off when leaving thinking unset turns it off', () => {
+        const result = menu('off', 'medium');
+
+        expect(result.value).toBe('off');
+        expect(labels(result)[0]).toBe('Off');
+        expect(labels(result)).not.toContain('Medium (default)');
+    });
+
+    it('shows a saved level', () => {
+        expect(menu('default', 'medium', true, 'high').value).toBe('high');
+        expect(menu('provider', 'medium', true, 'low').value).toBe('low');
     });
 });

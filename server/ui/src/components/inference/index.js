@@ -4,6 +4,8 @@ export {
     conflictingFields,
     isAvailable,
     isSupported,
+    isUnsetThinkingChoice,
     resolveInferenceCapabilities,
     sanitizeProfileForModel,
+    thinkingMenu,
 } from './inferenceConstants.js';

@@ -77,6 +77,8 @@ _FAKE_MODELS: dict[str, dict[str, Any]] = {
     "gemma3:cloud": {"context_window": 128_000, "supports_images": True},
     "fake-model": {"context_window": 32_000},
     "gpt-oss:20b": {"context_window": 131_072, "supports_thinking": True},
+    "claude-opus-5-5": {"supports_thinking": True},
+    "gpt-5.6": {"supports_thinking": True},
 }
 
 _DEFAULT_FORMAT: RequestFormat = "ollama"

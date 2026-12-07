@@ -112,3 +112,31 @@ def test_anthropic_model_switch_resets_settings(page, provider_profile, save_pro
     for name in ("temperature", "top_k", "top_p", "num_predict", "think", "thinking_budget", "context_window"):
         assert stored.get(name) is None
     assert stored["compaction_threshold"] == 0.6
+
+
+def test_opus_55_thinking_level_lists_each_effort_once_and_marks_the_default(page, provider_profile, save_profile):
+    """Opus 5.5 always thinks, so the menu has no Automatic choice and keeps a chosen effort after saving."""
+    profile_id = provider_profile("test_prov_anth_opus55", "anthropic", model="claude-opus-5-5")
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+
+    select = page.get_by_test_id("thinking-level-select")
+    expect(select).to_have_attribute("data-value", "medium")
+    select.click()
+    options = page.get_by_role("option")
+    expect(options).to_have_count(5)
+    for value in ("low", "medium", "high", "xhigh", "max"):
+        expect(page.locator(f'[role="option"][data-value="{value}"]')).to_be_visible()
+    expect(page.locator('[role="option"][data-value="medium"]')).to_have_attribute("title", "Medium (default)")
+    page.locator('[role="option"][data-value="high"]').click()
+
+    stored = save_profile(agents, profile_id)
+    assert stored.get("think") is True
+    assert stored.get("reasoning_effort") == "high"
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+    expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "high")

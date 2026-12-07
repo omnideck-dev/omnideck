@@ -395,6 +395,8 @@ describe('ProfileBuilder skill picker + autonomy', () => {
                     ],
                     thinking_control: 'reasoning_effort',
                     thinking_levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+                    thinking_default: 'medium',
+                    thinking_when_unset: 'provider',
                     supports_thinking: true,
                     context_window: 1_050_000,
                     max_output_tokens: 128_000,
@@ -466,7 +468,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByTestId('field-top_p')).toHaveValue(1);
 
         await user.click(screen.getByTestId('thinking-level-select'));
-        await user.click(screen.getByRole('option', { name: 'standard' }));
+        await user.click(screen.getByRole('option', { name: 'Standard' }));
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-top_k')).not.toBeInTheDocument();
         expect(screen.getByTestId('field-top_p')).toBeInTheDocument();
@@ -488,6 +490,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
                     thinking_control: null,
                     thinking_levels: null,
                     thinking_default: null,
+                    thinking_when_unset: 'off',
                 }],
             }),
         }));

@@ -17,6 +17,24 @@ export const THINKING_DEFAULTS = {
     thinking_budget: 'standard',
 };
 
+const EFFORT_LABELS = {
+    none: 'None',
+    minimal: 'Minimal',
+    standard: 'Standard',
+    extended: 'Extended',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'Extra high',
+    max: 'Maximum',
+    on: 'On',
+};
+
+const UNSET_THINKING_OPTIONS = {
+    off: { value: 'off', label: 'Off' },
+    provider: { value: 'automatic', label: 'Automatic' },
+};
+
 /**
  * Resolve the controls for one provider/model pair from the model details the
  * server sends. Without details no model setting is offered, so nothing can
@@ -28,7 +46,7 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
     const thinkingLevels = modelInfo?.thinking_levels || [];
     const thinkingDefault = thinkingLevels.includes(modelInfo?.thinking_default)
         ? modelInfo.thinking_default
-        : thinkingLevels[0] || null;
+        : null;
     return {
         provider,
         api,
@@ -43,6 +61,7 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
         thinkingLevels,
         thinkingDefault,
         thinkingRequired: modelInfo?.thinking_required === true,
+        thinkingWhenUnset: modelInfo?.thinking_when_unset || null,
         detected: Boolean(modelInfo),
         contextWindow: modelInfo?.context_window ?? null,
         maxOutputTokens: modelInfo?.max_output_tokens ?? null,
@@ -52,6 +71,27 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
 
 export function isSupported(field, capabilities) {
     return capabilities.controls.includes(field);
+}
+
+export function thinkingMenu(capabilities, think, level) {
+    const hasLevels = capabilities.thinkingLevels.length > 0;
+    const unsetOption = UNSET_THINKING_OPTIONS[capabilities.thinkingWhenUnset];
+    const unsetValue = capabilities.thinkingWhenUnset === 'default'
+        ? (hasLevels ? capabilities.thinkingDefault : 'on')
+        : unsetOption?.value || 'off';
+    const levels = (hasLevels ? capabilities.thinkingLevels : ['on']).map((value) => {
+        const label = EFFORT_LABELS[value] || value;
+        return { value, label: value === unsetValue ? `${label} (default)` : label };
+    });
+    const thinkingValue = hasLevels ? level || capabilities.thinkingDefault || unsetValue : 'on';
+    return {
+        value: think ? thinkingValue : unsetValue,
+        options: unsetOption ? [unsetOption, ...levels] : levels,
+    };
+}
+
+export function isUnsetThinkingChoice(value) {
+    return Object.values(UNSET_THINKING_OPTIONS).some((option) => option.value === value);
 }
 
 /** Whether a field can be set for this model with thinking on or off. */
