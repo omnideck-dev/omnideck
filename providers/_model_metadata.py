@@ -36,11 +36,16 @@ _FORMAT_CONTROLS: dict[RequestFormat, list[str]] = {
     "anthropic_messages": [*_COMMON_CONTROLS, "top_k"],
 }
 
+_LISTED_ONLY_CONTROLS: dict[RequestFormat, list[str]] = {
+    "openai_chat": ["top_k", "repeat_penalty"],
+}
+
 _PARAMETER_CONTROLS = {
     "temperature": "temperature",
     "top_k": "top_k",
     "top_p": "top_p",
     "repeat_penalty": "repeat_penalty",
+    "repetition_penalty": "repeat_penalty",
     "max_tokens": "num_predict",
     "max_completion_tokens": "num_predict",
     "max_output_tokens": "num_predict",
@@ -59,7 +64,7 @@ THINKING_BUDGETS = {
 }
 
 _LOCAL_CONTROLS = {"context_window", "max_iterations", "compaction_threshold"}
-_SAMPLING_CONTROLS = ("temperature", "top_p", "top_k")
+_SAMPLING_CONTROLS = ("temperature", "top_p", "top_k", "repeat_penalty")
 
 OPTION_CONTROLS = {
     "temperature": "temperature",
@@ -133,6 +138,7 @@ def inference_controls(
             controls.append("thinking_budget")
 
     if supported_parameters is not None:
+        controls.extend(_LISTED_ONLY_CONTROLS.get(request_format, []))
         discovered_controls = {
             control
             for parameter in supported_parameters

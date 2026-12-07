@@ -39,6 +39,8 @@ _DONE_REASON_MAP: dict[str, str] = {
 
 _RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 
+_EXTRA_BODY_SAMPLING = {"top_k": "top_k", "repeat_penalty": "repetition_penalty"}
+
 
 class ChatCompletionsApi:
     """Sends requests in the OpenAI Chat Completions format."""
@@ -106,7 +108,13 @@ class ChatCompletionsApi:
         max_tokens = opts.get("num_predict") or opts.get("max_tokens")
         if max_tokens:
             kwargs["max_tokens"] = max_tokens
-        kwargs.update(request_sampling(model_info, opts, think=think))
+        sampling = request_sampling(model_info, opts, think=think)
+        extra_body = {
+            name: sampling.pop(key) for key, name in _EXTRA_BODY_SAMPLING.items() if key in sampling
+        }
+        kwargs.update(sampling)
+        if extra_body:
+            kwargs["extra_body"] = extra_body
         if tools:
             kwargs["tools"] = _convert_tools(tools)
             kwargs["tool_choice"] = "auto"

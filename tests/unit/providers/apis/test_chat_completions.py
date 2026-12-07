@@ -359,3 +359,57 @@ async def test_sampling_follows_the_provider_parameter_list() -> None:
 
     assert listed_client.chat.completions.create.call_args.kwargs["temperature"] == 0.3
     assert "temperature" not in unlisted_client.chat.completions.create.call_args.kwargs
+
+
+def _openrouter_model(model_id: str, supported_parameters: list[str]) -> SimpleNamespace:
+    return SimpleNamespace(id=model_id, supported_parameters=supported_parameters)
+
+
+@pytest.mark.asyncio
+async def test_listed_top_k_and_repetition_penalty_become_controls() -> None:
+    client = _client()
+    client.models.list.return_value = MagicMock(data=[
+        _openrouter_model("meta-llama/llama-3.3-70b-instruct", [
+            "temperature", "top_p", "top_k", "repetition_penalty", "max_tokens",
+        ]),
+        _openrouter_model("openai/gpt-4o", ["temperature", "top_p", "max_tokens"]),
+    ])
+
+    listed, unlisted = await _provider(client).list_models()
+
+    assert {"top_k", "repeat_penalty"} <= set(listed.inference_controls or [])
+    assert not {"top_k", "repeat_penalty"} & set(unlisted.inference_controls or [])
+
+
+def test_chat_models_without_a_parameter_list_omit_top_k_and_repeat_penalty() -> None:
+    controls = build_model_info("gpt-4o", "openai_chat", {}).inference_controls or []
+
+    assert "top_k" not in controls
+    assert "repeat_penalty" not in controls
+
+
+@pytest.mark.asyncio
+async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> None:
+    messages = [{"role": "user", "content": "hi"}]
+    options = {"temperature": 0.3, "top_k": 40, "repeat_penalty": 1.1}
+    listed_client = _client()
+    unlisted_client = _client()
+    listed_info = build_model_info("meta-llama/llama-3.3-70b-instruct", "openai_chat", {
+        "supported_parameters": ["temperature", "top_k", "repetition_penalty"],
+    })
+
+    await _provider(listed_client).chat(
+        model=listed_info.name, messages=messages, options=options, model_info=listed_info,
+    )
+    await _provider(unlisted_client).chat(
+        model="gpt-4o", messages=messages, options=options,
+        model_info=build_model_info("gpt-4o", "openai_chat", {}),
+    )
+
+    listed_kwargs = listed_client.chat.completions.create.call_args.kwargs
+    unlisted_kwargs = unlisted_client.chat.completions.create.call_args.kwargs
+    assert listed_kwargs["extra_body"] == {"top_k": 40, "repetition_penalty": 1.1}
+    assert listed_kwargs["temperature"] == 0.3
+    assert "top_k" not in listed_kwargs
+    assert "extra_body" not in unlisted_kwargs
+    assert unlisted_kwargs["temperature"] == 0.3
