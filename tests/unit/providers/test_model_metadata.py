@@ -234,6 +234,26 @@ def test_model_without_a_known_request_format_leaves_refusal_rules_unknown() -> 
     }
 
 
+def test_messages_models_default_to_their_output_maximum() -> None:
+    model = build_model_info("claude-sonnet-4-5", "anthropic_messages", {})
+
+    assert model.default_output_tokens == 64_000
+
+
+def test_messages_models_with_an_unknown_maximum_default_to_16384() -> None:
+    model = build_model_info("kimi-k3", "anthropic_messages", {})
+
+    assert model.max_output_tokens is None
+    assert model.default_output_tokens == 16_384
+
+
+@pytest.mark.parametrize("request_format", ["openai_chat", "openai_responses", "ollama"])
+def test_formats_where_the_provider_chooses_have_no_output_default(request_format: str) -> None:
+    model = build_model_info("gpt-5.6-luna", request_format, {"max_output_tokens": 128_000})
+
+    assert model.default_output_tokens is None
+
+
 _OLDER_CLAUDE = ModelInfo(
     name="claude-sonnet-4-5", request_format="anthropic_messages",
     supports_thinking=True,

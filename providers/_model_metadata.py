@@ -51,6 +51,14 @@ _PARAMETER_CONTROLS = {
     "thinking_budget": "thinking_budget",
 }
 
+_UNKNOWN_MESSAGES_OUTPUT_TOKENS = 16_384
+
+THINKING_BUDGETS = {
+    "minimal": 1024,
+    "standard": 8192,
+    "extended": 16_384,
+}
+
 _LOCAL_CONTROLS = {"context_window", "max_iterations", "compaction_threshold"}
 _SAMPLING_CONTROLS = ("temperature", "top_p", "top_k")
 
@@ -260,7 +268,7 @@ def thinking_configuration(
         levels = reasoning_efforts(model_id)
         return "reasoning_effort", levels, bool(meta.get("thinking_required", False))
     if request_format == "anthropic_messages":
-        return "thinking_budget", ["minimal", "standard", "extended"], bool(
+        return "thinking_budget", list(THINKING_BUDGETS), bool(
             meta.get("thinking_required", False),
         )
     return None, None, bool(meta.get("thinking_required", False))
@@ -405,10 +413,12 @@ def build_model_info(
         control = discovered.get("thinking_control") or control
         levels = discovered.get("thinking_levels") or levels
         required = bool(discovered.get("thinking_required", required))
+    max_output_tokens = value("max_output_tokens")
     return ModelInfo(
         name=name,
         context_window=value("context_window"),
-        max_output_tokens=value("max_output_tokens"),
+        max_output_tokens=max_output_tokens,
+        default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
         supports_images=bool(value("supports_images")),
         supports_thinking=supports_thinking,
         request_format=request_format,
@@ -425,6 +435,12 @@ def build_model_info(
         exclusive_controls=_exclusive_controls(name, controls),
         **fields,
     )
+
+
+def _default_output_tokens(request_format: RequestFormat, max_output_tokens: int | None) -> int | None:
+    if request_format != "anthropic_messages":
+        return None
+    return max_output_tokens or _UNKNOWN_MESSAGES_OUTPUT_TOKENS
 
 
 def _exclusive_controls(model_id: str, controls: list[str]) -> list[list[str]]:

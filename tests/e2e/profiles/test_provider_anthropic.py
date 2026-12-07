@@ -65,14 +65,14 @@ def test_anthropic_thinking_level_offers_off_and_budgets(page, provider_profile)
 
 
 def test_anthropic_max_output_placeholder(page, provider_profile):
-    """Max Output shows the typical Anthropic limit when the model does not report one."""
+    """Max Output shows the limit an empty box sends when the model does not report one."""
     provider_profile("test_prov_anth_placeholder", "anthropic")
 
     agents = AgentsPage(page).goto()
     agents.profiles.select("test_prov_anth_placeholder")
     agents.builder.open_advanced()
 
-    expect(agents.builder.field("num_predict")).to_have_attribute("placeholder", "auto (16,384 typical)")
+    expect(agents.builder.field("num_predict")).to_have_attribute("placeholder", "auto (16,384)")
 
 
 def test_anthropic_fields_stay_after_save(page, provider_profile, save_profile):

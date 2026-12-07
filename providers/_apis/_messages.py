@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .._model_metadata import (
+    THINKING_BUDGETS,
     build_model_info,
     discovered_metadata,
     request_sampling,
@@ -92,7 +93,7 @@ class MessagesApi:
         kwargs: dict[str, Any] = {
             "model": model,
             "messages": converted,
-            "max_tokens": opts.get("num_predict") or opts.get("max_tokens") or 16384,
+            "max_tokens": opts.get("num_predict") or opts.get("max_tokens") or model_info.default_output_tokens,
         }
         if system_prompt:
             kwargs["system"] = system_prompt
@@ -112,16 +113,10 @@ class MessagesApi:
             else:
                 max_tok = max(kwargs["max_tokens"], 2048)
                 kwargs["max_tokens"] = max_tok
-                thinking_budget = opts.get("thinking_budget", "standard")
-                budget_map = {
-                    "minimal": 1024,
-                    "standard": max_tok // 2,
-                    "extended": max_tok - 1,
-                }
-                budget = budget_map.get(thinking_budget, max_tok // 2)
+                budget = THINKING_BUDGETS.get(opts.get("thinking_budget", "standard"), THINKING_BUDGETS["standard"])
                 kwargs["thinking"] = {
                     "type": "enabled",
-                    "budget_tokens": min(max_tok - 1, max(1024, budget)),
+                    "budget_tokens": min(max_tok - 1, budget),
                 }
 
         # Automatic prompt caching — Anthropic places a cache breakpoint at

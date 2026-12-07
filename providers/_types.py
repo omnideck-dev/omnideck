@@ -91,6 +91,7 @@ class ModelInfo(BaseModel):
     display_name: str | None = None
     context_window: int | None = None
     max_output_tokens: int | None = None
+    default_output_tokens: int | None = None
     supports_images: bool = False
     supports_thinking: bool = False
     parameter_size: str | None = None

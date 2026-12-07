@@ -47,6 +47,7 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
         detected: Boolean(modelInfo),
         contextWindow: modelInfo?.context_window ?? null,
         maxOutputTokens: modelInfo?.max_output_tokens ?? null,
+        defaultOutputTokens: modelInfo?.default_output_tokens ?? null,
     };
 }
 

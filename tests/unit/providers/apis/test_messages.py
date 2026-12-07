@@ -273,3 +273,48 @@ async def test_models_that_refuse_temperature_with_top_p_get_only_one(model: str
 
     assert request["temperature"] == 0.3
     assert "top_p" not in request
+
+
+async def test_empty_max_output_sends_the_model_maximum() -> None:
+    request = await _request("claude-sonnet-4-5", {}, False)
+
+    assert request["max_tokens"] == 64_000
+
+
+async def test_empty_max_output_sends_the_maximum_the_provider_lists() -> None:
+    info = build_model_info("claude-new-model", "anthropic_messages", {"max_output_tokens": 96_000})
+
+    request = await _request("claude-new-model", {}, False, info)
+
+    assert request["max_tokens"] == 96_000
+
+
+async def test_empty_max_output_sends_16384_when_the_model_maximum_is_unknown() -> None:
+    request = await _request("kimi-k3", {}, False)
+
+    assert request["max_tokens"] == 16_384
+
+
+async def test_typed_max_output_is_sent_unchanged() -> None:
+    request = await _request("claude-sonnet-4-5", {"num_predict": 100_000}, False)
+
+    assert request["max_tokens"] == 100_000
+
+
+@pytest.mark.parametrize(
+    ("level", "budget"),
+    [("minimal", 1024), ("standard", 8192), ("extended", 16_384)],
+)
+async def test_thinking_budget_levels_keep_their_size_when_max_output_is_the_model_maximum(
+    level: str, budget: int,
+) -> None:
+    request = await _request("claude-sonnet-4-5", {"thinking_budget": level}, True)
+
+    assert request["max_tokens"] == 64_000
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": budget}
+
+
+async def test_thinking_without_a_budget_level_uses_the_standard_budget() -> None:
+    request = await _request("claude-sonnet-4-5", {}, True)
+
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": 8192}

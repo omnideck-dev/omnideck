@@ -512,6 +512,29 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(onSave.mock.calls[0][0].reasoning_effort ?? null).toBeNull();
     });
 
+    it('shows the output limit the server sends when Max Output is empty', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'claude-sonnet-4-5',
+                    request_format: 'anthropic_messages',
+                    inference_controls: ['num_predict', 'max_iterations', 'compaction_threshold'],
+                    max_output_tokens: 64_000,
+                    default_output_tokens: 64_000,
+                }],
+            }),
+        }));
+        renderBuilder({
+            profile: _profile({ provider: 'anthropic', model: 'claude-sonnet-4-5' }),
+            providers: [{ name: 'anthropic', label: 'Anthropic' }],
+        });
+
+        expect(await screen.findByTestId('field-num_predict')).toHaveAttribute('placeholder', 'auto (64,000)');
+        expect(screen.getByText('Max tokens per response. Leave empty to use the number shown.')).toBeInTheDocument();
+    });
+
     it('keeps runtime context configurable for local Ollama models', async () => {
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,
