@@ -337,11 +337,11 @@ def test_copy_from_remote_to_host(page: Page):
     bc.press("Control+C")
     # Poll the host clipboard (the copy crosses the WS asynchronously).
     got = ""
-    for _ in range(20):
+    for _ in range(200):
         got = page.evaluate("navigator.clipboard.readText()")
         if "COPYME" in got:
             break
-        page.wait_for_timeout(250)
+        page.wait_for_timeout(25)
     assert "COPYME" in got, f"host clipboard was {got!r}"
 
 

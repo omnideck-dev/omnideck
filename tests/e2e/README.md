@@ -1,14 +1,18 @@
 # Agent execution E2E
 
-Run against a disposable application container with the real server, agent
+Run against disposable application containers with the real server, agent
 runner, agent core loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
-inside that container to select the existing in-process `FakeProvider`.
+inside each container to select the existing in-process `FakeProvider`.
 
 ```sh
 just e2e tests/e2e/ --browser-channel chrome
 ```
 
-To avoid collisions with another local run, set `E2E_CONTAINER` and `E2E_PORT`.
+`just e2e` runs test files in parallel with pytest-xdist. Each worker gets its
+own container, so it runs the setup wizard and keeps its state apart from the
+other workers. All tests in one file run on the same worker. Containers take
+free ports from 9100 up, so several runs can share a machine.
+
 `E2E_IMAGE` selects an image; use `E2E_SKIP_BUILD=1` only when that image already
 contains the source being tested.
 

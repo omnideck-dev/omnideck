@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 
 class FullscreenPreview:
@@ -17,8 +17,8 @@ class FullscreenPreview:
 
     def close_with_escape(self) -> None:
         self.page.keyboard.press("Escape")
-        self.page.wait_for_timeout(300)
+        expect(self.root).to_be_hidden()
 
     def back(self) -> None:
         self.root.locator("[data-testid^='restore-view-']").click()
-        self.page.wait_for_timeout(300)
+        expect(self.root).to_be_hidden()

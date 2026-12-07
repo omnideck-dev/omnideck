@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 from .preview_panel import PreviewTabGroup
 
@@ -49,20 +49,7 @@ class ChatView:
         'Stopping…' once a stop is requested, while the testid is stable
         for the button's whole lifetime.
         """
-        stop_btn = self.page.get_by_test_id("chat-stop-btn")
-        # Best-effort: catch the button while streaming is in flight so the
-        # hidden-wait below can't pass prematurely (button hidden only because
-        # the request hasn't started yet). Streaming starts near-instantly with
-        # MOCK_LLM and route mocks, so a short budget is enough — and when a
-        # test mocks /api/chat to return the whole stream in one shot, the
-        # button cycles faster than Playwright can observe "visible", so this
-        # wait will miss. A short timeout keeps that miss cheap (~1s) instead of
-        # stalling the full 10s before falling through to the hidden-wait.
-        try:
-            stop_btn.wait_for(state="visible", timeout=2_000)
-        except Exception:
-            pass
-        stop_btn.wait_for(state="hidden", timeout=timeout)
+        self.stop_button.wait_for(state="hidden", timeout=timeout)
         return self
 
     @property
@@ -72,13 +59,16 @@ class ChatView:
 
     def new_conversation(self) -> "ChatView":
         self.page.get_by_test_id("sidebar-new-chat").click()
-        self.page.wait_for_timeout(500)
+        expect(self.page.get_by_test_id("message-user")).to_have_count(0)
+        expect(self.composer).to_have_value("")
         return self
 
     def attach_file(self, path: str) -> "ChatView":
         """Attach a file to the next outgoing message via the hidden file input."""
+        chips = self.page.locator("[data-testid='attachment-file'], [data-testid='attachment-image']")
+        attached = chips.count()
         self.page.locator("#fileInput").set_input_files(path)
-        self.page.wait_for_timeout(200)
+        expect(chips).to_have_count(attached + 1)
         return self
 
     @property
@@ -93,5 +83,4 @@ class ChatView:
             btn = btns.nth(i)
             btn.scroll_into_view_if_needed()
             btn.click(force=True)
-            self.page.wait_for_timeout(300)
         return self

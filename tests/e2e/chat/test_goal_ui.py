@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, say, slow
 from tests.e2e.pages import SettingsPage
 from tests.e2e.pages.goals_view import (
@@ -367,13 +368,15 @@ def test_edit_is_off_while_a_run_holds_the_goal_and_pause_turns_it_on(goal_ui):
     view.open()
     edit = view.details.get_by_role('button', name='Edit', exact=True)
     expect(edit).to_be_enabled()
-    view.composer.fill(read_goal() + bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + held.directive() + say('Checked every venue.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(edit).to_be_disabled(timeout=8000)
     expect(view.details).to_contain_text('The agent is working. Pause it to edit now.')
     refused = page.request.patch(view.base, data={'expected_revision': view.current()['revision'], 'objective': 'Too early'})
     assert refused.status == 409, refused.text()
     view.details.get_by_role('button', name='Pause', exact=True).click()
+    held.release()
     view.wait(lambda g: g['paused'] and g['claim'] is None)
     expect(edit).to_be_enabled(timeout=10000)
     saved = page.request.patch(view.base, data={'expected_revision': view.current()['revision'], 'objective': 'Edited while paused'})
@@ -407,11 +410,13 @@ def test_panel_edit_opens_the_next_run_with_an_edited_event(goal_ui):
 def test_goals_off_stops_a_goal_run_and_on_reruns_it(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.composer.fill(read_goal() + work_on(bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + work_on(held.directive() + say('Checked every venue.'))
                        + choose('continue', 'Checking the venues next.') + say('Starting the venue check.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     view.until(lambda: view.transitions().count('run') == 2 and view.current()['claim'] is not None)
     view.set_goals(False)
+    held.release()
     view.until(lambda: view.active_run() is None)
     page.wait_for_timeout(1500)
     assert view.transitions().count('run') == 2
@@ -426,7 +431,8 @@ def test_goals_off_stops_a_goal_run_and_on_reruns_it(goal_ui):
 def test_goals_off_returns_a_queued_message_to_the_composer(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.composer.fill(read_goal() + bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + held.directive() + say('Checked every venue.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible(timeout=8000)
     expect(view.composer).to_have_attribute('placeholder', 'Message the agent while it works…', timeout=8000)
@@ -435,6 +441,7 @@ def test_goals_off_returns_a_queued_message_to_the_composer(goal_ui):
     strip = page.get_by_role('region', name="Queued for the agent's next step")
     expect(strip).to_contain_text('Also check the library hall')
     view.set_goals(False)
+    held.release()
     expect(strip).to_have_count(0, timeout=10000)
     expect(view.composer).to_have_value('Also check the library hall')
     assert not any(e['type'] == 'user_message' and e['content'] == 'Also check the library hall' for e in view.events())

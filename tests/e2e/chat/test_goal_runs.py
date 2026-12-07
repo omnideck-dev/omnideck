@@ -1,8 +1,11 @@
 """Goal runs, errors, stop, pause, run now and reopen through real runs of the fake model."""
 
+from datetime import datetime, timezone
+
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, provider_fail, say, slow
 from tests.e2e._runtime import agent_profile
 from tests.e2e.pages.goals_view import (
@@ -296,11 +299,15 @@ def test_wake_due_during_a_chat_turn_runs_after_it(goal_ui):
     view.assign()
     view.send(read_goal() + work_on(say('Checked the calendar on schedule.'))
               + choose('schedule', 'Checking soon.', at=future(4 / 60)), 'I will check in a moment.')
-    view.composer.fill(bash('sleep 8') + say('Finished the long reply.'))
+    due = datetime.fromisoformat(view.current()['next']['at'])
+    held = HeldCommand()
+    view.composer.fill(held.directive() + say('Finished the long reply.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible(timeout=8000)
-    page.wait_for_timeout(5000)
+    held.wait_started()
+    page.wait_for_timeout(max(0, (due - datetime.now(timezone.utc)).total_seconds() + 1.5) * 1000)
     assert view.transitions().count('run') == 1
+    held.release()
     expect(page.get_by_test_id('message-assistant').filter(has_text='Finished the long reply.')).to_be_visible(timeout=20000)
     expect(page.get_by_test_id('message-assistant').filter(has_text='Checked the calendar on schedule.')).to_be_visible(timeout=20000)
     view.idle()

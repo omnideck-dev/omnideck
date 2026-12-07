@@ -1,6 +1,6 @@
 """E2E tests for agent profile management — edit, duplicate, delete."""
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import AgentsPage
 
@@ -33,7 +33,7 @@ def test_edit_profile_persists(page: Page):
         agents.builder.name_input.fill("Edited Agent")
         agents.builder.description_input.fill("Updated description")
         agents.builder.save()
-        page.wait_for_timeout(500)
+        expect(page.get_by_text("Changes saved", exact=True)).to_be_visible()
 
         profile = page.request.get(f"/api/profiles/{profile_id}").json()
         assert profile["name"] == "Edited Agent"
@@ -49,7 +49,7 @@ def test_duplicate_profile(page: Page):
         agents = AgentsPage(page).goto()
         agents.profiles.select(profile_id)
         agents.builder.duplicate()
-        page.wait_for_timeout(500)
+        expect(agents.builder.name_input).to_have_value("Dup Source (copy)")
 
         profiles = page.request.get("/api/profiles").json()
         copies = [p for p in profiles if "Dup Source" in p["name"] and p["id"] != profile_id]
@@ -66,7 +66,8 @@ def test_delete_profile(page: Page):
     agents = AgentsPage(page).goto()
     agents.profiles.select(profile_id)
     agents.builder.delete()
-    page.wait_for_timeout(500)
+    expect(page.get_by_test_id("agents-list")).to_be_visible()
+    expect(agents.profiles.item(profile_id)).to_have_count(0)
 
     profiles = page.request.get("/api/profiles").json()
     assert not any(p["id"] == profile_id for p in profiles)
