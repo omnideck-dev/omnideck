@@ -94,14 +94,12 @@ def test_ootb_profiles_all_have_same_model(page: Page, wizard_choices):
             )
 
 
-def test_ootb_profiles_have_context_window(page: Page):
-    """All OOTB profiles should have a non-zero context_window after setup."""
+def test_ootb_profiles_save_no_context_window(page: Page):
+    """Setup leaves the context size empty so each run uses the model's own."""
     profiles = page.request.get("/api/profiles").json()
     ootb_ids = {"omnideck", "code_expert", "research_agent", "creative_writer"}
     for profile in profiles:
         if profile["id"] in ootb_ids:
-            ctx = profile.get("context_window")
-            assert ctx and ctx > 0, (
-                f"Profile '{profile['id']}' has context_window={ctx}, "
-                f"expected a positive value from model metadata"
+            assert profile.get("context_window") is None, (
+                f"Profile '{profile['id']}' has context_window={profile.get('context_window')}"
             )

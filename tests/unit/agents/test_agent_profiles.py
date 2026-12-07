@@ -206,7 +206,7 @@ def test_duplicate_is_independent(store):
 def test_apply_llm_config_sets_model_on_empty_profiles(store):
     store.save(_make_profile(id="a", name="A", model=""))
     store.save(_make_profile(id="b", name="B", model=""))
-    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
+    store.apply_llm_config("new-model:32b", provider="ollama")
     assert store.get("a").model == "new-model:32b"
     assert store.get("b").model == "new-model:32b"
 
@@ -215,33 +215,25 @@ def test_apply_llm_config_sets_model_on_empty_profiles(store):
 def test_apply_llm_config_skips_profiles_with_model(store):
     store.save(_make_profile(id="a", name="A", model="existing:7b"))
     store.save(_make_profile(id="b", name="B", model=""))
-    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
+    store.apply_llm_config("new-model:32b", provider="ollama")
     assert store.get("a").model == "existing:7b"
     assert store.get("b").model == "new-model:32b"
 
 
 @pytest.mark.unit
-def test_apply_llm_config_sets_provider_and_context_window(store):
+def test_apply_llm_config_sets_provider(store):
     store.save(_make_profile(id="a", name="A", model=""))
-    store.apply_llm_config("claude-x", provider="anthropic", context_window=64000)
+    store.apply_llm_config("claude-x", provider="anthropic")
     updated = store.get("a")
     assert updated.model == "claude-x"
     assert updated.provider == "anthropic"
-    assert updated.context_window == 64000
 
 
 @pytest.mark.unit
-def test_apply_llm_config_new_provider_replaces_an_old_context_size(store):
+def test_apply_llm_config_leaves_the_context_size_empty(store):
     store.save(_make_profile(id="a", name="A", model="", context_window=32_000))
-    store.apply_llm_config("bedrock/openai.gpt-5.6-sol", provider="aperture", context_window=None)
+    store.apply_llm_config("llama3.2:latest", provider="ollama")
     assert store.get("a").context_window is None
-
-
-@pytest.mark.unit
-def test_apply_llm_config_keeps_the_ollama_context_size_from_setup(store):
-    store.save(_make_profile(id="a", name="A", model="", context_window=32_000))
-    store.apply_llm_config("qwen3:8b", provider="ollama", context_window=64_000)
-    assert store.get("a").context_window == 64_000
 
 
 @pytest.mark.unit

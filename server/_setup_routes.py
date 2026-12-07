@@ -35,7 +35,6 @@ class _CompleteBody(BaseModel):
     provider: str
     main_model: str
     vision_model: str | None = None
-    context_window: int | None = None
     default_agent: str = "omnideck"
 
 
@@ -126,9 +125,6 @@ async def handle_complete(request: web.Request) -> web.Response:
         vision_info = await find_model(configured_client, spec.vision_model)
         vision_think = bool(vision_info and vision_info.thinking_required)
 
-    main_info = await find_model(configured_client, spec.main_model)
-    configurable_context = main_info is not None and "context_window" in (main_info.inference_controls or ())
-
     settings.save({
         "default_agent": spec.default_agent,
         "vision_provider": spec.provider if spec.vision_model else "",
@@ -142,11 +138,7 @@ async def handle_complete(request: web.Request) -> web.Response:
         "title_model": spec.main_model,
     })
 
-    request.app[PROFILES_KEY].apply_llm_config(
-        spec.main_model,
-        provider=spec.provider,
-        context_window=spec.context_window if configurable_context else None,
-    )
+    request.app[PROFILES_KEY].apply_llm_config(spec.main_model, provider=spec.provider)
 
     saved = settings.save({"setup_complete": True})
     mark_ready(request.app, settings)

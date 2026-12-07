@@ -117,7 +117,6 @@ class AgentProfileStore:
         model: str,
         *,
         provider: str,
-        context_window: int | None,
     ) -> None:
         """Stamp the chosen LLM config onto profiles that don't have a model yet.
 
@@ -125,7 +124,7 @@ class AgentProfileStore:
         """
         for profile in self._load_all().values():
             if not profile.model:
-                updates: dict = {"model": model, "provider": provider, "context_window": context_window}
+                updates: dict = {"model": model, "provider": provider, "context_window": None}
                 self._write(profile.model_copy(update=updates))
                 logger.info("Applied model '%s' to profile '%s'", model, profile.id)
 

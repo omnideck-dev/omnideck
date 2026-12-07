@@ -86,24 +86,21 @@ def _listing(*models: ModelInfo) -> MagicMock:
     return client
 
 
-@pytest.mark.parametrize(("controls", "expected"), [
-    (["temperature", "context_window"], 64_000),
-    (["temperature"], None),
-])
-async def test_setup_keeps_a_context_size_only_when_the_model_lets_users_set_one(
-    start_server, profiles, controls: list[str], expected: int | None,
-) -> None:
-    profiles.save(AgentProfile(id="helper", name="Helper"))
-    client_for_model = _listing(ModelInfo(name="test-model", request_format="ollama", inference_controls=controls))
+async def test_setup_saves_no_context_size(start_server, profiles) -> None:
+    profiles.save(AgentProfile(id="helper", name="Helper", context_window=32_000))
+    client_for_model = _listing(ModelInfo(
+        name="test-model", request_format="ollama", context_window=131_072,
+        inference_controls=["temperature", "context_window"],
+    ))
     client = await start_server(providers=StubProviders(lambda _name: client_for_model))
 
-    response = await client.post("/api/setup/complete", json={**COMPLETE, "context_window": 64_000})
+    response = await client.post("/api/setup/complete", json=COMPLETE)
 
     assert response.status == 200
     saved = profiles.get("helper")
     assert saved is not None
     assert saved.model == "test-model"
-    assert saved.context_window == expected
+    assert saved.context_window is None
 
 
 @pytest.mark.parametrize("thinking_required", [True, False])

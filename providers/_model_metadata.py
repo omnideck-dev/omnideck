@@ -211,6 +211,17 @@ def accepted_options(
     return accepted
 
 
+def run_context_window(model: ModelInfo | None, chosen: int | None) -> int | None:
+    """Return the context size one run of *model* uses.
+
+    A size the user chose wins when the model lets the user set one.
+    Otherwise the model runs at its full context window.
+    """
+    if chosen and (model is None or request_control_supported(model, "context_window")):
+        return chosen
+    return model.context_window if model else None
+
+
 def request_sampling(
     model: ModelInfo,
     options: Mapping[str, Any],

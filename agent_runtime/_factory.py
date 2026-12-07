@@ -11,7 +11,7 @@ from typing import Any
 from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from agent_core import Agent
 from agent_core import AgentCapabilities
-from providers import ProviderClient, accepted_options, find_model
+from providers import ProviderClient, accepted_options, find_model, run_context_window
 from integrations import ConnectionSnapshot
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
@@ -90,7 +90,7 @@ class AgentFactory:
     ) -> PreparedAgent:
         agent = self._build_agent(profile, name=name)
         client = self.client(agent.provider)
-        agent, context_window = await _apply_model_details(agent, client, profile.context_window or 0)
+        agent, context_window = await _apply_model_details(agent, client, profile.context_window)
         capabilities = await self._build_capabilities(
             profile,
             spawn_agent=spawn_agent,
@@ -212,11 +212,11 @@ class AgentFactory:
         )
 
 
-async def _apply_model_details(agent: Agent, client: ProviderClient, context_window: int) -> tuple[Agent, int]:
+async def _apply_model_details(agent: Agent, client: ProviderClient, chosen_context: int | None) -> tuple[Agent, int]:
     """Apply the selected model's listed details to one execution without saving them.
 
-    Profiles keep the user's choices. A fixed cloud context size and the
-    inference options a model accepts belong to the model itself.
+    Profiles keep the user's choices. The context size a run uses and the
+    inference options a model accepts come from the model's details.
 
     Returns:
         The agent with accepted options, thinking and model details, and the
@@ -225,16 +225,11 @@ async def _apply_model_details(agent: Agent, client: ProviderClient, context_win
     model_info = await find_model(client, agent.model)
     if model_info is None:
         logger.debug("Model details not found for %s/%s; using profile values", agent.provider, agent.model)
-        return agent, context_window
+        return agent, chosen_context or 0
 
     think = model_info.thinking_required or (agent.think and model_info.supports_thinking)
-    if model_info.context_window and (
-        "context_window" not in (model_info.inference_controls or ()) or context_window <= 0
-    ):
-        context_window = model_info.context_window
-
     return agent.model_copy(update={
         "options": accepted_options(model_info, agent.options, think=think),
         "think": think,
         "model_info": model_info,
-    }), context_window
+    }), run_context_window(model_info, chosen_context) or 0

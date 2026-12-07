@@ -9,7 +9,7 @@ from datetime import datetime
 
 from rich.console import Console
 
-from providers import ProviderClient, ProviderError, accepted_options
+from providers import ProviderClient, ProviderError, accepted_options, run_context_window
 from rich.panel import Panel
 from rich.text import Text
 
@@ -447,8 +447,7 @@ class LLMCompactionStrategy:
         merges the chunk summaries. The chunk threshold scales with the
         summarizer's configured context window.
         """
-        model_info = call.model_info
-        num_ctx = call.options.get("num_ctx") or (model_info.context_window if model_info else None) or 8192
+        num_ctx = run_context_window(call.model_info, call.options.get("num_ctx")) or 8192
         chunk_threshold = int(num_ctx * _CHARS_PER_TOKEN * _CTX_INPUT_FRACTION)
         chunk_target = chunk_threshold // 2
 

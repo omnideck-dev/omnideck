@@ -310,3 +310,38 @@ async def test_gpt_oss_exposes_required_thinking_levels():
     assert result[0].thinking_levels == ["low", "medium", "high"]
     assert result[0].thinking_required is True
     assert "reasoning_effort" in (result[0].inference_controls or [])
+
+
+async def _context_request(model: str, options: dict[str, Any] | None) -> dict[str, Any]:
+    client = AsyncMock()
+    client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
+    await _provider(client).chat(
+        model=model,
+        messages=[{"role": "user", "content": "hi"}],
+        options=options,
+        model_info=build_model_info(
+            model, "ollama", {"context_window": 131_072}, is_cloud=model.endswith(":cloud"),
+        ),
+    )
+    return client.chat.call_args.kwargs
+
+
+@pytest.mark.asyncio
+async def test_empty_context_size_sends_the_model_context_window():
+    kwargs = await _context_request("llama3.2:latest", None)
+
+    assert kwargs["options"] == {"num_ctx": 131_072}
+
+
+@pytest.mark.asyncio
+async def test_chosen_context_size_is_sent():
+    kwargs = await _context_request("llama3.2:latest", {"num_ctx": 8192})
+
+    assert kwargs["options"] == {"num_ctx": 8192}
+
+
+@pytest.mark.asyncio
+async def test_cloud_model_gets_no_context_size():
+    kwargs = await _context_request("kimi-k2.5:cloud", {"num_ctx": 8192})
+
+    assert "options" not in kwargs

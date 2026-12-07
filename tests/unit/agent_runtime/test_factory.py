@@ -132,6 +132,21 @@ async def test_listed_ollama_model_keeps_the_profile_context(stores):
 
 
 @pytest.mark.unit
+async def test_listed_ollama_model_without_a_profile_context_uses_the_model_context(stores):
+    profile = _make_profile(context_window=None)
+    client = _ListedModels(ModelInfo(
+        name=profile.model, request_format="ollama",
+        context_window=131_072,
+        inference_controls=["temperature", "context_window"],
+    ))
+
+    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+
+    assert prepared.context_window == 131_072
+    assert "num_ctx" not in prepared.agent.options
+
+
+@pytest.mark.unit
 async def test_unlisted_model_keeps_the_profile_context_and_options(stores):
     profile = _make_profile(context_window=16_000, temperature=0.7)
 

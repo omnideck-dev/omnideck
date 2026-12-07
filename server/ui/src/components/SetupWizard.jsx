@@ -106,10 +106,7 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
     const [providerSaving, setProviderSaving] = useState(false);
     const [ollamaHost, setOllamaHost] = useState('');
 
-    // Model step state. The ModelPicker handles its own list fetching;
-    // we just track which model is picked and its metadata (for context_window).
     const [selectedMain, setSelectedMain] = useState(null);
-    const [mainModelMeta, setMainModelMeta] = useState(null);
     // undefined = not chosen yet; null = explicit skip; string = model name
     const [selectedVision, setSelectedVision] = useState(undefined);
     const [saving, setSaving] = useState(false);
@@ -269,7 +266,6 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
                     provider: resolvedProviderName,
                     main_model: selectedMain,
                     vision_model: selectedVision,
-                    context_window: mainModelMeta?.context_window ?? null,
                 }),
             });
             if (!res.ok) {
@@ -286,7 +282,7 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
             setError(`Connection error: ${err.message}`);
             setSaving(false);
         }
-    }, [selectedMain, selectedVision, mainModelMeta, resolvedProviderName, onComplete]);
+    }, [selectedMain, selectedVision, resolvedProviderName, onComplete]);
 
     const canContinue =
         step === 0 ||
@@ -304,7 +300,6 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
     const handleBack = () => {
         if (step === 2) {
             setSelectedMain(null);
-            setMainModelMeta(null);
         }
         if (step === 3) {
             setSelectedVision(undefined);
@@ -548,10 +543,7 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
                             providers={[{ name: resolvedProviderName, label: resolvedProviderLabel }]}
                             selectedProvider={resolvedProviderName}
                             selectedModel={selectedMain}
-                            onSelect={(_p, m, meta) => {
-                                setSelectedMain(m);
-                                setMainModelMeta(meta);
-                            }}
+                            onSelect={(_p, m) => setSelectedMain(m)}
                             placeholder="Choose a main model…"
                             defaultOpen
                             inline

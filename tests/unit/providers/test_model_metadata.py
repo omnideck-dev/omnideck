@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatCompletionsApi, ModelInfo, accepted_options, build_model_info
+from providers import ChatCompletionsApi, ModelInfo, accepted_options, build_model_info, run_context_window
 
 pytestmark = pytest.mark.unit
 
@@ -363,3 +363,26 @@ def test_only_local_ollama_models_let_users_set_the_context_size(
     info = build_model_info("some-model", api, {}, is_cloud=is_cloud)
 
     assert ("context_window" in (info.inference_controls or [])) is configurable
+
+
+_OLLAMA_MODEL = ModelInfo(
+    name="llama3.2:latest", request_format="ollama", context_window=131_072,
+    inference_controls=["temperature", "context_window"],
+)
+_CLOUD_MODEL = ModelInfo(
+    name="gpt-5.6-sol", request_format="openai_responses", context_window=1_050_000,
+    inference_controls=["num_predict"],
+)
+
+
+@pytest.mark.parametrize(("model", "chosen", "expected"), [
+    (_OLLAMA_MODEL, None, 131_072),
+    (_OLLAMA_MODEL, 8192, 8192),
+    (_CLOUD_MODEL, 8192, 1_050_000),
+    (None, 8192, 8192),
+    (None, None, None),
+])
+def test_run_context_window_uses_a_chosen_size_only_when_the_model_allows_it(
+    model: ModelInfo | None, chosen: int | None, expected: int | None,
+) -> None:
+    assert run_context_window(model, chosen) == expected
