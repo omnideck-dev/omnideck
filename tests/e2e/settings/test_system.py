@@ -150,7 +150,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     level = page.get_by_role("combobox", name="Vision thinking level")
     level.click()
-    page.locator('[role="option"][data-value="medium"]').click()
+    page.locator('[role="option"][data-value="on"]').click()
     page.wait_for_timeout(300)
 
     # Change every option.
@@ -162,7 +162,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     saved = page.request.get("/api/settings").json()
     assert saved["vision_think"] is True, "vision_think did not persist"
-    assert saved["vision_options"]["reasoning_effort"] == "medium"
+    assert saved["vision_options"].get("reasoning_effort") is None
     for key, expected in new_values.items():
         actual = saved["vision_options"][key]
         assert actual == expected, f"{key} did not persist: got {actual!r}, expected {expected!r}"

@@ -120,12 +120,13 @@ def inference_controls(
     """
     controls = list(_FORMAT_CONTROLS[request_format])
     if supports_thinking:
+        controls.append("think")
         if thinking_control == "reasoning_effort":
-            controls.extend(["think", "reasoning_effort"])
+            controls.append("reasoning_effort")
             if request_format == "openai_responses":
                 controls.append("reasoning_summary")
         elif thinking_control == "thinking_budget":
-            controls.extend(["think", "thinking_budget"])
+            controls.append("thinking_budget")
 
     if supported_parameters is not None:
         discovered_controls = {
@@ -262,15 +263,13 @@ def thinking_configuration(
         return "thinking_budget", ["minimal", "standard", "extended"], bool(
             meta.get("thinking_required", False),
         )
-    return "reasoning_effort", ["low", "medium", "high", "max"], bool(
-        meta.get("thinking_required", False),
-    )
+    return None, None, bool(meta.get("thinking_required", False))
 
 
 def thinking_default(model_id: str, control: str | None, levels: list[str] | None) -> str | None:
     """Return the thinking level the model uses when none is chosen."""
     configured = fallback_metadata(model_id).get("thinking_default")
-    if isinstance(configured, str) and (levels is None or configured in levels):
+    if isinstance(configured, str) and levels and configured in levels:
         return configured
     if control == "thinking_budget":
         return "standard"

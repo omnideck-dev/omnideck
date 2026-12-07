@@ -49,7 +49,7 @@ def test_create_profile_persists_all_settings(page: Page):
     page.get_by_test_id("compaction-threshold-select").click()
     page.locator('[role="option"][data-value="0.85"]').click()
     page.get_by_test_id("thinking-level-select").click()
-    page.locator('[role="option"][data-value="high"]').click()
+    page.locator('[role="option"][data-value="on"]').click()
 
     # --- Save ---
     builder.save()
@@ -80,7 +80,7 @@ def test_create_profile_persists_all_settings(page: Page):
     assert created["top_p"] == 0.9
     assert created["repeat_penalty"] == 1.2
     assert created["think"] is True
-    assert created["reasoning_effort"] == "high"
+    assert created["reasoning_effort"] is None
 
     # Resource limits
     assert created["context_window"] == 16000

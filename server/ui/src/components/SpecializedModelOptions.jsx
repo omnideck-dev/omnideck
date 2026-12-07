@@ -92,16 +92,23 @@ export default function SpecializedModelOptions({
         || capabilities.api === 'openai_responses'
         || capabilities.api === 'openai_chat';
     const idleThinkingValue = thinkingUsesAutomatic ? 'automatic' : 'off';
-    const thinkingValue = think
+    const thinkingOnValue = thinkingOptionField
         ? options?.[thinkingOptionField] || defaultThinkingLevel
-        : idleThinkingValue;
+        : 'on';
+    const thinkingValue = think ? thinkingOnValue : idleThinkingValue;
+    const thinkingOnOptions = hasThinkingLevels
+        ? capabilities.thinkingLevels.map((level) => ({
+            value: level,
+            label: EFFORT_LABELS[level] || level,
+        }))
+        : [{ value: 'on', label: 'On' }];
     const setThinkingLevel = (value) => {
         const enabled = value !== 'off'
             && (value !== 'automatic' || capabilities.thinkingRequired);
-        const next = {
-            ...(options || {}),
-            [thinkingOptionField]: value === 'off' || value === 'automatic' ? null : value,
-        };
+        const next = { ...(options || {}) };
+        if (thinkingOptionField) {
+            next[thinkingOptionField] = value === 'off' || value === 'automatic' ? null : value;
+        }
         onPatch({
             vision_think: enabled,
             [optionKey]: enabled ? withoutThinkingExcluded(next) : next,
@@ -138,11 +145,17 @@ export default function SpecializedModelOptions({
             </button>
             {open && (
                 <div className={styles.groupBody} data-testid={`${role}-advanced-panel`}>
-                    {role === 'vision' && isSupported('think', capabilities) && hasThinkingLevels && (
+                    {role === 'vision' && isSupported('think', capabilities) && (
                         <div className={styles.groupRow} data-testid="vision-thinking-level">
                             <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>Thinking Level</span>
-                                <span className={styles.settingDesc}>Choose the level supported by this model.</span>
+                                <span className={styles.settingTitle}>
+                                    {hasThinkingLevels ? 'Thinking Level' : 'Thinking'}
+                                </span>
+                                <span className={styles.settingDesc}>
+                                    {hasThinkingLevels
+                                        ? 'Choose the level supported by this model.'
+                                        : 'This model can only turn thinking on or off.'}
+                                </span>
                             </div>
                             <Select
                                 className={styles.roleSelect}
@@ -153,10 +166,7 @@ export default function SpecializedModelOptions({
                                     thinkingUsesAutomatic
                                         ? { value: 'automatic', label: 'Automatic' }
                                         : { value: 'off', label: 'Off' },
-                                    ...capabilities.thinkingLevels.map((level) => ({
-                                        value: level,
-                                        label: EFFORT_LABELS[level] || level,
-                                    })),
+                                    ...thinkingOnOptions,
                                 ]}
                             />
                         </div>

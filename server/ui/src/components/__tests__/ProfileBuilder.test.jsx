@@ -473,6 +473,45 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByTestId('field-top_p')).toBeInTheDocument();
     });
 
+    it('offers only Off and On for an Ollama model without thinking levels', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'qwen3:8b',
+                    request_format: 'ollama',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict', 'max_iterations', 'compaction_threshold',
+                        'top_k', 'repeat_penalty', 'context_window', 'think',
+                    ],
+                    supports_thinking: true,
+                    thinking_control: null,
+                    thinking_levels: null,
+                    thinking_default: null,
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+        const { onSave } = renderBuilder({
+            profile: _profile({ model: 'qwen3:8b' }),
+            providers: [{ name: 'ollama', label: 'Ollama' }],
+        });
+
+        const thinking = await screen.findByTestId('field-thinking-level');
+        expect(within(thinking).getByText('Thinking')).toBeInTheDocument();
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'off');
+        await user.click(screen.getByTestId('thinking-level-select'));
+        expect(screen.getAllByRole('option').map((option) => option.dataset.value)).toEqual(['off', 'on']);
+        await user.click(screen.getByRole('option', { name: 'On' }));
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'on');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ think: true }));
+        expect(onSave.mock.calls[0][0]).not.toHaveProperty('null');
+        expect(onSave.mock.calls[0][0].reasoning_effort ?? null).toBeNull();
+    });
+
     it('keeps runtime context configurable for local Ollama models', async () => {
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,

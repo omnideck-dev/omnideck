@@ -10,6 +10,7 @@ const ADVANCED_HELP = {
     context: 'Context window in tokens. Higher = more memory, slower',
     compaction: 'How full the context window gets before old messages are summarized',
     reasoning_effort: 'Higher effort can improve difficult work at the cost of latency and tokens',
+    think: 'Thinking can improve difficult work at the cost of latency and tokens',
     reasoning_summary: 'How much of the model\'s reasoning to show. Auto lets the model decide',
     thinking_budget: 'How many tokens the model can use for reasoning before answering',
 };
@@ -54,17 +55,24 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
         || capabilities.api === 'openai_responses'
         || capabilities.api === 'openai_chat';
     const idleThinkingValue = thinkingUsesAutomatic ? 'automatic' : 'off';
-    const thinkingValue = draft.think
+    const thinkingOnValue = thinkingOptionField
         ? draft[thinkingOptionField] || defaultThinkingLevel
-        : idleThinkingValue;
+        : 'on';
+    const thinkingValue = draft.think ? thinkingOnValue : idleThinkingValue;
+    const thinkingOnOptions = hasThinkingLevels
+        ? capabilities.thinkingLevels.map((level) => ({
+            value: level,
+            label: EFFORT_LABELS[level] || level,
+        }))
+        : [{ value: 'on', label: 'On' }];
     const setThinkingLevel = (value) => {
         if (value === 'off' || value === 'automatic') {
             change('think', value === 'automatic' && capabilities.thinkingRequired ? true : null);
-            change(thinkingOptionField, null);
+            if (thinkingOptionField) change(thinkingOptionField, null);
             return;
         }
         change('think', true);
-        change(thinkingOptionField, value);
+        if (thinkingOptionField) change(thinkingOptionField, value);
     };
 
     return (
@@ -150,10 +158,12 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                         </div>
                         <span className={styles.fieldHint}>{ADVANCED_HELP.compaction}</span>
                     </div>
-                    {isSupported('think', capabilities) && hasThinkingLevels && (
+                    {isSupported('think', capabilities) && (
                         <div className={styles.advancedField} data-testid="field-thinking-level">
                             <div className={styles.fieldRow}>
-                                <span className={styles.fieldLabel}>Thinking Level</span>
+                                <span className={styles.fieldLabel}>
+                                    {hasThinkingLevels ? 'Thinking Level' : 'Thinking'}
+                                </span>
                                 <Select
                                     className={styles.selectInput}
                                     value={thinkingValue}
@@ -164,14 +174,13 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                                         thinkingUsesAutomatic
                                             ? { value: 'automatic', label: 'Automatic' }
                                             : { value: 'off', label: 'Off' },
-                                        ...capabilities.thinkingLevels.map((level) => ({
-                                            value: level,
-                                            label: EFFORT_LABELS[level] || level,
-                                        })),
+                                        ...thinkingOnOptions,
                                     ]}
                                 />
                             </div>
-                            <span className={styles.fieldHint}>{ADVANCED_HELP.reasoning_effort}</span>
+                            <span className={styles.fieldHint}>
+                                {hasThinkingLevels ? ADVANCED_HELP.reasoning_effort : ADVANCED_HELP.think}
+                            </span>
                         </div>
                     )}
                     {draft.think && isSupported('reasoning_summary', capabilities) && (

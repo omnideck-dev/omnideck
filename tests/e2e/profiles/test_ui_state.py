@@ -62,7 +62,7 @@ def test_profile_ui_reflects_saved_state(page: Page):
         expect(page.get_by_test_id("compaction-threshold-select")).to_have_attribute("data-value", "0.75")
         expect(builder.field("num_predict")).to_have_value("2048")
         expect(builder.field("max_iterations")).to_have_value("10")
-        expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "medium")
+        expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "on")
 
     finally:
         page.request.delete(f"/api/profiles/{profile_id}")

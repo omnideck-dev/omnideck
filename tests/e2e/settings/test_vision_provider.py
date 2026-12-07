@@ -125,3 +125,40 @@ def test_vision_model_switch_resets_options(page: Page):
             "vision_think": False,
             "vision_options": {},
         })
+
+
+def test_ollama_vision_thinking_without_levels_is_off_or_on(page: Page):
+    """An Ollama vision model with no named levels offers only Off and On and stores no level."""
+    original_model = page.request.get("/api/settings").json()["vision_model"]
+    page.request.put("/api/settings", data={
+        "vision_provider": "ollama",
+        "vision_model": "kimi-k2.5:cloud",
+        "vision_think": False,
+        "vision_options": {},
+    })
+
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_vision_advanced()
+        expect(page.get_by_test_id("vision-thinking-level")).not_to_contain_text("Thinking Level")
+
+        page.get_by_role("combobox", name="Vision thinking level").click()
+        options = page.get_by_role("option")
+        expect(options).to_have_count(2)
+        assert [options.nth(i).get_attribute("data-value") for i in range(2)] == ["off", "on"]
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
+        ) as saved:
+            page.locator('[role="option"][data-value="on"]').click()
+        assert saved.value.ok
+
+        stored = page.request.get("/api/settings").json()
+        assert stored["vision_think"] is True
+        assert "reasoning_effort" not in stored["vision_options"]
+    finally:
+        page.request.put("/api/settings", data={
+            "vision_provider": "ollama",
+            "vision_model": original_model,
+            "vision_think": False,
+            "vision_options": {},
+        })

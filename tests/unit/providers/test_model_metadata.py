@@ -75,12 +75,22 @@ def test_ollama_gpt_oss_uses_required_graded_thinking() -> None:
     assert model.thinking_required is True
 
 
-def test_ollama_thinking_uses_documented_generic_levels() -> None:
+@pytest.mark.parametrize("model_id", ["qwen3:8b", "kimi-k2.5:cloud", "kimi-k3:cloud"])
+def test_ollama_thinking_without_catalog_levels_is_only_on_or_off(model_id: str) -> None:
+    model = _thinking(model_id, "ollama")
+
+    assert model.thinking_control is None
+    assert model.thinking_levels is None
+    assert model.thinking_default is None
+    assert model.thinking_required is False
+    assert "think" in (model.inference_controls or [])
+    assert "reasoning_effort" not in (model.inference_controls or [])
+
+
+def test_ollama_on_off_thinking_drops_a_saved_level() -> None:
     model = _thinking("qwen3:8b", "ollama")
 
-    assert model.thinking_control == "reasoning_effort"
-    assert model.thinking_levels == ["low", "medium", "high", "max"]
-    assert model.thinking_required is False
+    assert accepted_options(model, {"reasoning_effort": "max", "top_k": 40}, think=True) == {"top_k": 40}
 
 
 @pytest.mark.parametrize(

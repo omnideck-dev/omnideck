@@ -226,15 +226,19 @@ async def test_list_models():
     assert result[1].name == "mistral:7b"
 
 
-async def _ollama_request(options: dict[str, Any] | None, think: bool) -> dict[str, Any]:
+async def _ollama_request(
+    options: dict[str, Any] | None,
+    think: bool,
+    model: str = "gpt-oss:20b",
+) -> dict[str, Any]:
     client = AsyncMock()
     client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
     await _provider(client).chat(
-        model="gpt-oss:20b",
+        model=model,
         messages=[{"role": "user", "content": "hi"}],
         options=options,
         think=think,
-        model_info=build_model_info("gpt-oss:20b", "ollama", {}),
+        model_info=build_model_info(model, "ollama", {"supports_thinking": True}),
     )
     return client.chat.call_args.kwargs
 
@@ -252,6 +256,43 @@ async def test_required_thinking_cannot_be_disabled_by_a_stale_profile():
     kwargs = await _ollama_request(None, think=False)
 
     assert kwargs["think"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["qwen3:8b", "kimi-k2.5:cloud"])
+@pytest.mark.parametrize("level", ["low", "medium", "max"])
+async def test_on_off_thinking_model_receives_true_instead_of_a_saved_level(model: str, level: str):
+    kwargs = await _ollama_request({"reasoning_effort": level, "temperature": 0.2}, think=True, model=model)
+
+    assert kwargs["think"] is True
+    assert kwargs["options"] == {"temperature": 0.2}
+
+
+@pytest.mark.asyncio
+async def test_on_off_thinking_model_receives_false_when_thinking_is_off():
+    kwargs = await _ollama_request({"reasoning_effort": "high"}, think=False, model="qwen3:8b")
+
+    assert kwargs["think"] is False
+    assert "options" not in kwargs
+
+
+@pytest.mark.asyncio
+async def test_thinking_model_without_catalog_levels_lists_no_levels():
+    client = AsyncMock()
+    client.list.return_value = MagicMock(models=[MagicMock(model="qwen3:8b", details=None)])
+    client.show.return_value = MagicMock(
+        capabilities=["completion", "tools", "thinking"],
+        modelinfo={"qwen3.context_length": 40960},
+    )
+
+    result = await _provider(client).list_models()
+
+    assert result[0].supports_thinking is True
+    assert result[0].thinking_control is None
+    assert result[0].thinking_levels is None
+    assert result[0].thinking_default is None
+    assert "think" in (result[0].inference_controls or [])
+    assert "reasoning_effort" not in (result[0].inference_controls or [])
 
 
 @pytest.mark.asyncio

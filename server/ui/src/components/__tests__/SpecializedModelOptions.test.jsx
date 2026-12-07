@@ -66,6 +66,35 @@ describe('SpecializedModelOptions thinking controls', () => {
         expect(screen.getByRole('option', { name: 'High' })).toBeInTheDocument();
     });
 
+    it('turns vision thinking on without a level for an on or off model', async () => {
+        const user = userEvent.setup();
+        const onPatch = vi.fn();
+        render(
+            <SpecializedModelOptions
+                role="vision"
+                capabilities={{
+                    ...CAPABILITIES,
+                    api: 'ollama',
+                    controls: ['think'],
+                    thinkingControl: null,
+                    thinkingLevels: [],
+                    thinkingRequired: false,
+                }}
+                options={{ temperature: 0.2 }}
+                open
+                onToggle={() => {}}
+                onPatch={onPatch}
+            />,
+        );
+
+        expect(screen.getByTestId('vision-thinking-level')).toHaveTextContent('Thinking');
+        await user.click(screen.getByRole('combobox', { name: 'Vision thinking level' }));
+        expect(screen.getAllByRole('option').map((option) => option.dataset.value)).toEqual(['off', 'on']);
+        await user.click(screen.getByRole('option', { name: 'On' }));
+
+        expect(onPatch).toHaveBeenCalledWith({ vision_think: true, vision_options: { temperature: 0.2 } });
+    });
+
     it.each([
         ['can be turned off', false, 'Off', 'Automatic'],
         ['always think', true, 'Automatic', 'Off'],
