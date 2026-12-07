@@ -295,6 +295,14 @@ export default function useConversationSessionController({
     const rootAgentIdRef = useRef(null);
     const followNextRunRef = useRef(false);
     const runConnectionRef = useRef(null);
+    const lastRunIdRef = useRef(null);
+    const refreshingRef = useRef(false);
+    const idleWaitersRef = useRef([]);
+    const notifyIdle = useCallback(() => {
+        const waiters = idleWaitersRef.current;
+        idleWaitersRef.current = [];
+        waiters.forEach((resolve) => resolve());
+    }, []);
 
     const createEventDelivery = useCallback(() => createLiveEventDelivery({
         dispatch: {
@@ -640,6 +648,7 @@ export default function useConversationSessionController({
             delivery.cancel();
             if (abortControllerRef.current === controller) {
                 abortControllerRef.current = null;
+                lastRunIdRef.current = lastRunId;
                 setIsStreaming(false);
                 setStopRequested(false);
                 setIsOffline(browserIsOffline());
@@ -655,10 +664,12 @@ export default function useConversationSessionController({
                     });
                 }
             }
+            notifyIdle();
         }
     }, [
         applySnapshotGap,
         createEventDelivery,
+        notifyIdle,
         setIsStreaming,
         setStopRequested,
     ]);
@@ -850,11 +861,15 @@ export default function useConversationSessionController({
         });
     }, [runConnection]);
 
-    const refreshingRef = useRef(false);
-    const refreshActiveConversation = useCallback(async () => {
-        if (isStreamingRef.current || abortControllerRef.current || refreshingRef.current || browserIsOffline()) return null;
-        refreshingRef.current = true;
+    const refreshActiveConversation = useCallback(async (startedRunId = null) => {
         const conversationId = conversationIdRef.current;
+        const isBusy = () => isStreamingRef.current || abortControllerRef.current || refreshingRef.current;
+        while (startedRunId && isBusy()) {
+            await new Promise((resolve) => { idleWaitersRef.current.push(resolve); });
+            if (conversationId !== conversationIdRef.current || lastRunIdRef.current === startedRunId) return null;
+        }
+        if (isBusy() || browserIsOffline()) return null;
+        refreshingRef.current = true;
         const controller = new AbortController();
         backgroundRefreshControllerRef.current = controller;
         try {
@@ -872,8 +887,9 @@ export default function useConversationSessionController({
         } finally {
             refreshingRef.current = false;
             if (backgroundRefreshControllerRef.current === controller) backgroundRefreshControllerRef.current = null;
+            notifyIdle();
         }
-    }, [applySnapshotGap, createEventDelivery, reattachActiveRun]);
+    }, [applySnapshotGap, createEventDelivery, notifyIdle, reattachActiveRun]);
 
     /** Clear session state and switch to a fresh conversation ID.
      *

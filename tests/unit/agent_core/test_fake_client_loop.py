@@ -5,25 +5,17 @@ emits a tool call, the loop executes the (stub) tool, then the fake returns
 the final reply — using the same code path the app uses.
 """
 
-from unittest.mock import MagicMock, patch
-
 import pytest
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.no_skills import no_skills
+from tests.unit.agent_core._execution_inputs import execution_inputs, fake_client, make_history
 
-from agent_core.agent import Agent
-from agent_core.context import ConversationHistory
-from providers.catalog._fake import FakeClient
-from agent_core.agent_capabilities import AgentCapabilities, _active_agent_capabilities
-from agent_core.turn import AgentExecutor
+from agent_core import Agent, AgentCapabilities, AgentExecutor
 from tests.e2e._protocol import bash, say
-
-_MOD = "agent_core.turn._execution"
 
 
 def _agent() -> Agent:
     return Agent(
         name="fake-agent",
-        description="test",
         instruction="You are a test agent.",
         provider="fake",
         model="fake-model",
@@ -44,23 +36,12 @@ async def test_directive_drives_tool_then_reply():
         calls.append(cmd)
         return f"RAN:{cmd}"
 
-    history = ConversationHistory([
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": bash('echo "hi"') + say("finished")},
-    ])
+    history = make_history(bash('echo "hi"') + say("finished"))
 
-    cfg = MagicMock()
-    cfg.enabled = False
-    cfg.max_concurrent = 1
-
-    token = _active_agent_capabilities.set(AgentCapabilities(base_tools=[run_bash_cmd]))
-    try:
-        provider = FakeClient()
-        execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **execution_inputs(provider, 1))
-        execution.raise_for_status()
-        result = execution.output
-    finally:
-        _active_agent_capabilities.reset(token)
+    inputs = execution_inputs(fake_client(), history, 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
+    execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
+    execution.raise_for_status()
+    result = execution.output
 
     # The fake emitted run_bash_cmd, the loop executed it, then the fake
     # returned the SAY reply.
@@ -74,18 +55,11 @@ async def test_directive_drives_tool_then_reply():
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_plain_prompt_without_directives_echoes():
-    history = ConversationHistory([
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": "hello world"},
-    ])
+    history = make_history("hello world")
 
-    token = _active_agent_capabilities.set(AgentCapabilities(base_tools=[]))
-    try:
-        provider = FakeClient()
-        execution = await AgentExecutor().execute(history=history, hooks=[], agent=_agent(), **execution_inputs(provider, 1))
-        execution.raise_for_status()
-        result = execution.output
-    finally:
-        _active_agent_capabilities.reset(token)
+    inputs = execution_inputs(fake_client(), history, 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
+    execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
+    execution.raise_for_status()
+    result = execution.output
 
     assert result == "hello world"

@@ -2,10 +2,11 @@ import json
 
 import pytest
 
-from migrations._017_model_aware_role_defaults import migrate
+from tests.unit.migrations.support import run_migration
+
+pytestmark = pytest.mark.unit
 
 
-@pytest.mark.unit
 def test_clears_only_untouched_legacy_role_options(tmp_path):
     settings_path = tmp_path / "settings.json"
     settings_path.write_text(json.dumps({
@@ -18,8 +19,19 @@ def test_clears_only_untouched_legacy_role_options(tmp_path):
         "compaction_options": {"temperature": 0.1},
     }))
 
-    migrate(tmp_path)
+    run_migration("017_model_aware_role_defaults", tmp_path)
 
     saved = json.loads(settings_path.read_text())
     assert saved["vision_options"] == {}
     assert saved["compaction_options"] == {"temperature": 0.1}
+
+
+def test_clears_untouched_legacy_compaction_options(tmp_path):
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(json.dumps({
+        "compaction_options": {"num_ctx": 32768, "num_predict": 8192, "temperature": 0.3, "top_k": 20},
+    }))
+
+    run_migration("017_model_aware_role_defaults", tmp_path)
+
+    assert json.loads(settings_path.read_text())["compaction_options"] == {}

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import Locator, Page
 
+from .fullscreen_preview import FullscreenPreview
+
 
 class FilePreview:
     """Controls inside an active file view."""
@@ -58,8 +60,7 @@ class FilePreview:
         self.page.wait_for_timeout(200)
         return self
 
-    def open_fullscreen(self) -> "FullscreenPreview":
-        from .fullscreen_preview import FullscreenPreview
+    def open_fullscreen(self) -> FullscreenPreview:
 
         host = self.content
         host_testid = host.get_attribute("data-testid")

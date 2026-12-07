@@ -23,18 +23,12 @@ import re
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from brokering.supervisor_client import SupervisorError
-from providers import ProviderError
-from providers.catalog import (
-    ProviderCatalog,
-    available_providers,
-    get_client,
-    normalize_base_url,
-    provider_available,
-    reset_client,
-)
-from server._brokering import supervisor_call as _supervisor_call
-from settings import _validate_base_url, load_settings, save_settings
+from integrations import SupervisorError
+from providers import ProviderCatalog, ProviderError, available_providers, normalize_base_url, provider_available
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
+from server._provider_lookup import PROVIDERS_KEY
+from settings import validate_base_url
+from server._stores import SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -68,9 +62,9 @@ def _label(name: str) -> str:
     return entry.label if entry else name
 
 
-async def _brokered_provider_connections() -> list[dict[str, object]]:
+async def _brokered_provider_connections(supervisor_call: SupervisorCall) -> list[dict[str, object]]:
     """Read model-provider records from their supervisor domain."""
-    result = await _supervisor_call("list", {"kind": "model_provider"})
+    result = await supervisor_call("list", {"kind": "model_provider"})
     return list(result["connections"])
 
 
@@ -95,19 +89,19 @@ def _keyless_error(name: str) -> web.Response:
 # ── GET ──────────────────────────────────────────────────────────────────
 
 
-async def handle_list_providers(_request: web.Request) -> web.Response:
+async def handle_list_providers(request: web.Request) -> web.Response:
     """Return configured LLM providers.
 
     Direct-connect providers (Ollama, Aperture, no-auth OpenAI-compatible) come from
     ``settings.direct_providers``; brokered providers come from singleton
     ``llm_<name>`` model-provider connections in the supervisor.
     """
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
 
     providers: list[dict[str, object]] = []
 
     for name, entry in (settings.get("direct_providers") or {}).items():
-        if not provider_available(name):
+        if not provider_available(name, settings):
             continue
         providers.append({
             "name": name,
@@ -119,7 +113,7 @@ async def handle_list_providers(_request: web.Request) -> web.Response:
 
     brokered_available = True
     try:
-        connections = await _brokered_provider_connections()
+        connections = await _brokered_provider_connections(request.app[SUPERVISOR_CALL_KEY])
     except (FileNotFoundError, ConnectionRefusedError, OSError, SupervisorError) as exc:
         # Direct providers remain usable even when the broker supervisor is
         # temporarily down. The response flag lets a future UI surface the
@@ -145,7 +139,7 @@ async def handle_list_providers(_request: web.Request) -> web.Response:
     })
 
 
-async def handle_provider_catalog(_request: web.Request) -> web.Response:
+async def handle_provider_catalog(request: web.Request) -> web.Response:
     """Return the providers a user can connect right now, in display order."""
     return web.json_response({"providers": [
         {
@@ -158,7 +152,7 @@ async def handle_provider_catalog(_request: web.Request) -> web.Response:
             "key_hint": entry.key_hint,
             "url_hint": entry.url_hint,
         }
-        for entry in available_providers()
+        for entry in available_providers(request.app[SETTINGS_KEY].load())
     ]})
 
 
@@ -204,7 +198,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
             status=400,
         )
 
-    if not provider_available(name):
+    if not provider_available(name, request.app[SETTINGS_KEY].load()):
         return _turned_off_error(name)
 
     if _takes_no_key(name) and spec.api_key:
@@ -224,7 +218,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
             # the key so the broker knows where to forward.
             auth_blob["base_url"] = base_url
         try:
-            await _supervisor_call("add", {
+            await request.app[SUPERVISOR_CALL_KEY]("add", {
                 "slug": f"llm_{name}",
                 "kind": "model_provider",
                 "label": _label(name),
@@ -246,18 +240,17 @@ async def handle_add_provider(request: web.Request) -> web.Response:
                 status=400,
             )
         try:
-            _validate_base_url(base_url)
+            validate_base_url(base_url)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        settings = load_settings()
+        settings = request.app[SETTINGS_KEY].load()
         direct = dict(settings.get("direct_providers") or {})
         direct[name] = {"base_url": base_url}
-        save_settings({"direct_providers": direct})
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
 
-    # Force the next get_client(name) to re-build, then probe.
-    reset_client(name)
+    request.app[PROVIDERS_KEY].reset_client(name)
     try:
-        models = await get_client(name).list_models()
+        models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
     except ProviderError as exc:
         return web.json_response(
             {
@@ -307,16 +300,16 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
     if name not in ProviderCatalog:
         return web.json_response({"error": f"Unknown provider: {name!r}"}, status=400)
 
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
     direct = dict(settings.get("direct_providers") or {})
     if name in direct:
         del direct[name]
-        save_settings({"direct_providers": direct})
-        reset_client(name)
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
+        request.app[PROVIDERS_KEY].reset_client(name)
         return web.json_response({"ok": True})
 
     try:
-        connections = await _brokered_provider_connections()
+        connections = await _brokered_provider_connections(request.app[SUPERVISOR_CALL_KEY])
     except (FileNotFoundError, ConnectionRefusedError, OSError, SupervisorError) as exc:
         logger.warning("supervisor unreachable for provider remove lookup: %s", exc)
         return web.json_response(
@@ -327,7 +320,7 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
     for connection in connections:
         if connection.get("slug") == target_slug:
             try:
-                await _supervisor_call("remove", {"id": connection.get("id")})
+                await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": connection.get("id")})
             except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
                 logger.warning("supervisor unreachable for provider remove: %s", exc)
                 return web.json_response(
@@ -336,7 +329,7 @@ async def handle_remove_provider(request: web.Request) -> web.Response:
                 )
             except SupervisorError as exc:
                 return web.json_response({"error": _sanitize(exc.message)}, status=400)
-            reset_client(name)
+            request.app[PROVIDERS_KEY].reset_client(name)
             return web.json_response({"ok": True})
 
     return web.json_response({"error": f"Provider {name!r} is not configured"}, status=404)
@@ -366,7 +359,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
     name = request.match_info["name"]
     if name not in ProviderCatalog:
         return web.json_response({"error": f"Unknown provider: {name!r}"}, status=400)
-    if not provider_available(name):
+    if not provider_available(name, request.app[SETTINGS_KEY].load()):
         return _turned_off_error(name)
     try:
         body = await request.json()
@@ -380,7 +373,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         logger.warning("invalid PATCH /api/providers body: %s", exc)
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
-    settings = load_settings()
+    settings = request.app[SETTINGS_KEY].load()
     direct = dict(settings.get("direct_providers") or {})
 
     if name in direct:
@@ -394,17 +387,17 @@ async def handle_update_provider(request: web.Request) -> web.Response:
             )
         try:
             base_url = normalize_base_url(name, spec.base_url)
-            _validate_base_url(base_url)
+            validate_base_url(base_url)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         direct[name] = {"base_url": base_url}
-        save_settings({"direct_providers": direct})
+        request.app[SETTINGS_KEY].save({"direct_providers": direct})
         kind = "direct"
         stored_base_url: str | None = base_url
     else:
         # Brokered kind — must currently exist as an llm_<name> integration.
         try:
-            connections = await _brokered_provider_connections()
+            connections = await _brokered_provider_connections(request.app[SUPERVISOR_CALL_KEY])
         except (FileNotFoundError, ConnectionRefusedError, OSError, SupervisorError) as exc:
             logger.warning("supervisor unreachable for provider update lookup: %s", exc)
             return web.json_response(
@@ -433,7 +426,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         # replacement broker cannot start, the prior encrypted credentials
         # and live broker are restored before this request fails.
         try:
-            await _supervisor_call("reconnect", {
+            await request.app[SUPERVISOR_CALL_KEY]("reconnect", {
                 "id": existing.get("id"),
                 "kind": "model_provider",
                 "auth_blob": auth_blob,
@@ -449,9 +442,9 @@ async def handle_update_provider(request: web.Request) -> web.Response:
         kind = "brokered"
         stored_base_url = None
 
-    reset_client(name)
+    request.app[PROVIDERS_KEY].reset_client(name)
     try:
-        models = await get_client(name).list_models()
+        models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
     except Exception as exc:  # noqa: BLE001 - any failure here is "couldn't reach"
         return web.json_response(
             {
@@ -474,8 +467,13 @@ async def handle_update_provider(request: web.Request) -> web.Response:
     })
 
 
-def register_provider_routes(app: web.Application) -> None:
+def register_provider_routes(
+    app: web.Application,
+    *,
+    supervisor: SupervisorCall,
+) -> None:
     """Register provider API routes."""
+    app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/providers", handle_list_providers)
     app.router.add_route("GET", "/api/providers/catalog", handle_provider_catalog)
     app.router.add_route("POST", "/api/providers", handle_add_provider)

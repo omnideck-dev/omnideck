@@ -11,7 +11,7 @@ class ArtifactEntry(BaseModel):
     """One file an agent sent via send_file, keyed by (conversation_id, path).
 
     Attributes:
-        id: Stable id derived from conversation_id + path (see make_id).
+        id: Stable id derived from conversation_id + path.
         conversation_id: The conversation that produced the file (provenance;
             may point at a conversation that has since been deleted).
         path: Absolute path of the file at send time. Every file_output event

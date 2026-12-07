@@ -49,7 +49,7 @@ const _fileOutput = (id, filename) => ({
     type: 'file_output',
     filename,
     content_type: 'text/plain',
-    path: `/home/computron/${filename}`,
+    path: `/home/omnideck/${filename}`,
     timestamp: '2026-01-01T00:00:00',
 });
 

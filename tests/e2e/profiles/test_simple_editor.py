@@ -53,8 +53,6 @@ def test_simple_agent_editor_discard_save_and_reload(page, width):
         detail.get_by_text("Delegate tasks to other agents", exact=True).click()
         detail.get_by_role("spinbutton", name="Tool steps per message").fill("12")
         tuning.locator("summary").click()
-        # Model settings load from the model's details; inputs cannot
-        # overflow adjacent columns.
         expect(page.get_by_test_id("field-thinking-level")).to_be_visible()
         for control in tuning.locator("input[type=number]").all():
             assert control.evaluate("el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1")

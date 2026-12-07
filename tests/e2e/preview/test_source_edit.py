@@ -15,7 +15,7 @@ from tests.e2e._helpers import container_exec
 from tests.e2e._protocol import send_file, write_file
 from tests.e2e.pages import ChatView
 
-VC_HOME = "/home/computron"
+VC_HOME = "/home/omnideck"
 
 
 def _read_container_file(path: str) -> str:

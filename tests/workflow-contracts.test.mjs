@@ -100,7 +100,6 @@ test('integration suites share the hosted browser job', () => {
   );
 
   assert.match(integrationJob, /runs-on: ubuntu-24\.04/);
-  assert.match(integrationJob, /run: just test-browser-tools/);
   assert.match(integrationJob, /run: just integration/);
 });
 

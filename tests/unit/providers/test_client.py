@@ -18,6 +18,8 @@ from providers import (
     build_model_info,
 )
 
+pytestmark = pytest.mark.unit
+
 
 class _RecordingApi:
     def __init__(self, models: list[ModelInfo] | None = None) -> None:
@@ -43,7 +45,7 @@ class _RecordingApi:
         self.invalidations += 1
 
 
-def _multi_format_client() -> tuple[ProviderClient, dict[RequestFormat, _RecordingApi]]:
+def _multi_format_client() -> tuple[ProviderClient, _RecordingApi, dict[RequestFormat, _RecordingApi]]:
     listing = _RecordingApi([
         build_model_info("claude-haiku-5-5", "anthropic_messages", {}),
         build_model_info("gpt-5.4", "openai_responses", {}),
@@ -53,12 +55,11 @@ def _multi_format_client() -> tuple[ProviderClient, dict[RequestFormat, _Recordi
         "openai_responses": _RecordingApi(),
         "openai_chat": _RecordingApi(),
     }
-    return ProviderClient(listing, apis), apis
+    return ProviderClient(listing, apis), listing, apis
 
 
-@pytest.mark.unit
 async def test_each_model_goes_to_the_api_for_its_request_format() -> None:
-    client, apis = _multi_format_client()
+    client, listing, apis = _multi_format_client()
 
     await client.chat(model="claude-haiku-5-5", messages=[], think=True)
     events = [event async for event in client.chat_stream(model="gpt-5.4", messages=[])]
@@ -70,20 +71,18 @@ async def test_each_model_goes_to_the_api_for_its_request_format() -> None:
     assert isinstance(events[0], ChatDelta)
 
 
-@pytest.mark.unit
 async def test_details_the_caller_passed_pick_the_api_without_listing_models() -> None:
-    client, apis = _multi_format_client()
+    client, listing, apis = _multi_format_client()
     details = build_model_info("claude-haiku-5-5", "openai_chat", {})
 
     await client.chat(model="claude-haiku-5-5", messages=[], model_info=details)
 
     assert apis["openai_chat"].chat_calls[0]["model_info"] is details
-    assert client._models.list_calls == 0  # type: ignore[attr-defined]
+    assert listing.list_calls == 0
 
 
-@pytest.mark.unit
 async def test_listed_details_are_passed_to_the_api() -> None:
-    client, apis = _multi_format_client()
+    client, listing, apis = _multi_format_client()
 
     await client.chat(model="gpt-5.4", messages=[])
 
@@ -92,15 +91,13 @@ async def test_listed_details_are_passed_to_the_api() -> None:
     assert details.request_format == "openai_responses"
 
 
-@pytest.mark.unit
 async def test_unlisted_model_on_a_multi_format_provider_has_actionable_error() -> None:
-    client, _ = _multi_format_client()
+    client, _, _ = _multi_format_client()
 
     with pytest.raises(ProviderError, match="Refresh the model list"):
         await client.chat(model="removed-model", messages=[])
 
 
-@pytest.mark.unit
 async def test_model_in_a_format_the_provider_does_not_serve_has_actionable_error() -> None:
     api = _RecordingApi()
     client = ProviderClient(api, {"ollama": api})
@@ -113,7 +110,6 @@ async def test_model_in_a_format_the_provider_does_not_serve_has_actionable_erro
         )
 
 
-@pytest.mark.unit
 async def test_single_format_provider_uses_its_format_for_an_unlisted_model() -> None:
     api = _RecordingApi()
     client = ProviderClient(api, {"openai_chat": api})
@@ -126,14 +122,13 @@ async def test_single_format_provider_uses_its_format_for_an_unlisted_model() ->
     assert api.list_calls == 0
 
 
-@pytest.mark.unit
 def test_invalidating_clears_the_listing_and_every_api_once() -> None:
     single = _RecordingApi()
     ProviderClient(single, {"ollama": single}).invalidate_model_cache()
-    client, apis = _multi_format_client()
+    client, listing, apis = _multi_format_client()
 
     client.invalidate_model_cache()
 
     assert single.invalidations == 1
-    assert client._models.invalidations == 1  # type: ignore[attr-defined]
+    assert listing.invalidations == 1
     assert all(api.invalidations == 1 for api in apis.values())

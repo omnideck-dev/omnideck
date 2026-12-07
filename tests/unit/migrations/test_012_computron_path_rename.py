@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from migrations._012_computron_path_rename import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("012_computron_path_rename", state_dir)
+
 
 pytestmark = pytest.mark.unit
 

@@ -7,30 +7,30 @@ from typing import TypeVar
 
 from aiohttp import web
 
-from agents._agent_profiles import AgentProfile, list_agent_profiles, save_agent_profile
-from brokering.supervisor_client import SupervisorError
-from server._brokering import supervisor_call
-from skills._store import SkillRecord, list_skill_records, save_skill_record
+from agents import AgentProfile, AgentProfileStore
+from integrations import SupervisorError
+from server._brokering import SUPERVISOR_CALL_KEY
+from skills import SkillRecord, SkillStore
 
 SELECTION_MUTATION_LOCK = web.AppKey("integration_selection_mutation_lock", asyncio.Lock)
 Record = TypeVar("Record", AgentProfile, SkillRecord)
 
 
-def remove_integration_assignments(connection_id: str) -> None:
+def remove_integration_assignments(connection_id: str, profiles: AgentProfileStore, skills: SkillStore) -> None:
     """Remove exactly this connection from all saved profiles and skills.
 
     Called only after confirmed removal/absence, never from discovery polling.
     Repeating after a partial storage failure is safe; unrelated fields remain.
     """
     category_id = f"integration:{connection_id}"
-    for profile in list_agent_profiles(include_disabled=True):
+    for profile in profiles.list(include_disabled=True):
         if category_id in profile.tool_categories:
-            save_agent_profile(profile.model_copy(update={
+            profiles.save(profile.model_copy(update={
                 "tool_categories": [item for item in profile.tool_categories if item != category_id],
             }))
-    for skill in list_skill_records():
+    for skill in skills.list():
         if category_id in skill.tool_categories:
-            save_skill_record(skill.model_copy(update={
+            skills.save(skill.model_copy(update={
                 "tool_categories": [item for item in skill.tool_categories if item != category_id],
             }))
 
@@ -48,7 +48,7 @@ async def save_selection_record(
         return save(record)
     async with request.app[SELECTION_MUTATION_LOCK]:
         try:
-            result = await supervisor_call("list", {"kind": "integration"})
+            result = await request.app[SUPERVISOR_CALL_KEY]("list", {"kind": "integration"})
             connections = result["connections"]
             if not isinstance(connections, list) or any(
                 not isinstance(item, dict) or not isinstance(item.get("id"), str)

@@ -1,47 +1,13 @@
 """Real browser OAuth + app + vault + MCP subprocess, with fake upstream only."""
 
-import asyncio
 import json
 import os
-import threading
-from concurrent.futures import Future
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.pages import SettingsPage
-from tests.integration.brokering.mcp.fixtures import authorization_server
-
-
-@pytest.fixture
-def remote_service():
-    ready = Future()
-
-    def worker():
-        async def run():
-            async with authorization_server() as state:
-                state["mcp"] = True
-                stopped = asyncio.Event()
-                ready.set_result((state, asyncio.get_running_loop(), stopped))
-                await stopped.wait()
-        try:
-            asyncio.run(run())
-        except BaseException as exc:
-            if not ready.done():
-                ready.set_exception(exc)
-            else:
-                raise
-
-    thread = threading.Thread(target=worker, daemon=True)
-    thread.start()
-    state, loop, stopped = ready.result(timeout=10)
-    try:
-        yield state
-    finally:
-        loop.call_soon_threadsafe(stopped.set)
-        thread.join(timeout=10)
-        assert not thread.is_alive(), "MCP fixture failed to stop"
 
 
 def connections(page):

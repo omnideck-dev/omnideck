@@ -2,6 +2,6 @@
 
 from aiohttp import web
 
-from integrations.connection_cache import IntegrationConnectionCache
+from integrations import IntegrationConnectionCache
 
 INTEGRATION_CACHE_KEY = web.AppKey("integration_connection_cache", IntegrationConnectionCache)

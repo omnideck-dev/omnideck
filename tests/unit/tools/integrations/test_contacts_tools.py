@@ -1,4 +1,4 @@
-"""Unit tests for the contacts tool modules under ``tools.integrations.contacts``."""
+"""Unit tests for the contacts agent tools."""
 
 from __future__ import annotations
 
@@ -6,20 +6,23 @@ from typing import Any
 
 import pytest
 
-from brokering import broker_client
-from tools.integrations.contacts.list_contacts import list_contacts
-from tools.integrations.contacts.search_contacts import search_contacts
+from integrations import IntegrationError, IntegrationNotConnected
+
+from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
+
+list_contacts = tool_for("contacts.people.list")
+search_contacts = tool_for("contacts.people.search")
 
 
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
-    """Replace ``broker_client.call`` with an async stub."""
+    """Install an async stub for the integration invoke call."""
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result
 
-    monkeypatch.setattr(broker_client, "call", _fake)
+    monkeypatch.setitem(BROKER, "call", _fake)
 
 
 # ── list_contacts ─────────────────────────────────────��─────────────────────
@@ -92,7 +95,7 @@ async def test_list_contacts_empty(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_contacts_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await list_contacts("gws_unknown")
     assert out == "Integration 'gws_unknown' is not connected."
 
@@ -100,7 +103,7 @@ async def test_list_contacts_reports_not_connected(monkeypatch: pytest.MonkeyPat
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_contacts_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await list_contacts("gws_1")
     assert out == "Failed to list contacts: upstream boom"
 
@@ -135,7 +138,7 @@ async def test_search_contacts_no_matches(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_search_contacts_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await search_contacts("gws_unknown", "alice")
     assert out == "Integration 'gws_unknown' is not connected."
 
@@ -143,6 +146,6 @@ async def test_search_contacts_reports_not_connected(monkeypatch: pytest.MonkeyP
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_search_contacts_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await search_contacts("gws_1", "alice")
     assert out == "Failed to search contacts: upstream boom"

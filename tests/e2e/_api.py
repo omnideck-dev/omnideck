@@ -16,6 +16,7 @@ class ApiResponse:
 
     status: int
     body: bytes
+    headers: dict[str, str]
 
     @property
     def text(self) -> str:
@@ -93,6 +94,6 @@ class ApiClient:
         )
         try:
             with urlopen(request, timeout=timeout) as response:
-                return ApiResponse(status=response.status, body=response.read())
+                return ApiResponse(status=response.status, body=response.read(), headers=dict(response.headers))
         except HTTPError as exc:
-            return ApiResponse(status=exc.code, body=exc.read())
+            return ApiResponse(status=exc.code, body=exc.read(), headers=dict(exc.headers))

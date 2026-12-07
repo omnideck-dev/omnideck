@@ -1,11 +1,8 @@
-import PhoneFileAction from './PhoneFileAction.jsx';
+import PhoneFileCardAction from './PhoneFileCardAction.jsx';
 
 export const PHONE_FILE_CONTROLS = {
     card: {
-        Actions: PhoneFileAction,
+        Actions: PhoneFileCardAction,
         open: ({ item, onPreview }) => onPreview?.(item),
-    },
-    preview: {
-        Actions: PhoneFileAction,
     },
 };

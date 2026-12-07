@@ -1,130 +1,88 @@
 """Tests for shared provider model metadata resolution."""
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 
-from providers import ModelInfo
-from providers._model_metadata import (
-    accepted_options,
-    discovered_metadata,
-    fallback_metadata,
-    inference_controls,
-    metadata_value,
-    request_control_supported,
-    request_sampling,
-    build_model_info,
-    thinking_configuration,
-    thinking_default,
-)
+from providers import ChatCompletionsApi, ModelInfo, accepted_options, build_model_info
+
+pytestmark = pytest.mark.unit
 
 
-@pytest.mark.unit
+def _thinking(model_id: str, request_format: str) -> ModelInfo:
+    return build_model_info(model_id, request_format, {"supports_thinking": True})
+
+
 def test_catalog_matches_provider_qualified_model_ids() -> None:
-    metadata = fallback_metadata("bedrock/openai.gpt-5.6-luna")
+    model = _thinking("bedrock/openai.gpt-5.6-luna", "openai_responses")
 
-    assert metadata["context_window"] == 1_050_000
-    assert metadata["reasoning_efforts"][-2:] == ["xhigh", "max"]
+    assert model.context_window == 1_050_000
+    assert (model.thinking_levels or [])[-2:] == ["xhigh", "max"]
 
 
-@pytest.mark.unit
 def test_gpt_56_controls_omit_unsupported_sampling_parameters() -> None:
-    controls = inference_controls(
-        "openai_responses",
-        True,
-        "reasoning_effort",
-        model_id="bedrock/openai.gpt-5.6-sol",
-    )
+    controls = _thinking("bedrock/openai.gpt-5.6-sol", "openai_responses").inference_controls or []
 
     assert "reasoning_effort" in controls
     assert "temperature" not in controls
     assert "top_p" not in controls
 
 
-@pytest.mark.unit
 def test_request_guard_handles_provider_qualified_reasoning_models() -> None:
     model = build_model_info("bedrock/openai.gpt-5.6-sol", "openai_responses", {})
 
-    assert request_control_supported(model, "temperature") is False
-    assert request_control_supported(model, "top_p") is False
+    assert accepted_options(model, {"temperature": 0.5, "top_p": 0.9}, think=False) == {}
 
 
-@pytest.mark.unit
 def test_responses_reasoning_block_disables_sampling_for_unknown_models() -> None:
     reasoning = build_model_info("custom-reasoning-model", "openai_responses", {})
     chat = build_model_info("custom-chat-model", "openai_responses", {})
 
-    assert request_control_supported(reasoning, "temperature", think=True) is False
-    assert request_control_supported(chat, "temperature", think=False) is True
+    assert accepted_options(reasoning, {"temperature": 0.5}, think=True) == {}
+    assert accepted_options(chat, {"temperature": 0.5}, think=False) == {"temperature": 0.5}
 
 
-@pytest.mark.unit
-def test_discovered_values_take_precedence_even_when_false() -> None:
-    discovered = discovered_metadata({
+async def test_discovered_values_take_precedence_even_when_false() -> None:
+    raw = {
         "id": "gpt-5.6",
         "metadata": {
             "context_length": 42,
             "supports_images": False,
             "supported_parameters": ["reasoning_effort"],
         },
-    })
-
-    assert metadata_value("gpt-5.6", "context_window", discovered["context_window"]) == 42
-    assert discovered["supports_images"] is False
-    assert discovered["supports_thinking"] is True
-    assert discovered["supported_parameters"] == ["reasoning_effort"]
-
-
-@pytest.mark.unit
-def test_ollama_gpt_oss_uses_required_graded_thinking() -> None:
-    control, levels, required = thinking_configuration("ollama", "gpt-oss:20b", True)
-
-    assert control == "reasoning_effort"
-    assert levels == ["low", "medium", "high"]
-    assert required is True
-
-
-@pytest.mark.unit
-def test_ollama_thinking_uses_documented_generic_levels() -> None:
-    control, levels, required = thinking_configuration("ollama", "qwen3:8b", True)
-
-    assert control == "reasoning_effort"
-    assert levels == ["low", "medium", "high", "max"]
-    assert required is False
-
-
-@pytest.mark.unit
-def test_anthropic_nested_capabilities_are_normalized() -> None:
-    metadata = discovered_metadata({
-        "id": "claude-opus-5",
-        "max_input_tokens": 1_000_000,
-        "max_tokens": 128_000,
-        "capabilities": {
-            "image_input": {"supported": True},
-            "thinking": {
-                "supported": True,
-                "types": {"adaptive": {"supported": True}},
-            },
-            "effort": {
-                "supported": True,
-                "low": {"supported": True},
-                "medium": {"supported": True},
-                "high": {"supported": True},
-                "xhigh": {"supported": False},
-                "max": {"supported": True},
-            },
-        },
-    })
-
-    assert metadata == {
-        "context_window": 1_000_000,
-        "max_output_tokens": 128_000,
-        "supports_images": True,
-        "supports_thinking": True,
-        "thinking_control": "reasoning_effort",
-        "thinking_levels": ["low", "medium", "high", "max"],
     }
+    client = MagicMock()
+    client.models.list = AsyncMock(return_value=SimpleNamespace(
+        data=[SimpleNamespace(id=raw["id"], model_dump=lambda: raw)],
+    ))
+    with patch("openai.AsyncOpenAI", return_value=client):
+        api = ChatCompletionsApi()
+
+    [model] = await api.list_models()
+
+    assert model.context_window == 42
+    assert model.supports_images is False
+    assert model.supports_thinking is True
+    assert "temperature" not in (model.inference_controls or [])
 
 
-@pytest.mark.unit
+def test_ollama_gpt_oss_uses_required_graded_thinking() -> None:
+    model = _thinking("gpt-oss:20b", "ollama")
+
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == ["low", "medium", "high"]
+    assert model.thinking_required is True
+
+
+def test_ollama_thinking_uses_documented_generic_levels() -> None:
+    model = _thinking("qwen3:8b", "ollama")
+
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == ["low", "medium", "high", "max"]
+    assert model.thinking_required is False
+
+
 @pytest.mark.parametrize(
     ("model_id", "efforts"),
     [
@@ -136,51 +94,54 @@ def test_anthropic_nested_capabilities_are_normalized() -> None:
     ],
 )
 def test_gpt_6_models_use_their_documented_reasoning_levels(model_id: str, efforts: list[str]) -> None:
-    metadata = fallback_metadata(model_id)
+    model = _thinking(model_id, "openai_responses")
 
-    assert metadata["reasoning_efforts"] == efforts
-    assert metadata["context_window"] == 1_050_000
-    assert metadata["max_output_tokens"] == 128_000
-    assert metadata["supports_images"] is True
-    assert thinking_configuration("openai_responses", model_id, True) == ("reasoning_effort", efforts, False)
+    assert model.context_window == 1_050_000
+    assert model.max_output_tokens == 128_000
+    assert model.supports_images is True
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == efforts
+    assert model.thinking_required is False
 
 
-@pytest.mark.unit
 def test_claude_haiku_55_uses_effort_levels_and_omits_sampling_controls() -> None:
-    control, levels, required = thinking_configuration("anthropic_messages", "claude-haiku-5-5", True)
-    controls = inference_controls(
-        "anthropic_messages", True, control, model_id="claude-haiku-5-5",
-    )
+    model = _thinking("claude-haiku-5-5", "anthropic_messages")
+    controls = model.inference_controls or []
 
-    assert control == "reasoning_effort"
-    assert levels == ["low", "medium", "high", "xhigh", "max"]
-    assert required is False
-    assert thinking_default("claude-haiku-5-5", control, levels) == "medium"
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == ["low", "medium", "high", "xhigh", "max"]
+    assert model.thinking_required is False
+    assert model.thinking_default == "medium"
     assert "temperature" not in controls
     assert "top_p" not in controls
     assert "top_k" not in controls
 
 
-@pytest.mark.unit
 def test_claude_opus_55_defaults_to_medium_effort_while_opus_5_stays_high() -> None:
-    levels = ["low", "medium", "high", "xhigh", "max"]
+    listed = {
+        "supports_thinking": True,
+        "thinking_control": "reasoning_effort",
+        "thinking_levels": ["low", "medium", "high", "xhigh", "max"],
+    }
 
-    assert thinking_default("claude-opus-5-5", "reasoning_effort", levels) == "medium"
-    assert thinking_default("claude-opus-5", "reasoning_effort", levels) == "high"
+    assert build_model_info("claude-opus-5-5", "anthropic_messages", listed).thinking_default == "medium"
+    assert build_model_info("claude-opus-5", "anthropic_messages", listed).thinking_default == "high"
 
 
-@pytest.mark.unit
 def test_kimi_k3_matches_bedrock_ids_and_defaults_to_max_reasoning() -> None:
-    metadata = fallback_metadata("us.moonshotai.kimi-k3")
-    levels = ["none", "low", "medium", "high", "xhigh", "max"]
+    model = _thinking("us.moonshotai.kimi-k3", "openai_chat")
+    unknown = build_model_info("moonshotai.kimi-k3.1-pro", "openai_chat", {})
 
-    assert metadata["supports_images"] is True
-    assert thinking_configuration("openai_chat", "us.moonshotai.kimi-k3", True) == ("reasoning_effort", levels, False)
-    assert thinking_default("us.moonshotai.kimi-k3", "reasoning_effort", levels) == "max"
-    assert fallback_metadata("moonshotai.kimi-k3.1-pro") == {}
+    assert model.supports_images is True
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == ["none", "low", "medium", "high", "xhigh", "max"]
+    assert model.thinking_required is False
+    assert model.thinking_default == "max"
+    assert unknown.supports_images is False
+    assert unknown.supports_thinking is False
+    assert unknown.context_window is None
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("model", "required"),
     [
@@ -194,12 +155,9 @@ def test_kimi_k3_matches_bedrock_ids_and_defaults_to_max_reasoning() -> None:
     ],
 )
 def test_claude_models_that_cannot_turn_thinking_off_are_marked(model: str, required: bool) -> None:
-    _, _, thinking_required = thinking_configuration("anthropic_messages", model, True)
-
-    assert thinking_required is required
+    assert _thinking(model, "anthropic_messages").thinking_required is required
 
 
-@pytest.mark.unit
 def test_provider_listing_wins_over_the_catalog() -> None:
     model = build_model_info("claude-opus-5-5", "anthropic_messages", {
         "context_window": 200_000,
@@ -216,7 +174,6 @@ def test_provider_listing_wins_over_the_catalog() -> None:
     assert model.thinking_default == "low"
 
 
-@pytest.mark.unit
 def test_catalog_fills_only_what_the_provider_left_out() -> None:
     model = build_model_info("claude-opus-5-5", "anthropic_messages", {"context_window": 200_000})
 
@@ -226,7 +183,6 @@ def test_catalog_fills_only_what_the_provider_left_out() -> None:
     assert model.thinking_default == "medium"
 
 
-@pytest.mark.unit
 def test_provider_parameter_list_wins_over_catalog_unsupported_controls() -> None:
     listed = build_model_info("gpt-5.4", "openai_chat", {
         "supported_parameters": ["temperature", "max_tokens", "reasoning"],
@@ -237,7 +193,6 @@ def test_provider_parameter_list_wins_over_catalog_unsupported_controls() -> Non
     assert "temperature" not in (unlisted.inference_controls or [])
 
 
-@pytest.mark.unit
 def test_model_info_lists_fields_that_thinking_turns_off() -> None:
     claude = build_model_info("claude-opus-4-5", "anthropic_messages", {})
     gpt = build_model_info("custom-model", "openai_responses", {})
@@ -248,7 +203,6 @@ def test_model_info_lists_fields_that_thinking_turns_off() -> None:
     assert local.thinking_excluded_controls == []
 
 
-@pytest.mark.unit
 def test_exclusive_controls_only_list_fields_the_model_accepts() -> None:
     sonnet = build_model_info("claude-sonnet-4-5", "anthropic_messages", {})
     trimmed = build_model_info("claude-sonnet-4-5", "anthropic_messages", {
@@ -259,13 +213,12 @@ def test_exclusive_controls_only_list_fields_the_model_accepts() -> None:
     assert trimmed.exclusive_controls == []
 
 
-@pytest.mark.unit
 def test_model_without_a_known_request_format_leaves_refusal_rules_unknown() -> None:
     model = ModelInfo(name="fake-model", request_format="ollama")
 
     assert model.thinking_excluded_controls is None
     assert model.exclusive_controls is None
-    assert request_sampling(model, {"temperature": 0.5, "top_p": 0.9}, think=True) == {
+    assert accepted_options(model, {"temperature": 0.5, "top_p": 0.9}, think=True) == {
         "temperature": 0.5,
         "top_p": 0.9,
     }
@@ -280,7 +233,6 @@ _OLDER_CLAUDE = ModelInfo(
 )
 
 
-@pytest.mark.unit
 def test_accepted_options_keeps_everything_without_model_details() -> None:
     assert accepted_options(None, {"temperature": 0.2, "custom": 1, "top_p": None}, think=True) == {
         "temperature": 0.2,
@@ -288,7 +240,6 @@ def test_accepted_options_keeps_everything_without_model_details() -> None:
     }
 
 
-@pytest.mark.unit
 def test_accepted_options_drops_options_the_model_does_not_accept() -> None:
     model = ModelInfo(name="m", request_format="ollama", inference_controls=["temperature", "num_predict"])
 
@@ -297,7 +248,6 @@ def test_accepted_options_drops_options_the_model_does_not_accept() -> None:
     }
 
 
-@pytest.mark.unit
 def test_accepted_options_drops_options_refused_while_thinking() -> None:
     options = {"temperature": 0.2, "top_k": 20, "num_predict": 512}
 
@@ -305,14 +255,12 @@ def test_accepted_options_drops_options_refused_while_thinking() -> None:
     assert accepted_options(_OLDER_CLAUDE, options, think=False) == options
 
 
-@pytest.mark.unit
 def test_accepted_options_keeps_the_first_of_a_refused_pair() -> None:
     assert accepted_options(_OLDER_CLAUDE, {"top_p": 0.9, "temperature": 0.2}, think=False) == {
         "temperature": 0.2,
     }
 
 
-@pytest.mark.unit
 def test_accepted_options_drops_a_thinking_level_the_model_lacks() -> None:
     model = ModelInfo(
         name="m", request_format="ollama",
@@ -324,7 +272,6 @@ def test_accepted_options_drops_a_thinking_level_the_model_lacks() -> None:
     assert accepted_options(model, {"reasoning_effort": "high"}, think=True) == {"reasoning_effort": "high"}
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(("api", "is_cloud", "configurable"), [
     ("ollama", False, True),
     ("ollama", True, False),

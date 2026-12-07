@@ -15,6 +15,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import container_exec
 from tests.e2e._protocol import call_tool, open_url, say, send_file, spawn, write_file
+from tests.e2e._runtime import agent_profile, delete_conversation, run_turn
 from tests.e2e.pages import ChatView, RoutinesView
 
 
@@ -24,7 +25,7 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
     description = f"E2E background routine {nonce}"
     task_description = f"Write routine proof {nonce}"
     output_text = f"routine output {nonce}"
-    output_path = f"/home/computron/routine-output-{nonce}.txt"
+    output_path = f"/home/omnideck/routine-output-{nonce}.txt"
     task_reply = f"Routine {nonce} completed"
     routine_id: str | None = None
 
@@ -111,8 +112,10 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         # or intercepted response fixtures: the runtime generated this hierarchy.
         events = json.loads(
             container_exec(
-                "import json\nfrom conversations import load_events_jsonl\n"
-                f"print(json.dumps(load_events_jsonl({result['conversation_id']!r})))\n"
+                "import json\nfrom pathlib import Path\n"
+                "from conversations import ConversationFiles\nfrom settings import load_config\n"
+                "files = ConversationFiles(Path(load_config().settings.home_dir) / 'conversations')\n"
+                f"print(json.dumps(files.load_events({result['conversation_id']!r})))\n"
             )
         )
         started = {e["agent_name"]: e for e in events if e["type"] == "agent_started"}
@@ -120,9 +123,9 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         assert len(started) == len(completed) == (3 if delegated else 1)
         assert all(e["status"] == "success" for e in completed)
         output_event = next(e for e in events if e["type"] == "file_output")
-        assert output_event["agent_id"] == started["LEAF" if delegated else "TASK_AGENT"]["agent_id"]
+        assert output_event["agent_id"] == started["LEAF" if delegated else "Research Agent"]["agent_id"]
         if delegated:
-            assert started["CHILD"]["parent_agent_id"] == started["TASK_AGENT"]["agent_id"]
+            assert started["CHILD"]["parent_agent_id"] == started["Research Agent"]["agent_id"]
             assert started["LEAF"]["parent_agent_id"] == started["CHILD"]["agent_id"]
             spawns = [e for e in events if e["type"] == "spawn_requested"]
             assert {e["correlation_id"] for e in spawns} == {
@@ -190,3 +193,82 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         if routine_id is not None:
             page.request.delete(f"/api/routines/{routine_id}", fail_on_status_code=False)
         container_exec(f"import pathlib\npathlib.Path({output_path!r}).unlink(missing_ok=True)\n")
+
+
+def test_task_whose_profile_has_no_model_fails_with_a_message_naming_the_problem(page: Page) -> None:
+    nonce = time.time_ns()
+    description = f"E2E routine without a model {nonce}"
+    task_description = f"Summarize the news {nonce}"
+    message = "No model configured. Select a model in the agent profile settings."
+    conversation_id = f"e2e_routine_no_model_{nonce}"
+
+    with agent_profile(model="") as profile:
+        routine_id: str | None = None
+        draft = {
+            "description": description,
+            "cron": "0 0 1 1 *",
+            "timezone": "UTC",
+            "tasks": [
+                {
+                    "key": "summarize",
+                    "description": task_description,
+                    "instruction": say("this must not reach a provider"),
+                    "depends_on": [],
+                    "agent_profile": profile["id"],
+                }
+            ],
+        }
+        try:
+            run_turn(conversation_id, call_tool("commit_routine", draft=draft) + say("Routine created"))
+            matches = [
+                routine
+                for routine in page.request.get("/api/routines").json()["routines"]
+                if routine["description"] == description
+            ]
+            assert len(matches) == 1
+            routine_id = matches[0]["id"]
+
+            routines = RoutinesView(page).goto()
+            routines.select_by_name(description)
+            routines.run_now_button().click()
+
+            deadline = time.monotonic() + 60
+            while True:
+                detail = page.request.get(f"/api/routines/{routine_id}").json()
+                if detail["runs"] and detail["runs"][0]["status"] in ("completed", "failed"):
+                    break
+                if time.monotonic() >= deadline:
+                    pytest.fail(f"routine run did not finish: {detail}")
+                time.sleep(0.25)
+
+            assert len(detail["runs"]) == 1
+            run = detail["runs"][0]
+            assert run["status"] == "failed", detail
+            assert len(run["task_results"]) == 1
+            result = run["task_results"][0]
+            assert result["status"] == "failed"
+            assert not result["result"]
+            assert message in result["error"]
+
+            page.get_by_test_id("routine-detail-back").click()
+            expect(page.get_by_test_id("routines-list")).to_be_visible()
+            routines.select_by_name(description)
+            run_title = page.get_by_text("Run #1", exact=True)
+            expect(run_title).to_be_visible(timeout=10_000)
+            run_header = run_title.locator("xpath=../..")
+            expect(run_header).to_contain_text("FAILED")
+            expect(run_header).to_contain_text("0/1 tasks")
+
+            run_title.click()
+            task_row = page.get_by_role("row").filter(has_text=task_description)
+            expect(task_row).to_contain_text(profile["name"])
+            expect(task_row.locator("[class*='dot'][class*='error']")).to_have_count(1)
+            task_row.get_by_role("button", name="View output").click()
+            output_modal = page.get_by_test_id("task-output-modal")
+            expect(output_modal).to_contain_text(task_description)
+            expect(output_modal).to_contain_text(message)
+            output_modal.get_by_role("button", name="Close").click()
+        finally:
+            if routine_id is not None:
+                page.request.delete(f"/api/routines/{routine_id}", fail_on_status_code=False)
+            delete_conversation(conversation_id)

@@ -1,51 +1,73 @@
 """Routine routes that reach the shared scheduler."""
 
-from unittest.mock import MagicMock
+import asyncio
 
 import pytest
-from aiohttp import web
 
-from server._scheduling import SCHEDULER_KEY
-from server._task_routes import register_task_routes
-from tasks._file_store import FileTaskStore
+from tests.unit.server.support import app_config
 
-HEADERS = {"X-Requested-With": "XMLHttpRequest"}
+pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-async def routes(tmp_path, monkeypatch, aiohttp_client):
-    store = FileTaskStore(tmp_path / "routines")
-    monkeypatch.setattr("server._task_routes.get_store", lambda: store)
-    scheduler = MagicMock()
-    scheduler.running = True
-    source = MagicMock()
-    source.enabled = True
-    source.status = {"paused": False, "active_tasks": 1, "max_concurrent": 4, "running_routine_ids": ["r"]}
-    app = web.Application()
-    app[SCHEDULER_KEY] = scheduler
-    app["routine_work_source"] = source
-    register_task_routes(app)
-    client = await aiohttp_client(app, headers=HEADERS)
-    return client, store, scheduler, source
+def config(tmp_path, vc_dir):
+    return app_config(tmp_path, vc_dir, scheduling={"poll_interval": 60, "shutdown_timeout": 0})
 
 
-async def test_run_now_wakes_the_scheduler(routes):
-    client, store, scheduler, _source = routes
-    routine = store.create_routine("Morning digest", auto_run=False)
+async def _runner_status(client) -> dict:
+    return await (await client.get("/api/runner/status")).json()
+
+
+async def _wait_until_running(client) -> None:
+    async with asyncio.timeout(2):
+        while not (await _runner_status(client))["running"]:
+            await asyncio.sleep(0.01)
+
+
+async def _started_run(client, routine_id: str) -> dict:
+    async with asyncio.timeout(2):
+        while True:
+            runs = (await (await client.get(f"/api/routines/{routine_id}/runs")).json())["runs"]
+            if runs and runs[0]["started_at"] is not None:
+                return runs[0]
+            await asyncio.sleep(0.01)
+
+
+async def test_run_now_wakes_the_scheduler(start_server, settings, routine_store):
+    """A manual trigger starts the run long before the next minute-long poll."""
+    settings.save({"setup_complete": True})
+    client = await start_server()
+    await _wait_until_running(client)
+    routine = routine_store.create_routine("Morning digest")
+    routine_store.create_tasks(routine.id, [{"description": "Digest", "instruction": "Summarize the news"}])
     response = await client.post(f"/api/routines/{routine.id}/trigger")
     assert response.status == 201
-    scheduler.wake.assert_called_once_with()
+    run = await _started_run(client, routine.id)
+    assert run["id"] == (await response.json())["run_id"]
+    assert [run.id for run in routine_store.get_routine_runs(routine.id)] == [run["id"]]
 
 
-@pytest.mark.parametrize("scheduler_running,source_enabled,expected", [
-    (True, True, True), (False, True, False), (True, False, False),
+async def test_routes_read_the_app_routine_store(start_server, routine_store):
+    client = await start_server()
+    routine = routine_store.create_routine("Morning digest")
+    body = await (await client.get("/api/routines")).json()
+    assert [item["id"] for item in body["routines"]] == [routine.id]
+
+
+@pytest.mark.parametrize("setup_complete,paused,expected", [
+    (True, False, True), (False, False, False), (True, True, False),
 ])
-async def test_runner_status_is_running_only_when_scheduler_and_source_are(
-    routes, scheduler_running, source_enabled, expected,
+async def test_runner_status_is_running_only_when_scheduler_runs_and_routines_are_not_paused(
+    start_server, settings, setup_complete, paused, expected,
 ):
-    client, _store, scheduler, source = routes
-    scheduler.running = scheduler_running
-    source.enabled = source_enabled
-    body = await (await client.get("/api/runner/status")).json()
+    """The scheduler starts only after setup completes."""
+    settings.save({"setup_complete": setup_complete})
+    client = await start_server()
+    if setup_complete:
+        await _wait_until_running(client)
+    if paused:
+        assert (await client.post("/api/runner/pause")).status == 200
+    body = await _runner_status(client)
     assert body["running"] is expected
-    assert body["max_concurrent"] == 4 and body["active_tasks"] == 1
+    assert body["paused"] is paused
+    assert body["max_concurrent"] == 4 and body["active_tasks"] == 0

@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import ArtifactsHubView from '../ArtifactsHubView.jsx';
 
 const A1 = {
-    id: 'a1', conversation_id: 'c1', path: '/home/computron/a.md', filename: 'a.md',
+    id: 'a1', conversation_id: 'c1', path: '/home/omnideck/a.md', filename: 'a.md',
     content_type: 'text/markdown', conversation_title: 'Conv One',
     created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', status: 'present',
 };
 const A2 = {
-    id: 'a2', conversation_id: 'c2', path: '/home/computron/b.html', filename: 'b.html',
+    id: 'a2', conversation_id: 'c2', path: '/home/omnideck/b.html', filename: 'b.html',
     content_type: 'text/html', conversation_title: 'Conv Two',
     created_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', status: 'present',
 };

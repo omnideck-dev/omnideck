@@ -85,15 +85,24 @@ def test_tapping_a_file_card_opens_the_file_with_one_action(phone: PhoneApp):
         expect(card).to_be_visible(timeout=10_000)
         expect(phone.chat.get_by_test_id("file-preview-btn")).to_have_count(0)
         expect(phone.chat.get_by_test_id("file-download-btn")).to_have_count(0)
-        expect(phone.chat.get_by_test_id("file-download")).to_have_count(1)
+        expect(phone.chat.get_by_test_id("phone-file-open")).to_have_count(1)
 
         card.click()
 
         file_screen = phone.page.get_by_test_id("phone-file")
         expect(file_screen).to_be_visible()
         expect(file_screen.get_by_test_id("phone-title")).to_have_text("phone-notes.md")
-        expect(file_screen.get_by_test_id("file-download")).to_have_count(1)
+        expect(file_screen.get_by_test_id("file-download")).to_have_count(0)
         expect(file_screen).to_contain_text("Phone notes")
+
+        file_screen.get_by_test_id("phone-file-more").click()
+        with phone.page.context.expect_page() as opened:
+            phone.page.get_by_role("menuitem", name="Open in browser").click()
+        tab = opened.value
+        tab.wait_for_load_state()
+        assert tab.url.endswith("/phone-notes.md")
+        expect(tab.locator("body")).to_contain_text("# Phone notes")
+        tab.close()
     finally:
         delete_conversation(cid)
 

@@ -18,6 +18,3 @@ async def find_model(client: ProviderClient, model: str) -> ModelInfo | None:
         logger.debug("Could not list models while looking up %s", model, exc_info=True)
         return None
     return next((candidate for candidate in models if candidate.name == model), None)
-
-
-__all__ = ["find_model"]

@@ -1,1 +1,1 @@
-"""Tests for agent_core.tools helpers."""
+"""Tests for agent_core._tools helpers."""

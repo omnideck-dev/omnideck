@@ -1,9 +1,9 @@
-"""Tests for the _normalize_tool_result helper."""
+"""Tests for how tool return values become the text the model reads."""
 
 import pytest
 from pydantic import BaseModel
 
-from agent_core.tools import _normalize_tool_result
+from tests.unit.agent_core._execution_inputs import call_tool_sync
 
 
 class DummyModel(BaseModel):
@@ -17,53 +17,50 @@ class NestedModel(BaseModel):
     c: dict[str, DummyModel]
 
 
-@pytest.mark.unit
-def test_normalize_tool_result_with_pydantic_model():
-    """
-    Test that _normalize_tool_result correctly converts a Pydantic model to a dict.
-    """
-    model = DummyModel(x=1, y="foo")
-    result = _normalize_tool_result(model)
-    assert isinstance(result, dict)
-    assert result == {"x": 1, "y": "foo"}
+def tool_result(value: object) -> str:
+    def returns_value() -> object:
+        return value
+
+    _call, result = call_tool_sync(returns_value, {})
+    return result
 
 
 @pytest.mark.unit
-def test_normalize_tool_result_with_nested_structures():
-    """
-    Test that _normalize_tool_result recursively converts nested Pydantic models in lists and dicts.
-    """
+def test_pydantic_model_result_is_shown_as_a_dict():
+    assert tool_result(DummyModel(x=1, y="foo")) == str({"x": 1, "y": "foo"})
+
+
+@pytest.mark.unit
+def test_nested_pydantic_models_in_lists_and_dicts_are_shown_as_dicts():
     nested = NestedModel(
         a=DummyModel(x=2, y="bar"),
         b=[DummyModel(x=3, y="baz")],
         c={"k": DummyModel(x=4, y="qux")},
     )
-    result = _normalize_tool_result(nested)
-    assert isinstance(result, dict)
-    assert result["a"] == {"x": 2, "y": "bar"}
-    assert result["b"] == [{"x": 3, "y": "baz"}]
-    assert result["c"] == {"k": {"x": 4, "y": "qux"}}
+    assert tool_result(nested) == str({
+        "a": {"x": 2, "y": "bar"},
+        "b": [{"x": 3, "y": "baz"}],
+        "c": {"k": {"x": 4, "y": "qux"}},
+    })
 
 
 @pytest.mark.unit
-def test_normalize_tool_result_with_primitive_types():
-    """
-    Test that _normalize_tool_result returns primitive types unchanged.
-    """
-    assert _normalize_tool_result(42) == 42
-    assert _normalize_tool_result("hello") == "hello"
-    assert _normalize_tool_result([1, 2, 3]) == [1, 2, 3]
-    assert _normalize_tool_result({"a": 1}) == {"a": 1}
+def test_primitive_results_are_shown_unchanged():
+    assert tool_result(42) == "42"
+    assert tool_result("hello") == "hello"
+    assert tool_result([1, 2, 3]) == "[1, 2, 3]"
+    assert tool_result({"a": 1}) == "{'a': 1}"
 
 
 @pytest.mark.unit
-def test_normalize_tool_result_with_non_pydantic_object():
-    """
-    Test that _normalize_tool_result falls back to the object itself for unsupported types.
-    """
+def test_tuples_and_sets_of_models_are_shown_as_lists():
+    assert tool_result((DummyModel(x=1, y="a"),)) == str([{"x": 1, "y": "a"}])
 
+
+@pytest.mark.unit
+def test_unsupported_objects_fall_back_to_their_string_form():
     class NotSerializable:
-        pass
+        def __str__(self) -> str:
+            return "not serializable"
 
-    obj = NotSerializable()
-    assert _normalize_tool_result(obj) == obj
+    assert tool_result(NotSerializable()) == "not serializable"

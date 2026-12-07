@@ -59,6 +59,6 @@ def migrate(state_dir: Path) -> None:
 
     # Preserve browser/profiles/default/storage_state.json from the former
     # implicit-persistence implementation and add metadata beside it.
-    from browser.profile_store import BrowserProfileStore
+    from browser import BrowserProfileStore
 
     BrowserProfileStore(state_dir / "browser" / "profiles").ensure_default()

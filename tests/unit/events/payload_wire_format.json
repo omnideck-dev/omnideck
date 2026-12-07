@@ -1,0 +1,150 @@
+{
+  "agent_completed": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"agent_completed\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\", \"depth\": 1, \"status\": \"stopped\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"agent_completed\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\", \"status\": \"stopped\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "agent_started_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"agent_started\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\", \"depth\": 1, \"parent_agent_id\": \"root\", \"instruction\": \"Do it\", \"profile_name\": \"coder\", \"correlation_id\": \"corr_1\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"agent_started\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\", \"parent_agent_id\": \"root\", \"instruction\": \"Do it\", \"profile_name\": \"coder\", \"correlation_id\": \"corr_1\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "agent_started_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"agent_started\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\", \"depth\": 1, \"parent_agent_id\": null, \"instruction\": null, \"profile_name\": null, \"correlation_id\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"agent_started\", \"agent_id\": \"root.a.1\", \"agent_name\": \"A\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "audio_playback": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"audio_playback\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"content_type\": \"audio/mpeg\", \"content\": \"AAA=\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"audio_playback\", \"content_type\": \"audio/mpeg\", \"content\": \"AAA=\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "browser_screenshot_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"browser_screenshot\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"url\": \"https://a.test\", \"title\": \"A\", \"screenshot\": \"aGk=\", \"tab_id\": 3, \"open_tab_ids\": [1, 3]}",
+    "ui_stream": "{\"payload\": {\"type\": \"browser_screenshot\", \"url\": \"https://a.test\", \"title\": \"A\", \"screenshot\": \"aGk=\", \"tab_id\": 3, \"open_tab_ids\": [1, 3]}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "browser_screenshot_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"browser_screenshot\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"url\": \"https://a.test\", \"title\": \"A\", \"screenshot\": null, \"tab_id\": null, \"open_tab_ids\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"browser_screenshot\", \"url\": \"https://a.test\", \"title\": \"A\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "compaction_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"compaction\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"kept_from_id\": \"evt_a\", \"kept_to_id\": \"evt_b\", \"summary_text\": \"Summary\", \"user_intent_summary\": \"Intent\", \"stats\": {\"context_before\": 100, \"context_after\": 40, \"context_limit\": 200, \"saved_tokens\": 60, \"saved_ratio\": 0.6, \"spanned_seconds\": 12.5, \"scope\": {\"user_messages\": 1, \"iterations\": 2, \"tool_results\": 3}, \"summary_chars\": 7, \"summary_tokens\": 2, \"summary_lines\": 1, \"model\": \"m\", \"input_char_count\": 400, \"elapsed_seconds\": 1.5}}",
+    "ui_stream": "{\"payload\": {\"type\": \"compaction\", \"kept_from_id\": \"evt_a\", \"kept_to_id\": \"evt_b\", \"summary_text\": \"Summary\", \"user_intent_summary\": \"Intent\", \"stats\": {\"context_before\": 100, \"context_after\": 40, \"context_limit\": 200, \"saved_tokens\": 60, \"saved_ratio\": 0.6, \"spanned_seconds\": 12.5, \"scope\": {\"user_messages\": 1, \"iterations\": 2, \"tool_results\": 3}, \"summary_chars\": 7, \"summary_tokens\": 2, \"summary_lines\": 1, \"model\": \"m\", \"input_char_count\": 400, \"elapsed_seconds\": 1.5}}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "compaction_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"compaction\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"kept_from_id\": \"evt_a\", \"kept_to_id\": \"evt_b\", \"summary_text\": \"Summary\", \"user_intent_summary\": null, \"stats\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"compaction\", \"kept_from_id\": \"evt_a\", \"kept_to_id\": \"evt_b\", \"summary_text\": \"Summary\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "content_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"content\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"content\": \"Hello\", \"thinking\": \"Hmm\", \"delta\": true}",
+    "ui_stream": "{\"payload\": {\"type\": \"content\", \"content\": \"Hello\", \"thinking\": \"Hmm\", \"delta\": true}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "content_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"content\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"content\": null, \"thinking\": null, \"delta\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"content\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "context_usage_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"context_usage\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1, \"compaction_threshold\": 0.5, \"iteration\": 2, \"max_iterations\": 9}",
+    "ui_stream": "{\"payload\": {\"type\": \"context_usage\", \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1, \"compaction_threshold\": 0.5, \"iteration\": 2, \"max_iterations\": 9}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "context_usage_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"context_usage\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1, \"compaction_threshold\": 0.75, \"iteration\": null, \"max_iterations\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"context_usage\", \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "desktop_active": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"desktop_active\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"resolution\": \"1280x720\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"desktop_active\", \"resolution\": \"1280x720\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "error_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"error\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"message\": \"Failed\", \"retryable\": true}",
+    "ui_stream": "{\"payload\": {\"type\": \"error\", \"message\": \"Failed\", \"retryable\": true}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "error_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"error\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"message\": \"Failed\", \"retryable\": false}",
+    "ui_stream": "{\"payload\": {\"type\": \"error\", \"message\": \"Failed\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "file_output_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"file_output\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"filename\": \"a.csv\", \"content_type\": \"text/csv\", \"content\": \"YQ==\", \"path\": \"/home/a.csv\", \"tool_call_id\": \"call_1\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"file_output\", \"filename\": \"a.csv\", \"content_type\": \"text/csv\", \"content\": \"YQ==\", \"path\": \"/home/a.csv\", \"tool_call_id\": \"call_1\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "file_output_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"file_output\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"filename\": \"a.csv\", \"content_type\": \"text/csv\", \"content\": null, \"path\": null, \"tool_call_id\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"file_output\", \"filename\": \"a.csv\", \"content_type\": \"text/csv\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "goal_transition_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"goal\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"waiting\", \"resume_at\": \"2026-01-02T03:04:05+00:00\", \"question_count\": 2}}",
+    "ui_stream": "{\"payload\": {\"type\": \"goal\", \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"waiting\", \"resume_at\": \"2026-01-02T03:04:05+00:00\", \"question_count\": 2}}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "goal_transition_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"goal\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"completed\", \"resume_at\": null, \"question_count\": 0}}",
+    "ui_stream": "{\"payload\": {\"type\": \"goal\", \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"completed\"}}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "goal_wakeup": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"goal\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"wakeup\", \"wake_id\": \"w_1\", \"reason\": \"planned\", \"step\": \"Step one\"}}",
+    "ui_stream": "{\"payload\": {\"type\": \"goal\", \"goal_id\": \"goal_1\", \"data\": {\"kind\": \"wakeup\", \"wake_id\": \"w_1\", \"reason\": \"planned\", \"step\": \"Step one\"}}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "iteration_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"iteration\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"iteration_index\": 1, \"thinking\": \"Hmm\", \"content\": \"Done\", \"tool_calls\": [{\"id\": \"call_1\", \"name\": \"run\", \"arguments\": {\"cmd\": \"ls\"}}, {\"id\": null, \"name\": \"x\", \"arguments\": null}], \"stopped\": true}",
+    "ui_stream": "{\"payload\": {\"type\": \"iteration\", \"iteration_index\": 1, \"thinking\": \"Hmm\", \"content\": \"Done\", \"tool_calls\": [{\"id\": \"call_1\", \"name\": \"run\", \"arguments\": {\"cmd\": \"ls\"}}, {\"name\": \"x\"}], \"stopped\": true}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "iteration_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"iteration\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"iteration_index\": 0, \"thinking\": null, \"content\": null, \"tool_calls\": [], \"stopped\": false}",
+    "ui_stream": "{\"payload\": {\"type\": \"iteration\", \"iteration_index\": 0}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "nudge_queued_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"nudge_queued\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"nudge_id\": \"n_1\", \"content\": \"Wait\", \"context\": [{\"type\": \"goal_question\", \"goal_id\": \"goal_1\", \"question_id\": \"q_1\", \"question_revision\": 2, \"question\": \"Which?\", \"answer\": \"That\"}]}",
+    "ui_stream": "{\"payload\": {\"type\": \"nudge_queued\", \"nudge_id\": \"n_1\", \"content\": \"Wait\", \"context\": [{\"type\": \"goal_question\", \"goal_id\": \"goal_1\", \"question_id\": \"q_1\", \"question_revision\": 2, \"question\": \"Which?\", \"answer\": \"That\"}]}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "nudge_queued_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"nudge_queued\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"nudge_id\": \"n_1\", \"content\": \"Wait\", \"context\": []}",
+    "ui_stream": "{\"payload\": {\"type\": \"nudge_queued\", \"nudge_id\": \"n_1\", \"content\": \"Wait\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "nudge_removed": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"nudge_removed\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"nudge_id\": \"n_1\", \"reason\": \"returned\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"nudge_removed\", \"nudge_id\": \"n_1\", \"reason\": \"returned\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "spawn_requested": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"spawn_requested\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"correlation_id\": \"corr_1\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"spawn_requested\", \"correlation_id\": \"corr_1\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "terminal_output_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"terminal_output\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"cmd_id\": \"c1\", \"cmd\": \"ls\", \"status\": \"running\", \"stdout\": \"out\", \"stderr\": \"err\", \"exit_code\": 2}",
+    "ui_stream": "{\"payload\": {\"type\": \"terminal_output\", \"cmd_id\": \"c1\", \"cmd\": \"ls\", \"status\": \"running\", \"stdout\": \"out\", \"stderr\": \"err\", \"exit_code\": 2}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "terminal_output_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"terminal_output\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"cmd_id\": \"c1\", \"cmd\": \"ls\", \"status\": \"completed\", \"stdout\": null, \"stderr\": null, \"exit_code\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"terminal_output\", \"cmd_id\": \"c1\", \"cmd\": \"ls\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "tool_call_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"tool_call\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"name\": \"run\", \"arguments\": {\"cmd\": \"ls\"}}",
+    "ui_stream": "{\"payload\": {\"type\": \"tool_call\", \"name\": \"run\", \"arguments\": {\"cmd\": \"ls\"}}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "tool_call_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"tool_call\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"name\": \"run\", \"arguments\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"tool_call\", \"name\": \"run\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "tool_created": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"tool_created\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"name\": \"my_tool\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"tool_created\", \"name\": \"my_tool\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "tool_result_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"tool_result\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"tool_call_id\": \"call_1\", \"tool_name\": \"run\", \"content\": \"ok\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"tool_result\", \"tool_call_id\": \"call_1\", \"tool_name\": \"run\", \"content\": \"ok\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "tool_result_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"tool_result\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"tool_call_id\": null, \"tool_name\": \"run\", \"content\": \"ok\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"tool_result\", \"tool_name\": \"run\", \"content\": \"ok\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "turn_end": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"turn_end\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1}",
+    "ui_stream": "{\"payload\": {\"type\": \"turn_end\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "user_message_full": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"user_message\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"content\": \"Hi\", \"attachments\": [{\"filename\": \"a.png\", \"content_type\": \"image/png\", \"path\": \"/home/a.png\"}], \"context\": [{\"type\": \"goal_question\", \"goal_id\": \"goal_1\", \"question_id\": \"q_1\", \"question_revision\": 2, \"question\": \"Which?\", \"answer\": \"That\"}], \"is_nudge\": true, \"nudge_id\": \"n_1\"}",
+    "ui_stream": "{\"payload\": {\"type\": \"user_message\", \"content\": \"Hi\", \"attachments\": [{\"filename\": \"a.png\", \"content_type\": \"image/png\", \"path\": \"/home/a.png\"}], \"context\": [{\"type\": \"goal_question\", \"goal_id\": \"goal_1\", \"question_id\": \"q_1\", \"question_revision\": 2, \"question\": \"Which?\", \"answer\": \"That\"}], \"is_nudge\": true, \"nudge_id\": \"n_1\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "user_message_minimal": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"user_message\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"content\": \"Hi\", \"attachments\": [], \"context\": [], \"is_nudge\": false, \"nudge_id\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"user_message\", \"content\": \"Hi\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+  },
+  "user_message_model_text": {
+    "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"user_message\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"model_text\": \"Shown to model\", \"content\": \"Hi\", \"attachments\": [], \"context\": [], \"is_nudge\": false, \"nudge_id\": null}",
+    "ui_stream": "{\"payload\": {\"type\": \"user_message\", \"content\": \"Hi\"}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1, \"model_text\": \"Shown to model\"}"
+  }
+}

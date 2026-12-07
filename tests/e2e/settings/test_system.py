@@ -123,8 +123,6 @@ def test_vision_advanced_defaults_load(page: Page):
 def test_change_vision_advanced_settings(page: Page):
     """Every advanced field (thinking level + all four options) persists."""
     original = page.request.get("/api/settings").json()
-    # The wizard's vision model cannot think, so the thinking control only
-    # appears for a model that can.
     page.request.put("/api/settings", data={"vision_model": "kimi-k2.5:cloud"})
     try:
         _change_vision_advanced_settings(page, original)
@@ -150,7 +148,6 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     settings.system.open_vision_advanced()
 
-    # Turn thinking on at a chosen level.
     level = page.get_by_role("combobox", name="Vision thinking level")
     level.click()
     page.locator('[role="option"][data-value="medium"]').click()

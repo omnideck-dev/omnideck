@@ -3,31 +3,30 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import Any, Protocol
 
-from agent_core.events import AgentEvent
-from agent_core.skills import Skill
-from agent_core.turn import ExecutionResult
+from agent_core import ExecutionResult
+from events import AgentEvent
 
-from ._models import AgentRunRequest
-
-if TYPE_CHECKING:
-    from ._session import RunSession
+from ._models import AgentRunRequest, RunAdditions
 
 
-@dataclass(frozen=True, slots=True)
-class RunAdditions:
-    """What an extension adds to one root run.
+class RunView(Protocol):
+    """What an extension may read about the run it is part of."""
 
-    Attributes:
-        skills: Granted to the root agent for this run only.
-        opening_events: Published in order inside the run, before its first
-            message.
-    """
+    @property
+    def run_id(self) -> str: ...
 
-    skills: tuple[Skill, ...] = ()
-    opening_events: tuple[AgentEvent, ...] = ()
+    @property
+    def conversation_id(self) -> str: ...
+
+    def check_stop(self) -> None:
+        """Raise ``StopRequestedError`` once the run has been asked to stop."""
+        ...
+
+    def chat_events(self) -> list[dict[str, Any]]:
+        """The chat's saved events as the root agent sees them, read at the time of the call."""
+        ...
 
 
 class RunExtension(Protocol):
@@ -41,11 +40,11 @@ class RunExtension(Protocol):
     the run.
     """
 
-    async def before_run(self, request: AgentRunRequest, run: RunSession) -> RunAdditions | None: ...
+    async def before_run(self, request: AgentRunRequest, run: RunView) -> RunAdditions | None: ...
 
     def after_run(
-        self, request: AgentRunRequest, run: RunSession, result: ExecutionResult, *, shutting_down: bool,
+        self, request: AgentRunRequest, run: RunView, result: ExecutionResult, *, shutting_down: bool,
     ) -> Sequence[AgentEvent]: ...
 
 
-__all__ = ["RunAdditions", "RunExtension"]
+__all__ = ["RunExtension", "RunView"]

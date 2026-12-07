@@ -15,14 +15,15 @@ from typing import Any
 
 from aiohttp import web
 
-from integrations.catalog import integration_catalog
-from brokering.brokers.llm_proxy.catalog import model_provider_catalog
-from integrations.operations import operation_descriptors
-from brokering.supervisor_client import SupervisorError
-from server._brokering import supervisor_call as _supervisor_call
+from integration_catalog import model_provider_catalog
+from integration_catalog import operation_descriptors
+from integrations import SupervisorError
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
+from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_selections import SELECTION_MUTATION_LOCK, remove_integration_assignments
+from server._stores import PROFILES_KEY, SKILLS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +77,10 @@ def _sanitize_suffix(raw: str) -> str | None:
     return cleaned[:48] or None
 
 
-async def handle_list_integrations(_request: web.Request) -> web.Response:
+async def handle_list_integrations(request: web.Request) -> web.Response:
     """``GET /api/integrations`` — non-secret metadata for every active integration."""
     try:
-        result = await _supervisor_call("list", {"kind": "integration"})
+        result = await request.app[SUPERVISOR_CALL_KEY]("list", {"kind": "integration"})
     except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
         logger.warning("supervisor unreachable for list: %s", exc)
         return web.json_response(
@@ -91,10 +92,10 @@ async def handle_list_integrations(_request: web.Request) -> web.Response:
     return web.json_response(result)
 
 
-async def handle_integration_catalog(_request: web.Request) -> web.Response:
+async def handle_integration_catalog(request: web.Request) -> web.Response:
     """Return the safe, authoritative native integration catalog projection."""
     entries = []
-    for entry in integration_catalog().values():
+    for entry in request.app[INTEGRATION_CATALOG_KEY].values():
         operation_ids = entry.operations | frozenset().union(*entry.scope_operations.values())
         public_entry = {
             "id": entry.slug,
@@ -180,7 +181,7 @@ async def handle_add_integration(request: web.Request) -> web.Response:
     body["user_suffix"] = derived
 
     try:
-        result = await _supervisor_call("add", body)
+        result = await request.app[SUPERVISOR_CALL_KEY]("add", body)
     except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
         logger.warning("supervisor unreachable for add: %s", exc)
         return web.json_response(
@@ -251,7 +252,7 @@ async def handle_update_integration(request: web.Request) -> web.Response:
         return error_response("BAD_REQUEST", "Nothing to update.")
 
     try:
-        result = await _supervisor_call("update", rpc_args)
+        result = await request.app[SUPERVISOR_CALL_KEY]("update", rpc_args)
     except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
         logger.warning("supervisor unreachable for update: %s", exc)
         return web.json_response(
@@ -285,7 +286,7 @@ async def handle_remove_integration(request: web.Request) -> web.Response:
 
     async with request.app[SELECTION_MUTATION_LOCK]:
         try:
-            await _supervisor_call("remove", {"id": connection_id})
+            await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": connection_id})
         except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
             logger.warning("supervisor unreachable for remove: %s", exc)
             return web.json_response(
@@ -296,7 +297,7 @@ async def handle_remove_integration(request: web.Request) -> web.Response:
             if exc.code != "NOT_FOUND":
                 return error_response(exc.code, exc.message)
         try:
-            remove_integration_assignments(connection_id)
+            remove_integration_assignments(connection_id, request.app[PROFILES_KEY], request.app[SKILLS_KEY])
         except (OSError, ValueError):
             logger.exception("Failed to remove integration assignments")
             return error_response("UNAVAILABLE", "Integration removed, but assignments could not be cleaned up. Retry deletion.")
@@ -317,7 +318,7 @@ async def handle_reconnect_integration(request: web.Request) -> web.Response:
     if not isinstance(body, dict) or not isinstance(body.get("auth_blob"), dict):
         return error_response("BAD_REQUEST", "Connection credentials are required.")
     try:
-        result = await _supervisor_call("reconnect", {
+        result = await request.app[SUPERVISOR_CALL_KEY]("reconnect", {
             "id": connection_id,
             "kind": "integration",
             "auth_blob": body["auth_blob"],
@@ -335,8 +336,15 @@ async def handle_reconnect_integration(request: web.Request) -> web.Response:
     return web.json_response(result)
 
 
-def register_integrations_routes(app: web.Application) -> None:
+def register_integrations_routes(
+    app: web.Application,
+    *,
+    supervisor: SupervisorCall,
+    catalog: IntegrationCatalog,
+) -> None:
     """Register ``/api/integrations`` CRUD routes on the application."""
+    app[SUPERVISOR_CALL_KEY] = supervisor
+    app[INTEGRATION_CATALOG_KEY] = catalog
     app.router.add_route("GET", "/api/integrations", handle_list_integrations)
     app.router.add_route("GET", "/api/integrations/catalog", handle_integration_catalog)
     app.router.add_route("POST", "/api/integrations", handle_add_integration)

@@ -6,8 +6,6 @@ whatever a pack carries, so new shareable content types slot in here.
 """
 
 from packs._pack import (
-    PACK_KIND,
-    PACK_VERSION,
     ImportSummary,
     Pack,
     PackedProfile,
@@ -18,8 +16,6 @@ from packs._pack import (
 )
 
 __all__ = [
-    "PACK_KIND",
-    "PACK_VERSION",
     "ImportSummary",
     "Pack",
     "PackedProfile",

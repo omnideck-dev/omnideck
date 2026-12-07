@@ -6,12 +6,12 @@ any agent profile.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
 from providers import ProviderClient, ModelInfo, accepted_options, find_model, with_output_cap
-from providers.catalog import get_client
-from settings import load_settings
+from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]
 
@@ -24,7 +24,6 @@ class _UtilitySettings:
     model_key: str
     options_key: str | None
     think_key: str | None
-    # Output limit used when the settings leave output unset.
     output_cap: int
 
 
@@ -44,36 +43,41 @@ class UtilityCall(NamedTuple):
     model: str
     options: dict[str, Any]
     think: bool
-    # The model's listed details, or None when the provider could not list them.
     model_info: ModelInfo | None
 
 
-def configured_model(utility: UtilityModel, *, model: str | None = None) -> str | None:
-    """Return the model *utility* uses, or None when its provider or model is unset.
-
-    *model* replaces the configured model.
-    """
+def configured_model(utility: UtilityModel, settings: SettingsReader) -> str | None:
+    """Return the model *utility* uses, or None when its provider or model is unset in *settings*."""
     spec = _SETTINGS[utility]
-    settings = load_settings()
-    model = model or settings.get(spec.model_key) or ""
-    return model if model and settings.get(spec.provider_key) else None
+    current = settings.load()
+    model = current.get(spec.model_key) or ""
+    return model if model and current.get(spec.provider_key) else None
 
 
-async def prepare_utility_call(utility: UtilityModel, *, model: str | None = None) -> UtilityCall | None:
+async def prepare_utility_call(
+    utility: UtilityModel,
+    settings: SettingsReader,
+    get_client: Callable[[str], ProviderClient],
+) -> UtilityCall | None:
     """Return the request for *utility*, or None when it has no model set.
 
-    *model* replaces the configured model. Options and thinking are limited
-    to what the model accepts. Sampling values are never invented: leaving
-    them out lets the model use its own defaults.
+    Options and thinking are limited to what the model accepts. Sampling
+    values are never invented: leaving them out lets the model use its own
+    defaults.
+
+    Args:
+        utility: Which utility model to call.
+        settings: The user's settings, which name the provider, model and options.
+        get_client: Returns the client for a connected provider by name.
     """
-    model = configured_model(utility, model=model)
+    model = configured_model(utility, settings)
     if model is None:
         return None
     spec = _SETTINGS[utility]
-    settings = load_settings()
-    provider_name = settings[spec.provider_key]
-    options: dict[str, Any] = dict(settings.get(spec.options_key) or {}) if spec.options_key else {}
-    think = bool(settings.get(spec.think_key)) if spec.think_key else False
+    current = settings.load()
+    provider_name = current[spec.provider_key]
+    options: dict[str, Any] = dict(current.get(spec.options_key) or {}) if spec.options_key else {}
+    think = bool(current.get(spec.think_key)) if spec.think_key else False
 
     client = get_client(provider_name)
     model_info = await find_model(client, model)
@@ -82,5 +86,3 @@ async def prepare_utility_call(utility: UtilityModel, *, model: str | None = Non
     accepted = accepted_options(model_info, options, think=think)
     return UtilityCall(client, model, with_output_cap(accepted, model_info, spec.output_cap), think, model_info)
 
-
-__all__ = ["OUTPUT_CAPS", "UtilityCall", "UtilityModel", "configured_model", "prepare_utility_call"]

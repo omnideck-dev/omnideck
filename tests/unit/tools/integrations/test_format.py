@@ -1,72 +1,76 @@
-"""Unit tests for the shared email-tool formatters.
+"""Envelope and size formatting as rendered by the email tools.
 
-``format_envelope`` and ``format_size`` are reused across the listing,
-search, read, and attachment-download tools; these tests pin their contract
-directly (the per-tool tests cover them indirectly via rendered output).
+Every email listing line names the integration so the agent cannot copy a
+UID from one account into a call against another; Gmail ids and IMAP UIDs
+are not interchangeable.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
-from tools.integrations._format import format_envelope, format_size
+from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
+
+list_email_messages = tool_for("email.messages.list")
+download_email_attachment = tool_for("email.attachments.download")
+
+
+def _patch_call(monkeypatch: pytest.MonkeyPatch, result: Any) -> None:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
+        return result
+
+    monkeypatch.setitem(BROKER, "call", _fake)
+
+
+async def _lines(monkeypatch: pytest.MonkeyPatch, integration_id: str, header: dict) -> list[str]:
+    _patch_call(monkeypatch, {"headers": [header]})
+    out = await list_email_messages(integration_id, "INBOX")
+    return out.splitlines()[1:]
 
 
 @pytest.mark.unit
-def test_format_envelope_renders_uid_bracket_line() -> None:
-    line = format_envelope(
+@pytest.mark.asyncio
+async def test_envelope_renders_uid_bracket_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = await _lines(
+        monkeypatch, "email_acme",
         {"uid": "100", "date": "2026-04-25T09:00:00+00:00", "from_": "alice@x", "subject": "hi"},
-        "email_acme",
     )
-    assert line == "- [100] (email_acme) 2026-04-25T09:00:00+00:00  alice@x  —  hi"
+    assert lines == ["- [100] (email_acme) 2026-04-25T09:00:00+00:00  alice@x  —  hi"]
 
 
 @pytest.mark.unit
-def test_format_envelope_substitutes_placeholders_for_missing_fields() -> None:
-    """Missing from_/subject become placeholders and missing uid becomes ``?``
-    so the column layout stays uniform and the line is still parseable."""
-    assert format_envelope({}, "email_acme") == "- [?] (email_acme)   (no sender)  —  (no subject)"
+@pytest.mark.asyncio
+async def test_envelope_substitutes_placeholders_for_missing_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = await _lines(monkeypatch, "email_acme", {})
+    assert lines == ["- [?] (email_acme)   (no sender)  —  (no subject)"]
 
 
 @pytest.mark.unit
-def test_format_envelope_tags_integration_to_disambiguate_uids() -> None:
-    """The integration id is embedded in every line so the agent can't copy a
-    UID from one envelope into a tool call against a different integration.
-
-    Gmail message IDs and IMAP UIDs are not interchangeable: a Gmail hex id
-    passed to the iCloud broker returns 404, and an iCloud numeric id
-    passed to the Gmail broker returns 404. Without the tag, the model
-    conflated UIDs across integrations in observed runs.
-    """
-    gmail = format_envelope(
-        {"uid": "19eb23e6a2444dd7", "from_": "a@b.com", "subject": "x"},
-        "google_workspace",
-    )
-    icloud = format_envelope(
-        {"uid": "16976", "from_": "c@d.com", "subject": "y"},
-        "icloud_larry",
-    )
-    # The (integration) tag must sit between the UID and the date column.
-    assert "(google_workspace)" in gmail
-    assert "(icloud_larry)" in icloud
-    # A model reading the gmail line cannot see ``16976`` without also
-    # seeing ``(google_workspace)``; same for iCloud.
-    assert "19eb23e6a2444dd7" in gmail and "(google_workspace)" in gmail
-    assert "16976" in icloud and "(icloud_larry)" in icloud
+@pytest.mark.asyncio
+async def test_envelope_tags_integration_to_disambiguate_uids(monkeypatch: pytest.MonkeyPatch) -> None:
+    gmail = await _lines(monkeypatch, "google_workspace", {"uid": "19eb23e6a2444dd7", "from_": "a@b.com", "subject": "x"})
+    icloud = await _lines(monkeypatch, "icloud_larry", {"uid": "16976", "from_": "c@d.com", "subject": "y"})
+    assert gmail[0].startswith("- [19eb23e6a2444dd7] (google_workspace) ")
+    assert icloud[0].startswith("- [16976] (icloud_larry) ")
 
 
 @pytest.mark.unit
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("size", "expected"),
     [
         (0, "0B"),
         (1023, "1023B"),
-        (1024, "1.0KB"),  # exact KB boundary crosses out of the byte branch
+        (1024, "1.0KB"),
         (245_120, "239.4KB"),
-        (1024 * 1024 - 1, "1024.0KB"),  # last value before the MB boundary
+        (1024 * 1024 - 1, "1024.0KB"),
         (1024 * 1024, "1.0MB"),
         (1_258_291, "1.2MB"),
     ],
 )
-def test_format_size_picks_unit_by_threshold(size: int, expected: str) -> None:
-    assert format_size(size) == expected
+async def test_size_picks_unit_by_threshold(monkeypatch: pytest.MonkeyPatch, size: int, expected: str) -> None:
+    _patch_call(monkeypatch, {"path": "/tmp/a.bin", "filename": "a.bin", "size": size})
+    out = await download_email_attachment("email_acme", "INBOX", "1", "att-1")
+    assert out == f"Saved 'a.bin' to /tmp/a.bin ({expected})."

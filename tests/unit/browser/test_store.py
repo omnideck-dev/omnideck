@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from browser.profile_store import BrowserProfileStore, summarize_browser_sites
+from browser import BrowserProfileStore, summarize_browser_sites
 
 
 def state(value: str = "alpha") -> dict:

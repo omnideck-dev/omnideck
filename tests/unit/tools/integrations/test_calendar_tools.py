@@ -1,6 +1,6 @@
-"""Unit tests for the calendar tool modules under ``tools.integrations``.
+"""Unit tests for the calendar agent tools.
 
-Same pattern as the email-tool tests: stub ``broker_client.call`` to
+Same pattern as the email-tool tests: stub the integration invoke call to
 return canned shapes (or raise) and assert on the resulting plain-text
 string. No real CalDAV, no supervisor.
 """
@@ -11,26 +11,29 @@ from typing import Any
 
 import pytest
 
-from brokering import broker_client
-from tools.integrations.create_event import create_event
-from tools.integrations.delete_event import delete_event
-from tools.integrations.delete_event_series import delete_event_series
-from tools.integrations.list_calendars import list_calendars
-from tools.integrations.list_events import list_events
-from tools.integrations.search_events import search_events
-from tools.integrations.update_event import update_event
-from tools.integrations.update_event_series import update_event_series
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+
+from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
+
+create_event = tool_for("calendar.events.create")
+delete_event = tool_for("calendar.events.delete")
+delete_event_series = tool_for("calendar.series.delete")
+list_calendars = tool_for("calendar.calendars.list")
+list_events = tool_for("calendar.events.list")
+search_events = tool_for("calendar.events.search")
+update_event = tool_for("calendar.events.update")
+update_event_series = tool_for("calendar.series.update")
 
 
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
-    """Replace ``broker_client.call`` with an async stub."""
+    """Install an async stub for the integration invoke call."""
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result
 
-    monkeypatch.setattr(broker_client, "call", _fake)
+    monkeypatch.setitem(BROKER, "call", _fake)
 
 
 # ── list_calendars ───────────────────────────────────────────────────────────
@@ -86,7 +89,7 @@ async def test_list_calendars_substitutes_placeholder_for_missing_name(monkeypat
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_calendars_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await list_calendars("icloud_unknown")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -94,7 +97,7 @@ async def test_list_calendars_reports_not_connected(monkeypatch: pytest.MonkeyPa
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_calendars_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await list_calendars("icloud_personal")
     assert out == "Failed to list calendars for 'icloud_personal': upstream boom"
 
@@ -184,11 +187,11 @@ async def test_list_events_uses_default_date_range(monkeypatch: pytest.MonkeyPat
     """
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"events": []}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
     await list_events("icloud_personal", "https://x/")
     assert captured["args"]["days_forward"] == 30
     assert captured["args"]["days_back"] == 0
@@ -198,7 +201,7 @@ async def test_list_events_uses_default_date_range(monkeypatch: pytest.MonkeyPat
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_events_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await list_events("icloud_unknown", "https://x/")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -206,7 +209,7 @@ async def test_list_events_reports_not_connected(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_events_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await list_events("icloud_personal", "https://x/")
     assert out == "Failed to list events for 'icloud_personal': upstream boom"
 
@@ -254,13 +257,11 @@ async def test_search_events_passes_default_range(monkeypatch: pytest.MonkeyPatc
         integration_id: str,
         verb: str,
         args: dict,
-        *,
-        app_sock_path: str,
     ) -> Any:
         captured.update({"integration_id": integration_id, "verb": verb, "args": args})
         return {"events": []}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
     out = await search_events("icloud_personal", "calendar-ref", "planning")
 
     assert captured == {
@@ -281,7 +282,7 @@ async def test_search_events_passes_default_range(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.asyncio
 async def test_search_events_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Upstream search failures become a concise agent-facing message."""
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await search_events("icloud_personal", "calendar-ref", "dentist")
     assert out == "Failed to search events for 'icloud_personal': upstream boom"
 
@@ -315,12 +316,12 @@ async def test_create_event_passes_optional_fields(monkeypatch: pytest.MonkeyPat
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-x", "summary": "s", "start": "", "end": "", "location": ""}}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await create_event(
         "gw_work", "primary", "Lunch",
@@ -375,12 +376,12 @@ async def test_create_event_omits_empty_optional_fields(monkeypatch: pytest.Monk
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-x", "summary": "s", "start": "", "end": "", "location": ""}}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await create_event(
         "gw_work", "primary", "Quick sync",
@@ -394,7 +395,7 @@ async def test_create_event_omits_empty_optional_fields(monkeypatch: pytest.Monk
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_create_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("gw_work"))
     out = await create_event(
         "gw_work", "primary", "Meeting",
         "2026-05-10T09:00:00Z", "2026-05-10T10:00:00Z",
@@ -405,7 +406,7 @@ async def test_create_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_create_event_write_denied(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("gw_work"))
     out = await create_event(
         "gw_work", "primary", "Meeting",
         "2026-05-10T09:00:00Z", "2026-05-10T10:00:00Z",
@@ -416,7 +417,7 @@ async def test_create_event_write_denied(monkeypatch: pytest.MonkeyPatch) -> Non
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_create_event_upstream_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("quota exceeded"))
+    _patch_call(monkeypatch, exc=IntegrationError("quota exceeded"))
     out = await create_event(
         "gw_work", "primary", "Meeting",
         "2026-05-10T09:00:00Z", "2026-05-10T10:00:00Z",
@@ -452,12 +453,12 @@ async def test_update_event_passes_only_provided_fields(monkeypatch: pytest.Monk
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x", "start": "", "end": "", "location": ""}}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await update_event("gw_work", "event-1", location="Room 42")
     assert captured["event_ref"] == "event-1"
@@ -479,7 +480,7 @@ async def test_update_event_no_fields_returns_message(monkeypatch: pytest.Monkey
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_update_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("gw_work"))
     out = await update_event("gw_work", "event-1", summary="Changed")
     assert "not connected" in out
 
@@ -487,7 +488,7 @@ async def test_update_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_update_event_write_denied(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("gw_work"))
     out = await update_event("gw_work", "event-1", summary="Changed")
     assert "disabled" in out.lower()
 
@@ -498,12 +499,12 @@ async def test_update_event_attendees(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x", "start": "", "end": "", "location": ""}}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await update_event("gw_work", "event-1", attendees=["alice@example.com"])
     assert captured["attendees"] == ["alice@example.com"]
@@ -515,12 +516,12 @@ async def test_update_event_can_clear_optional_text(monkeypatch: pytest.MonkeyPa
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured.update(args)
         return {"event": {"event_ref": "event-1", "summary": "x"}}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await update_event("gw_work", "event-1", description="", location="")
 
@@ -543,7 +544,7 @@ async def test_delete_event_confirms(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_delete_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("gw_work"))
     out = await delete_event("gw_work", "event-1")
     assert "not connected" in out
 
@@ -551,7 +552,7 @@ async def test_delete_event_not_connected(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_delete_event_write_denied(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("gw_work"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("gw_work"))
     out = await delete_event("gw_work", "event-1")
     assert "disabled" in out.lower()
 
@@ -559,7 +560,7 @@ async def test_delete_event_write_denied(monkeypatch: pytest.MonkeyPatch) -> Non
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_delete_event_upstream_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("not found"))
+    _patch_call(monkeypatch, exc=IntegrationError("not found"))
     out = await delete_event("gw_work", "event-1")
     assert "Failed" in out
 
@@ -573,13 +574,13 @@ async def test_update_event_series_passes_series_ref(monkeypatch: pytest.MonkeyP
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["verb"] = verb
         captured["args"] = args
         return {"event": {"summary": "Weekly sync"}, "series_ref": "series-1"}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     out = await update_event_series(
         "gw_work", "series-1", summary="Weekly sync", location="Room 4",
@@ -605,13 +606,13 @@ async def test_delete_event_series_passes_series_ref(monkeypatch: pytest.MonkeyP
     captured: dict[str, Any] = {}
 
     async def _capture(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["verb"] = verb
         captured["args"] = args
         return {"deleted": True}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     out = await delete_event_series("gw_work", "series-1")
 

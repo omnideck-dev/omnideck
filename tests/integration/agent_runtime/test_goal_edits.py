@@ -1,6 +1,6 @@
 """A user's goal edit reaches the model at the start of the next run."""
 
-from agent_core.context import APP_TEXT_PREFIX
+from events import APP_TEXT_PREFIX
 from agent_runtime import AgentRunRequest
 
 from ._support import reply

@@ -10,7 +10,7 @@ from tests.e2e._protocol import say, send_file, write_file
 from tests.e2e._runtime import api, delete_conversation, resume, run_turn, update_conversation
 from tests.e2e.pages import ChatView, PreviewTabGroup, RecentConversations
 
-VC_HOME = "/home/computron"
+VC_HOME = "/home/omnideck"
 
 
 def _create_conversation_with_files(conv_id, files, *, title=None, preview_state=None):

@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 _APPLIED_FILE = ".migrations.json"
 
 
-def _load_applied(state_dir: Path) -> set[str]:
+def load_applied(state_dir: Path) -> set[str]:
     path = state_dir / _APPLIED_FILE
     if not path.exists():
         return set()
@@ -25,7 +25,7 @@ def _load_applied(state_dir: Path) -> set[str]:
     return set(value)
 
 
-def _save_applied(state_dir: Path, applied: set[str]) -> None:
+def save_applied(state_dir: Path, applied: set[str]) -> None:
     path = state_dir / _APPLIED_FILE
     # mkstemp creates an owner-only file before any data is written. Atomic
     # replacement avoids truncating the ledger if startup is interrupted.
@@ -45,12 +45,7 @@ def run_migration_plan(
     migrations: Sequence[tuple[str, Callable[[Path], None]]],
 ) -> None:
     """Run all pending migrations against the state directory."""
-    state_dir = Path(state_dir)
-    if not state_dir.is_dir():
-        logger.debug("State directory %s does not exist, skipping migrations", state_dir)
-        return
-
-    applied = _load_applied(state_dir)
+    applied = load_applied(state_dir)
     pending = [(name, fn) for name, fn in migrations if name not in applied]
 
     if not pending:
@@ -62,5 +57,5 @@ def run_migration_plan(
         logger.info("Running migration: %s", name)
         fn(state_dir)
         applied.add(name)
-        _save_applied(state_dir, applied)
+        save_applied(state_dir, applied)
         logger.info("Migration complete: %s", name)

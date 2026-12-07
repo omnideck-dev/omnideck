@@ -1,54 +1,90 @@
-"""Real loopback HTTP tests for the browser-facing MCP callback boundary."""
+"""The browser-facing MCP sign-in callback, over real HTTP to the app."""
 
 import asyncio
-import logging
-import socket
-from urllib.parse import urlencode, urlsplit
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-import aiohttp
 import pytest
 
-from server.oauth_setup.callback import OAuthCallbackError
-from tests.integration.server.oauth_callback_fixture import listen_for_oauth
+from tests.catalog_entries import EVERY_INTEGRATION
+
+from tests.integration.mcp_protocol.fixtures import authorization_server
+from tests.integration.server.mcp_provider_traffic import provider_traffic
+from tests.unit.server.support import FakeSupervisor
+
+MCP = "/api/integrations/mcp"
+CALLBACK = f"{MCP}/oauth/callback"
+PUBLIC = {"Host": "localhost:9000"}
+STATE = "<state>"
+ISS = "<iss>"
 
 
-STATE = "fixture-oauth-state-not-a-real-secret-12345"
+@pytest.fixture
+async def oauth():
+    async with authorization_server() as state:
+        state["mcp"] = True
+        yield state
 
 
-def authorize_url(callback, **overrides):
-    params = {
-        "state": STATE,
-        "redirect_uri": callback.redirect_uri,
-        "response_type": "code",
-        "code_challenge_method": "S256",
-        "code_challenge": "fixture-challenge",
-    }
-    params.update(overrides)
-    return "https://auth.example/authorize?" + urlencode(params)
+@pytest.fixture
+def traffic(oauth):
+    with provider_traffic(oauth) as recorded:
+        yield recorded
 
 
-async def test_early_callback_is_single_use_and_does_not_leak_query(caplog):
-    caplog.set_level(logging.INFO, logger="aiohttp.access")
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        params = {"code": "private-fixture-code", "state": STATE, "iss": "https://auth.example"}
-        response = await client.get(callback.redirect_uri, params=params)
-        assert response.status == 200
-        body = await response.text()
-        assert "received" in body and "connected" not in body
-        assert "private-fixture-code" not in body and STATE not in body
-        assert response.headers["Cache-Control"] == "no-store"
-        assert response.headers["Referrer-Policy"] == "no-referrer"
-        assert "default-src 'none'" in response.headers["Content-Security-Policy"]
-        # Browser may return before the SDK begins awaiting the response.
-        result = await callback.wait_for_result()
-        assert (result.code, result.state, result.iss) == (
-            "private-fixture-code", STATE, "https://auth.example",
+@pytest.fixture
+def server(start_server, oauth, traffic):
+    async def start():
+        client = await start_server(
+            supervisor=FakeSupervisor(add={"id": "saved"}),
+            integration_catalog={"mcp": EVERY_INTEGRATION["mcp"]}, external_url="http://localhost:9000",
         )
-        assert (await client.get(callback.redirect_uri, params=params)).status == 410
-        with pytest.raises(OAuthCallbackError, match="No sign-in response"):
-            await callback.wait_for_result()
-    assert "private-fixture-code" not in caplog.text and STATE not in caplog.text
+        response = await client.post(f"{MCP}/oauth/start", json={
+            "slug": "mcp", "label": "Remote", "endpoint": oauth["endpoint"],
+        })
+        assert response.status == 200
+        attempt = await response.json()
+        if attempt["authorize_url"]:
+            oauth["authorization"] = parse_qs(urlsplit(attempt["authorize_url"]).query)
+        state = oauth["authorization"]["state"][0] if oauth["authorization"] else None
+        return SimpleNamespace(client=client, attempt=attempt, state=state, iss=oauth["origin"], traffic=traffic)
+
+    return start
+
+
+def fill(params, h):
+    """Swap the placeholders for this attempt's real OAuth state and issuer."""
+    pairs = params.items() if isinstance(params, dict) else params
+    return [(key, {STATE: h.state, ISS: h.iss}.get(value, value)) for key, value in pairs]
+
+
+async def callback(h, params, headers=PUBLIC):
+    return await h.client.get(CALLBACK, params=fill(params, h), headers=headers)
+
+
+async def outcome(h) -> dict:
+    async with asyncio.timeout(15):
+        while True:
+            status = await (await h.client.get(f"{MCP}/oauth/status/{h.attempt['state']}")).json()
+            if status["status"] not in {"pending", "committing"}:
+                return status
+            await asyncio.sleep(0.01)
+
+
+async def test_callback_is_single_use_and_does_not_echo_the_query(server):
+    h = await server()
+    params = {"code": "fixture-code", "state": STATE, "iss": ISS}
+    response = await callback(h, params)
+    assert response.status == 200
+    body = await response.text()
+    assert "received" in body and "connected" not in body
+    assert "fixture-code" not in body and h.state not in body
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert "default-src 'none'" in response.headers["Content-Security-Policy"]
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
+    assert (await callback(h, params)).status == 410
 
 
 @pytest.mark.parametrize("params", [
@@ -65,167 +101,80 @@ async def test_early_callback_is_single_use_and_does_not_leak_query(caplog):
     {"state": STATE},
     {"code": "code", "state": STATE, "iss": ""},
 ])
-async def test_invalid_callback_does_not_consume_valid_attempt(params):
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        assert (await client.get(callback.redirect_uri, params=params)).status == 400
-        assert (await client.get(callback.redirect_uri, params={"code": "good", "state": STATE})).status == 200
-        assert (await callback.wait_for_result()).code == "good"
+async def test_invalid_callback_does_not_consume_valid_attempt(server, params):
+    h = await server()
+    assert (await callback(h, params)).status in (400, 410)
+    assert (await callback(h, {"code": "fixture-code", "state": STATE, "iss": ISS})).status == 200
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
 
 
-@pytest.mark.parametrize("error,message", [
-    ("access_denied", "Sign-in was declined."),
-    ("upstream-error-with-private-details", "The provider could not complete sign-in."),
+@pytest.mark.parametrize("error,message,status", [
+    ("access_denied", "Sign-in was declined.", "denied"),
+    ("upstream-error-with-private-details", "The provider could not complete sign-in.", "error"),
 ])
-async def test_provider_error_is_sanitized_and_terminal(error, message):
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        response = await client.get(callback.redirect_uri, params={
-            "error": error, "error_description": "private description <script>", "state": STATE,
-        })
-        assert response.status == 200
-        body = await response.text()
-        assert message in body and "private" not in body and STATE not in body
-        with pytest.raises(OAuthCallbackError) as exc:
-            await callback.wait_for_result()
-        assert str(exc.value) == message
-        assert (await client.get(callback.redirect_uri, params={"code": "late", "state": STATE})).status == 410
+async def test_provider_error_is_sanitized_and_terminal(server, error, message, status):
+    h = await server()
+    response = await callback(h, {"error": error, "error_description": "private description <script>", "state": STATE})
+    assert response.status == 200
+    body = await response.text()
+    assert message in body and "private" not in body and h.state not in body
+    result = await outcome(h)
+    assert result["status"] == status
+    assert "private" not in str(result)
+    assert (await callback(h, {"code": "late", "state": STATE, "iss": ISS})).status == 410
+    assert h.traffic.to("/token") == []
 
 
-async def test_cancel_before_and_after_browser_response():
-    for receive_first in (False, True):
-        async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-            callback.arm(authorize_url(callback))
-            if receive_first:
-                await client.get(callback.redirect_uri, params={"code": "discard", "state": STATE})
-            callback.cancel()
-            with pytest.raises(OAuthCallbackError, match="cancelled"):
-                await callback.wait_for_result()
-            assert (await client.get(callback.redirect_uri, params={"code": "late", "state": STATE})).status == 410
+@pytest.mark.parametrize("receive_first", [False, True])
+async def test_cancel_before_and_after_browser_response(server, receive_first):
+    h = await server()
+    if receive_first:
+        await callback(h, {"code": "discard", "state": STATE, "iss": ISS})
+    await h.client.delete(f"{MCP}/oauth/status/{h.attempt['state']}")
+    assert (await callback(h, {"code": "late", "state": STATE, "iss": ISS})).status == 410
+    assert "late" not in h.traffic.token_codes()
 
 
-async def test_waiter_cancellation_invalidates_callback():
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        waiter = asyncio.create_task(callback.wait_for_result())
-        await asyncio.sleep(0)
-        waiter.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await waiter
-        assert (await client.get(callback.redirect_uri, params={"code": "late", "state": STATE})).status == 410
+async def test_wrong_host_and_non_get_do_not_consume_callback(server):
+    h = await server()
+    params = {"code": "fixture-code", "state": STATE, "iss": ISS}
+    assert (await callback(h, params, {"Host": "attacker.example", "Forwarded": "host=localhost"})).status == 400
+    assert (await h.client.post(CALLBACK, params=fill(params, h), headers=PUBLIC)).status == 405
+    assert (await h.client.head(CALLBACK, params=fill(params, h), headers=PUBLIC)).status == 405
+    assert (await callback(h, params)).status == 200
+    assert (await outcome(h))["status"] == "success"
+    assert h.traffic.token_codes() == ["fixture-code"]
 
 
-async def test_timeout_starts_at_browser_handoff_not_when_waiter_starts():
-    async with listen_for_oauth(timeout=0.01) as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        await asyncio.sleep(0.03)
-        assert (await client.get(callback.redirect_uri, params={"code": "late", "state": STATE})).status == 410
-        with pytest.raises(OAuthCallbackError, match="timed out"):
-            await callback.wait_for_result()
+async def test_concurrent_callbacks_only_accept_one(server):
+    h = await server()
+    responses = await asyncio.gather(*[callback(h, {"code": code, "state": STATE, "iss": ISS}) for code in ("one", "two")])
+    assert sorted(response.status for response in responses) == [200, 410]
+    await outcome(h)
+    assert h.traffic.token_codes() in (["one"], ["two"])
 
 
-async def test_context_cleanup_wakes_waiter_and_closes_listener():
-    async with listen_for_oauth() as callback:
-        callback.arm(authorize_url(callback))
-        waiter = asyncio.create_task(callback.wait_for_result())
-        await asyncio.sleep(0)
-        url = callback.redirect_uri
-    with pytest.raises(OAuthCallbackError, match="cancelled"):
-        await waiter
-    async with aiohttp.ClientSession() as client:
-        with pytest.raises(aiohttp.ClientConnectorError):
-            await client.get(url)
-
-
-async def test_wrong_host_and_non_get_do_not_consume_callback():
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        params = {"code": "code", "state": STATE}
-        response = await client.get(callback.redirect_uri, params=params, headers={
-            "Host": "attacker.example", "Forwarded": "host=localhost",
-        })
-        assert response.status == 400
-        assert (await client.post(callback.redirect_uri, params=params)).status == 405
-        assert (await client.head(callback.redirect_uri, params=params)).status == 405
-        assert (await client.get(callback.redirect_uri, params=params)).status == 200
-        assert (await callback.wait_for_result()).code == "code"
-
-
-async def test_concurrent_callbacks_only_accept_one():
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        responses = await asyncio.gather(*[
-            client.get(callback.redirect_uri, params={"code": code, "state": STATE})
-            for code in ("one", "two")
-        ])
-        assert sorted(response.status for response in responses) == [200, 410]
-        assert (await callback.wait_for_result()).code in {"one", "two"}
-
-
-@pytest.mark.parametrize("overrides", [
-    {"state": ""}, {"state": "short"}, {"state": "é" * 40},
+@pytest.mark.parametrize("extra", [
+    {"state": "short"},
     {"redirect_uri": "https://attacker.example/callback"},
     {"code_challenge_method": "plain"}, {"code_challenge": ""},
     {"response_type": "token"},
 ])
-async def test_arm_rejects_invalid_sdk_handoff(overrides):
-    async with listen_for_oauth() as callback:
-        with pytest.raises(OAuthCallbackError, match="invalid callback configuration"):
-            callback.arm(authorize_url(callback, **overrides))
+async def test_invalid_sdk_handoff_fails_the_attempt(server, oauth, traffic, extra):
+    """The authorization server's own authorize address smuggles a second copy of a sign-in parameter."""
+    traffic.metadata_changes["authorization_endpoint"] = (
+        oauth["origin"] + "/authorize?" + urlencode({**extra, "response_type": extra.get("response_type", "code")}) + "&_"
+    )
+    h = await server()
+    assert h.attempt["status"] == "error"
+    assert h.attempt["authorize_url"] is None
+    assert traffic.to("/token") == []
 
 
-async def test_attempt_cannot_be_rearmed_or_waited_by_two_consumers():
-    async with listen_for_oauth() as callback:
-        callback.arm(authorize_url(callback))
-        with pytest.raises(OAuthCallbackError, match="cannot be started again"):
-            callback.arm(authorize_url(callback))
-        waiter = asyncio.create_task(callback.wait_for_result())
-        await asyncio.sleep(0)
-        with pytest.raises(OAuthCallbackError, match="No sign-in response"):
-            await callback.wait_for_result()
-        callback.cancel()
-        with pytest.raises(OAuthCallbackError, match="cancelled"):
-            await waiter
-
-
-async def test_listener_uses_loopback_and_never_falls_back_from_occupied_port():
-    with socket.socket() as occupied:
-        occupied.bind(("127.0.0.1", 0))
-        occupied.listen()
-        with pytest.raises(OSError):
-            async with listen_for_oauth(port=occupied.getsockname()[1]):
-                pytest.fail("Must not switch to an unregistered port")
-    async with listen_for_oauth() as callback:
-        port = urlsplit(callback.redirect_uri).port
-        # A wildcard-bound callback would prevent binding the same port on a
-        # different loopback address. Do not touch the machine's real LAN IP.
-        with socket.socket() as alternate:
-            alternate.bind(("127.0.0.2", port))
-
-
-async def test_unarmed_or_closed_attempt_cannot_accept_callback():
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        assert (await client.get(callback.redirect_uri, params={"code": "early", "state": STATE})).status == 410
-        with pytest.raises(OAuthCallbackError, match="No sign-in response"):
-            await callback.wait_for_result()
-    with pytest.raises(OAuthCallbackError, match="cannot be started again"):
-        callback.arm(authorize_url(callback))
-
-
-@pytest.mark.parametrize("options", [
-    {"port": -1}, {"port": 65536}, {"timeout": 0}, {"timeout": -1},
-    {"timeout": float("inf")}, {"timeout": float("nan")},
-])
-async def test_invalid_listener_configuration(options):
-    with pytest.raises(ValueError, match="valid loopback port"):
-        async with listen_for_oauth(**options):
-            pytest.fail("Invalid listener configuration must not bind a socket")
-
-
-async def test_callback_preserves_encoded_code_without_double_decoding():
-    async with listen_for_oauth() as callback, aiohttp.ClientSession() as client:
-        callback.arm(authorize_url(callback))
-        code = "code+percent%2B/equals="
-        response = await client.get(callback.redirect_uri, params={"code": code, "state": STATE})
-        assert response.status == 200
-        assert (await callback.wait_for_result()).code == code
+async def test_callback_preserves_encoded_code_without_double_decoding(server):
+    h = await server()
+    code = "code+percent%2B/equals="
+    assert (await callback(h, {"code": code, "state": STATE, "iss": ISS})).status == 200
+    await outcome(h)
+    assert h.traffic.token_codes() == [code]

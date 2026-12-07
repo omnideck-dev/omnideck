@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from migrations._013_goals_to_routines import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("013_goals_to_routines", state_dir)
+
 
 pytestmark = pytest.mark.unit
 

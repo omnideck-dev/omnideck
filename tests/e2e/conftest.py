@@ -5,11 +5,15 @@ helpers live in `tests/e2e/_helpers.py`; the wizard auto-setup lives in
 `tests/e2e/_setup.py` and is registered via the pytest_plugins hook below.
 """
 
+import asyncio
 import os
+import threading
+from concurrent.futures import Future
 
 import pytest
 
 from tests.e2e._api import ApiClient
+from tests.integration.mcp_protocol.fixtures import authorization_server
 
 BASE_URL = os.environ.get("OMNIDECK_URL", "http://localhost:8080")
 
@@ -48,3 +52,33 @@ def _fast_action_timeout(request: pytest.FixtureRequest) -> None:
 def api_client() -> ApiClient:
     """Return an HTTP-only client for the running E2E application."""
     return ApiClient(BASE_URL)
+
+
+@pytest.fixture
+def remote_service():
+    ready = Future()
+
+    def worker():
+        async def run():
+            async with authorization_server() as state:
+                state["mcp"] = True
+                stopped = asyncio.Event()
+                ready.set_result((state, asyncio.get_running_loop(), stopped))
+                await stopped.wait()
+        try:
+            asyncio.run(run())
+        except BaseException as exc:
+            if not ready.done():
+                ready.set_exception(exc)
+            else:
+                raise
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    state, loop, stopped = ready.result(timeout=10)
+    try:
+        yield state
+    finally:
+        loop.call_soon_threadsafe(stopped.set)
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "MCP fixture failed to stop"

@@ -29,8 +29,6 @@ _COMMON_CONTROLS = [
     "compaction_threshold",
 ]
 
-# "context_window" means the user may choose how much context to allocate.
-# Only a locally run Ollama model allows that; hosted models have a fixed size.
 _FORMAT_CONTROLS: dict[RequestFormat, list[str]] = {
     "ollama": [*_COMMON_CONTROLS, "top_k", "repeat_penalty", "context_window"],
     "openai_responses": _COMMON_CONTROLS,
@@ -56,7 +54,6 @@ _PARAMETER_CONTROLS = {
 _LOCAL_CONTROLS = {"context_window", "max_iterations", "compaction_threshold"}
 _SAMPLING_CONTROLS = ("temperature", "top_p", "top_k")
 
-# Option keys a request carries, and the control each one belongs to.
 OPTION_CONTROLS = {
     "temperature": "temperature",
     "top_k": "top_k",
@@ -70,8 +67,6 @@ OPTION_CONTROLS = {
     "thinking_budget": "thinking_budget",
 }
 
-# Responses requests that carry a reasoning block cannot also carry sampling
-# overrides. Anthropic rejects temperature and top_k on any request that thinks.
 _THINKING_EXCLUDED_CONTROLS: dict[RequestFormat, tuple[str, ...]] = {
     "openai_responses": ("temperature", "top_p"),
     "anthropic_messages": ("temperature", "top_k"),
@@ -138,8 +133,6 @@ def inference_controls(
             for parameter in supported_parameters
             if (control := _PARAMETER_CONTROLS.get(parameter)) is not None
         }
-        # Thinking support is normalized separately because several model
-        # APIs expose it as a capability instead of a request parameter.
         if supports_thinking:
             discovered_controls.update(
                 control for control in controls
@@ -446,21 +439,3 @@ def _exclusive_controls(model_id: str, controls: list[str]) -> list[list[str]]:
         and all(isinstance(control, str) for control in group)
         and sum(control in controls for control in group) > 1
     ]
-
-
-__all__ = [
-    "OPTION_CONTROLS",
-    "accepted_options",
-    "build_model_info",
-    "fallback_metadata",
-    "discovered_metadata",
-    "inference_controls",
-    "metadata_value",
-    "model_slug",
-    "request_control_supported",
-    "request_sampling",
-    "reasoning_efforts",
-    "thinking_configuration",
-    "thinking_default",
-    "with_output_cap",
-]

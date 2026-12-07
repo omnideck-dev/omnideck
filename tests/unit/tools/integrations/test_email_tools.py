@@ -1,8 +1,8 @@
-"""Unit tests for the four email-tool modules under ``tools.integrations``.
+"""Unit tests for the email agent tools.
 
-Each tool wraps exactly one ``broker_client.call`` and shapes the returned
+Each tool wraps exactly one integration invoke call and shapes the returned
 dict into a plain-text string for the agent. These tests stub
-``broker_client.call`` to return canned shapes (or raise) and assert on the
+the integration invoke call to return canned shapes (or raise) and assert on the
 resulting string — no IMAP, no supervisor, no UDS, no real ``load_config``
 side effects beyond reading the project ``config.yaml``.
 """
@@ -15,30 +15,31 @@ from typing import Any
 
 import pytest
 
-from brokering import broker_client
-from tools.integrations.download_email_attachment import download_email_attachment
-from tools.integrations.list_email_folders import list_email_folders
-from tools.integrations.list_email_messages import list_email_messages
-from tools.integrations.move_email import move_email
-from tools.integrations.read_email_message import read_email_message
-from tools.integrations.search_email import search_email
-from tools.integrations.send_email import send_email
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+
+from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
+
+download_email_attachment = tool_for("email.attachments.download")
+list_email_folders = tool_for("email.mailboxes.list")
+list_email_messages = tool_for("email.messages.list")
+move_email = tool_for("email.messages.move")
+read_email_message = tool_for("email.messages.get")
+search_email = tool_for("email.messages.search")
+send_email = tool_for("email.messages.send")
 
 
 def _patch_call(monkeypatch: pytest.MonkeyPatch, *, result: Any = None, exc: Exception | None = None) -> None:
-    """Replace ``broker_client.call`` with an async stub.
+    """Install an async stub for the integration invoke call.
 
-    Either returns ``result`` or raises ``exc`` once awaited. The stub
-    ignores the ``app_sock_path`` kwarg — the tools pass it through but
-    we don't care which value real ``load_config`` produced.
+    Either returns ``result`` or raises ``exc`` once awaited.
     """
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         if exc is not None:
             raise exc
         return result
 
-    monkeypatch.setattr(broker_client, "call", _fake)
+    monkeypatch.setitem(BROKER, "call", _fake)
 
 
 # ── list_email_folders ────────────────────────────────────────────────────────
@@ -83,7 +84,7 @@ async def test_list_email_folders_reports_not_connected(monkeypatch: pytest.Monk
     id" signal — surface it as a friendly message naming the id, not the
     raw exception.
     """
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("unknown id"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("unknown id"))
     out = await list_email_folders("icloud_unknown")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -94,7 +95,7 @@ async def test_list_email_folders_reports_generic_error(monkeypatch: pytest.Monk
     """Any other broker-side failure becomes a one-liner with the message
     appended — the agent surfaces it verbatim.
     """
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await list_email_folders("icloud_personal")
     assert out == "Failed to list folders for 'icloud_personal': upstream boom"
 
@@ -151,7 +152,7 @@ async def test_list_email_messages_returns_empty_notice(monkeypatch: pytest.Monk
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_email_messages_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await list_email_messages("icloud_unknown", "INBOX")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -159,7 +160,7 @@ async def test_list_email_messages_reports_not_connected(monkeypatch: pytest.Mon
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_list_email_messages_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await list_email_messages("icloud_personal", "INBOX")
     assert out == "Failed to list messages in 'INBOX': upstream boom"
 
@@ -223,7 +224,7 @@ async def test_read_email_message_handles_empty_body(monkeypatch: pytest.MonkeyP
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_read_email_message_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await read_email_message("icloud_unknown", "INBOX", "1")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -234,7 +235,7 @@ async def test_read_email_message_reports_generic_error(monkeypatch: pytest.Monk
     """Generic errors include both the UID and the folder so the user can
     diagnose without guessing which message we tried to fetch.
     """
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await read_email_message("icloud_personal", "INBOX", "42")
     assert out == "Failed to read message 42 in 'INBOX': upstream boom"
 
@@ -280,11 +281,11 @@ async def test_search_email_uses_inbox_by_default(monkeypatch: pytest.MonkeyPatc
     (rather than the broker silently using its own default)."""
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"headers": []}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
     await search_email("icloud_personal", "anything")
     assert captured["args"]["folder"] == "INBOX"
 
@@ -292,7 +293,7 @@ async def test_search_email_uses_inbox_by_default(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_search_email_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await search_email("icloud_unknown", "anything")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -300,7 +301,7 @@ async def test_search_email_reports_not_connected(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_search_email_reports_generic_error_naming_folder(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream boom"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream boom"))
     out = await search_email("icloud_personal", "anything", folder="Archive")
     assert out == "Failed to search 'Archive': upstream boom"
 
@@ -334,11 +335,11 @@ async def test_send_email_accepts_string_to_as_single_recipient(monkeypatch: pyt
     """
     captured: dict[str, Any] = {}
 
-    async def _fake(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _fake(integration_id: str, verb: str, args: dict) -> Any:
         captured.update(args)
         return {"sent": True, "message_id": "<x@y>"}
 
-    monkeypatch.setattr(broker_client, "call", _fake)
+    monkeypatch.setitem(BROKER, "call", _fake)
     out = await send_email(
         "icloud_personal", to="a@b.com", subject="hi", body="hello",
     )
@@ -374,7 +375,7 @@ async def test_send_email_falls_back_when_message_id_missing(monkeypatch: pytest
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_send_email_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await send_email(
         "icloud_unknown", to=["a@b.com"], subject="s", body="b",
     )
@@ -389,7 +390,7 @@ async def test_send_email_reports_permission_denied(monkeypatch: pytest.MonkeyPa
     generic upstream failure so the caller knows the fix is to grant write
     permissions, not to retry.
     """
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("denied"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("denied"))
     out = await send_email(
         "icloud_personal", to=["a@b.com"], subject="s", body="b",
     )
@@ -399,7 +400,7 @@ async def test_send_email_reports_permission_denied(monkeypatch: pytest.MonkeyPa
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_send_email_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("smtp down"))
+    _patch_call(monkeypatch, exc=IntegrationError("smtp down"))
     out = await send_email(
         "icloud_personal", to=["a@b.com"], subject="s", body="b",
     )
@@ -421,11 +422,11 @@ async def test_send_email_reads_attachment_paths_and_encodes_to_broker(
 
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["args"] = args
         return {"sent": True, "message_id": "<abc@me.com>"}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
 
     await send_email(
         "icloud_personal",
@@ -460,7 +461,7 @@ async def test_send_email_reports_missing_attachment_path(
         called = True
         return {}
 
-    monkeypatch.setattr(broker_client, "call", _called)
+    monkeypatch.setitem(BROKER, "call", _called)
 
     missing = tmp_path / "does_not_exist.pdf"
     out = await send_email(
@@ -506,7 +507,7 @@ async def test_move_email_short_circuits_empty_list(monkeypatch: pytest.MonkeyPa
         called = True
         return {"moved": True}
 
-    monkeypatch.setattr(broker_client, "call", _track)
+    monkeypatch.setitem(BROKER, "call", _track)
     out = await move_email("icloud_personal", "INBOX", [], "Archive")
     assert "No UIDs supplied" in out
     assert called is False
@@ -517,12 +518,12 @@ async def test_move_email_short_circuits_empty_list(monkeypatch: pytest.MonkeyPa
 async def test_move_email_passes_args_through(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
-    async def _capture(integration_id: str, verb: str, args: dict, *, app_sock_path: str) -> Any:
+    async def _capture(integration_id: str, verb: str, args: dict) -> Any:
         captured["verb"] = verb
         captured["args"] = args
         return {"moved": True}
 
-    monkeypatch.setattr(broker_client, "call", _capture)
+    monkeypatch.setitem(BROKER, "call", _capture)
     await move_email("icloud_personal", "INBOX", ["42", "43"], "Trash")
     assert captured["verb"] == "email.messages.move"
     assert captured["args"] == {
@@ -533,7 +534,7 @@ async def test_move_email_passes_args_through(monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_move_email_reports_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await move_email("icloud_unknown", "INBOX", ["42"], "Archive")
     assert out == "Integration 'icloud_unknown' is not connected."
 
@@ -541,7 +542,7 @@ async def test_move_email_reports_not_connected(monkeypatch: pytest.MonkeyPatch)
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_move_email_reports_permission_denied(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("denied"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("denied"))
     out = await move_email("icloud_personal", "INBOX", ["42"], "Archive")
     assert out == "Tool access is disabled for 'icloud_personal'."
 
@@ -549,7 +550,7 @@ async def test_move_email_reports_permission_denied(monkeypatch: pytest.MonkeyPa
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_move_email_reports_generic_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("no such mailbox"))
+    _patch_call(monkeypatch, exc=IntegrationError("no such mailbox"))
     out = await move_email("icloud_personal", "INBOX", ["42"], "Nowhere")
     assert "no such mailbox" in out
     assert "from 'INBOX' to 'Nowhere'" in out
@@ -627,7 +628,7 @@ async def test_download_email_attachment_returns_path_and_filename(
     _patch_call(
         monkeypatch,
         result={
-            "path": "/home/computron/uploads/resume.pdf",
+            "path": "/home/omnideck/uploads/resume.pdf",
             "filename": "resume.pdf",
             "mime_type": "application/pdf",
             "size": 245_120,
@@ -637,7 +638,7 @@ async def test_download_email_attachment_returns_path_and_filename(
         "icloud_personal", "INBOX", "100", "2",
     )
     assert out == (
-        "Saved 'resume.pdf' to /home/computron/uploads/resume.pdf (239.4KB)."
+        "Saved 'resume.pdf' to /home/omnideck/uploads/resume.pdf (239.4KB)."
     )
 
 
@@ -646,7 +647,7 @@ async def test_download_email_attachment_returns_path_and_filename(
 async def test_download_email_attachment_reports_not_connected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await download_email_attachment(
         "icloud_unknown", "INBOX", "100", "2",
     )
@@ -660,7 +661,7 @@ async def test_download_email_attachment_reports_not_found(
 ) -> None:
     _patch_call(
         monkeypatch,
-        exc=broker_client.IntegrationError("no attachment '99' in uid=100"),
+        exc=IntegrationError("no attachment '99' in uid=100"),
     )
     out = await download_email_attachment(
         "icloud_personal", "INBOX", "100", "99",
@@ -693,7 +694,7 @@ async def test_email_tools_surface_auth_failed_as_reconnect_hint(
     pins the except-ordering: the specific branch must win over the generic
     one in each tool.
     """
-    _patch_call(monkeypatch, exc=broker_client.IntegrationAuthFailed("rejected"))
+    _patch_call(monkeypatch, exc=IntegrationAuthFailed("rejected"))
 
     assert await list_email_folders("icloud_personal") == _AUTH_FAILED_MESSAGE
     assert await list_email_messages("icloud_personal", "INBOX") == _AUTH_FAILED_MESSAGE

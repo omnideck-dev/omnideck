@@ -65,11 +65,6 @@ class TokenUsage(BaseModel):
     cache_read_tokens: int = 0
     cache_creation_tokens: int = 0
 
-    def __add__(self, other: "TokenUsage") -> "TokenUsage":
-        return TokenUsage(
-            **{key: getattr(self, key) + getattr(other, key) for key in TokenUsage.model_fields}
-        )
-
 
 class ChatDelta(BaseModel):
     """A single incremental token fragment from a streaming chat response."""
@@ -102,18 +97,12 @@ class ModelInfo(BaseModel):
     quantization_level: str | None = None
     family: str | None = None
     wire_api: str | None = None
-    # The request format and the request settings this model accepts.
-    # ``wire_api`` is only a readable label for that format.
     request_format: RequestFormat
     inference_controls: list[str] | None = None
-    # How a thinking level is sent, which levels the model accepts, and the
-    # level it uses when none is chosen. None means thinking cannot be set.
     thinking_control: str | None = None
     thinking_levels: list[str] | None = None
     thinking_default: str | None = None
     thinking_required: bool = False
-    # Controls the request format rejects while thinking is on, and groups of
-    # controls the model rejects when more than one of them is set.
     thinking_excluded_controls: list[str] | None = None
     exclusive_controls: list[list[str]] | None = None
     capabilities: list[str] = Field(default_factory=list)

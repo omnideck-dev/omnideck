@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from custom_apps import _get_action_name
+from custom_apps import get_action_name
 
 _ACTION_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
@@ -48,7 +48,7 @@ def _load_actions(app_root: Path) -> dict[str, Any]:
     # Scan the loaded module and build the frontend-callable registry.
     actions: dict[str, Any] = {}
     for value in vars(module).values():
-        name = _get_action_name(value)
+        name = get_action_name(value)
         if name is None:
             continue
         if not _ACTION_NAME.fullmatch(name):

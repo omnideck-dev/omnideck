@@ -990,8 +990,8 @@ def _backup_archive(state_dir: Path) -> Callable[[Path, Path], None]:
     ``{state_dir}/.backups/007_events_first/`` preserving its path
     relative to ``state_dir``.
     """
-    from migrations._backup import _BACKUPS_DIR
-    backups_root = state_dir / _BACKUPS_DIR / "007_events_first"
+    from migrations._backup import BACKUPS_DIR
+    backups_root = state_dir / BACKUPS_DIR / "007_events_first"
 
     def _archive(conv_dir: Path) -> Callable[[Path], None]:
         rel = conv_dir.relative_to(state_dir)

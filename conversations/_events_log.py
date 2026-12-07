@@ -18,9 +18,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from agent_core.events import AgentEvent
+from events import AgentEvent
 
-from ._store import _get_conv_dir, is_root_user_message, notify_conversation_changed
+from ._store import ConversationFiles, is_root_user_message
 
 logger = logging.getLogger(__name__)
 
@@ -63,9 +63,10 @@ class EventsLogWriter:
     created if needed.
     """
 
-    def __init__(self, conversation_id: str) -> None:
+    def __init__(self, files: ConversationFiles, conversation_id: str) -> None:
+        self._files = files
         self._conversation_id = conversation_id
-        self._path: Path = _get_conv_dir(conversation_id) / "events.jsonl"
+        self._path: Path = files.conversation_dir(conversation_id) / "events.jsonl"
         self._ensured = False
 
     def _ensure_dir(self) -> None:
@@ -86,7 +87,7 @@ class EventsLogWriter:
                 f.write(line)
                 f.write("\n")
             if is_root_user_message(flat):
-                notify_conversation_changed(self._conversation_id)
+                self._files.notify_conversation_changed(self._conversation_id)
         except Exception:  # pragma: no cover - defensive
             logger.exception(
                 "Failed to append event to %s (event_id=%s, type=%s)",
@@ -94,29 +95,4 @@ class EventsLogWriter:
             )
 
 
-def load_events_jsonl(conversation_id: str) -> list[dict[str, Any]]:
-    """Read events.jsonl for a conversation, return an empty list if missing.
-
-    Each line is parsed as a flat event dict (the same shape produced
-    by EventsLogWriter / build_llm_view). Malformed lines are
-    skipped with a logged warning so a single corrupted record can't
-    break resume.
-    """
-    path = _get_conv_dir(conversation_id) / "events.jsonl"
-    if not path.exists():
-        return []
-    rows: list[dict[str, Any]] = []
-    for i, raw in enumerate(path.read_text(encoding="utf-8").splitlines()):
-        if not raw.strip():
-            continue
-        try:
-            rows.append(json.loads(raw))
-        except Exception:
-            logger.exception(
-                "Skipping malformed events.jsonl line %d in conversation %s",
-                i, conversation_id,
-            )
-    return rows
-
-
-__all__ = ["EventsLogWriter", "load_events_jsonl"]
+__all__ = ["EventsLogWriter"]

@@ -1,18 +1,25 @@
+import asyncio
+
 import pytest
 
-from browser.core.browser import Browser
-from browser.core.exceptions import BrowserToolError
-from config import load_config
+from browser import Browser
+from browser import BrowserToolError
+from settings import BrowserToolsConfig, load_config
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
-_MAX_OPEN_TABS = load_config().tools.browser.max_open_tabs
+_MAX_OPEN_TABS = BrowserToolsConfig().max_open_tabs
 
 
 class FakePage(EventEmitterStub):
-    def __init__(self, closed: bool = False) -> None:
+    def __init__(self, closed: bool = False, url: str = "") -> None:
         super().__init__()
         self._closed = closed
-        self.url = ""
+        self.url = url
+        self.goto_started = asyncio.Event()
+
+    async def goto(self, url: str, **_kwargs: object) -> None:
+        self.goto_started.set()
+        await asyncio.Event().wait()
 
     def is_closed(self) -> bool:
         return self._closed
@@ -42,11 +49,15 @@ class FakeContext(EventEmitterStub):
 @pytest.mark.asyncio
 async def test_tabs_filters_closed() -> None:
     """tabs returns only non-closed tabs in browser order."""
-    pages = [FakePage(closed=False), FakePage(closed=True), FakePage(closed=False)]
+    pages = [
+        FakePage(closed=False, url="https://one.test"),
+        FakePage(closed=True, url="https://two.test"),
+        FakePage(closed=False, url="https://three.test"),
+    ]
     ctx = FakeContext(pages)
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
-    assert [tab._page_for_browser() for tab in browser.tabs()] == [pages[0], pages[2]]
+    assert [tab.url for tab in browser.tabs()] == ["https://one.test", "https://three.test"]
 
 
 @pytest.mark.unit
@@ -54,7 +65,7 @@ async def test_tabs_filters_closed() -> None:
 async def test_tabs_empty() -> None:
     """tabs returns an empty list when no pages exist."""
     ctx = FakeContext([])
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     assert browser.tabs() == []
 
@@ -64,7 +75,7 @@ async def test_tabs_empty() -> None:
 async def test_new_tab_assigns_monotonic_id() -> None:
     """Each new tab gets a fresh, monotonically-increasing ID."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -78,7 +89,7 @@ async def test_new_tab_assigns_monotonic_id() -> None:
 async def test_new_tab_refuses_past_open_tab_limit() -> None:
     """new_tab raises once the open-tab limit is reached."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     for _ in range(_MAX_OPEN_TABS):
         await browser.new_tab()
@@ -92,7 +103,7 @@ async def test_new_tab_refuses_past_open_tab_limit() -> None:
 async def test_new_tab_allowed_after_closing_a_tab() -> None:
     """Closing a tab frees a slot so new_tab succeeds again."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tabs = [await browser.new_tab() for _ in range(_MAX_OPEN_TABS)]
 
@@ -109,7 +120,7 @@ async def test_new_tab_allowed_after_closing_a_tab() -> None:
 async def test_tab_id_not_reused_after_close() -> None:
     """Closing a tab does not free its ID for reuse."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -126,7 +137,7 @@ async def test_tab_id_not_reused_after_close() -> None:
 async def test_get_tab_by_id() -> None:
     """get_tab looks up tabs by their stable ID."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab1 = await browser.new_tab()
     tab2 = await browser.new_tab()
@@ -139,7 +150,7 @@ async def test_get_tab_by_id() -> None:
 @pytest.mark.asyncio
 async def test_get_tab_errors_when_id_unknown() -> None:
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     await browser.new_tab()
 
@@ -155,7 +166,7 @@ async def test_get_tab_id_missing_reports_not_found_even_when_no_tabs() -> None:
     error is about that specific tab.
     """
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     with pytest.raises(ValueError, match="not found"):
         browser.get_tab("3")
@@ -166,10 +177,15 @@ async def test_get_tab_id_missing_reports_not_found_even_when_no_tabs() -> None:
 async def test_concurrent_goto_on_same_tab_errors() -> None:
     """A second navigate while one is in flight on the same tab errors loudly."""
     ctx = FakeContext()
-    browser = Browser(context=ctx, extra_headers={})  # type: ignore[arg-type]
+    browser = Browser(context=ctx, extra_headers={}, config=BrowserToolsConfig())  # type: ignore[arg-type]
 
     tab = await browser.new_tab()
-    tab._begin_navigation()
+    first = asyncio.create_task(browser.navigate("https://first.test", tab=tab))
+    await asyncio.wait_for(ctx.pages[-1].goto_started.wait(), 5)
 
-    with pytest.raises(BrowserToolError, match="in flight"):
-        await browser.navigate("https://example.com", tab=tab)
+    try:
+        with pytest.raises(BrowserToolError, match="in flight"):
+            await browser.navigate("https://example.com", tab=tab)
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)

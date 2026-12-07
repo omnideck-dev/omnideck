@@ -1,6 +1,6 @@
 """Unit tests for the call_api agent tool.
 
-Same pattern as ``test_drive_tools.py``: stub ``broker_client.call`` to
+Same pattern as ``test_drive_tools.py``: stub the integration invoke call to
 return canned shapes (or raise) and assert on the resulting string.
 """
 
@@ -12,8 +12,11 @@ from typing import Any
 
 import pytest
 
-from brokering import broker_client
-from tools.integrations.http.call_api import build_call_api_tool, call_api
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+
+from tests.unit.tools.integrations.tool_caller import BROKER, tool_for
+
+call_api = tool_for("http.request")
 
 
 def _patch_call(
@@ -22,11 +25,11 @@ def _patch_call(
     result: Any = None,
     exc: Exception | None = None,
 ) -> dict[str, Any]:
-    """Patch broker_client.call, capturing the args dict it receives."""
+    """Fake the integration invoke call, capturing the args dict it receives."""
     captured: dict[str, Any] = {}
 
     async def _fake(
-        integration_id: str, verb: str, args: dict, *, app_sock_path: str,
+        integration_id: str, verb: str, args: dict,
     ) -> Any:
         captured["integration_id"] = integration_id
         captured["verb"] = verb
@@ -35,7 +38,7 @@ def _patch_call(
             raise exc
         return result
 
-    monkeypatch.setattr(broker_client, "call", _fake)
+    monkeypatch.setitem(BROKER, "call", _fake)
     return captured
 
 
@@ -72,14 +75,14 @@ async def test_spilled_response_reports_path(
             "content_type": "image/png",
             "size": 4096,
             "body": None,
-            "body_path": "/home/computron/downloads/http_linear_abc.png",
+            "body_path": "/home/omnideck/downloads/http_linear_abc.png",
         },
     )
 
     out = await call_api("linear", "GET", "/avatar.png")
     assert "4096 bytes" in out
     assert "image/png" in out
-    assert "body written to /home/computron/downloads/http_linear_abc.png" in out
+    assert "body written to /home/omnideck/downloads/http_linear_abc.png" in out
 
 
 @pytest.mark.asyncio
@@ -202,7 +205,7 @@ async def test_body_and_file_path_rejected(monkeypatch: pytest.MonkeyPatch) -> N
     # broker should not be called when both are set.
     _patch_call(monkeypatch, result=None)
     out = await call_api(
-        "linear", "POST", "/x", body="hi", file_path="/etc/hostname",
+        "linear", "POST", "/x", body={"text": "hi"}, file_path="/etc/hostname",
     )
     assert "Cannot set both" in out
 
@@ -223,7 +226,7 @@ async def test_missing_file_reports_clearly(
 async def test_not_connected_maps_to_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationNotConnected("nope"))
+    _patch_call(monkeypatch, exc=IntegrationNotConnected("nope"))
     out = await call_api("linear", "GET", "/")
     assert "not connected" in out
 
@@ -232,7 +235,7 @@ async def test_not_connected_maps_to_message(
 async def test_write_denied_explains_read_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationPermissionDenied("denied"))
+    _patch_call(monkeypatch, exc=IntegrationPermissionDenied("denied"))
     out = await call_api("linear", "POST", "/issues")
     assert "tool access is disabled" in out.lower()
     assert "'POST'" in out
@@ -242,21 +245,8 @@ async def test_write_denied_explains_read_only(
 async def test_generic_integration_error_surfaced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_call(monkeypatch, exc=broker_client.IntegrationError("upstream 500"))
+    _patch_call(monkeypatch, exc=IntegrationError("upstream 500"))
     out = await call_api("linear", "GET", "/")
     assert "failed" in out.lower()
     assert "upstream 500" in out
 
-
-def test_build_tool_docstring_lists_ids() -> None:
-    tool = build_call_api_tool(["linear", "notion"])
-    assert tool.__name__ == "call_api"
-    assert tool.__doc__ is not None
-    assert "'linear'" in tool.__doc__
-    assert "'notion'" in tool.__doc__
-
-
-def test_build_tool_docstring_handles_empty_ids() -> None:
-    tool = build_call_api_tool([])
-    assert tool.__doc__ is not None
-    assert "(none registered)" in tool.__doc__

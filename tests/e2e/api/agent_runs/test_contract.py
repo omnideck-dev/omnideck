@@ -357,10 +357,10 @@ def test_provider_failure_preserves_single_error_and_terminal_event(
         _delete_conversation(api_client, conversation_id)
 
 
-def test_preflight_failure_still_closes_the_stream(
+def test_profile_without_a_model_is_rejected_before_a_run_starts(
     api_client: ApiClient,
 ) -> None:
-    """Failure before agent setup remains a visible error followed by turn_end."""
+    """A profile with no provider gets a 400 that names the problem, and no run is saved."""
     conversation_id = _conversation_id("preflight_failure")
     profile_id = f"e2e-invalid-runner-profile-{time.time_ns()}"
     response = api_client.post(
@@ -377,15 +377,22 @@ def test_preflight_failure_still_closes_the_stream(
     assert response.status == 201, f"failed to create setup-failure profile: {response.text}"
 
     try:
-        events = _run_agent(
-            api_client,
-            conversation_id=conversation_id,
-            profile_id=profile_id,
-            message="this must not reach a provider",
+        response = api_client.post(
+            "/api/chat",
+            data={
+                "conversation_id": conversation_id,
+                "profile_id": profile_id,
+                "message": "this must not reach a provider",
+            },
+            timeout=20,
         )
 
-        assert _payload_types(events) == ["error", "turn_end"]
-        assert events[0]["payload"]["message"] == ("An error occurred while processing your message.")
+        assert response.status == 400, response.text
+        assert response.json() == {
+            "error": "No model configured. Select a model in the agent profile settings.",
+        }
+        resumed = api_client.post(f"/api/conversations/sessions/{conversation_id}/resume")
+        assert resumed.status == 404
     finally:
         _delete_conversation(api_client, conversation_id)
         api_client.delete(f"/api/profiles/{profile_id}")

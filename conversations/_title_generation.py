@@ -6,7 +6,10 @@ to generate concise titles (3-5 words) that capture the essence of the conversat
 """
 
 import logging
+from collections.abc import Callable
 
+from providers import ProviderClient
+from settings import SettingsReader
 from utility_models import prepare_utility_call
 
 logger = logging.getLogger(__name__)
@@ -18,7 +21,12 @@ Return ONLY the title text, with no quotes, no formatting, and no explanation.
 """
 
 
-async def generate_conversation_title(first_message: str) -> str:
+async def generate_conversation_title(
+    first_message: str,
+    *,
+    settings: SettingsReader,
+    get_client: Callable[[str], ProviderClient],
+) -> str:
     """Generate a descriptive title for a conversation based on the first message.
     
     Uses the configured summary model to generate a concise title.
@@ -26,14 +34,14 @@ async def generate_conversation_title(first_message: str) -> str:
     
     Args:
         first_message: The first message from the user.
+        settings: The user's settings, which name the title model.
+        get_client: Returns the client for a connected provider by name.
         
     Returns:
         A generated title string (3-5 words recommended).
     """
     try:
-        # Titles are tiny, so the call caps output. Sampling stays
-        # provider-native; some reasoning models reject temperature overrides.
-        call = await prepare_utility_call("title")
+        call = await prepare_utility_call("title", settings, get_client)
         if call is None:
             logger.debug("No title model/provider configured, skipping title generation")
             return _truncate_for_title(first_message)

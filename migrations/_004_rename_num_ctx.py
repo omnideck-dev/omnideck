@@ -12,14 +12,12 @@ import json
 import logging
 from pathlib import Path
 
-from agents import PROFILES_SUBDIR
-
 logger = logging.getLogger(__name__)
 
 
 def migrate(state_dir: Path) -> None:
     """Rename num_ctx → context_window in all profile JSON files."""
-    profiles_dir = state_dir / PROFILES_SUBDIR
+    profiles_dir = state_dir / "agent_profiles"
     if not profiles_dir.is_dir():
         return
 

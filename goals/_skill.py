@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from agent_core.skills import Skill
-from skills._policy import SESSION_GOAL_SKILL_ID
+from tool_schemas import Skill
+from skills import SESSION_GOAL_SKILL_ID
 
 from ._store import GoalStore
 from ._tools import GoalRevisionTracker, make_goal_tools
@@ -50,8 +50,9 @@ read_goal_history. You cannot change it. The user can reopen it from the goal de
 
 
 def goal_skill(
-    store: GoalStore, goal_id: str, execution_id: str, claim_id: str | None, *, enabled: Callable[[], bool],
-    tracker: GoalRevisionTracker, latest_compaction: Callable[[], str | None], read_only: bool = False,
+    store: GoalStore, goal_id: str, *, conversation_id: str, check_stop: Callable[[], None], claim_id: str | None,
+    enabled: Callable[[], bool], tracker: GoalRevisionTracker, latest_compaction: Callable[[], str | None],
+    read_only: bool,
 ) -> Skill:
     """Build the internal skill for one goal run.
 
@@ -62,6 +63,7 @@ def goal_skill(
         id=SESSION_GOAL_SKILL_ID, name="Session goal",
         description="Manage the goal assigned to this chat.",
         prompt=ENDED_GOAL_GUIDANCE if read_only else GOAL_GUIDANCE,
-        tools=make_goal_tools(store, goal_id, execution_id, claim_id=claim_id, enabled=enabled,
-                              tracker=tracker, latest_compaction=latest_compaction, read_only=read_only),
+        tools=make_goal_tools(store, goal_id, conversation_id=conversation_id, check_stop=check_stop, claim_id=claim_id,
+                              enabled=enabled, tracker=tracker, latest_compaction=latest_compaction,
+                              read_only=read_only),
     )

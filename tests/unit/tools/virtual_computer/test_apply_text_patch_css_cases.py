@@ -11,8 +11,7 @@ from pathlib import Path
 import tempfile
 import pytest
 
-from tools.virtual_computer.patching import apply_text_patch
-from tools.virtual_computer.file_ops import write_file
+from tools import apply_text_patch, write_file
 
 
 @pytest.mark.unit

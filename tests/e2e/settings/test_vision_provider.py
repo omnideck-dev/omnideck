@@ -56,7 +56,6 @@ def test_anthropic_shows_top_k_hides_num_ctx(page: Page):
 def test_anthropic_vision_thinking_clears_temperature(page: Page):
     """Turning vision thinking on removes the temperature older Claude models refuse."""
     original_model = page.request.get("/api/settings").json()["vision_model"]
-    # The wizard's vision model cannot think, so use the fake model that can.
     page.request.put("/api/settings", data={
         "vision_provider": "anthropic",
         "vision_model": "kimi-k2.5:cloud",

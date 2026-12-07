@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { PreCodeBlock, InlineCode } from './CodeBlock.jsx';
 import MarkdownLink from './MarkdownLink.jsx';
+import styles from './FileContentRenderer.module.css';
 
 // Code-split the editor: CodeMirror is heavy and only needed once a text source
 // is actually opened, so keep it out of the initial bundle.
@@ -27,7 +28,7 @@ export default function FileContentRenderer({
     iframeSrc,
     pdfSrc,
     imageSrc,
-    styles,
+    readOnly = false,
 }) {
     const { filename, content_type, content } = item;
 
@@ -35,7 +36,7 @@ export default function FileContentRenderer({
         <>
             {isPdf && pdfSrc && (
                 <iframe
-                    className={styles.pdfFrame || styles.htmlFrame}
+                    className={styles.pdfFrame}
                     src={pdfSrc}
                     title={filename}
                 />
@@ -53,6 +54,7 @@ export default function FileContentRenderer({
                             onChange={onDraftChange}
                             filename={filename}
                             contentType={content_type}
+                            readOnly={readOnly}
                         />
                     </Suspense>
                 )

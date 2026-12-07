@@ -22,7 +22,7 @@ def test_compaction_chip_renders_across_profile_switches(page: Page):
             event = compactions[0]
             boundary = next(i for i, e in enumerate(events) if e["id"] == event["kept_from_id"])
             earlier = events[:boundary]
-            assert {e["agent_name"] for e in earlier if e["type"] == "iteration"} == {"PROFILE A", "PROFILE B"}
+            assert {e["agent_name"] for e in earlier if e["type"] == "iteration"} == {"Profile A", "Profile B"}
             user_count = sum(e["type"] == "user_message" for e in earlier)
             assert user_count >= 2
             assert event["stats"]["scope"]["user_messages"] == user_count

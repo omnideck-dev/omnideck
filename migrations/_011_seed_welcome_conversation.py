@@ -21,23 +21,28 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from settings import load_settings
+from settings import SettingsFile
 
 logger = logging.getLogger(__name__)
 
 
-def migrate(_state_dir: Path) -> None:
+def migrate(state_dir: Path, *, container_home: Path) -> None:
     """Seed the welcome conversation, but only on a fresh install."""
-    if load_settings().get("setup_complete"):
+    settings = SettingsFile(state_dir)
+    if settings.load().get("setup_complete"):
         # Existing install — don't plant a welcome conversation on upgrade.
         return
 
-    # Lazy import: the seeder pulls in conversations/artifacts/agent_core.events,
-    # heavier than a migration module should import at module load.
+    from artifacts import ArtifactStore
+    from conversations import ConversationFiles
     from migrations._welcome_conversation import seed_welcome_conversation
 
     try:
-        seed_welcome_conversation()
+        seed_welcome_conversation(
+            ConversationFiles(state_dir / "conversations"),
+            ArtifactStore(state_dir / "artifacts", container_home),
+            settings,
+        )
     except Exception:
         # Seeding is a nice-to-have; never let it fail app startup.
         logger.exception("Failed to seed welcome conversation")

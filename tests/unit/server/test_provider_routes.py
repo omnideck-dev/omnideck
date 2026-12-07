@@ -1,22 +1,14 @@
-"""Tests for provider API route helpers."""
+"""The providers API: direct providers in settings, brokered ones in the supervisor."""
 
 from __future__ import annotations
-
-import json
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from providers import ModelInfo
-from server._provider_routes import (
-    _brokered_provider_connections,
-    _sanitize,
-    handle_add_provider,
-    handle_list_providers,
-    handle_provider_catalog,
-    handle_update_provider,
-)
+
+from tests.unit.server.support import FakeSupervisor, StubProviders
+
+pytestmark = pytest.mark.unit
 
 # A wrong URL that lands on a reverse proxy returns an HTML error page; the
 # client hands the whole page back as the error string.
@@ -28,244 +20,167 @@ _NGINX_404 = (
 )
 
 
-@pytest.mark.unit
-def test_sanitize_collapses_html_page_and_keeps_status() -> None:
-    out = _sanitize(_NGINX_404)
+class ModelClient:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
 
-    assert "<" not in out
-    assert "nginx" not in out
-    assert out == "The server returned an unexpected response (HTTP 404)."
-
-
-@pytest.mark.unit
-def test_sanitize_collapses_html_without_status_code() -> None:
-    out = _sanitize("<html><body>Bad Gateway</body></html>")
-
-    assert out == "The server returned an unexpected response."
+    async def list_models(self):
+        if self.error is not None:
+            raise self.error
+        return [ModelInfo(name="gpt-test", request_format="openai_chat")]
 
 
-@pytest.mark.unit
-def test_sanitize_passes_through_plain_messages() -> None:
-    msg = "Connection refused"
-
-    assert _sanitize(msg) == msg
-
-
-@pytest.mark.unit
-def test_sanitize_still_scrubs_credentials() -> None:
-    out = _sanitize("auth failed for sk-abcdef0123456789 using Bearer sometoken")
-
-    assert "sk-abcdef0123456789" not in out
-    assert "sk-***" in out
-    assert "Bearer ***" in out
+async def _probe_message(start_server, error: str) -> str:
+    """The message a failed probe of a newly added direct provider reports."""
+    client = await start_server(providers=StubProviders(lambda _name: ModelClient(RuntimeError(error))))
+    response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
+    assert response.status == 503
+    return (await response.json())["message"]
 
 
-@pytest.mark.asyncio
-async def test_provider_domain_list_uses_kind_discriminator(monkeypatch) -> None:
-    async def _call(verb, args):
-        assert verb == "list"
-        assert args == {"kind": "model_provider"}
-        return {"connections": [{"id": "llm_openai", "kind": "model_provider"}]}
-
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _call)
-    assert await _brokered_provider_connections() == [
-        {"id": "llm_openai", "kind": "model_provider"},
-    ]
+async def test_html_error_page_collapses_to_one_line_with_its_status(start_server) -> None:
+    message = await _probe_message(start_server, _NGINX_404)
+    assert message == "The server returned an unexpected response (HTTP 404)."
 
 
-@pytest.mark.asyncio
-async def test_brokered_provider_add_has_no_integration_permissions(monkeypatch) -> None:
-    captured = {}
+async def test_html_error_page_without_status_collapses(start_server) -> None:
+    message = await _probe_message(start_server, "<html><body>Bad Gateway</body></html>")
+    assert message == "The server returned an unexpected response."
 
-    async def _supervisor(verb, args):
-        captured.update(args)
-        return {"id": "llm_openai", "kind": "model_provider"}
 
-    class _Provider:
-        async def list_models(self):
-            return [SimpleNamespace(model_dump=lambda: {"id": "gpt-test"})]
+async def test_plain_error_message_passes_through(start_server) -> None:
+    assert await _probe_message(start_server, "Connection refused") == "Connection refused"
 
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _supervisor)
-    monkeypatch.setattr("server._provider_routes.get_client", lambda _name: _Provider())
-    monkeypatch.setattr("server._provider_routes.reset_client", lambda _name: None)
-    request = MagicMock()
-    request.json = AsyncMock(return_value={"name": "openai", "api_key": "sk-test"})
 
-    response = await handle_add_provider(request)
+async def test_error_message_credentials_are_scrubbed(start_server) -> None:
+    message = await _probe_message(start_server, "auth failed for sk-abcdef0123456789 using Bearer sometoken")
+    assert "sk-abcdef0123456789" not in message
+    assert "sk-***" in message
+    assert "Bearer ***" in message
+
+
+async def test_provider_list_reads_only_the_model_provider_domain(start_server) -> None:
+    supervisor = FakeSupervisor(list={"connections": [
+        {"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider", "state": "running"},
+    ]})
+    client = await start_server(supervisor=supervisor)
+    body = await (await client.get("/api/providers")).json()
+    assert supervisor.calls == [("list", {"kind": "model_provider"})]
+    assert [(p["name"], p["kind"]) for p in body["providers"]] == [("openai", "brokered")]
+    assert body["brokered_available"] is True
+
+
+async def test_brokered_provider_add_has_no_integration_permissions(start_server) -> None:
+    supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"})
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: ModelClient()))
+    response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
     assert response.status == 201
-    assert captured["kind"] == "model_provider"
-    assert "permissions" not in captured
-    assert "operation_grants" not in captured
+    (verb, args), = supervisor.calls
+    assert verb == "add"
+    assert args["kind"] == "model_provider"
+    assert "permissions" not in args
+    assert "operation_grants" not in args
 
 
-@pytest.mark.asyncio
-async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(monkeypatch) -> None:
-    async def _unavailable():
-        raise FileNotFoundError("supervisor down")
+async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server, settings) -> None:
+    settings.save({"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}})
+    client = await start_server()
+    response = await client.get("/api/providers")
+    body = await response.json()
+    assert response.status == 200
+    assert [p["name"] for p in body["providers"]] == ["ollama"]
+    assert body["brokered_available"] is False
 
-    monkeypatch.setattr("server._provider_routes._brokered_provider_connections", _unavailable)
-    monkeypatch.setattr(
-        "server._provider_routes.load_settings",
-        lambda: {"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}},
+
+async def test_brokered_provider_update_uses_transactional_reconnect(start_server) -> None:
+    supervisor = FakeSupervisor(
+        list={"connections": [{"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider"}]},
+        reconnect={"id": "llm_openai", "kind": "model_provider"},
     )
-
-    response = await handle_list_providers(MagicMock())
-    body = response.body.decode()
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: ModelClient()))
+    response = await client.patch("/api/providers/openai", json={"api_key": "sk-new"})
     assert response.status == 200
-    assert '"name": "ollama"' in body
-    assert '"brokered_available": false' in body
-
-
-@pytest.mark.asyncio
-async def test_brokered_provider_update_uses_transactional_reconnect(monkeypatch) -> None:
-    calls = []
-
-    async def _supervisor(verb, args):
-        calls.append((verb, args))
-        if verb == "list":
-            return {
-                "connections": [{
-                    "id": "llm_openai",
-                    "slug": "llm_openai",
-                    "kind": "model_provider",
-                }],
-            }
-        assert verb == "reconnect"
-        return {"id": "llm_openai", "kind": "model_provider"}
-
-    class _Provider:
-        async def list_models(self):
-            return [SimpleNamespace(model_dump=lambda: {"id": "gpt-test"})]
-
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _supervisor)
-    monkeypatch.setattr("server._provider_routes.load_settings", lambda: {})
-    monkeypatch.setattr("server._provider_routes.get_client", lambda _name: _Provider())
-    monkeypatch.setattr("server._provider_routes.reset_client", lambda _name: None)
-    request = MagicMock()
-    request.match_info = {"name": "openai"}
-    request.json = AsyncMock(return_value={"api_key": "sk-new"})
-
-    response = await handle_update_provider(request)
-    assert response.status == 200
-    assert calls[-1] == (
+    assert supervisor.calls[-1] == (
         "reconnect",
-        {
-            "id": "llm_openai",
-            "kind": "model_provider",
-            "auth_blob": {"api_key": "sk-new"},
-        },
+        {"id": "llm_openai", "kind": "model_provider", "auth_blob": {"api_key": "sk-new"}},
     )
-    assert all(verb != "remove" for verb, _args in calls)
+    assert all(verb != "remove" for verb, _args in supervisor.calls)
 
 
-@pytest.mark.unit
-async def test_add_aperture_normalizes_and_stores_a_direct_provider() -> None:
-    request = MagicMock()
-    request.json = AsyncMock(return_value={
-        "name": "aperture",
-        "base_url": "ai.example.ts.net/ui/chat",
-    })
-    provider = MagicMock()
-    provider.list_models = AsyncMock(return_value=[ModelInfo(name="bedrock/claude", request_format="anthropic_messages")])
+async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server, settings) -> None:
+    settings.save({"aperture_enabled": True})
+    providers = StubProviders(lambda _name: ModelClient())
+    client = await start_server(providers=providers)
 
-    with (
-        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": True}),
-        patch("server._provider_routes.load_settings", return_value={"direct_providers": {}}),
-        patch("server._provider_routes.save_settings") as save_settings,
-        patch("server._provider_routes.get_client", return_value=provider),
-        patch("server._provider_routes.reset_client"),
-    ):
-        response = await handle_add_provider(request)
+    response = await client.post("/api/providers", json={"name": "aperture", "base_url": "ai.example.ts.net/ui/chat"})
 
     assert response.status == 201
-    assert json.loads(response.body)["provider"]["base_url"] == "http://ai.example.ts.net"
-    save_settings.assert_called_once_with({
-        "direct_providers": {
-            "aperture": {"base_url": "http://ai.example.ts.net"},
-        }
-    })
+    assert (await response.json())["provider"]["base_url"] == "http://ai.example.ts.net"
+    assert settings.load()["direct_providers"] == {"aperture": {"base_url": "http://ai.example.ts.net"}}
+    assert "aperture" in providers.resets
 
 
-@pytest.mark.unit
-async def test_add_aperture_rejects_api_keys() -> None:
-    request = MagicMock()
-    request.json = AsyncMock(return_value={
-        "name": "aperture",
-        "base_url": "http://ai.example.ts.net",
-        "api_key": "not-needed",
-    })
+async def test_add_aperture_rejects_api_keys(start_server, settings) -> None:
+    settings.save({"aperture_enabled": True})
+    client = await start_server()
 
-    with patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": True}):
-        response = await handle_add_provider(request)
+    response = await client.post(
+        "/api/providers", json={"name": "aperture", "base_url": "http://ai.example.ts.net", "api_key": "not-needed"},
+    )
 
     assert response.status == 400
-    assert "does not use an API key" in json.loads(response.body)["error"]
+    assert "does not use an API key" in (await response.json())["error"]
+    assert settings.load()["direct_providers"] == {}
 
 
-@pytest.mark.unit
-async def test_add_aperture_is_refused_until_the_experiment_is_on() -> None:
-    request = MagicMock()
-    request.json = AsyncMock(return_value={
-        "name": "aperture",
-        "base_url": "http://ai.example.ts.net",
-    })
+async def test_add_aperture_is_refused_until_the_experiment_is_on(start_server, settings) -> None:
+    client = await start_server()
 
-    with (
-        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
-        patch("server._provider_routes.save_settings") as save_settings,
-    ):
-        response = await handle_add_provider(request)
+    response = await client.post("/api/providers", json={"name": "aperture", "base_url": "http://ai.example.ts.net"})
 
     assert response.status == 403
-    assert "Experimental" in json.loads(response.body)["error"]
-    save_settings.assert_not_called()
+    assert "Experimental" in (await response.json())["error"]
+    assert settings.load()["direct_providers"] == {}
 
 
-@pytest.mark.unit
-async def test_update_aperture_is_refused_until_the_experiment_is_on() -> None:
-    request = MagicMock()
-    request.match_info = {"name": "aperture"}
-    request.json = AsyncMock(return_value={"base_url": "http://ai.example.ts.net"})
+async def test_update_aperture_is_refused_until_the_experiment_is_on(start_server, settings) -> None:
+    saved = {"direct_providers": {"aperture": {"base_url": "http://old.example.ts.net"}}}
+    settings.save(saved)
+    client = await start_server()
 
-    with (
-        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": False}),
-        patch("server._provider_routes.save_settings") as save_settings,
-    ):
-        response = await handle_update_provider(request)
+    response = await client.patch("/api/providers/aperture", json={"base_url": "http://ai.example.ts.net"})
 
     assert response.status == 403
-    save_settings.assert_not_called()
+    assert settings.load()["direct_providers"] == saved["direct_providers"]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(("enabled", "expected"), [(False, ["ollama"]), (True, ["ollama", "aperture"])])
 async def test_provider_list_shows_aperture_only_when_the_experiment_is_on(
-    enabled: bool, expected: list[str],
+    start_server, settings, enabled: bool, expected: list[str],
 ) -> None:
-    settings = {
+    settings.save({
+        "aperture_enabled": enabled,
         "direct_providers": {
             "ollama": {"base_url": "http://localhost:11434"},
             "aperture": {"base_url": "http://ai.example.ts.net"},
         },
-    }
+    })
+    client = await start_server(supervisor=FakeSupervisor(list={"connections": []}))
 
-    with (
-        patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}),
-        patch("server._provider_routes.load_settings", return_value=settings),
-        patch("server._provider_routes._brokered_provider_connections", new=AsyncMock(return_value=[])),
-    ):
-        response = await handle_list_providers(MagicMock())
+    body = await (await client.get("/api/providers")).json()
 
-    assert [provider["name"] for provider in json.loads(response.body)["providers"]] == expected
+    assert [provider["name"] for provider in body["providers"]] == expected
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_catalog_lists_connectable_providers_in_display_order(enabled: bool) -> None:
-    with patch("providers.catalog._catalog.load_settings", return_value={"aperture_enabled": enabled}):
-        response = await handle_provider_catalog(MagicMock())
+async def test_catalog_lists_connectable_providers_in_display_order(start_server, settings, enabled: bool) -> None:
+    settings.save({"aperture_enabled": enabled})
+    client = await start_server()
 
-    providers = json.loads(response.body)["providers"]
+    response = await client.get("/api/providers/catalog")
+
+    assert response.status == 200
+    providers = (await response.json())["providers"]
     expected = ["ollama", "openai_compat", "anthropic", "openai", "openrouter"]
     if enabled:
         expected.insert(1, "aperture")
@@ -283,16 +198,13 @@ async def test_catalog_lists_connectable_providers_in_display_order(enabled: boo
     }
 
 
-@pytest.mark.unit
-async def test_add_rejects_a_key_for_providers_that_take_none() -> None:
-    request = MagicMock()
-    request.json = AsyncMock(return_value={
-        "name": "ollama",
-        "base_url": "http://localhost:11434",
-        "api_key": "not-needed",
-    })
+async def test_add_rejects_a_key_for_providers_that_take_none(start_server, settings) -> None:
+    client = await start_server()
 
-    response = await handle_add_provider(request)
+    response = await client.post(
+        "/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434", "api_key": "not-needed"},
+    )
 
     assert response.status == 400
-    assert json.loads(response.body)["error"] == "Ollama does not use an API key"
+    assert (await response.json())["error"] == "Ollama does not use an API key"
+    assert settings.load()["direct_providers"] == {}

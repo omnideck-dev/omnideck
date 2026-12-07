@@ -192,8 +192,8 @@ export function ConversationSessionProvider({ children }) {
         session.turns,
     ]);
 
-    const refreshActiveConversation = useCallback(async () => {
-        const loaded = await session.refreshActiveConversation();
+    const refreshActiveConversation = useCallback(async (startedRunId) => {
+        const loaded = await session.refreshActiveConversation(startedRunId);
         if (loaded) {
             isFreshConversationRef.current = false;
             if (loaded.profileId && !unsentPickRef.current) setConversationProfileId(loaded.profileId);
@@ -204,9 +204,8 @@ export function ConversationSessionProvider({ children }) {
     const activeConversationIdRef = useRef(session.activeConversationId);
     activeConversationIdRef.current = session.activeConversationId;
     const followRuns = useCallback((effect) => {
-        if (effect.payload.runs.some((run) => run.conversationId === activeConversationIdRef.current)) {
-            void refreshActiveConversation();
-        }
+        const started = effect.payload.runs.find((run) => run.conversationId === activeConversationIdRef.current);
+        if (started) void refreshActiveConversation(started.runId);
     }, [refreshActiveConversation]);
     useAppEffectSubscription(APP_EFFECT_TYPES.RUNS_STARTED, followRuns);
     useAppEffectSubscription(APP_EFFECT_TYPES.RUNS_SNAPSHOT, followRuns);

@@ -8,10 +8,9 @@ import styles from './CodeEditor.module.css';
 /**
  * A source-code editor for the preview panel. Wraps CodeMirror with the file's
  * language mode (syntax highlighting, auto-indent, bracket matching) and wires
- * its value up to the caller's edit buffer. Always editable — the preview
- * panel's source view is an edit view.
+ * its value up to the caller's edit buffer. Editable unless `readOnly` is set.
  */
-export default function CodeEditor({ value, onChange, filename, contentType }) {
+export default function CodeEditor({ value, onChange, filename, contentType, readOnly = false }) {
     const { dark } = useTheme();
     const extensions = useMemo(() => {
         const exts = [EditorView.lineWrapping];
@@ -26,11 +25,14 @@ export default function CodeEditor({ value, onChange, filename, contentType }) {
             value={value ?? ''}
             onChange={onChange}
             extensions={extensions}
+            editable={!readOnly}
+            readOnly={readOnly}
             theme={dark ? 'dark' : 'light'}
             height="100%"
             basicSetup={{
                 lineNumbers: true,
-                highlightActiveLine: true,
+                highlightActiveLine: !readOnly,
+                highlightActiveLineGutter: !readOnly,
                 bracketMatching: true,
                 closeBrackets: true,
                 autocompletion: false,

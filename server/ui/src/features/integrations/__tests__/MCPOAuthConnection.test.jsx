@@ -39,7 +39,7 @@ describe('MCP connection setup', () => {
         const pending = vi.fn();
         vi.spyOn(window, 'open').mockReturnValue(null);
         globalThis.fetch = vi.fn((url, options) => {
-            if (url.includes('/connection-settings')) return response({ redirect_uri: 'http://localhost:9000/callback', slack_manifest: { oauth_config: { pkce_enabled: true } } });
+            if (url.includes('/connection-settings')) return response({ redirect_uri: 'http://localhost:9000/callback', manifest: { oauth_config: { pkce_enabled: true } } });
             if (options?.method === 'POST') {
                 expect(url).toBe('/api/integrations/mcp/oauth/start');
                 expect(JSON.parse(options.body)).toEqual({ slug: 'slack', label: 'Slack', client_id: '123.456' });

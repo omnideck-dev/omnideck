@@ -64,3 +64,61 @@ it('appends a goal event that arrives after a later event', async () => {
     expect(result.current.draft).toBe('My draft');
 });
 
+
+function openStream() {
+    let send;
+    const body = new ReadableStream({ start(controller) { send = controller; } });
+    const encode = (record) => send.enqueue(new TextEncoder().encode(`${JSON.stringify(record)}\n`));
+    return { response: { ok: true, status: 200, body }, encode };
+}
+
+const turnEnd = (runId) => ({ run_id: runId, seq: 1, payload: { type: 'turn_end' } });
+
+async function followChatRun(fetch) {
+    const stream = openStream();
+    fetch.mockImplementation(async (url) => (url.includes('/api/chat/runs/') ? stream.response
+        : { ok: true, json: async () => ({ events: [start], active_run: { run_id: 'run-chat', resume_after_seq: 0 } }) }));
+    const { result } = renderHook(() => useConversationSessionController());
+    let loaded;
+    await act(async () => { loaded = await result.current.loadConversation('chat-1'); });
+    await act(async () => { void result.current.reattachActiveRun(loaded); });
+    expect(result.current.isStreaming).toBe(true);
+    return { result, stream };
+}
+
+it('shows a goal run that starts while the previous reply is still streaming', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const { result, stream } = await followChatRun(fetch);
+    let refreshed;
+    await act(async () => { refreshed = result.current.refreshActiveConversation('run-goal'); });
+    fetch.mockResolvedValue(response([start, wake, iteration]));
+    await act(async () => { stream.encode(turnEnd('run-chat')); await refreshed; });
+    expect(result.current.turns[0].children).toContainEqual(
+        expect.objectContaining({ kind: 'iteration', content: 'The schedule is current.' }));
+});
+
+it('does not ask the server again about the run it just followed', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const { result, stream } = await followChatRun(fetch);
+    let refreshed;
+    await act(async () => { refreshed = result.current.refreshActiveConversation('run-chat'); });
+    const before = fetch.mock.calls.length;
+    await act(async () => { stream.encode(turnEnd('run-chat')); await refreshed; });
+    expect(fetch.mock.calls.length).toBe(before);
+});
+
+it('shows a goal run that starts while the page is already refreshing', async () => {
+    let finishSnapshot;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response([start]));
+    const { result } = renderHook(() => useConversationSessionController());
+    await act(async () => { await result.current.loadConversation('chat-1'); });
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { finishSnapshot = resolve; }));
+    let first;
+    let second;
+    await act(async () => { first = result.current.refreshActiveConversation('run-chat'); });
+    await act(async () => { second = result.current.refreshActiveConversation('run-goal'); });
+    fetch.mockResolvedValue(response([start, wake, iteration]));
+    await act(async () => { finishSnapshot(response([start])); await first; await second; });
+    expect(result.current.turns[0].children).toContainEqual(
+        expect.objectContaining({ kind: 'iteration', content: 'The schedule is current.' }));
+});

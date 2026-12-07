@@ -208,6 +208,45 @@ def test_reopen_done_goal_sends_text_and_runs_again(goal_ui):
     expect(view.header).to_contain_text('Waiting for you')
 
 
+def test_reopen_with_a_deleted_agent_shows_the_error_and_keeps_the_goal_done(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    with agent_profile() as writer:
+        page.reload()
+        page.get_by_role('combobox', name='Agent profile').click()
+        page.get_by_role('option', name=writer['name'], exact=True).click()
+        view.assign('Arrange a community picnic')
+        view.send(read_goal() + work_on('Book the pavilion', 'pavilion')
+                  + choose('complete', 'Booked the pavilion.', outcome='Riverside Park pavilion booked for Saturday.'),
+                  'The picnic is arranged.')
+        done = view.wait(lambda g: g['next']['kind'] == 'done')
+        assert view.root_profiles()[-1] == writer['name']
+        view.open()
+        deleted = page.request.delete(f'/api/profiles/{writer["id"]}')
+        assert deleted.ok, deleted.text()
+    events = view.events()
+
+    view.details.get_by_role('button', name='Reopen…', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Reopen goal', exact=True)
+    request = 'Also book a band for the picnic.'
+    dialog.get_by_role('textbox').fill(request)
+    with page.expect_response(lambda response: response.url.endswith('/goal/reopen')) as refused:
+        dialog.get_by_role('button', name='Reopen and run', exact=True).click()
+    message = f"Agent profile '{writer['id']}' not found"
+    assert refused.value.status == 400
+    assert refused.value.json()['error'] == message
+    expect(dialog).to_contain_text('Could not reopen the goal')
+    expect(dialog).to_contain_text(message)
+    expect(dialog.get_by_role('textbox')).to_have_value(request)
+    expect(view.header).to_contain_text('Done')
+    assert view.current() == done
+    assert view.active_run() is None
+    assert view.events() == events
+
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    view.chat()
+    expect(page.get_by_test_id('message-user').filter(has_text=request)).to_have_count(0)
+
+
 def test_goal_run_uses_the_agent_last_sent_in_the_chat(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
@@ -270,3 +309,21 @@ def test_wake_due_during_a_chat_turn_runs_after_it(goal_ui):
                    if e['type'] == 'iteration' and 'Finished the long reply.' in (e.get('content') or ''))
     wakes = [index for index, e in enumerate(events) if e['type'] == 'goal' and e['data']['kind'] == 'wakeup']
     assert len(wakes) == 2 and wakes[-1] > finished
+
+
+def test_goal_run_that_starts_before_the_reply_ends_in_the_page_is_shown(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    view.assign()
+
+    def hold_reply_until_goal_run_ends(route):
+        reply = route.fetch()
+        view.until(lambda: view.transitions().count('run') == 2)
+        view.idle()
+        route.fulfill(response=reply)
+
+    page.route('**/api/chat', hold_reply_until_goal_run_ends, times=1)
+    view.composer.fill(read_goal() + work_on(say('Goal run reply.')) + choose('continue', 'Running the step next.')
+                       + say('Starting the next step.'))
+    page.get_by_role('button', name='Send message', exact=True).click()
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Starting the next step.')).to_be_visible(timeout=30000)
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Goal run reply.')).to_be_visible(timeout=15000)

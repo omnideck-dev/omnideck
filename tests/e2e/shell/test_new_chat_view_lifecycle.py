@@ -19,7 +19,7 @@ from tests.e2e.pages import ChatView, DesktopLayout, PreviewTabGroup, Sidebar
 def test_new_chat_keeps_open_artifact_until_user_closes_it(page: Page):
     chat = ChatView(page).goto().new_conversation()
     name = f"durable_{time.time_ns()}.html"
-    report = f"/home/computron/{name}"
+    report = f"/home/omnideck/{name}"
     try:
         chat.send(
             write_file(report, "<html><body>hello</body></html>")

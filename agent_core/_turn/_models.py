@@ -1,0 +1,74 @@
+"""Explicit inputs and completion values for one agent core execution."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Literal
+
+from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, publish_to
+
+
+_current_execution: ContextVar[ExecutionContext | None] = ContextVar("execution_context", default=None)
+
+
+def get_execution_context() -> ExecutionContext | None:
+    """Return the caller-supplied execution context bound to this coroutine."""
+    return _current_execution.get()
+
+
+class ToolLoopError(Exception):
+    """An execution failed while processing a model or tool request."""
+
+
+@dataclass(frozen=True)
+class ExecutionContext:
+    """Identity, event destination, and controls supplied by the execution owner.
+
+    Binding does not emit lifecycle events or register a run. Those remain the
+    caller's responsibility. Tools and hooks see these same explicit inputs
+    through scoped convenience accessors.
+    """
+
+    execution_id: str
+    agent_name: str
+    conversation_id: str
+    event_sink: EventSink
+    control: ExecutionControl
+    parent: ExecutionContext | None = None
+
+    @property
+    def frames(self) -> tuple[AgentFrame, ...]:
+        """The agent frames of this execution, outermost first, ending with this agent."""
+        own = (self.execution_id, self.agent_name)
+        return (*self.parent.frames, own) if self.parent is not None else (own,)
+
+    def publish(self, event: AgentEvent) -> None:
+        """Send an event to this execution's sink, attributed to this agent."""
+        publish_to(self.event_sink, self.frames, event)
+
+    @contextmanager
+    def bind(self) -> Iterator[None]:
+        execution_token = _current_execution.set(self)
+        try:
+            yield
+        finally:
+            _current_execution.reset(execution_token)
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    """Completion for this execution only."""
+
+    status: Literal["success", "stopped", "error"]
+    output: str | None = None
+    error: str | None = None
+
+    def raise_for_status(self) -> None:
+        """Propagate an unsuccessful outcome when the caller requires success."""
+        if self.status == "stopped":
+            raise StopRequestedError()
+        if self.status == "error":
+            raise ToolLoopError(self.error)

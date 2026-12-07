@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from browser.core.browser import Browser
-from browser.session_pool import BrowserSessionPool
+from browser import Browser, BrowserSessionPool
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
+from settings import BrowserToolsConfig
 
 
 class _FakePage:
@@ -29,7 +29,7 @@ class _FakeContext(EventEmitterStub):
         super().__init__()
         self.pages: list[_FakePage] = []
         self.browser = MagicMock()
-        self._closed = False
+        self.closed = False
 
     async def new_page(self) -> _FakePage:
         page = _FakePage()
@@ -41,7 +41,7 @@ class _FakeContext(EventEmitterStub):
         return {"cookies": [], "origins": []}
 
     async def close(self) -> None:
-        self._closed = True
+        self.closed = True
 
     async def set_extra_http_headers(self, headers: dict[str, str]) -> None:
         pass
@@ -51,20 +51,21 @@ class _FakeContext(EventEmitterStub):
 
 
 def _browser(context: _FakeContext | None = None) -> Browser:
-    browser = Browser(
+    return Browser(
         context=context or _FakeContext(),
         extra_headers={"Accept-Language": "en"},
+        config=BrowserToolsConfig(),
     )
-    browser._downloads_dir = "/tmp/dl"
-    return browser
 
 
 def _pool_with_host(*browsers: Browser) -> tuple[BrowserSessionPool, MagicMock]:
-    pool = BrowserSessionPool()
     host = MagicMock()
     host.create_session = AsyncMock(side_effect=browsers)
-    pool._host = host
-    return pool, host
+
+    async def start_host() -> MagicMock:
+        return host
+
+    return BrowserSessionPool(start_host=start_host), host
 
 
 async def test_key_reuses_one_session() -> None:
@@ -120,21 +121,26 @@ async def test_existing_session_does_not_consume_new_initializer() -> None:
 
 
 async def test_release_closes_session_and_discards_initializer() -> None:
-    browser = _browser()
-    pool, _host = _pool_with_host(browser)
+    context = _FakeContext()
+    browser = _browser(context)
+    pool, host = _pool_with_host(browser, _browser())
     await pool.get_or_create("agent-one")
-    await pool.prepare("unused", AsyncMock())
+    discarded = AsyncMock()
+    await pool.prepare("unused", discarded)
 
     await pool.release("agent-one")
     await pool.release("unused")
 
-    assert browser._closed is True
+    assert context.closed is True
     assert await pool.get("agent-one") is None
-    assert "unused" not in pool._initializers
+    await pool.get_or_create("unused")
+    discarded.assert_not_awaited()
+    assert host.create_session.await_args.kwargs["storage_state"] is None
 
 
 async def test_replace_keeps_key_and_closes_previous_session() -> None:
-    previous = _browser()
+    previous_context = _FakeContext()
+    previous = _browser(previous_context)
     replacement = _browser()
     pool, host = _pool_with_host(previous, replacement)
     await pool.get_or_create("user")
@@ -146,7 +152,7 @@ async def test_replace_keeps_key_and_closes_previous_session() -> None:
     )
 
     assert result is replacement
-    assert previous._closed is True
+    assert previous_context.closed is True
     assert len(replacement.tabs()) == 1
     assert host.create_session.await_count == 2
 
@@ -166,4 +172,8 @@ async def test_failed_session_creation_keeps_profile_initializer_for_retry() -> 
     assert await pool.get_or_create("agent-one") is browser
     assert load_state.await_count == 2
     assert all(call.kwargs["storage_state"] == state for call in host.create_session.await_args_list)
-    assert "agent-one" not in pool._initializers
+    await pool.release("agent-one")
+    load_state.reset_mock()
+    host.create_session.side_effect = [_browser()]
+    await pool.get_or_create("agent-one")
+    load_state.assert_not_awaited()

@@ -1,10 +1,3 @@
-"""Page Object Models for e2e tests.
-
-Naming follows docs/ui_architecture.md: the three main views are
-Chat, Network View, and Agent Activity View. Shared sub-panels
-(PreviewTabGroup, FilePreview, FullscreenPreview) live here too. FullscreenPreview
-represents the generic maximized-view presentation.
-"""
 
 from .chat_view import ChatView
 from .network_view import NetworkView

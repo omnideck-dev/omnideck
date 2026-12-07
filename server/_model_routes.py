@@ -8,7 +8,7 @@ import re
 from aiohttp import web
 
 from providers import ProviderClient
-from providers.catalog import get_client
+from server._provider_lookup import PROVIDERS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def _resolve_client(request: web.Request) -> tuple[ProviderClient | None, web.Re
     if not name:
         return None, web.json_response({"error": "provider query parameter is required"}, status=400)
     try:
-        return get_client(name), None
+        return request.app[PROVIDERS_KEY].get_client(name), None
     except ValueError as exc:
         return None, web.json_response({"error": _sanitize(str(exc))}, status=400)
 

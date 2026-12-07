@@ -11,7 +11,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-_BACKUPS_DIR = ".backups"
+BACKUPS_DIR = ".backups"
 
 
 def backup_file(state_dir: Path, migration_name: str, source: Path) -> Path:
@@ -31,7 +31,7 @@ def backup_file(state_dir: Path, migration_name: str, source: Path) -> Path:
         The path where the backup was written.
     """
     rel = source.resolve().relative_to(state_dir.resolve())
-    dest = state_dir / _BACKUPS_DIR / migration_name / rel
+    dest = state_dir / BACKUPS_DIR / migration_name / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, dest)
     return dest

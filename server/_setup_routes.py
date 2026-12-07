@@ -12,22 +12,17 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from agents import apply_llm_config_to_profiles
+from artifacts import ArtifactStore
+from conversations import ConversationFiles
+from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
 from providers import find_model
-from artifacts import list_artifacts, reconcile
-from conversations import conversation_exists
-from migrations._welcome_constants import (
-    WELCOME_CONVERSATION_ID,
-    WELCOME_DASHBOARD_FILENAME,
-)
-from providers.catalog import get_client
-from settings import load_settings, save_settings
-from setup import mark_ready
+from server._setup import mark_ready
+from server._provider_lookup import PROVIDERS_KEY
+from server._stores import ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +39,7 @@ class _CompleteBody(BaseModel):
     default_agent: str = "omnideck"
 
 
-def _welcome_startup_payload() -> dict[str, object] | None:
+def _welcome_startup_payload(files: ConversationFiles, store: ArtifactStore) -> dict[str, object] | None:
     """Resolve the seeded welcome content used by the first Desktop mount.
 
     The server returns domain identities and data only. The browser remains
@@ -55,9 +50,9 @@ def _welcome_startup_payload() -> dict[str, object] | None:
         # conversation is archived or deleted. Do not let that stale index
         # entry resurrect welcome content the user removed from the active
         # list.
-        if not conversation_exists(WELCOME_CONVERSATION_ID):
+        if not files.conversation_exists(WELCOME_CONVERSATION_ID):
             return None
-        artifacts = reconcile(list_artifacts(WELCOME_CONVERSATION_ID))
+        artifacts = store.reconcile(store.list(WELCOME_CONVERSATION_ID))
     except Exception:
         # Welcome placement is optional. Setup has already succeeded and must
         # not report a false failure because optional onboarding data could
@@ -81,10 +76,12 @@ def _welcome_startup_payload() -> dict[str, object] | None:
     }
 
 
-async def handle_defaults(_request: web.Request) -> web.Response:
+OLLAMA_HOST_KEY: web.AppKey[str | None] = web.AppKey("ollama_host")
+
+
+async def handle_defaults(request: web.Request) -> web.Response:
     """Return setup-time defaults derived from the server environment."""
-    ollama_host = os.environ.get("OLLAMA_HOST", "").strip()
-    return web.json_response({"ollama_host": ollama_host or None})
+    return web.json_response({"ollama_host": request.app[OLLAMA_HOST_KEY]})
 
 
 async def handle_complete(request: web.Request) -> web.Response:
@@ -97,15 +94,15 @@ async def handle_complete(request: web.Request) -> web.Response:
     2. Seed ``vision_provider`` / ``vision_model`` / ``compaction_provider``
        / ``compaction_model`` / ``title_provider`` / ``title_model`` and
        ``default_agent`` in settings.
-    3. Stamp the shipped profiles with the chosen provider+model via
-       ``apply_llm_config_to_profiles``.
+    3. Stamp the shipped profiles with the chosen provider+model.
     4. Flip ``setup_complete`` to true (last) and call ``mark_ready`` so
        any ready-gated waiters fire.
     """
     # A repeated API call must not re-offer onboarding content to an existing
     # installation. The browser normally cannot remount the wizard once this
     # is true, but the server enforces the transition as well.
-    was_setup_complete = load_settings().get("setup_complete") is True
+    settings = request.app[SETTINGS_KEY]
+    was_setup_complete = settings.load().get("setup_complete") is True
 
     try:
         body = await request.json()
@@ -120,7 +117,7 @@ async def handle_complete(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     try:
-        configured_client = get_client(spec.provider)
+        configured_client = request.app[PROVIDERS_KEY].get_client(spec.provider)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -129,15 +126,11 @@ async def handle_complete(request: web.Request) -> web.Response:
         vision_info = await find_model(configured_client, spec.vision_model)
         vision_think = bool(vision_info and vision_info.thinking_required)
 
-    # Profiles keep a context size only for a model that lets the user set one.
     main_info = await find_model(configured_client, spec.main_model)
     configurable_context = main_info is not None and "context_window" in (main_info.inference_controls or ())
 
-    save_settings({
+    settings.save({
         "default_agent": spec.default_agent,
-        # Vision is optional — if the wizard skipped, leave the per-use
-        # fields empty so vision_generate returns its "no model configured"
-        # error rather than half-resolving.
         "vision_provider": spec.provider if spec.vision_model else "",
         "vision_model": spec.vision_model or "",
         "vision_think": vision_think,
@@ -149,25 +142,26 @@ async def handle_complete(request: web.Request) -> web.Response:
         "title_model": spec.main_model,
     })
 
-    apply_llm_config_to_profiles(
+    request.app[PROFILES_KEY].apply_llm_config(
         spec.main_model,
         provider=spec.provider,
         context_window=spec.context_window if configurable_context else None,
     )
 
-    saved = save_settings({"setup_complete": True})
-    mark_ready(request.app)
+    saved = settings.save({"setup_complete": True})
+    mark_ready(request.app, settings)
     return web.json_response({
         **saved,
         "welcome": (
             None
             if was_setup_complete
-            else _welcome_startup_payload()
+            else _welcome_startup_payload(request.app[CONVERSATION_FILES_KEY], request.app[ARTIFACTS_KEY])
         ),
     })
 
 
-def register_setup_routes(app: web.Application) -> None:
+def register_setup_routes(app: web.Application, *, ollama_host: str | None) -> None:
     """Register setup API routes."""
+    app[OLLAMA_HOST_KEY] = ollama_host
     app.router.add_route("GET", "/api/setup/defaults", handle_defaults)
     app.router.add_route("POST", "/api/setup/complete", handle_complete)

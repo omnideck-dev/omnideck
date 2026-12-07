@@ -33,5 +33,4 @@ def test_compat_reasoning_fields_with_think(page, provider_profile):
 
     expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "medium")
     expect(agents.builder.field("reasoning_summary")).not_to_be_attached()
-    # Chat Completions keeps sampling while reasoning.
     expect(agents.builder.field("temperature")).to_be_visible()

@@ -97,15 +97,18 @@ def test_delete_running_work_stops_processes_and_prevents_late_side_effects(page
             ))
             assert effects == []
             remaining_events = json.loads(container_exec(
-                "import json; from conversations import load_events_jsonl; "
-                f"print(json.dumps([load_events_jsonl(cid) for cid in {conversations!r}]))"
+                "import json; from pathlib import Path; from conversations import ConversationFiles; "
+                "from settings import load_config; "
+                "files = ConversationFiles(Path(load_config().settings.home_dir) / 'conversations'); "
+                f"print(json.dumps([files.load_events(cid) for cid in {conversations!r}]))"
             ))
             assert remaining_events == [[], []]
             remaining_directories = json.loads(container_exec(
-                "import json; from conversations._store import _get_conversations_dir; "
+                "import json; from pathlib import Path; from settings import load_config; "
+                "root = Path(load_config().settings.home_dir) / 'conversations'; "
                 f"print(json.dumps([cid for cid in {conversations!r} "
-                "if (_get_conversations_dir() / cid).exists() "
-                "or (_get_conversations_dir() / '_archived' / cid).exists()]))"
+                "if (root / cid).exists() "
+                "or (root / '_archived' / cid).exists()]))"
             ))
             assert remaining_directories == []
             if target == "routine":

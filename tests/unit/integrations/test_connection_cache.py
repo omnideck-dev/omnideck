@@ -2,13 +2,12 @@
 
 import asyncio
 from dataclasses import FrozenInstanceError
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from brokering.broker_client import IntegrationError
-from integrations.connection_cache import IntegrationConnectionCache
-from integrations.service import IntegrationService
+from integrations import IntegrationError
+from integrations import IntegrationConnectionCache, IntegrationService
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
@@ -17,10 +16,10 @@ def _record(*grants):
     return {"id": "work", "slug": "gmail", "state": "running", "operation_grants": list(grants)}
 
 
-def _cache(*, interval=60, timeout=1):
+def _cache():
     service = AsyncMock(spec=IntegrationService)
     service.list_connections.return_value = [_record("email.messages.search")]
-    cache = IntegrationConnectionCache(service, poll_interval=interval, request_timeout=timeout)
+    cache = IntegrationConnectionCache(service)
     return cache, service
 
 
@@ -66,8 +65,9 @@ async def test_failure_clears_snapshot_and_refresh_recovers(failure):
 
 
 async def test_timeout_cancels_actual_request_and_next_poll_recovers():
-    cache, service = _cache(interval=.01, timeout=.02)
+    cache, service = _cache()
     cancelled = asyncio.Event()
+    wait_for, timeout = asyncio.wait_for, asyncio.timeout
 
     async def hang_then_recover(*_args):
         service.list_connections.side_effect = None
@@ -77,14 +77,18 @@ async def test_timeout_cancels_actual_request_and_next_poll_recovers():
             cancelled.set()
 
     service.list_connections.side_effect = hang_then_recover
-    cache.start()
-    try:
-        await asyncio.wait_for(cancelled.wait(), 1)
-        await asyncio.wait_for(cache.wait_loaded(), 1)
-        assert cache.available
-        assert service.list_connections.await_count >= 2
-    finally:
-        await cache.close()
+    with (
+        patch("asyncio.wait_for", lambda waited, delay: wait_for(waited, delay / 500)),
+        patch("asyncio.timeout", lambda delay: timeout(delay / 250)),
+    ):
+        cache.start()
+        try:
+            await wait_for(cancelled.wait(), 1)
+            await wait_for(cache.wait_loaded(), 1)
+            assert cache.available
+            assert service.list_connections.await_count >= 2
+        finally:
+            await cache.close()
 
 
 async def test_refresh_during_inflight_fetch_is_not_lost_and_waiters_coalesce():

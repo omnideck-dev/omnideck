@@ -16,7 +16,7 @@ def _seed_tools(tools: list[dict]) -> None:
     payload = json.dumps(tools)
     script = textwrap.dedent(f"""
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         path = Path(load_config().settings.home_dir) / 'custom_tools' / 'registry.json'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text({payload!r}, encoding='utf-8')
@@ -28,7 +28,7 @@ def _read_tools() -> list[dict]:
     """Read the custom-tools registry.json from inside the container."""
     script = textwrap.dedent("""
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         path = Path(load_config().settings.home_dir) / 'custom_tools' / 'registry.json'
         if path.exists():
             print(path.read_text(encoding='utf-8'))

@@ -9,7 +9,12 @@ import json
 
 import pytest
 
-from migrations._006_install_default_skills import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("006_install_default_skills", state_dir)
+
 
 _STARTERS = {"assistant", "coder", "routine_planner"}
 

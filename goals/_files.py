@@ -211,14 +211,9 @@ class GoalFiles:
 
     def active(self) -> list[Goal]:
         """Every goal in an active chat, newest first."""
-        return self._read(self._active_paths())
-
-    def all_goals(self) -> list[Goal]:
-        """Every goal in an active or archived chat, newest first."""
-        return self._read([*self._active_paths(), *self.base.glob(f'{ARCHIVE_DIRNAME}/*/goals/*/goal.json')])
-
-    def _active_paths(self) -> list[Path]:
-        return [path for path in self.base.glob('*/goals/*/goal.json') if path.parents[2].name != ARCHIVE_DIRNAME]
+        return self._read([
+            path for path in self.base.glob('*/goals/*/goal.json') if path.parents[2].name != ARCHIVE_DIRNAME
+        ])
 
     def chat_goals(self, conversation_id: str) -> list[Goal]:
         """One active chat's goals, newest first, reading only that chat's folder."""

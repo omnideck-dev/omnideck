@@ -1,10 +1,13 @@
-"""Tests for agent_runtime._factory."""
+"""Tests for building agents from profiles."""
+
+from typing import Any
 
 import pytest
 
+from agent_core import Agent
 from agents import AgentProfile
 from providers import ModelInfo
-from agent_runtime._factory import AgentFactory
+from tests.unit.agent_runtime.support import Stores, make_factory
 
 
 def _make_profile(**overrides) -> AgentProfile:
@@ -19,53 +22,70 @@ def _make_profile(**overrides) -> AgentProfile:
     return AgentProfile(**defaults)
 
 
-@pytest.mark.unit
-class TestBuildAgent:
-    """Agent construction from profile."""
+async def _no_spawn(instructions: str, profile: str) -> str:
+    raise AssertionError("Building an agent must not spawn one")
 
-    def test_basic_conversion(self):
-        """Profile fields flow through to the Agent."""
-        p = _make_profile(temperature=0.5, top_k=40, think=True, context_window=16000)
-        agent = AgentFactory.build_agent(p)
-        assert agent.name == "TEST"
-        assert agent.model == "test-model:7b"
-        assert agent.think is True
-        assert agent.instruction == "You are a test agent."
-        assert agent.options == {"temperature": 0.5, "top_k": 40, "num_ctx": 16000}
-        assert agent.context_window == 16000
-        assert agent.compaction_threshold == 0.75
 
-    def test_none_fields_omitted_from_options(self):
-        """Unset profile fields don't appear in the options dict."""
-        p = _make_profile()
-        agent = AgentFactory.build_agent(p)
-        assert agent.options == {}
-        assert agent.max_iterations == 0
-        assert agent.think is False
-
-    def test_missing_model_raises(self):
-        """Profile with no model raises RuntimeError."""
-        p = _make_profile(id="child", model="")
-        with pytest.raises(RuntimeError, match="not fully configured"):
-            AgentFactory.build_agent(p)
-
-    def test_missing_provider_raises(self):
-        """Profile with no provider raises RuntimeError."""
-        p = _make_profile(id="child", provider="")
-        with pytest.raises(RuntimeError, match="not fully configured"):
-            AgentFactory.build_agent(p)
-
-    def test_name_override(self):
-        """Explicit name takes precedence over profile name."""
-        p = _make_profile()
-        agent = AgentFactory.build_agent(p, name="CUSTOM")
-        assert agent.name == "CUSTOM"
+async def _prepare(stores: Stores, profile: AgentProfile, **options: Any) -> Agent:
+    prepared = await make_factory(stores).prepare(profile, spawn_agent=_no_spawn, **options)
+    return prepared.agent
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_runtime_metadata_drives_cloud_context_and_sanitizes_options():
-    """Fixed cloud capacity and parameter support override stale profile data."""
+async def test_basic_conversion(stores):
+    """Profile fields flow through to the Agent."""
+    p = _make_profile(temperature=0.5, top_k=40, think=True, context_window=16000)
+    agent = await _prepare(stores, p)
+    assert agent.name == "Test"
+    assert agent.model == "test-model:7b"
+    assert agent.think is True
+    assert agent.instruction == "You are a test agent."
+    assert agent.options == {"temperature": 0.5, "top_k": 40, "num_ctx": 16000}
+
+
+@pytest.mark.unit
+async def test_none_fields_omitted_from_options(stores):
+    """Unset profile fields don't appear in the options dict."""
+    p = _make_profile()
+    agent = await _prepare(stores, p)
+    assert agent.options == {}
+    assert agent.think is False
+
+
+@pytest.mark.unit
+async def test_missing_model_raises(stores):
+    """Profile with no model raises RuntimeError."""
+    p = _make_profile(id="child", model="")
+    with pytest.raises(RuntimeError, match="not fully configured"):
+        await _prepare(stores, p)
+
+
+@pytest.mark.unit
+async def test_missing_provider_raises(stores):
+    """Profile with no provider raises RuntimeError."""
+    p = _make_profile(id="child", provider="")
+    with pytest.raises(RuntimeError, match="not fully configured"):
+        await _prepare(stores, p)
+
+
+@pytest.mark.unit
+async def test_name_override(stores):
+    """Explicit name takes precedence over profile name."""
+    p = _make_profile()
+    agent = await _prepare(stores, p, name="CUSTOM")
+    assert agent.name == "CUSTOM"
+
+
+class _ListedModels:
+    def __init__(self, *models: ModelInfo) -> None:
+        self.models = list(models)
+
+    async def list_models(self) -> list[ModelInfo]:
+        return list(self.models)
+
+
+@pytest.mark.unit
+async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_accept(stores):
     profile = _make_profile(
         provider="aperture",
         model="bedrock/openai.gpt-5.6-sol",
@@ -75,45 +95,48 @@ async def test_runtime_metadata_drives_cloud_context_and_sanitizes_options():
         reasoning_effort="high",
         think=True,
     )
-    agent = AgentFactory.build_agent(profile)
+    client = _ListedModels(ModelInfo(
+        name=profile.model, request_format="ollama",
+        context_window=1_050_000,
+        supports_thinking=True,
+        inference_controls=[
+            "think", "reasoning_effort", "reasoning_summary",
+            "num_predict", "max_iterations", "compaction_threshold",
+        ],
+        thinking_levels=["none", "low", "medium", "high", "xhigh", "max"],
+        is_cloud=True,
+    ))
 
-    class _Provider:
-        async def list_models(self):
-            return [ModelInfo(
-                name=profile.model, request_format="ollama",
-                context_window=1_050_000,
-                supports_thinking=True,
-                inference_controls=[
-                    "think", "reasoning_effort", "reasoning_summary",
-                    "num_predict", "max_iterations", "compaction_threshold",
-                ],
-                thinking_levels=["none", "low", "medium", "high", "xhigh", "max"],
-                is_cloud=True,
-            )]
+    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
 
-    resolved = await AgentFactory.resolve_runtime_metadata(agent, _Provider())
-
-    assert resolved.context_window == 1_050_000
-    assert resolved.options == {"reasoning_effort": "high"}
-    assert resolved.think is True
-    assert resolved.model_info is not None and resolved.model_info.context_window == 1_050_000
+    assert prepared.context_window == 1_050_000
+    assert prepared.agent.options == {"reasoning_effort": "high"}
+    assert prepared.agent.think is True
+    assert prepared.agent.model_info is not None
+    assert prepared.agent.model_info.context_window == 1_050_000
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_runtime_metadata_keeps_configured_ollama_context():
+async def test_listed_ollama_model_keeps_the_profile_context(stores):
     profile = _make_profile(context_window=16_000, temperature=0.7)
-    agent = AgentFactory.build_agent(profile)
+    client = _ListedModels(ModelInfo(
+        name=profile.model, request_format="ollama",
+        context_window=128_000,
+        inference_controls=["temperature", "context_window"],
+    ))
 
-    class _Provider:
-        async def list_models(self):
-            return [ModelInfo(
-                name=profile.model, request_format="ollama",
-                context_window=128_000,
-                inference_controls=["temperature", "context_window"],
-            )]
+    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
 
-    resolved = await AgentFactory.resolve_runtime_metadata(agent, _Provider())
+    assert prepared.context_window == 16_000
+    assert prepared.agent.options == {"temperature": 0.7, "num_ctx": 16_000}
 
-    assert resolved.context_window == 16_000
-    assert resolved.options == {"temperature": 0.7, "num_ctx": 16_000}
+
+@pytest.mark.unit
+async def test_unlisted_model_keeps_the_profile_context_and_options(stores):
+    profile = _make_profile(context_window=16_000, temperature=0.7)
+
+    prepared = await make_factory(stores, provider=_ListedModels()).prepare(profile, spawn_agent=_no_spawn)
+
+    assert prepared.context_window == 16_000
+    assert prepared.agent.options == {"temperature": 0.7, "num_ctx": 16_000}
+    assert prepared.agent.model_info is None
