@@ -13,7 +13,7 @@ import SoftwareUpdateStatus from './SoftwareUpdateStatus.jsx';
 import Select from './primitives/Select.jsx';
 import { useIsHosted } from '../features/app/OmnideckHost.jsx';
 import SpecializedModelOptions, { ModelDefaultsSummary } from './SpecializedModelOptions.jsx';
-import { resolveInferenceCapabilities, sanitizeInferenceOptions } from './inference';
+import { resolveInferenceCapabilities } from './inference';
 
 const EARLY_ACCESS_STORAGE_KEY = 'omnideck_early_access';
 const EARLY_ACCESS_CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
@@ -116,25 +116,20 @@ export default function SystemSettings() {
 
     // Update a (provider, model) pair atomically so they always stay in sync.
     const updateProviderModel = useCallback((role, provider, model, info) => {
-        const capabilities = resolveInferenceCapabilities(provider, info);
+        setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));
+        if (settings[`${role}_provider`] === provider && settings[`${role}_model`] === model) return;
         const patch = {
             [`${role}_provider`]: provider || '',
             [`${role}_model`]: model || '',
         };
         if (role === 'vision') {
-            if (capabilities.thinkingRequired) patch.vision_think = true;
-            else if (!capabilities.controls.includes('think')) patch.vision_think = false;
-            patch.vision_options = sanitizeInferenceOptions(
-                settings.vision_options,
-                capabilities,
-                { think: patch.vision_think ?? settings.vision_think },
-            );
+            patch.vision_think = resolveInferenceCapabilities(provider, info).thinkingRequired;
+            patch.vision_options = {};
         } else if (role === 'compaction') {
-            patch.compaction_options = sanitizeInferenceOptions(settings.compaction_options, capabilities);
+            patch.compaction_options = {};
         }
-        setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));
         updateSettings(patch);
-    }, [settings.compaction_options, settings.vision_options, settings.vision_think, updateSettings]);
+    }, [settings, updateSettings]);
 
     const handleModelResolved = useCallback((role, provider, model, info) => {
         setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));

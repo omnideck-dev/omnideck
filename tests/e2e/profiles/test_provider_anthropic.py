@@ -88,3 +88,28 @@ def test_anthropic_fields_stay_after_save(page, provider_profile, save_profile):
     for name in VISIBLE_FIELDS:
         expect(agents.builder.field(name)).to_be_visible()
     expect(agents.builder.field("temperature")).to_have_value("0.7")
+
+
+def test_anthropic_model_switch_resets_settings(page, provider_profile, save_profile):
+    """Opening an agent keeps its model settings, and choosing another model resets them to auto."""
+    profile_id = provider_profile(
+        "test_prov_anth_switch", "anthropic", model="fake-model",
+        temperature=0.5, top_k=40, num_predict=60000, compaction_threshold=0.6,
+    )
+
+    agents = AgentsPage(page).goto()
+    agents.profiles.select(profile_id)
+    agents.builder.open_advanced()
+    expect(agents.builder.field("temperature")).to_have_value("0.5")
+    expect(agents.builder.field("top_k")).to_have_value("40")
+    expect(agents.builder.field("num_predict")).to_have_value("60000")
+
+    agents.builder.model_picker.select("qwen3.5:cloud")
+
+    for name in ("temperature", "top_k", "num_predict"):
+        expect(agents.builder.field(name)).to_have_value("")
+    stored = save_profile(agents, profile_id)
+    assert stored["model"] == "qwen3.5:cloud"
+    for name in ("temperature", "top_k", "top_p", "num_predict", "think", "thinking_budget", "context_window"):
+        assert stored.get(name) is None
+    assert stored["compaction_threshold"] == 0.6

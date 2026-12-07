@@ -18,18 +18,6 @@ export const THINKING_DEFAULTS = {
     thinking_budget: 'standard',
 };
 
-const OPTION_CONTROLS = {
-    temperature: 'temperature',
-    top_k: 'top_k',
-    top_p: 'top_p',
-    repeat_penalty: 'repeat_penalty',
-    num_ctx: 'context_window',
-    num_predict: 'num_predict',
-    reasoning_effort: 'reasoning_effort',
-    reasoning_summary: 'reasoning_summary',
-    thinking_budget: 'thinking_budget',
-};
-
 /**
  * Resolve the controls for one provider/model pair from the model details the
  * server sends. Without details no model setting is offered, so nothing can
@@ -81,54 +69,10 @@ export function conflictingFields(field, capabilities) {
         .filter((other) => other !== field);
 }
 
-/**
- * Clear values the model would refuse: fields that thinking turns off, and
- * all but the first set field of a group the model refuses together.
- */
-export function clearRejectedValues(values, capabilities, think) {
-    const next = { ...values };
-    for (const field of capabilities.thinkingExcludedControls || []) {
-        if (next[field] != null && !isAvailable(field, capabilities, think)) next[field] = null;
-    }
-    for (const group of capabilities.exclusiveControls || []) {
-        const kept = group.find((field) => next[field] != null);
-        for (const field of group) {
-            if (field !== kept && next[field] != null) next[field] = null;
-        }
-    }
-    return next;
-}
-
-/** Keep only explicit option overrides accepted by one provider/model pair. */
-export function sanitizeInferenceOptions(options, capabilities, { think = false } = {}) {
-    const accepted = clearRejectedValues(options || {}, capabilities, think);
-    const sanitized = Object.fromEntries(Object.entries(accepted).filter(([key, value]) => {
-        if (value == null) return false;
-        const control = OPTION_CONTROLS[key];
-        return control && isSupported(control, capabilities);
-    }));
-    if (sanitized.reasoning_effort
-        && capabilities.thinkingControl === 'reasoning_effort'
-        && !capabilities.thinkingLevels.includes(sanitized.reasoning_effort)) {
-        delete sanitized.reasoning_effort;
-    }
-    return sanitized;
-}
-
 /** Normalize a profile draft after selecting a different provider/model. */
-export function sanitizeProfileForModel(profile, capabilities, modelInfo = null) {
-    const next = { ...profile };
-    for (const field of MODEL_OPTION_FIELDS) {
-        if (!isSupported(field, capabilities)) next[field] = null;
-    }
-    if (next.reasoning_effort
-        && capabilities.thinkingControl === 'reasoning_effort'
-        && !capabilities.thinkingLevels.includes(next.reasoning_effort)) {
-        next.reasoning_effort = null;
-    }
+export function sanitizeProfileForModel(profile, capabilities) {
+    const next = { ...profile, context_window: null };
+    for (const field of MODEL_OPTION_FIELDS) next[field] = null;
     if (capabilities.thinkingRequired) next.think = true;
-    next.context_window = isSupported('context_window', capabilities)
-        ? modelInfo?.context_window ?? next.context_window
-        : null;
-    return clearRejectedValues(next, capabilities, next.think);
+    return next;
 }

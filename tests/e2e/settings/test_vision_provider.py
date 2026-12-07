@@ -90,3 +90,38 @@ def test_anthropic_vision_thinking_clears_temperature(page: Page):
             "vision_think": False,
             "vision_options": {},
         })
+
+
+def test_vision_model_switch_resets_options(page: Page):
+    """Choosing another vision model resets its options and thinking to auto."""
+    original_model = page.request.get("/api/settings").json()["vision_model"]
+    page.request.put("/api/settings", data={
+        "vision_provider": "anthropic",
+        "vision_model": "kimi-k2.5:cloud",
+        "vision_think": True,
+        "vision_options": {"top_p": 0.9, "num_predict": 60000},
+    })
+
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_vision_advanced()
+        expect(settings.system.vision_option("top_p")).to_have_value("0.9")
+
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
+        ) as saved:
+            settings.system.vision_model_picker.select("qwen3.5:cloud")
+        assert saved.value.ok
+
+        expect(settings.system.vision_option("top_p")).to_have_value("")
+        stored = page.request.get("/api/settings").json()
+        assert stored["vision_model"] == "qwen3.5:cloud"
+        assert stored["vision_think"] is False
+        assert stored["vision_options"] == {}
+    finally:
+        page.request.put("/api/settings", data={
+            "vision_provider": "ollama",
+            "vision_model": original_model,
+            "vision_think": False,
+            "vision_options": {},
+        })

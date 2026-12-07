@@ -156,10 +156,10 @@ export default function ProfileBuilder({
                             onSelect={(provider, model, meta) => {
                                 setResolvedModel({ provider, model, info: meta || null });
                                 setDraft(prev => {
-                                    if (!prev) return prev;
+                                    if (!prev || (prev.provider === provider && prev.model === model)) return prev;
                                     const selected = { ...prev, provider: provider || '', model: model || '' };
                                     return sanitizeProfileForModel(
-                                        selected, resolveInferenceCapabilities(provider, meta || null), meta || null,
+                                        selected, resolveInferenceCapabilities(provider, meta || null),
                                     );
                                 });
                             }}
