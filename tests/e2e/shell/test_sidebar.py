@@ -42,12 +42,10 @@ def test_sidebar_collapses_and_expands(page: Page):
     assert not sidebar.is_collapsed()
 
     sidebar.toggle.click()
-    page.wait_for_timeout(250)
-    assert sidebar.is_collapsed()
+    expect(sidebar.root).to_have_attribute("data-collapsed", "true")
 
     sidebar.toggle.click()
-    page.wait_for_timeout(250)
-    assert not sidebar.is_collapsed()
+    expect(sidebar.root).to_have_attribute("data-collapsed", "false")
 
 
 def test_collapsed_state_persists_across_reload(page: Page):

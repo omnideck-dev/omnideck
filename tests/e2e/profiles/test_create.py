@@ -5,7 +5,7 @@ The API reads profiles from JSON files on disk (no in-memory cache),
 so asserting via the API proves disk persistence.
 """
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import AgentsPage
 
@@ -52,7 +52,7 @@ def test_create_profile_persists_all_settings(page: Page):
 
     # --- Save ---
     builder.save()
-    page.wait_for_timeout(500)
+    expect(page.get_by_role("button", name="Save", exact=True)).to_be_visible()
 
     # --- Verify via API (reads from disk, no cache) ---
     profiles = page.request.get("/api/profiles").json()

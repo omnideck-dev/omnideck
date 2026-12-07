@@ -109,7 +109,7 @@ class GoalsView:
             if goal and predicate(goal):
                 return goal
             assert time.monotonic() < deadline, f'Goal did not reach expected state: {goal}'
-            self.page.wait_for_timeout(100)
+            self.page.wait_for_timeout(25)
 
     def until(self, check, timeout=15):
         """Poll ``check`` until it returns something true."""
@@ -119,7 +119,7 @@ class GoalsView:
             if result:
                 return result
             assert time.monotonic() < deadline, 'Condition was not met in time.'
-            self.page.wait_for_timeout(100)
+            self.page.wait_for_timeout(25)
 
     def active_run(self):
         response = self.page.request.post(f'/api/conversations/sessions/{self.conversation_id}/resume')
