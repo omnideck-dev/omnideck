@@ -184,6 +184,20 @@ def test_provider_listing_wins_over_the_catalog() -> None:
     assert model.thinking_default == "low"
 
 
+def test_provider_thinking_control_sets_the_offered_controls() -> None:
+    info = build_model_info("claude-opus-6", "anthropic_messages", {
+        "supports_thinking": True,
+        "thinking_control": "reasoning_effort",
+        "thinking_levels": ["low", "medium", "high", "max"],
+    })
+
+    assert "reasoning_effort" in info.inference_controls
+    assert "thinking_budget" not in info.inference_controls
+    assert accepted_options(info, {"reasoning_effort": "high"}, think=True) == {
+        "reasoning_effort": "high",
+    }
+
+
 def test_catalog_fills_only_what_the_provider_left_out() -> None:
     model = build_model_info("claude-opus-5-5", "anthropic_messages", {"context_window": 200_000})
 

@@ -402,6 +402,10 @@ def build_model_info(
 
     supports_thinking = bool(value("supports_thinking"))
     control, levels, required = thinking_configuration(request_format, name, supports_thinking)
+    if supports_thinking:
+        control = discovered.get("thinking_control") or control
+        levels = discovered.get("thinking_levels") or levels
+        required = bool(discovered.get("thinking_required", required))
     controls = inference_controls(
         request_format,
         supports_thinking,
@@ -411,10 +415,6 @@ def build_model_info(
     )
     if fields.get("is_cloud"):
         controls = [control for control in controls if control != "context_window"]
-    if supports_thinking:
-        control = discovered.get("thinking_control") or control
-        levels = discovered.get("thinking_levels") or levels
-        required = bool(discovered.get("thinking_required", required))
     max_output_tokens = value("max_output_tokens")
     return ModelInfo(
         name=name,
