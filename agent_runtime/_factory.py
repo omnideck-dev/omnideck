@@ -219,17 +219,15 @@ async def _apply_model_details(agent: Agent, client: ProviderClient, chosen_cont
     inference options a model accepts come from the model's details.
 
     Returns:
-        The agent with accepted options, thinking and model details, and the
-        context window the run uses.
+        The agent with accepted options and model details, and the context
+        window the run uses.
     """
     model_info = await find_model(client, agent.model)
     if model_info is None:
         logger.debug("Model details not found for %s/%s; using profile values", agent.provider, agent.model)
         return agent, chosen_context or 0
 
-    think = model_info.thinking_required or (agent.think and model_info.supports_thinking)
     return agent.model_copy(update={
-        "options": accepted_options(model_info, agent.options, think=think),
-        "think": think,
+        "options": accepted_options(model_info, agent.options, think=agent.think),
         "model_info": model_info,
     }), run_context_window(model_info, chosen_context) or 0

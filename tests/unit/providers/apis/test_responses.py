@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatResponse, ResponsesApi, build_model_info
+from providers import ChatResponse, ProviderClient, ResponsesApi, build_model_info
 
 pytestmark = pytest.mark.unit
 
@@ -598,7 +598,7 @@ async def test_reasoning_request_drops_sampling_for_unknown_model():
 
     assert "temperature" not in kwargs
     assert "top_p" not in kwargs
-    assert kwargs["reasoning"] == {"effort": "medium", "summary": "auto"}
+    assert kwargs["reasoning"] == {"summary": "auto"}
 
 
 @pytest.mark.asyncio
@@ -621,3 +621,44 @@ async def test_unknown_non_reasoning_model_keeps_sampling():
 
     assert kwargs["temperature"] == 0.7
     assert kwargs["top_p"] == 0.9
+
+
+async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
+    client = _client()
+    api = _provider(client)
+    await ProviderClient(api, {"openai_responses": api}).chat(
+        model=model,
+        messages=[{"role": "user", "content": "hi"}],
+        options={},
+        think=think,
+        model_info=build_model_info(model, "openai_responses", {}),
+    )
+    return client.responses.create.call_args.kwargs
+
+
+@pytest.mark.asyncio
+async def test_empty_thinking_sends_the_known_default_effort():
+    kwargs = await _empty_thinking_request("gpt-6-sol", think=False)
+
+    assert kwargs["reasoning"] == {"effort": "medium"}
+
+
+@pytest.mark.asyncio
+async def test_empty_thinking_with_thinking_on_sends_the_default_and_asks_for_a_summary():
+    kwargs = await _empty_thinking_request("gpt-6-sol", think=True)
+
+    assert kwargs["reasoning"] == {"effort": "medium", "summary": "auto"}
+
+
+@pytest.mark.asyncio
+async def test_empty_thinking_on_an_automatic_model_sends_no_effort():
+    kwargs = await _empty_thinking_request("gpt-5.6", think=True)
+
+    assert kwargs["reasoning"] == {"summary": "auto"}
+
+
+@pytest.mark.asyncio
+async def test_empty_thinking_off_on_an_automatic_model_sends_no_reasoning():
+    kwargs = await _empty_thinking_request("gpt-5.6", think=False)
+
+    assert "reasoning" not in kwargs

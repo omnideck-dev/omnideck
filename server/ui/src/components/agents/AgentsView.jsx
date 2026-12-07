@@ -24,23 +24,6 @@ const SORTS = {
     status: { label: 'Status', defaultDir: 'asc', value: (p) => (p.enabled === false ? 1 : 0) },
 };
 
-function draftAgent(providers) {
-    return {
-        id: `custom_${Date.now()}`,
-        name: 'New Agent',
-        description: '',
-        icon: 'bi-robot',
-        provider: providers[0]?.name || '',
-        model: '',
-        system_prompt: '',
-        skills: [],
-        browser_profile_id: null,
-        allow_spawn: true,
-        allow_load_skills: true,
-        _unsaved: true,
-    };
-}
-
 /**
  * Agents view: a searchable, sortable table of agent profiles that owns the
  * full width until an agent is selected, then the agent opens full-width with a
@@ -96,8 +79,15 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
         setPendingLeave(null);
     };
 
-    const newAgent = () => {
-        setDraft(draftAgent(providers));
+    const newAgent = async () => {
+        let blank;
+        try {
+            blank = await profilesHook.newProfileDraft();
+        } catch (err) {
+            addToast(err.message, { type: 'error' });
+            return;
+        }
+        setDraft({ ...blank, provider: providers[0]?.name || '', _unsaved: true });
         setOpenId(null);
         setBuilderDirty(false);
         setPendingLeave(null);

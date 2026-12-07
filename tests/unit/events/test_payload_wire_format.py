@@ -63,7 +63,7 @@ PAYLOADS = {
         type="terminal_output", cmd_id="c1", cmd="ls", status="running", stdout="out", stderr="err", exit_code=2,
     ),
     "context_usage_minimal": ContextUsagePayload(
-        type="context_usage", context_used=10, context_limit=100, fill_ratio=0.1,
+        type="context_usage", context_used=10, context_limit=100, fill_ratio=0.1, compaction_threshold=0.75,
     ),
     "context_usage_full": ContextUsagePayload(
         type="context_usage", context_used=10, context_limit=100, fill_ratio=0.1, compaction_threshold=0.5,

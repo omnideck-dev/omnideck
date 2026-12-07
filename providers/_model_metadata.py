@@ -56,12 +56,15 @@ _PARAMETER_CONTROLS = {
 }
 
 _UNKNOWN_MESSAGES_OUTPUT_TOKENS = 16_384
+_UNKNOWN_CONTEXT_WINDOW = 8192
 
 THINKING_BUDGETS = {
     "minimal": 1024,
     "standard": 8192,
-    "extended": 16_384,
+    "extended": 32_000,
 }
+
+_DEFAULT_THINKING_BUDGET = "standard"
 
 _LOCAL_CONTROLS = {"context_window", "max_iterations", "compaction_threshold"}
 _SAMPLING_CONTROLS = ("temperature", "top_p", "top_k", "repeat_penalty")
@@ -222,6 +225,11 @@ def run_context_window(model: ModelInfo | None, chosen: int | None) -> int | Non
     return model.context_window if model else None
 
 
+def planned_context_window(model: ModelInfo | None, chosen: int | None) -> int:
+    """Return the context size to plan a request around, guessing when the size is unknown."""
+    return run_context_window(model, chosen) or _UNKNOWN_CONTEXT_WINDOW
+
+
 def request_sampling(
     model: ModelInfo,
     options: Mapping[str, Any],
@@ -289,23 +297,19 @@ def thinking_configuration(
     return None, None, bool(meta.get("thinking_required", False))
 
 
-def configured_thinking_default(model_id: str, levels: list[str] | None) -> str | None:
-    """Return the catalog's thinking level for a model, or None when the catalog has none."""
+def _thinking_default(
+    model_id: str,
+    control: str | None,
+    levels: list[str] | None,
+    listed_default: Any,
+) -> str | None:
+    known = levels or ()
     configured = fallback_metadata(model_id).get("thinking_default")
-    if isinstance(configured, str) and levels and configured in levels:
-        return configured
-    return None
-
-
-def thinking_default(model_id: str, control: str | None, levels: list[str] | None) -> str | None:
-    """Return the thinking level the model uses when none is chosen."""
-    configured = configured_thinking_default(model_id, levels)
-    if configured:
-        return configured
-    if control == "thinking_budget":
-        return "standard"
-    if levels:
-        return "medium" if "medium" in levels else levels[0]
+    for candidate in (listed_default, configured):
+        if isinstance(candidate, str) and candidate in known:
+            return candidate
+    if control == "thinking_budget" and _DEFAULT_THINKING_BUDGET in known:
+        return _DEFAULT_THINKING_BUDGET
     return None
 
 
@@ -320,14 +324,29 @@ def thinking_when_unset(
     """Return what a model does when a request names no thinking level.
 
     "off" means it does not think. "default" means it thinks at its known
-    default level, or simply thinks when it has no levels. "provider" means it
+    default level, or simply thinks when it has no levels. "automatic" means it
     thinks at a level the provider picks and the model details do not name.
     """
     if not supports_thinking:
         return None
     if not required and request_format in _UNSET_THINKING_OFF_FORMATS:
         return "off"
-    return "default" if known_default or not levels else "provider"
+    return "default" if known_default or not levels else "automatic"
+
+
+def request_thinking_level(
+    model: ModelInfo,
+    options: Mapping[str, Any],
+    *,
+    think: bool,
+) -> str | None:
+    """Return the thinking level one request names, or None to leave it out."""
+    chosen = options.get(model.thinking_control) if model.thinking_control else None
+    if think and chosen in (model.thinking_levels or ()):
+        return chosen
+    if think or model.thinking_when_unset == "default":
+        return model.thinking_default
+    return None
 
 
 def metadata_value(model_id: str, field: str, discovered: Any = None) -> Any:
@@ -458,11 +477,7 @@ def build_model_info(
     if fields.get("is_cloud"):
         controls = [control for control in controls if control != "context_window"]
     max_output_tokens = value("max_output_tokens")
-    listed_default = discovered.get("thinking_default")
-    known_default = (
-        listed_default if listed_default in (levels or ())
-        else configured_thinking_default(name, levels)
-    )
+    known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
     return ModelInfo(
         name=name,
         context_window=value("context_window"),
@@ -474,7 +489,7 @@ def build_model_info(
         inference_controls=controls,
         thinking_control=control,
         thinking_levels=levels,
-        thinking_default=known_default or thinking_default(name, control, levels),
+        thinking_default=known_default,
         thinking_required=required,
         thinking_when_unset=thinking_when_unset(
             request_format,

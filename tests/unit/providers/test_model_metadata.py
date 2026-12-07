@@ -5,7 +5,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatCompletionsApi, ModelInfo, accepted_options, build_model_info, run_context_window
+from providers import (
+    ChatCompletionsApi,
+    ModelInfo,
+    accepted_options,
+    build_model_info,
+    planned_context_window,
+    run_context_window,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -174,7 +181,7 @@ def test_claude_models_that_cannot_turn_thinking_off_are_marked(model: str, requ
         ("claude-opus-5-5", "anthropic_messages", "default", "medium"),
         ("gpt-oss:20b", "ollama", "default", "medium"),
         ("us.moonshotai.kimi-k3", "openai_chat", "default", "max"),
-        ("gpt-5.6", "openai_responses", "provider", "medium"),
+        ("gpt-5.6", "openai_responses", "automatic", None),
         ("claude-sonnet-4-5-20250929", "anthropic_messages", "off", "standard"),
         ("claude-haiku-5-5", "anthropic_messages", "off", "medium"),
         ("qwen3:8b", "ollama", "off", None),
@@ -200,7 +207,8 @@ def test_a_listed_default_outside_the_levels_is_not_treated_as_known() -> None:
         "thinking_default": "medium",
     })
 
-    assert model.thinking_when_unset == "provider"
+    assert model.thinking_when_unset == "automatic"
+    assert model.thinking_default is None
 
 
 def test_provider_listing_wins_over_the_catalog() -> None:
@@ -386,3 +394,9 @@ def test_run_context_window_uses_a_chosen_size_only_when_the_model_allows_it(
     model: ModelInfo | None, chosen: int | None, expected: int | None,
 ) -> None:
     assert run_context_window(model, chosen) == expected
+
+
+def test_planned_context_window_guesses_only_when_the_size_is_unknown() -> None:
+    assert planned_context_window(_OLLAMA_MODEL, None) == 131_072
+    assert planned_context_window(None, 4096) == 4096
+    assert planned_context_window(None, None) == 8192

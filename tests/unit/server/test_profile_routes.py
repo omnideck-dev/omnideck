@@ -124,3 +124,12 @@ async def test_usage_reads_the_app_routine_store(
         "routine_id": routine.id, "routine_description": "Weekly report",
         "task_id": task.id, "task_description": "Draft",
     }]
+
+
+async def test_profile_draft_holds_the_defaults_and_is_not_saved(client, profiles):
+    first = await (await client.get("/api/profile-draft")).json()
+    second = await (await client.get("/api/profile-draft")).json()
+
+    assert first == AgentProfile(id=first["id"], name="New Agent").model_dump()
+    assert first["id"] != second["id"]
+    assert profiles.list(include_disabled=True) == []

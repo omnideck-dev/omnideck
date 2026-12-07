@@ -110,21 +110,6 @@ async def test_thinking_drops_values_the_model_refuses_while_thinking(tmp_path):
     assert call.options == {"top_p": 0.9, "num_predict": 512}
 
 
-async def test_thinking_follows_what_the_model_supports(tmp_path):
-    client = _client(
-        ModelInfo(name="no-thinking", request_format="ollama"),
-        ModelInfo(name="always-thinks", request_format="ollama", supports_thinking=True, thinking_required=True),
-    )
-
-    vision, _ = await _prepare(tmp_path, "vision", {
-        "vision_provider": "ollama", "vision_model": "no-thinking", "vision_think": True,
-    }, client)
-    title, _ = await _prepare(tmp_path, "title", {"title_provider": "ollama", "title_model": "always-thinks"}, client)
-
-    assert vision is not None and vision.think is False
-    assert title is not None and title.think is True
-
-
 async def test_unknown_model_keeps_the_settings_and_the_cap(tmp_path):
     call, _ = await _prepare(tmp_path, "vision", {
         "vision_provider": "ollama",

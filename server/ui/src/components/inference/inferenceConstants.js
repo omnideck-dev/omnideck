@@ -12,11 +12,6 @@ const API_LABELS = {
     anthropic_messages: 'Anthropic Messages',
 };
 
-export const THINKING_DEFAULTS = {
-    reasoning_effort: 'medium',
-    thinking_budget: 'standard',
-};
-
 const EFFORT_LABELS = {
     none: 'None',
     minimal: 'Minimal',
@@ -32,7 +27,7 @@ const EFFORT_LABELS = {
 
 const UNSET_THINKING_OPTIONS = {
     off: { value: 'off', label: 'Off' },
-    provider: { value: 'automatic', label: 'Automatic' },
+    automatic: { value: 'automatic', label: 'Automatic' },
 };
 
 /**

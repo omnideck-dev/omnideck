@@ -118,8 +118,7 @@ class ChatCompletionsApi:
         if tools:
             kwargs["tools"] = _convert_tools(tools)
             kwargs["tool_choice"] = "auto"
-        if think:
-            effort = opts.get("reasoning_effort", "medium")
+        if effort := opts.get("reasoning_effort"):
             kwargs["reasoning_effort"] = effort
         return kwargs
 

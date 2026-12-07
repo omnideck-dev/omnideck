@@ -36,13 +36,12 @@ def _build_ollama_kwargs(
     info: ModelInfo,
 ) -> dict[str, Any]:
     """Build kwargs dict for the Ollama chat API."""
-    think = info.thinking_required or think
     clean_options = accepted_options(info, options or {}, think=think)
     context_window = run_context_window(info, clean_options.get("num_ctx"))
     if context_window and request_control_supported(info, "context_window"):
         clean_options["num_ctx"] = context_window
     thinking_level = clean_options.pop("reasoning_effort", None)
-    effective_think = thinking_level if think and thinking_level else think
+    effective_think = thinking_level or think
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": _convert_messages_for_ollama(messages),

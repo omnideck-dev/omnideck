@@ -111,9 +111,13 @@ class ResponsesApi:
         kwargs.update(request_sampling(model_info, opts, think=think))
         if tools:
             kwargs["tools"] = _convert_tools(tools)
+        reasoning: dict[str, str] = {}
+        if effort := opts.get("reasoning_effort"):
+            reasoning["effort"] = effort
         if think:
-            effort = opts.get("reasoning_effort", "medium")
-            kwargs["reasoning"] = {"effort": effort, "summary": "auto"}
+            reasoning["summary"] = "auto"
+        if reasoning:
+            kwargs["reasoning"] = reasoning
         return kwargs
 
     async def chat(

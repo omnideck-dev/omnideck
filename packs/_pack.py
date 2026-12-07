@@ -290,7 +290,7 @@ def import_pack(pack: Pack, *, profiles: AgentProfileStore, skills: SkillStore) 
 
         new_name = _dedupe_name(packed_profile.name, used_profile_names)
         used_profile_names.add(new_name)
-        data = packed_profile.model_dump(exclude={"skills"})
+        data = packed_profile.model_dump(exclude={"skills"}, exclude_none=True)
         data["name"] = new_name
         saved = profiles.save(AgentProfile(id=uuid4().hex[:12], skills=skill_ids, **data))
         imported_profiles.append(saved)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from uuid import uuid4
 
 from aiohttp import web
 
@@ -47,6 +48,11 @@ async def handle_get_profile(request: web.Request) -> web.Response:
     if profile is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
     return web.json_response(profile.model_dump())
+
+
+async def handle_new_profile(request: web.Request) -> web.Response:
+    """Return an unsaved agent profile that holds the default settings."""
+    return web.json_response(AgentProfile(id=uuid4().hex[:12], name="New Agent").model_dump())
 
 
 async def handle_create_profile(request: web.Request) -> web.Response:
@@ -202,6 +208,7 @@ def register_profile_routes(app: web.Application, *, supervisor: SupervisorCall)
     app.router.add_route("GET", "/api/agents", handle_list_agents)
     app.router.add_route("GET", "/api/profiles", handle_list_profiles)
     app.router.add_route("POST", "/api/profiles", handle_create_profile)
+    app.router.add_route("GET", "/api/profile-draft", handle_new_profile)
     app.router.add_route("GET", "/api/profiles/{id}", handle_get_profile)
     app.router.add_route("PUT", "/api/profiles/{id}", handle_update_profile)
     app.router.add_route("DELETE", "/api/profiles/{id}", handle_delete_profile)

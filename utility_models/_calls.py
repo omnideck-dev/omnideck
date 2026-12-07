@@ -81,8 +81,6 @@ async def prepare_utility_call(
 
     client = get_client(provider_name)
     model_info = await find_model(client, model)
-    if model_info is not None:
-        think = model_info.thinking_required or (think and model_info.supports_thinking)
     accepted = accepted_options(model_info, options, think=think)
     return UtilityCall(client, model, with_output_cap(accepted, model_info, spec.output_cap), think, model_info)
 

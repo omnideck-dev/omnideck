@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from providers import MessagesApi, ModelInfo, build_model_info
+from providers import MessagesApi, ModelInfo, ProviderClient, build_model_info
 
 pytestmark = pytest.mark.unit
 
@@ -75,7 +75,8 @@ async def _request(
     model: str, options: dict, think: bool, model_info: ModelInfo | None = None,
 ) -> dict[str, Any]:
     client = _client()
-    await _api(client).chat(
+    api = _api(client)
+    await ProviderClient(api, {"anthropic_messages": api}).chat(
         model=model,
         messages=[{"role": "user", "content": "hello"}],
         options=options,
@@ -123,12 +124,26 @@ async def test_manual_thinking_budget_is_strictly_below_max_tokens() -> None:
     assert request["thinking"] == {"type": "enabled", "budget_tokens": 2047}
 
 
-async def test_thinking_without_a_level_uses_adaptive_on_newer_claude_models() -> None:
+async def test_thinking_without_a_level_sends_the_model_default_effort() -> None:
     request = await _request("claude-haiku-5-5", {"num_predict": 8192}, True)
 
     assert request["thinking"] == {"type": "adaptive"}
-    assert "output_config" not in request
+    assert request["output_config"] == {"effort": "medium"}
     assert request["max_tokens"] == 8192
+
+
+async def test_thinking_without_a_level_or_known_default_leaves_the_effort_to_anthropic() -> None:
+    info = build_model_info("claude-new", "anthropic_messages", {
+        "supports_thinking": True,
+        "thinking_control": "reasoning_effort",
+        "thinking_levels": ["low", "high"],
+        "thinking_required": True,
+    })
+
+    request = await _request("claude-new", {}, False, info)
+
+    assert request["thinking"] == {"type": "adaptive"}
+    assert "output_config" not in request
 
 
 async def test_thinking_does_not_force_a_temperature() -> None:
@@ -171,11 +186,15 @@ async def test_thinking_off_is_sent_to_claude_models_that_think_by_default() -> 
     assert "output_config" not in request
 
 
-@pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"])
-async def test_thinking_off_is_not_sent_to_claude_models_that_always_think(model: str) -> None:
+@pytest.mark.parametrize(
+    ("model", "effort"),
+    [("claude-opus-5-5", "medium"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "high")],
+)
+async def test_claude_models_that_always_think_send_their_default_effort(model: str, effort: str) -> None:
     request = await _request(model, {}, False)
 
-    assert "thinking" not in request
+    assert request["thinking"] == {"type": "adaptive"}
+    assert request["output_config"] == {"effort": effort}
 
 
 async def test_thinking_off_is_not_sent_to_models_with_a_token_budget() -> None:
@@ -303,7 +322,7 @@ async def test_typed_max_output_is_sent_unchanged() -> None:
 
 @pytest.mark.parametrize(
     ("level", "budget"),
-    [("minimal", 1024), ("standard", 8192), ("extended", 16_384)],
+    [("minimal", 1024), ("standard", 8192), ("extended", 32_000)],
 )
 async def test_thinking_budget_levels_keep_their_size_when_max_output_is_the_model_maximum(
     level: str, budget: int,

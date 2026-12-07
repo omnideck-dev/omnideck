@@ -126,8 +126,8 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                             <span className={styles.fieldLabel}>Compaction</span>
                             <Select
                                 className={styles.selectInput}
-                                value={draft.compaction_threshold ?? 0.75}
-                                onChange={(value) => change('compaction_threshold', value === 0.75 ? null : Number(value))}
+                                value={draft.compaction_threshold}
+                                onChange={(value) => change('compaction_threshold', Number(value))}
                                 ariaLabel="Compaction"
                                 testId="compaction-threshold-select"
                                 options={[

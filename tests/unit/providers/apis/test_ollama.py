@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import OllamaApi, ProviderError, build_model_info
+from providers import OllamaApi, ProviderClient, ProviderError, build_model_info
 
 pytestmark = pytest.mark.unit
 
@@ -230,15 +230,17 @@ async def _ollama_request(
     options: dict[str, Any] | None,
     think: bool,
     model: str = "gpt-oss:20b",
+    supports_thinking: bool = True,
 ) -> dict[str, Any]:
     client = AsyncMock()
     client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
-    await _provider(client).chat(
+    api = _provider(client)
+    await ProviderClient(api, {"ollama": api}).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options=options,
         think=think,
-        model_info=build_model_info(model, "ollama", {"supports_thinking": True}),
+        model_info=build_model_info(model, "ollama", {"supports_thinking": supports_thinking}),
     )
     return client.chat.call_args.kwargs
 
@@ -252,10 +254,24 @@ async def test_graded_thinking_uses_top_level_think_parameter():
 
 
 @pytest.mark.asyncio
-async def test_required_thinking_cannot_be_disabled_by_a_stale_profile():
+async def test_required_thinking_without_a_level_sends_the_default_level():
     kwargs = await _ollama_request(None, think=False)
 
+    assert kwargs["think"] == "medium"
+
+
+@pytest.mark.asyncio
+async def test_thinking_model_without_levels_sends_true_when_thinking_is_on():
+    kwargs = await _ollama_request(None, think=True, model="qwen3:8b")
+
     assert kwargs["think"] is True
+
+
+@pytest.mark.asyncio
+async def test_model_without_thinking_never_thinks():
+    kwargs = await _ollama_request(None, think=True, model="llama3.2", supports_thinking=False)
+
+    assert kwargs["think"] is False
 
 
 @pytest.mark.asyncio

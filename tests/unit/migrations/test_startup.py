@@ -98,6 +98,7 @@ def test_all_historical_steps_are_skipped_and_only_new_steps_run(tmp_path, ran):
         "016_connection_tool_categories",
         "016_connection_tool_categories_cleanup",
         "017_model_aware_role_defaults",
+        "018_compaction_threshold_setting",
     ]
     assert (tmp_path / ".migrations.json").read_bytes() == snapshot
     assert (vault / ".migrations.json").read_bytes() == old_vault_bytes

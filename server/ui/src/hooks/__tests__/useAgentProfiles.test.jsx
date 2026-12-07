@@ -24,3 +24,18 @@ it('keeps a rejected new agent out of the list and allows creation to be retried
     expect(result.current.profiles).toEqual([created]);
     expect(result.current.revision).toBe(1);
 });
+
+it('loads a new agent draft from the server without adding it to the list', async () => {
+    const draft = { id: 'draft1', name: 'New Agent', compaction_threshold: 0.75 };
+    const fetchMock = vi.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => [] })
+        .mockResolvedValueOnce({ ok: true, json: async () => draft });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useAgentProfiles());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+        await expect(result.current.newProfileDraft()).resolves.toEqual(draft);
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/profile-draft');
+    expect(result.current.profiles).toEqual([]);
+});

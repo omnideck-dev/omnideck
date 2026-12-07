@@ -16,7 +16,13 @@ from ._catalog import (
 )
 from ._client import FormatApi, ModelLister, ProviderClient
 from ._model_lookup import find_model
-from ._model_metadata import accepted_options, build_model_info, run_context_window, with_output_cap
+from ._model_metadata import (
+    accepted_options,
+    build_model_info,
+    planned_context_window,
+    run_context_window,
+    with_output_cap,
+)
 from ._types import (
     ChatDelta,
     ChatMessage,
@@ -59,6 +65,7 @@ __all__ = [
     "find_model",
     "get_provider",
     "normalize_base_url",
+    "planned_context_window",
     "provider_available",
     "run_context_window",
     "with_output_cap",

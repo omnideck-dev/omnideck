@@ -103,17 +103,17 @@ class MessagesApi:
             kwargs["tools"] = _convert_tools(tools)
 
         effort = opts.get("reasoning_effort")
-        if not think and model_info.thinking_control == "reasoning_effort" and not model_info.thinking_required:
+        budget = THINKING_BUDGETS.get(opts.get("thinking_budget") or "")
+        if not think and model_info.thinking_control == "reasoning_effort":
             kwargs["thinking"] = {"type": "disabled"}
         elif think:
             if effort or model_info.thinking_control == "reasoning_effort":
                 kwargs["thinking"] = {"type": "adaptive"}
                 if effort:
                     kwargs["output_config"] = {"effort": effort}
-            else:
+            elif budget:
                 max_tok = max(kwargs["max_tokens"], 2048)
                 kwargs["max_tokens"] = max_tok
-                budget = THINKING_BUDGETS.get(opts.get("thinking_budget", "standard"), THINKING_BUDGETS["standard"])
                 kwargs["thinking"] = {
                     "type": "enabled",
                     "budget_tokens": min(max_tok - 1, budget),

@@ -45,7 +45,7 @@
   },
   "context_usage_minimal": {
     "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"context_usage\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1, \"compaction_threshold\": 0.75, \"iteration\": null, \"max_iterations\": null}",
-    "ui_stream": "{\"payload\": {\"type\": \"context_usage\", \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
+    "ui_stream": "{\"payload\": {\"type\": \"context_usage\", \"context_used\": 10, \"context_limit\": 100, \"fill_ratio\": 0.1, \"compaction_threshold\": 0.75}, \"id\": \"evt_1\", \"timestamp\": \"2026-01-02T03:04:05Z\", \"agent_name\": \"Agent\", \"agent_id\": \"root.agent.1\", \"depth\": 1}"
   },
   "desktop_active": {
     "events_jsonl": "{\"id\": \"evt_1\", \"type\": \"desktop_active\", \"timestamp\": \"2026-01-02T03:04:05+00:00\", \"conversation_id\": \"conv_1\", \"agent_id\": \"root.agent.1\", \"agent_name\": \"Agent\", \"depth\": 1, \"resolution\": \"1280x720\"}",

@@ -55,13 +55,6 @@ describe('ContextMeter', () => {
         expect(screen.getByTestId('context-meter-tick')).toHaveStyle({ left: '60%' });
     });
 
-    it('falls back to a 75% threshold when the field is absent', () => {
-        render(<ContextMeter contextUsage={{ context_used: 160000, context_limit: 200000, fill_ratio: 0.8 }} />);
-        // 0.8 fill, default 0.75 threshold → high
-        expect(screen.getByTestId('context-meter')).toHaveAttribute('data-level', 'high');
-        expect(screen.getByTestId('context-meter-tick')).toHaveStyle({ left: '75%' });
-    });
-
     it('sets the fill width to the rounded fill percentage', () => {
         render(<ContextMeter contextUsage={usage(50000, 200000)} />);
         expect(screen.getByTestId('context-meter-fill')).toHaveStyle({ width: '25%' });

@@ -1,8 +1,6 @@
 import styles from './ContextMeter.module.css';
 import { formatTokens } from '../utils/agentUtils.js';
 
-// Fallback when an event predates the compaction_threshold field.
-const DEFAULT_THRESHOLD = 0.75;
 // Fraction of the threshold at which the meter shifts to its warning
 // colour — i.e. compaction is getting close but hasn't fired yet.
 const WARN_FRACTION = 0.8;
@@ -10,7 +8,7 @@ const WARN_FRACTION = 0.8;
 export function contextMeterState(contextUsage) {
     const fill = Math.min(Math.max(contextUsage.fill_ratio ?? 0, 0), 1);
     const pct = Math.round(fill * 100);
-    const threshold = contextUsage.compaction_threshold ?? DEFAULT_THRESHOLD;
+    const threshold = contextUsage.compaction_threshold;
     const level = fill >= threshold ? 'high'
         : fill >= threshold * WARN_FRACTION ? 'med'
         : 'low';

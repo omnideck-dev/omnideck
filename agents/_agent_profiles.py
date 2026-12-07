@@ -45,7 +45,7 @@ class AgentProfile(BaseModel):
     reasoning_effort: str | None = None
     thinking_budget: str | None = None
     context_window: int | None = None
-    compaction_threshold: float | None = None
+    compaction_threshold: float = 0.75
     max_iterations: int | None = None
 
 class ProfileLookup(Protocol):

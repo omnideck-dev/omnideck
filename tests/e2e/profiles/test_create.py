@@ -119,6 +119,7 @@ def test_model_settings_stay_after_create(page: Page):
     picker.items().first.click()
     builder.open_advanced()
     expect(builder.field("num_predict")).to_be_visible()
+    expect(page.get_by_test_id("compaction-threshold-select")).to_have_attribute("data-value", "0.75")
 
     with page.expect_response(lambda response: response.url.endswith("/api/profiles")
                               and response.request.method == "POST") as created:

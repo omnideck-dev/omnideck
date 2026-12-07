@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 RequestFormat = Literal["anthropic_messages", "openai_chat", "openai_responses", "ollama"]
 
-ThinkingWhenUnset = Literal["off", "default", "provider"]
+ThinkingWhenUnset = Literal["off", "default", "automatic"]
 
 
 class ProviderError(Exception):

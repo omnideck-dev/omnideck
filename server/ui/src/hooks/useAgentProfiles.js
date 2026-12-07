@@ -32,6 +32,12 @@ export default function useAgentProfiles() {
         refresh();
     }, [refresh]);
 
+    const newProfileDraft = useCallback(async () => {
+        const res = await fetch('/api/profile-draft');
+        if (!res.ok) throw new Error('Could not start a new agent');
+        return res.json();
+    }, []);
+
     const createProfile = useCallback(async (profile) => {
         const res = await fetch('/api/profiles', {
             method: 'POST',
@@ -93,6 +99,7 @@ export default function useAgentProfiles() {
         profiles,
         selectedProfileId,
         setSelectedProfileId,
+        newProfileDraft,
         createProfile,
         updateProfile,
         deleteProfile,

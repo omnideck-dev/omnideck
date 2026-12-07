@@ -28,6 +28,7 @@ MIGRATION_NAMES = (
     "016_connection_tool_categories",
     "016_connection_tool_categories_cleanup",
     "017_model_aware_role_defaults",
+    "018_compaction_threshold_setting",
 )
 
 LEDGER = ".migrations.json"

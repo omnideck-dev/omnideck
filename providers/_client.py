@@ -3,8 +3,11 @@
 from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any, Protocol
 
-from ._model_metadata import build_model_info
+from ._model_metadata import build_model_info, request_thinking_level
 from ._types import ChatDelta, ChatResponse, ModelInfo, ProviderError, RequestFormat
+
+
+_THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
 
 class ModelLister(Protocol):
@@ -76,6 +79,7 @@ class ProviderClient:
     ) -> ChatResponse:
         """Send a chat request and return a normalized response."""
         api, info = await self._route(model, model_info)
+        think, options = _with_thinking(info, options or {}, think)
         return await api.chat(
             model=model,
             messages=messages,
@@ -97,6 +101,7 @@ class ProviderClient:
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
         api, info = await self._route(model, model_info)
+        think, options = _with_thinking(info, options or {}, think)
         async for event in api.chat_stream(
             model=model,
             messages=messages,
@@ -129,3 +134,12 @@ class ProviderClient:
             return build_model_info(model, next(iter(self._apis)), {})
         models = await self._models.list_models()
         return next((candidate for candidate in models if candidate.name == model), None)
+
+
+def _with_thinking(info: ModelInfo, options: Mapping[str, Any], think: bool) -> tuple[bool, dict[str, Any]]:
+    thinks = info.thinking_required or (think and info.supports_thinking)
+    resolved = {key: value for key, value in options.items() if key not in _THINKING_LEVEL_OPTIONS}
+    level = request_thinking_level(info, options, think=thinks)
+    if level and info.thinking_control:
+        resolved[info.thinking_control] = level
+    return thinks, resolved

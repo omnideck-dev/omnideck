@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatCompletionsApi, ModelInfo, ProviderError, build_model_info
+from providers import ChatCompletionsApi, ModelInfo, ProviderClient, ProviderError, build_model_info
 
 pytestmark = pytest.mark.unit
 
@@ -413,3 +413,47 @@ async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> N
     assert "top_k" not in listed_kwargs
     assert "extra_body" not in unlisted_kwargs
     assert unlisted_kwargs["temperature"] == 0.3
+
+
+async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
+    client = _client()
+    api = _provider(client)
+    await ProviderClient(api, {"openai_chat": api}).chat(
+        model=model,
+        messages=[{"role": "user", "content": "hi"}],
+        options={},
+        think=think,
+        model_info=build_model_info(model, "openai_chat", {}),
+    )
+    return client.chat.completions.create.call_args.kwargs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("think", [False, True])
+async def test_empty_thinking_sends_the_known_default_effort(think: bool):
+    kwargs = await _empty_thinking_request("us.moonshotai.kimi-k3", think=think)
+
+    assert kwargs["reasoning_effort"] == "max"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("think", [False, True])
+async def test_empty_thinking_on_an_automatic_model_sends_no_effort(think: bool):
+    kwargs = await _empty_thinking_request("gpt-5.6", think=think)
+
+    assert "reasoning_effort" not in kwargs
+
+
+@pytest.mark.asyncio
+async def test_a_chosen_level_wins_over_the_default():
+    client = _client()
+    api = _provider(client)
+    await ProviderClient(api, {"openai_chat": api}).chat(
+        model="us.moonshotai.kimi-k3",
+        messages=[{"role": "user", "content": "hi"}],
+        options={"reasoning_effort": "low"},
+        think=True,
+        model_info=build_model_info("us.moonshotai.kimi-k3", "openai_chat", {}),
+    )
+
+    assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "low"

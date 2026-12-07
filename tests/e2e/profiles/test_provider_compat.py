@@ -24,12 +24,12 @@ def test_compat_field_visibility(page, provider_profile):
 
 
 def test_compat_reasoning_fields_with_think(page, provider_profile):
-    """OpenAI-compat shows the thinking level at its default when thinking is on."""
+    """OpenAI-compat shows Automatic when thinking is on and the model has no known default."""
     provider_profile("test_prov_compat_reason", "openai_compat", think=True)
 
     agents = AgentsPage(page).goto()
     agents.profiles.select("test_prov_compat_reason")
     agents.builder.open_advanced()
 
-    expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "medium")
+    expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "automatic")
     expect(agents.builder.field("temperature")).to_be_visible()

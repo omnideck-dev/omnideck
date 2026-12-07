@@ -145,7 +145,7 @@ class AgentRunner:
             history.set_system_message(prepared.system_prompt)
             max_iterations = profile.max_iterations or 0
             context_window = prepared.context_window
-            compaction_threshold = profile.compaction_threshold or 0.75
+            compaction_threshold = profile.compaction_threshold
             hooks: list[Hook] = []
             if max_iterations > 0:
                 hooks.append(BudgetGuard(max_iterations, context.publish))
@@ -331,8 +331,7 @@ def _log_turn_start(profile: AgentProfile) -> None:
         params.append(f"num_predict={profile.num_predict}")
     if profile.context_window is not None:
         params.append(f"ctx={profile.context_window}")
-    if profile.compaction_threshold is not None:
-        params.append(f"compact@{int(profile.compaction_threshold * 100)}%")
+    params.append(f"compact@{int(profile.compaction_threshold * 100)}%")
     if profile.think:
         params.append("think")
     if profile.reasoning_effort is not None:

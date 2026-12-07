@@ -198,7 +198,7 @@ describe('thinkingMenu', () => {
     });
 
     it('offers Automatic and marks no level when the provider picks the level', () => {
-        const result = menu('provider', 'medium');
+        const result = menu('automatic', null);
 
         expect(result.value).toBe('automatic');
         expect(labels(result)).toEqual(['Automatic', 'None', 'Low', 'Medium', 'High', 'Extra high', 'Maximum']);
@@ -214,6 +214,6 @@ describe('thinkingMenu', () => {
 
     it('shows a saved level', () => {
         expect(menu('default', 'medium', true, 'high').value).toBe('high');
-        expect(menu('provider', 'medium', true, 'low').value).toBe('low');
+        expect(menu('automatic', null, true, 'low').value).toBe('low');
     });
 });
