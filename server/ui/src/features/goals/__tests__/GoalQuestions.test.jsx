@@ -11,6 +11,8 @@ const goal = () => ({
 });
 const DRAFT_KEY = 'omnideck_goal_answers:chat:goal-1';
 const savedDrafts = () => JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+const answerBox = () => screen.getByRole('textbox', { name: 'Your answer' });
+const messageBox = () => screen.getByRole('textbox', { name: 'Message' });
 beforeEach(() => localStorage.clear());
 
 describe('goal questions in the composer', () => {
@@ -19,22 +21,34 @@ describe('goal questions in the composer', () => {
         const current = goal();
         const onSend = vi.fn();
         const view = render(<ChatInput goal={current} conversationId="chat" onSend={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Insurance draft');
+        await user.type(answerBox(), 'Insurance draft');
         await user.click(screen.getByRole('button', { name: 'Hide' }));
         expect(screen.queryByLabelText('Goal questions')).not.toBeInTheDocument();
         expect(screen.getByText('2 questions for you · 1 answer drafted')).toBeVisible();
-        await user.type(screen.getByRole('textbox'), 'Normal chat draft');
+        await user.type(messageBox(), 'Normal chat draft');
         await user.click(screen.getByRole('button', { name: 'Show goal questions' }));
         expect(screen.queryByText(/2 questions for you/)).not.toBeInTheDocument();
-        expect(screen.getByRole('textbox')).toHaveValue('Insurance draft');
-        await user.click(screen.getByRole('button', { name: 'Hide' }));
-        expect(screen.getByRole('textbox')).toHaveValue('Normal chat draft');
+        expect(answerBox()).toHaveValue('Insurance draft');
+        expect(messageBox()).toHaveValue('Normal chat draft');
         await user.click(screen.getByRole('button', { name: 'Send message' }));
         expect(onSend).toHaveBeenCalledWith('Normal chat draft', null);
         const revised = { ...current, questions: [...current.questions, question('date', 'Which day?')] };
         view.rerender(<ChatInput goal={revised} conversationId="chat" onSend={onSend} />);
         expect(screen.getByLabelText('Goal questions')).toBeVisible();
-        expect(screen.getByRole('textbox')).toHaveValue('Insurance draft');
+        expect(answerBox()).toHaveValue('Insurance draft');
+    });
+
+    it('sends a chat message while questions show and keeps the drafted answers', async () => {
+        const user = userEvent.setup();
+        const onSend = vi.fn();
+        const onSendAnswers = vi.fn();
+        render(<ChatInput goal={goal()} conversationId="chat" onSend={onSend} onSendAnswers={onSendAnswers} />);
+        await user.type(answerBox(), 'Aetna');
+        await user.type(messageBox(), 'Can you solve this captcha?{Enter}');
+        expect(onSend).toHaveBeenCalledWith('Can you solve this captcha?', null);
+        expect(onSendAnswers).not.toHaveBeenCalled();
+        expect(messageBox()).toHaveValue('');
+        expect(answerBox()).toHaveValue('Aetna');
     });
 
     it('shows no draft count on the hidden row when nothing is drafted', async () => {
@@ -49,11 +63,11 @@ describe('goal questions in the composer', () => {
         render(<ChatInput goal={goal()} conversationId="chat" onSend={vi.fn()} />);
         await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
         expect(screen.getByText('How far can you travel?')).toBeVisible();
-        expect(screen.getByRole('textbox')).toHaveValue('');
+        expect(answerBox()).toHaveValue('');
         expect(screen.getByRole('button', { name: 'Question 1, answer drafted' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Question 2' })).toHaveAttribute('aria-current', 'true');
         await user.click(screen.getByRole('button', { name: 'Question 1, answer drafted' }));
-        expect(screen.getByRole('textbox')).toHaveValue('');
+        expect(answerBox()).toHaveValue('');
         expect(screen.getByRole('button', { name: 'Aetna Dental PPO' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByRole('button', { name: 'Cigna Dental' })).toHaveAttribute('aria-pressed', 'false');
     });
@@ -64,22 +78,37 @@ describe('goal questions in the composer', () => {
         render(<ChatInput goal={goal()} conversationId="chat" onSendAnswers={onSend} />);
         await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
         await user.click(screen.getByRole('button', { name: 'Question 1, answer drafted' }));
-        await user.type(screen.getByRole('textbox'), 'Delta Dental');
+        await user.type(answerBox(), 'Delta Dental');
         expect(screen.getByRole('button', { name: 'Aetna Dental PPO' })).toHaveAttribute('aria-pressed', 'false');
-        await user.click(screen.getByRole('button', { name: 'Send answer' }));
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         expect(onSend.mock.calls[0][1]).toEqual([{ question_id: 'insurance', question_revision: 1, question: 'Which insurance plan?', answer: 'Delta Dental' }]);
     });
 
-    it('skips to the next question and keeps the skipped one open', async () => {
+    it('moves between questions with the arrows and keeps each one open', async () => {
         const user = userEvent.setup();
         render(<ChatInput goal={goal()} conversationId="chat" onSend={vi.fn()} />);
-        expect(screen.getByText('Question 1 of 2')).toBeVisible();
-        await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+        expect(screen.getByRole('button', { name: 'Question 1' })).toHaveAttribute('aria-current', 'true');
+        await user.click(screen.getByRole('button', { name: 'Next question' }));
         expect(screen.getByText('How far can you travel?')).toBeVisible();
-        expect(screen.getByText('Question 2 of 2')).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Question 1' })).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+        expect(screen.getByRole('button', { name: 'Question 2' })).toHaveAttribute('aria-current', 'true');
+        await user.click(screen.getByRole('button', { name: 'Next question' }));
         expect(screen.getByText('Which insurance plan?')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Previous question' }));
+        expect(screen.getByText('How far can you travel?')).toBeVisible();
+    });
+
+    it('names each tab by its label and checks the answered ones', async () => {
+        const user = userEvent.setup();
+        const current = goal();
+        current.questions[0].label = 'Insurance';
+        render(<ChatInput goal={current} conversationId="chat" onSend={vi.fn()} />);
+        const tabs = screen.getByRole('group', { name: 'Questions' });
+        expect(within(tabs).getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Insurance', 'Question 2']);
+        await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
+        expect(within(tabs).getByRole('button', { name: 'Insurance, answer drafted' })).toBeInTheDocument();
+        expect(screen.getByText('Press Enter to save and go to the next question')).toBeVisible();
+        await user.type(answerBox(), 'Ten miles');
+        expect(screen.getByText('Press Enter to send')).toBeVisible();
     });
 
     it('marks which questions have drafts', async () => {
@@ -87,23 +116,67 @@ describe('goal questions in the composer', () => {
         render(<ChatInput goal={goal()} conversationId="chat" onSend={vi.fn()} />);
         const marks = screen.getByRole('group', { name: 'Questions' });
         expect(within(marks).getAllByRole('button').map((mark) => mark.getAttribute('aria-label'))).toEqual(['Question 1', 'Question 2']);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
+        await user.type(answerBox(), 'Aetna');
         expect(within(marks).getAllByRole('button').map((mark) => mark.getAttribute('aria-label'))).toEqual(['Question 1, answer drafted', 'Question 2']);
         expect(screen.queryByText(/ready to send/)).not.toBeInTheDocument();
     });
 
-    it('keeps one reply box and sends all drafted answers with their question context', async () => {
+    it('sends all drafted answers with their question context', async () => {
         const user = userEvent.setup();
         const onSend = vi.fn();
         render(<ChatInput goal={goal()} conversationId="chat" onSendAnswers={onSend} />);
-        expect(screen.getAllByRole('textbox')).toHaveLength(1);
         await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
         expect(onSend).not.toHaveBeenCalled();
-        await user.type(screen.getByRole('textbox'), 'Within 10 miles');
+        await user.type(answerBox(), 'Within 10 miles');
         await user.click(screen.getByRole('button', { name: 'Send 2 answers' }));
         expect(onSend).toHaveBeenCalledWith('goal-1', [
             { question_id: 'insurance', question_revision: 1, question: 'Which insurance plan?', answer: 'Aetna Dental PPO' },
             { question_id: 'travel', question_revision: 1, question: 'How far can you travel?', answer: 'Within 10 miles' },
+        ]);
+    });
+
+    it('moves to the next unanswered question on Enter and sends once every question has an answer', async () => {
+        const user = userEvent.setup();
+        const onSend = vi.fn();
+        const current = goal();
+        current.questions.push(question('date', 'Which day works?', ['Monday', 'Friday']));
+        render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
+        await user.keyboard('{Enter}');
+        await user.click(answerBox());
+        await user.keyboard('{Enter}');
+        expect(screen.getByText('Which insurance plan?')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
+        expect(screen.getByText('How far can you travel?')).toBeVisible();
+        await user.type(answerBox(), 'Within 10 miles{Enter}');
+        expect(onSend).not.toHaveBeenCalled();
+        expect(screen.getByText('Which day works?')).toBeVisible();
+        expect(answerBox()).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Send 2 of 3 answers' })).toBeEnabled();
+        await user.type(answerBox(), 'Thursday{Enter}');
+        expect(onSend).toHaveBeenCalledWith('goal-1', [
+            { question_id: 'insurance', question_revision: 1, question: 'Which insurance plan?', answer: 'Aetna Dental PPO' },
+            { question_id: 'travel', question_revision: 1, question: 'How far can you travel?', answer: 'Within 10 miles' },
+            { question_id: 'date', question_revision: 1, question: 'Which day works?', answer: 'Thursday' },
+        ]);
+    });
+
+    it('keeps every question usable while sent answers start a run', async () => {
+        const user = userEvent.setup();
+        const onSend = vi.fn(() => new Promise(() => {}));
+        const current = goal();
+        current.questions.push(question('date', 'Which day works?', ['Monday', 'Friday']));
+        const { rerender } = render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
+        await user.click(screen.getByRole('button', { name: 'Aetna Dental PPO' }));
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 3 answers' }));
+        rerender(<ChatInput goal={current} isStreaming conversationId="chat" onSendAnswers={onSend} onStop={vi.fn()} />);
+        expect(screen.getByText('How far can you travel?')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Next question' })).toBeEnabled();
+        await user.click(screen.getByRole('button', { name: 'Next question' }));
+        expect(screen.getByRole('button', { name: 'Friday' })).toBeEnabled();
+        await user.click(screen.getByRole('button', { name: 'Friday' }));
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
+        expect(onSend).toHaveBeenLastCalledWith('goal-1', [
+            { question_id: 'date', question_revision: 1, question: 'Which day works?', answer: 'Friday' },
         ]);
     });
 
@@ -112,10 +185,10 @@ describe('goal questions in the composer', () => {
         const onSend = vi.fn();
         const current = goal();
         const { rerender } = render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Not sure');
+        await user.type(answerBox(), 'Not sure');
         await user.click(screen.getByRole('button', { name: 'Question 2' }));
-        expect(screen.getByRole('textbox')).toHaveValue('');
-        await user.click(screen.getByRole('button', { name: 'Send answer' }));
+        expect(answerBox()).toHaveValue('');
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         expect(onSend.mock.calls[0][1]).toHaveLength(1);
         const received = structuredClone(current);
         received.revision = 3;
@@ -123,7 +196,7 @@ describe('goal questions in the composer', () => {
         rerender(<ChatInput goal={received} conversationId="chat" onSendAnswers={onSend} />);
         expect(screen.getByText('How far can you travel?')).toBeVisible();
         expect(screen.queryByRole('group', { name: 'Questions' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Skip for now' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Next question' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Hide' }));
         expect(screen.getByText('1 question for you')).toBeVisible();
         rerender(<ChatInput goal={{ ...received, questions: [] }} conversationId="chat" onSendAnswers={onSend} />);
@@ -134,11 +207,11 @@ describe('goal questions in the composer', () => {
         const user = userEvent.setup();
         const current = goal();
         const first = render(<ChatInput goal={current} conversationId="chat" onSend={vi.fn()} />);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
+        await user.type(answerBox(), 'Aetna');
         first.unmount();
         render(<ChatInput goal={current} conversationId="chat" onSend={vi.fn()} />);
-        expect(screen.getByRole('textbox')).toHaveValue('Aetna');
-        expect(screen.getByRole('button', { name: 'Send answer' })).toBeEnabled();
+        expect(answerBox()).toHaveValue('Aetna');
+        expect(screen.getByRole('button', { name: 'Send 1 of 2 answers' })).toBeEnabled();
     });
 
     it('drops saved drafts whose question changed or closed when they load', () => {
@@ -153,7 +226,7 @@ describe('goal questions in the composer', () => {
         current.questions.push(question('gone', 'Withdrawn question'));
         current.questions[2].status = 'withdrawn';
         render(<ChatInput goal={current} conversationId="chat" onSend={vi.fn()} />);
-        expect(screen.getByRole('textbox')).toHaveValue('');
+        expect(answerBox()).toHaveValue('');
         expect(screen.getByRole('button', { name: 'Question 2, answer drafted' })).toBeInTheDocument();
         expect(Object.keys(savedDrafts())).toEqual(['travel']);
     });
@@ -162,9 +235,9 @@ describe('goal questions in the composer', () => {
         const user = userEvent.setup();
         const onSend = vi.fn().mockResolvedValue({});
         const view = render(<ChatInput goal={goal()} conversationId="chat" onSendAnswers={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
+        await user.type(answerBox(), 'Aetna');
         await user.click(screen.getByRole('button', { name: 'Question 2' }));
-        await user.type(screen.getByRole('textbox'), 'Ten miles');
+        await user.type(answerBox(), 'Ten miles');
         expect(Object.keys(savedDrafts())).toEqual(['insurance', 'travel']);
         await user.click(screen.getByRole('button', { name: 'Send 2 answers' }));
         await waitFor(() => expect(savedDrafts()).toEqual({}));
@@ -177,8 +250,8 @@ describe('goal questions in the composer', () => {
         const current = goal();
         const onSend = vi.fn();
         const { rerender } = render(<ChatInput goal={current} isStreaming conversationId="chat" onSendAnswers={onSend} onStop={vi.fn()} />);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
-        await user.click(screen.getByRole('button', { name: 'Send answer', exact: true }));
+        await user.type(answerBox(), 'Aetna');
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
         const saved = structuredClone(current);
         saved.paused = true;
@@ -195,18 +268,18 @@ describe('goal questions in the composer', () => {
         const current = goal();
         const onSend = vi.fn();
         const { rerender } = render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
+        await user.type(answerBox(), 'Aetna');
         await user.click(screen.getByRole('button', { name: 'Question 2' }));
-        await user.type(screen.getByRole('textbox'), 'Ten miles');
+        await user.type(answerBox(), 'Ten miles');
         const changed = structuredClone(current);
         changed.questions[0].revision = 2;
         changed.questions[0].question = 'Which insurer and exact plan?';
         rerender(<ChatInput goal={changed} conversationId="chat" onSendAnswers={onSend} />);
-        expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Send 1 of 2 answers' })).toBeDisabled();
         await user.click(screen.getByRole('button', { name: 'Review answer' }));
-        expect(screen.getByRole('textbox')).toHaveValue('Aetna');
+        expect(answerBox()).toHaveValue('Aetna');
         expect(screen.getByText(/The question changed/)).toBeVisible();
-        await user.type(screen.getByRole('textbox'), ' Dental PPO');
+        await user.type(answerBox(), ' Dental PPO');
         await user.click(screen.getByRole('button', { name: 'Send 2 answers' }));
         expect(onSend.mock.calls[0][1]).toEqual([
             { question_id: 'insurance', question_revision: 2, question: 'Which insurer and exact plan?', answer: 'Aetna Dental PPO' },
@@ -219,9 +292,8 @@ describe('goal questions in the composer', () => {
         const onSend = vi.fn();
         const current = goal();
         const { rerender } = render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
-        expect(screen.queryByRole('button', { name: 'Chat instead' })).not.toBeInTheDocument();
-        await user.type(screen.getByRole('textbox'), 'Actually, look near my office');
-        await user.keyboard('{Enter}');
+        await user.type(answerBox(), 'Actually, look near my office');
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         expect(onSend).toHaveBeenCalledWith('goal-1', [
             { question_id: 'insurance', question_revision: 1, question: 'Which insurance plan?', answer: 'Actually, look near my office' },
         ]);
@@ -231,7 +303,7 @@ describe('goal questions in the composer', () => {
         reviewed.questions[0].revision = 2;
         rerender(<ChatInput goal={reviewed} conversationId="chat" onSendAnswers={onSend} />);
         expect(screen.getByText('Which insurance plan?')).toBeVisible();
-        await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+        await waitFor(() => expect(answerBox()).toHaveValue(''));
     });
 
     it('accepts another answer when the previous question is archived during the same run', async () => {
@@ -240,10 +312,10 @@ describe('goal questions in the composer', () => {
         const onSend = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
         const current = goal();
         const { rerender } = render(<ChatInput goal={current} conversationId="chat" onSendAnswers={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Aetna');
-        await user.click(screen.getByRole('button', { name: 'Send answer' }));
+        await user.type(answerBox(), 'Aetna');
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         rerender(<ChatInput goal={{ ...current, questions: [current.questions[1]] }} isStreaming conversationId="chat" onSendAnswers={onSend} />);
-        await user.type(screen.getByRole('textbox'), 'Ten miles');
+        await user.type(answerBox(), 'Ten miles');
         expect(screen.getByRole('button', { name: 'Send answer', exact: true })).toBeEnabled();
         await act(async () => finish());
     });

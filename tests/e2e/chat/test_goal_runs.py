@@ -19,7 +19,7 @@ def goal_ui(page: Page):
 def test_unrelated_message_keeps_goal_waiting(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.send(read_goal() + update_questions({'id': 'day', 'question': 'Which day works for you?'})
+    view.send(read_goal() + update_questions({'id': 'day', 'label': 'Day', 'question': 'Which day works for you?'})
               + choose('wait_for_input', 'I need the day first.', question_ids=['day']), 'Which day works for you?')
     expect(view.header).to_contain_text('1 question for you')
     waiting = view.current()
@@ -96,18 +96,18 @@ def test_stop_keeps_goal_schedule(goal_ui):
 def test_answer_still_sends_when_agent_lists_the_same_question_again(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    question = {'id': 'day', 'question': 'Which day works for you?', 'choices': ['Saturday', 'Sunday']}
+    question = {'id': 'day', 'label': 'Day', 'question': 'Which day works for you?', 'choices': ['Saturday', 'Sunday']}
     view.send(read_goal() + update_questions(question)
               + choose('wait_for_input', 'I need the day first.', question_ids=['day']), 'Which day works?')
     expect(view.questions).to_be_visible()
     asked = view.current()['questions'][0]
-    view.composer.fill('Saturday morning')
+    view.answer.fill('Saturday morning')
     view.background(read_goal() + update_questions(question) + say('Still checking the venues.'))
     expect(page.get_by_test_id('message-assistant').filter(has_text='Still checking the venues.')).to_be_visible(timeout=10000)
     relisted = view.current()['questions'][0]
     assert relisted['revision'] == asked['revision']
     expect(view.questions).to_be_visible()
-    expect(view.composer).to_have_value('Saturday morning')
+    expect(view.answer).to_have_value('Saturday morning')
     expect(page.get_by_text('The question changed.', exact=False)).to_have_count(0)
     page.get_by_role('button', name='Send answer', exact=True).click()
     expect(page.get_by_test_id('message-user').last).to_contain_text('Which day works for you?')
