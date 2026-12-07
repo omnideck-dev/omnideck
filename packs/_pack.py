@@ -51,7 +51,6 @@ _MODEL_BOUND_FIELDS = (
     "num_predict",
     "think",
     "reasoning_effort",
-    "reasoning_summary",
     "thinking_budget",
     "context_window",
 )
@@ -95,7 +94,6 @@ class PackedProfile(BaseModel):
     num_predict: int | None = None
     think: bool | None = None
     reasoning_effort: str | None = None
-    reasoning_summary: str | None = None
     thinking_budget: str | None = None
     context_window: int | None = None
     compaction_threshold: float | None = None

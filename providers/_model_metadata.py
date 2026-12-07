@@ -46,7 +46,6 @@ _PARAMETER_CONTROLS = {
     "max_output_tokens": "num_predict",
     "reasoning": "reasoning_effort",
     "reasoning_effort": "reasoning_effort",
-    "reasoning_summary": "reasoning_summary",
     "thinking": "think",
     "thinking_budget": "thinking_budget",
 }
@@ -71,7 +70,6 @@ OPTION_CONTROLS = {
     "num_predict": "num_predict",
     "max_tokens": "num_predict",
     "reasoning_effort": "reasoning_effort",
-    "reasoning_summary": "reasoning_summary",
     "thinking_budget": "thinking_budget",
 }
 
@@ -131,8 +129,6 @@ def inference_controls(
         controls.append("think")
         if thinking_control == "reasoning_effort":
             controls.append("reasoning_effort")
-            if request_format == "openai_responses":
-                controls.append("reasoning_summary")
         elif thinking_control == "thinking_budget":
             controls.append("thinking_budget")
 
@@ -145,7 +141,7 @@ def inference_controls(
         if supports_thinking:
             discovered_controls.update(
                 control for control in controls
-                if control in {"think", thinking_control, "reasoning_summary"}
+                if control in {"think", thinking_control}
             )
         controls = [
             control for control in controls

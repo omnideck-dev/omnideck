@@ -113,8 +113,7 @@ class ResponsesApi:
             kwargs["tools"] = _convert_tools(tools)
         if think:
             effort = opts.get("reasoning_effort", "medium")
-            summary = opts.get("reasoning_summary", "auto")
-            kwargs["reasoning"] = {"effort": effort, "summary": summary}
+            kwargs["reasoning"] = {"effort": effort, "summary": "auto"}
         return kwargs
 
     async def chat(

@@ -194,7 +194,6 @@ async def test_model_list_fills_missing_details_from_the_known_model_catalog() -
     assert model.thinking_levels == ["none", "low", "medium", "high", "xhigh", "max"]
     assert model.inference_controls is not None
     assert "reasoning_effort" in model.inference_controls
-    assert "reasoning_summary" in model.inference_controls
     assert "temperature" not in model.inference_controls
 
 

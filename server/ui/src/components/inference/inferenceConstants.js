@@ -1,6 +1,6 @@
 const INFERENCE_FIELDS = [
     'temperature', 'top_k', 'top_p', 'repeat_penalty',
-    'think', 'reasoning_effort', 'reasoning_summary', 'thinking_budget',
+    'think', 'reasoning_effort', 'thinking_budget',
 ];
 
 export const MODEL_OPTION_FIELDS = [...INFERENCE_FIELDS, 'num_predict'];
@@ -14,7 +14,6 @@ const API_LABELS = {
 
 export const THINKING_DEFAULTS = {
     reasoning_effort: 'medium',
-    reasoning_summary: 'auto',
     thinking_budget: 'standard',
 };
 

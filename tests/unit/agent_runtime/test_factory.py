@@ -100,7 +100,7 @@ async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_acc
         context_window=1_050_000,
         supports_thinking=True,
         inference_controls=[
-            "think", "reasoning_effort", "reasoning_summary",
+            "think", "reasoning_effort",
             "num_predict", "max_iterations", "compaction_threshold",
         ],
         thinking_levels=["none", "low", "medium", "high", "xhigh", "max"],

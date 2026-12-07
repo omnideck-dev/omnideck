@@ -43,7 +43,6 @@ class AgentProfile(BaseModel):
     num_predict: int | None = None
     think: bool | None = None
     reasoning_effort: str | None = None
-    reasoning_summary: str | None = None
     thinking_budget: str | None = None
     context_window: int | None = None
     compaction_threshold: float | None = None

@@ -337,8 +337,6 @@ def _log_turn_start(profile: AgentProfile) -> None:
         params.append("think")
     if profile.reasoning_effort is not None:
         params.append(f"reasoning_effort={profile.reasoning_effort}")
-    if profile.reasoning_summary is not None:
-        params.append(f"reasoning_summary={profile.reasoning_summary}")
     if profile.thinking_budget is not None:
         params.append(f"thinking_budget={profile.thinking_budget}")
     if profile.max_iterations is not None:

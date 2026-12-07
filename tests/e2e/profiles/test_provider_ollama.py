@@ -24,7 +24,7 @@ def test_ollama_shows_all_fields(page, provider_profile):
 
 
 def test_ollama_hides_reasoning_fields(page, provider_profile):
-    """Reasoning effort/summary and thinking budget are not shown for Ollama."""
+    """Reasoning effort and thinking budget are not shown for Ollama."""
     provider_profile("test_prov_ollama_reason", "ollama", think=True)
 
     agents = AgentsPage(page).goto()
@@ -32,7 +32,6 @@ def test_ollama_hides_reasoning_fields(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(agents.builder.field("reasoning_effort")).not_to_be_attached()
-    expect(agents.builder.field("reasoning_summary")).not_to_be_attached()
     expect(agents.builder.field("thinking_budget")).not_to_be_attached()
 
 

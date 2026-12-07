@@ -58,5 +58,4 @@ def test_openrouter_reasoning_fields_with_think(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "medium")
-    expect(agents.builder.field("reasoning_summary")).not_to_be_attached()
     expect(agents.builder.field("temperature")).to_be_visible()

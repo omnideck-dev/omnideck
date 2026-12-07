@@ -391,7 +391,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
                     request_format: 'openai_responses',
                     inference_controls: [
                         'num_predict', 'max_iterations', 'compaction_threshold', 'think',
-                        'reasoning_effort', 'reasoning_summary',
+                        'reasoning_effort',
                     ],
                     thinking_control: 'reasoning_effort',
                     thinking_levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
@@ -413,7 +413,6 @@ describe('ProfileBuilder skill picker + autonomy', () => {
 
         const thinkingLevel = await screen.findByTestId('field-thinking-level');
         expect(within(thinkingLevel).getByText('Thinking Level')).toBeInTheDocument();
-        expect(screen.queryByTestId('field-reasoning_summary')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-thinking_budget')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-context_window')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
@@ -427,7 +426,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByRole('option', { name: 'Extra high' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'Maximum' })).toBeInTheDocument();
         await user.click(screen.getByRole('option', { name: 'High' }));
-        expect(screen.getByTestId('field-reasoning_summary')).toBeInTheDocument();
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'high');
     });
 
     it('clears refused sampling pairs and hides fields thinking turns off', async () => {

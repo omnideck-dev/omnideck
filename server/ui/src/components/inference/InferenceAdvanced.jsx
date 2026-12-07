@@ -11,7 +11,6 @@ const ADVANCED_HELP = {
     compaction: 'How full the context window gets before old messages are summarized',
     reasoning_effort: 'Higher effort can improve difficult work at the cost of latency and tokens',
     think: 'Thinking can improve difficult work at the cost of latency and tokens',
-    reasoning_summary: 'How much of the model\'s reasoning to show. Auto lets the model decide',
     thinking_budget: 'How many tokens the model can use for reasoning before answering',
 };
 
@@ -183,26 +182,6 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                             <span className={styles.fieldHint}>
                                 {hasThinkingLevels ? ADVANCED_HELP.reasoning_effort : ADVANCED_HELP.think}
                             </span>
-                        </div>
-                    )}
-                    {draft.think && isSupported('reasoning_summary', capabilities) && (
-                        <div className={styles.advancedField} data-testid="field-reasoning_summary">
-                            <div className={styles.fieldRow}>
-                                <span className={styles.fieldLabel}>Reasoning Summary</span>
-                                <Select
-                                    className={styles.selectInput}
-                                    value={draft.reasoning_summary || 'auto'}
-                                    onChange={(value) => change('reasoning_summary', value === 'auto' ? null : value)}
-                                    ariaLabel="Reasoning summary"
-                                    testId="reasoning-summary-select"
-                                    options={[
-                                        { value: 'auto', label: 'Auto' },
-                                        { value: 'concise', label: 'Concise' },
-                                        { value: 'detailed', label: 'Detailed' },
-                                    ]}
-                                />
-                            </div>
-                            <span className={styles.fieldHint}>{ADVANCED_HELP.reasoning_summary}</span>
                         </div>
                     )}
             </div>

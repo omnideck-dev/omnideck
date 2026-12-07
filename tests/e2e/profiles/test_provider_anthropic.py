@@ -61,7 +61,6 @@ def test_anthropic_thinking_level_offers_off_and_budgets(page, provider_profile)
     expect(options).to_have_count(4)
     for value in ("off", "minimal", "standard", "extended"):
         expect(page.locator(f'[role="option"][data-value="{value}"]')).to_be_visible()
-    expect(agents.builder.field("reasoning_summary")).not_to_be_attached()
 
 
 def test_anthropic_max_output_placeholder(page, provider_profile):

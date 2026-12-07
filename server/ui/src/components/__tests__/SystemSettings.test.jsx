@@ -257,7 +257,7 @@ describe('SystemSettings', () => {
                         request_format: 'openai_responses',
                         inference_controls: [
                             'temperature', 'top_p', 'num_predict',
-                            'think', 'reasoning_effort', 'reasoning_summary',
+                            'think', 'reasoning_effort',
                         ],
                         thinking_control: 'reasoning_effort',
                         thinking_levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],

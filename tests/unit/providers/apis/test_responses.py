@@ -602,6 +602,20 @@ async def test_reasoning_request_drops_sampling_for_unknown_model():
 
 
 @pytest.mark.asyncio
+async def test_reasoning_request_asks_for_auto_summary():
+    client = _client()
+    await _provider(client).chat(
+        model="gpt-5.6-luna",
+        messages=[{"role": "user", "content": "hi"}],
+        options={"reasoning_effort": "high"},
+        think=True,
+        model_info=build_model_info("gpt-5.6-luna", "openai_responses", {}),
+    )
+
+    assert client.responses.create.call_args.kwargs["reasoning"] == {"effort": "high", "summary": "auto"}
+
+
+@pytest.mark.asyncio
 async def test_unknown_non_reasoning_model_keeps_sampling():
     kwargs = await _sampling_request("custom-chat-model", think=False)
 

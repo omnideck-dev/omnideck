@@ -24,7 +24,7 @@ def test_openai_field_visibility(page, provider_profile):
 
 
 def test_openai_reasoning_fields_with_think(page, provider_profile):
-    """With thinking on, the level and summary show and sampling fields hide."""
+    """With thinking on, the level shows and sampling fields hide."""
     provider_profile("test_prov_openai_reason", "openai", think=True)
 
     agents = AgentsPage(page).goto()
@@ -32,13 +32,12 @@ def test_openai_reasoning_fields_with_think(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "medium")
-    expect(agents.builder.field("reasoning_summary")).to_be_visible()
     expect(agents.builder.field("temperature")).not_to_be_attached()
     expect(agents.builder.field("top_p")).not_to_be_attached()
 
 
 def test_openai_reasoning_fields_hidden_without_think(page, provider_profile):
-    """Without thinking, the level reads Automatic and the summary is hidden."""
+    """Without thinking, the level reads Automatic."""
     provider_profile("test_prov_openai_nothink", "openai", think=False)
 
     agents = AgentsPage(page).goto()
@@ -46,4 +45,3 @@ def test_openai_reasoning_fields_hidden_without_think(page, provider_profile):
     agents.builder.open_advanced()
 
     expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "automatic")
-    expect(agents.builder.field("reasoning_summary")).not_to_be_attached()

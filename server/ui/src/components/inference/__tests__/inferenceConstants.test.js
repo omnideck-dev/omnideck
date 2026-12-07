@@ -15,7 +15,7 @@ describe('resolveInferenceCapabilities', () => {
             request_format: 'openai_responses',
             inference_controls: [
                 'num_predict', 'max_iterations', 'compaction_threshold', 'think',
-                'reasoning_effort', 'reasoning_summary',
+                'reasoning_effort',
             ],
             supports_thinking: true,
             thinking_control: 'reasoning_effort',
@@ -57,7 +57,6 @@ describe('resolveInferenceCapabilities', () => {
         expect(isSupported('top_p', capabilities)).toBe(false);
         expect(isSupported('thinking_budget', capabilities)).toBe(false);
         expect(isSupported('reasoning_effort', capabilities)).toBe(true);
-        expect(isSupported('reasoning_summary', capabilities)).toBe(false);
         expect(capabilities.thinkingControl).toBe('reasoning_effort');
         expect(capabilities.thinkingLevels).toEqual(['low', 'medium', 'high', 'max']);
         expect(capabilities.thinkingDefault).toBe('high');
@@ -118,7 +117,6 @@ describe('sanitizeProfileForModel', () => {
             repeat_penalty: 1.1,
             think: true,
             reasoning_effort: 'high',
-            reasoning_summary: 'detailed',
             thinking_budget: 'extended',
             context_window: 32_000,
             num_predict: 60_000,
@@ -131,7 +129,6 @@ describe('sanitizeProfileForModel', () => {
             repeat_penalty: null,
             think: null,
             reasoning_effort: null,
-            reasoning_summary: null,
             thinking_budget: null,
             context_window: null,
             num_predict: null,
