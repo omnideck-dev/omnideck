@@ -101,6 +101,21 @@ async def test_selecting_a_gone_tab_reports_tab_gone(server):
 
 
 
+async def test_a_tab_opened_while_the_tab_list_is_being_sent_still_reaches_the_client(server):
+    async with _takeover(server) as (ws, page, _cdp):
+        await _json(ws, "tabs")
+        page.title_gate.clear()
+        page.title_requested.clear()
+        await ws.send_json({"type": "new_tab"})
+        await page.title_requested.wait()
+        await ws.send_json({"type": "new_tab"})
+        await eventually(lambda: len(page.context.pages) == 3)
+        page.title_gate.set()
+        async with asyncio.timeout(2):
+            while len((await _json(ws, "tabs"))["tabs"]) < 3:
+                pass
+
+
 async def test_mousedown(server):
     method, params = await _one(server, {"type": "mousedown", "x": 10, "y": 20, "button": "left",
                                          "buttons": 1, "clickCount": 2, "mods": 2})

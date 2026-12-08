@@ -49,6 +49,9 @@ class FakePage:
         self.listeners: defaultdict[str, list[Callable]] = defaultdict(list)
         self.cdp_sessions: list[FakeCDPSession] = []
         self.closed = False
+        self.title_gate = asyncio.Event()
+        self.title_gate.set()
+        self.title_requested = asyncio.Event()
 
     def on(self, event: str, listener: Callable) -> None:
         self.listeners[event].append(listener)
@@ -64,6 +67,8 @@ class FakePage:
         return self.closed
 
     async def title(self) -> str:
+        self.title_requested.set()
+        await self.title_gate.wait()
         return "Example"
 
     async def bring_to_front(self) -> None:
