@@ -335,7 +335,6 @@ class _ControlSession:
         self._last_cursor = ""
         self._cursor_probe_at = 0.0
         self._tabs_task: asyncio.Task[None] | None = None
-        self._tabs_stale = False
 
         # Capture width, tracked so a resize can restart the stream at the width
         # actually on screen instead of the full window's.
@@ -655,16 +654,13 @@ class _ControlSession:
 
     def request_tabs(self) -> None:
         """Schedule one tab-list push, collapsing any already pending."""
-        self._tabs_stale = True
         if self._tabs_task is not None and not self._tabs_task.done():
             return
         self._tabs_task = asyncio.create_task(self._send_tabs_soon())
 
     async def _send_tabs_soon(self) -> None:
-        while self._tabs_stale:
-            await asyncio.sleep(_TABS_DEBOUNCE)
-            self._tabs_stale = False
-            await self._send_tabs()
+        await asyncio.sleep(_TABS_DEBOUNCE)
+        await self._send_tabs()
 
     async def _send_tabs(self) -> None:
         """Push the live open-tab list (ids + url + title) to the client.

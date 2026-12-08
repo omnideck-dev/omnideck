@@ -31,6 +31,6 @@ class Sidebar:
             self.toggle.click()
             expect(self.root).to_have_attribute("data-collapsed", str(collapsed).lower())
             self.root.evaluate(
-                "root => Promise.all(root.getAnimations({ subtree: true }).map((a) => a.finished))"
+                "root => Promise.allSettled(root.getAnimations({ subtree: true }).map((a) => a.finished))"
             )
         return self
