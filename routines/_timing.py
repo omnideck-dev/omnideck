@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, available_timezones
 
 from croniter import croniter
@@ -22,22 +22,22 @@ def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, n
     """
     # Validate and get timezone
     tz = ZoneInfo(tz_name) if tz_name in available_timezones() else ZoneInfo("UTC")
-    
+
     # Parse anchor as UTC, then convert to target timezone
     anchor_dt = datetime.fromisoformat(anchor)
     if anchor_dt.tzinfo is None:
-        anchor_dt = anchor_dt.replace(tzinfo=timezone.utc)
+        anchor_dt = anchor_dt.replace(tzinfo=UTC)
     anchor_local = anchor_dt.astimezone(tz)
-    
+
     # Evaluate cron in local timezone
     cron = croniter(cron_expr, anchor_local)
     next_fire = cron.get_next(datetime)
-    
+
     # Ensure next_fire has timezone info
     if next_fire.tzinfo is None:
         next_fire = next_fire.replace(tzinfo=tz)
-    
+
     # Convert back to UTC for comparison
-    next_fire_utc = next_fire.astimezone(timezone.utc)
-    
+    next_fire_utc = next_fire.astimezone(UTC)
+
     return next_fire_utc <= now

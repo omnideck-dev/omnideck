@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from functools import partial
 import tempfile
+from functools import partial
 from pathlib import Path
 
 from aiohttp import web

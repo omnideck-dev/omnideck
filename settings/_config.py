@@ -5,7 +5,7 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import yaml
 from dotenv import load_dotenv
@@ -55,17 +55,6 @@ class BrowserHumanConfig(BaseModel):
     typing: HumanTypingConfig = Field(default_factory=HumanTypingConfig)
 
 
-class BrowserToolsConfig(BaseModel):
-    """Settings for browser tools."""
-
-    headless: bool = False  # False = visible window, True = no GUI
-    human: BrowserHumanConfig = Field(default_factory=BrowserHumanConfig)
-    waits: "BrowserWaitConfig" = Field(default_factory=lambda: BrowserWaitConfig())
-    scroll_warn_threshold: int = 5
-    scroll_hard_limit: int = 10
-    max_open_tabs: int = 5  # Refuse to open a new tab past this many open at once
-
-
 class BrowserWaitConfig(BaseModel):
     """Configuration controlling browser wait/settle timeouts."""
 
@@ -83,8 +72,15 @@ class BrowserWaitConfig(BaseModel):
     post_action_nav_grace_ms: int = 800
 
 
-# Note: BrowserWaitConfig is referenced as a forward-ref above to avoid
-# reordering issues; Pydantic will resolve it when models are used.
+class BrowserToolsConfig(BaseModel):
+    """Settings for browser tools."""
+
+    headless: bool = False  # False = visible window, True = no GUI
+    human: BrowserHumanConfig = Field(default_factory=BrowserHumanConfig)
+    waits: BrowserWaitConfig = Field(default_factory=BrowserWaitConfig)
+    scroll_warn_threshold: int = 5
+    scroll_hard_limit: int = 10
+    max_open_tabs: int = 5  # Refuse to open a new tab past this many open at once
 
 
 class ToolsConfig(BaseModel):
@@ -195,7 +191,7 @@ _YAML_BOOLEANS = {
 }
 
 
-def _parse_yaml_scalar(value: str) -> Any:
+def _parse_yaml_scalar(value: str) -> object:
     """Convert a resolved env var string to its natural YAML type."""
     lower = value.strip().lower()
     if lower in _YAML_BOOLEANS:
@@ -211,7 +207,7 @@ def _parse_yaml_scalar(value: str) -> Any:
     return value
 
 
-def _resolve_env_vars(data: Any) -> Any:
+def _resolve_env_vars(data: object) -> object:
     """Resolve ``${VAR:-default}`` patterns in parsed YAML data.
 
     Walks the data tree. String values matching the pattern are replaced
@@ -264,10 +260,10 @@ def load_config() -> AppConfig:
 
     try:
         with path.open(encoding="utf-8") as f:
-            data: dict[str, Any] = yaml.safe_load(f)
-
-        data = _resolve_env_vars(data)
-        config = AppConfig(**data)
+            data = _resolve_env_vars(yaml.safe_load(f))
+        if not isinstance(data, dict):
+            raise ValueError("the file must hold a mapping")
+        config = AppConfig.model_validate(data)
         logger.info("Successfully loaded configuration")
 
     except FileNotFoundError as exc:

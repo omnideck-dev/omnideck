@@ -10,7 +10,16 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 from pydantic import AnyUrl
 
-from mcp_protocol import MCPRequestError, OAuthStorage, PersistentOAuthProvider, discover, mcp_error_boundary, mcp_http_client, validated_address
+from mcp_protocol import (
+    MCPRequestError,
+    OAuthStorage,
+    PersistentOAuthProvider,
+    discover,
+    mcp_error_boundary,
+    mcp_http_client,
+    validated_address,
+)
+
 from .._callback import OAuthCallbackError
 from .._models import BrowserAuthorization, PreparedConnection, SetupError
 
@@ -87,9 +96,11 @@ class MCPOAuthAdapter:
             redirect_handler=redirect, callback_handler=callback,
         )
         try:
-            async with mcp_http_client(auth=provider, endpoint=settings["endpoint"], background=False) as http:
-                async with Client(streamable_http_client(settings["endpoint"], http_client=http), cache=None) as client:
-                    operations = await discover(client)
+            async with (
+                mcp_http_client(auth=provider, endpoint=settings["endpoint"], background=False) as http,
+                Client(streamable_http_client(settings["endpoint"], http_client=http), cache=None) as client,
+            ):
+                operations = await discover(client)
         except Exception:
             if callback_error is not None:
                 raise callback_error

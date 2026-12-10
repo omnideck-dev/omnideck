@@ -47,7 +47,7 @@ def _result(response: dict[str, Any]) -> dict[str, Any]:
     return response.get("result") or {}
 
 
-def _value(remote: dict[str, Any]) -> Any:
+def _value(remote: dict[str, Any]) -> object:
     if remote.get("type") == "function":
         return None
     special = remote.get("unserializableValue")
@@ -158,7 +158,7 @@ async def _main_context(
         session.remove_listener("Runtime.executionContextsCleared", cleared)
 
 
-async def evaluate_frame(frame: Frame, expression: str, arg: Any = NO_ARGUMENT) -> Any:
+async def evaluate_frame(frame: Frame, expression: str, arg: object = NO_ARGUMENT) -> object:
     """Evaluate an expression or function in the selected frame's main world.
 
     Args:

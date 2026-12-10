@@ -146,6 +146,8 @@ async def _wheel_target_point(frame: Frame, page: Page, *, human: BrowserHumanCo
     viewport = await evaluate_frame(
         page.main_frame, "() => ({width: window.innerWidth, height: window.innerHeight})"
     )
+    if not isinstance(viewport, dict):
+        raise BrowserToolError("could not read the window size for wheel scrolling", tool="scroll_page")
     left, top = max(0, box["x"]), max(0, box["y"])
     right = min(viewport["width"], box["x"] + box["width"])
     bottom = min(viewport["height"], box["y"] + box["height"])
@@ -211,7 +213,7 @@ async def human_scroll(
     human: BrowserHumanConfig,
 ) -> ScrollOutcome:
     """Scroll the selected document with human-like wheel increments."""
-    if not isinstance(direction, str) or not direction:
+    if not direction:
         raise BrowserToolError("direction must be a non-empty string", tool="scroll_page")
 
     normalized = direction.lower()
@@ -241,7 +243,7 @@ async def human_scroll(
             if hasattr(page, "mouse") and page.mouse is not None:
                 wheel_target = await _wheel_target_point(frame, page, human=human)
 
-        initial_state = await evaluate_frame(
+        raw_state = await evaluate_frame(
             frame,
             _INITIAL_SCROLL_STATE_JS,
             {
@@ -249,13 +251,12 @@ async def human_scroll(
                 "y": wheel_target[1] if wheel_target is not None else None,
             },
         )
-        if not isinstance(initial_state, dict):
-            initial_state = {
-                "windowY": 0,
-                "targetScrollTop": None,
-                "modalOpen": False,
-                "modalScrollable": False,
-            }
+        initial_state: dict[str, object] = raw_state if isinstance(raw_state, dict) else {
+            "windowY": 0,
+            "targetScrollTop": None,
+            "modalOpen": False,
+            "modalScrollable": False,
+        }
         initial_state["x"] = wheel_target[0] if wheel_target is not None else None
         initial_state["y"] = wheel_target[1] if wheel_target is not None else None
 

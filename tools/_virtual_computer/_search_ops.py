@@ -8,8 +8,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import sys
+import os
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -215,7 +216,7 @@ def search(
                     matches.append(match)
                     if on_match is not None:
                         on_match(match)
-                    if max_results is not None and len(matches) >= max_results:
+                    if len(matches) >= max_results:
                         return GrepResult(
                             success=True,
                             matches=matches,
@@ -248,6 +249,7 @@ _MAX_OUTPUT_BYTES = 1024 * 1024
 _MAX_FILE_BYTES = 8 * 1024 * 1024
 _MAX_LINE_CHARS = 4096
 _PROGRESS_INTERVAL = 200
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 async def grep(
@@ -283,16 +285,16 @@ async def grep(
             success=False, matches=[],
             error="Use a pattern of at most 4096 characters, context from 0 to 100, and max_results from 1 to 10000 (or null).",
         )
-    arguments = dict(
-        pattern=pattern, path=str(Path(path).absolute()), include_globs=include_globs,
-        exclude_globs=exclude_globs, regex=regex, case_sensitive=case_sensitive,
-        context=context, max_results=max_results,
-    )
+    arguments = {
+        "pattern": pattern, "path": await asyncio.to_thread(os.path.abspath, path), "include_globs": include_globs,
+        "exclude_globs": exclude_globs, "regex": regex, "case_sensitive": case_sensitive,
+        "context": context, "max_results": max_results,
+    }
     timed_out = False
     try:
         worker = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "tools._virtual_computer._search_worker",
-            cwd=Path(__file__).resolve().parents[2],
+            cwd=_REPO_ROOT,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

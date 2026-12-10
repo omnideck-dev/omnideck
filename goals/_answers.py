@@ -46,5 +46,5 @@ class GoalAnswerRecorder:
         for goal_id, answers in by_goal.items():
             try:
                 self._store.save_answers(conversation_id, GoalAnswerSubmission(goal_id=goal_id, answers=answers))
-            except Exception as exc:
+            except (OSError, ValueError) as exc:
                 logger.warning("Goal answers for goal %s were not saved: %s", goal_id, exc)

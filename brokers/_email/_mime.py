@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import cast
 
 import html2text
 
@@ -62,7 +61,7 @@ def html_to_markdown(text: str) -> str:
     converter.unicode_snob = True
     converter.protect_links = True
     converter.skip_internal_links = True
-    return cast(str, converter.handle(text)).strip()
+    return converter.handle(text).strip()
 
 
 def _render_part(part: MimePart, *, depth: int) -> str | None:

@@ -37,7 +37,7 @@ async def call_broker(
     args: dict[str, Any],
     *,
     app_sock_path: Path | str,
-) -> Any:
+) -> object:
     """Invoke ``operation_id`` on the broker for ``connection_id``.
 
     Args:

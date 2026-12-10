@@ -9,19 +9,22 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from scheduling import ScheduledWork
 
 if TYPE_CHECKING:
-    from settings import RoutinesConfig
     from routines._executor import TaskExecutor
     from routines._models import Task, TaskResult
     from routines._notifier import TelegramNotifier
     from routines._store import RoutineStore
+    from settings import RoutinesConfig
 
 logger = logging.getLogger(__name__)
 
+
+def _existing_files(paths: list[str]) -> list[Path]:
+    return [path for path in map(Path, paths) if path.is_file()]
 
 class RoutineWorkSource:
     """Supply routine tasks; keep dependency, retry, deletion and notification policy here."""
@@ -35,7 +38,7 @@ class RoutineWorkSource:
         self._max_concurrent = max_concurrent
         self._notifier = notifier
         self._paused = False
-        self._running: dict[str, tuple[str, str, asyncio.Task]] = {}
+        self._running: dict[str, tuple[str, str, asyncio.Task[object]]] = {}
         self._blocked_routines: set[str] = set()
         self._blocked_runs: set[str] = set()
         self._delete_lock = asyncio.Lock()
@@ -89,7 +92,7 @@ class RoutineWorkSource:
         return routine_id in self._blocked_routines or run_id in self._blocked_runs
 
     @property
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         return {
             "paused": self._paused,
             "active_tasks": len(self._running),
@@ -110,21 +113,21 @@ class RoutineWorkSource:
         ) for result, task in self._store.get_ready_task_results()
             if not self._blocked(task.routine_id, result.run_id)]
 
-    async def _dispatch(self, result: TaskResult, task: Task) -> asyncio.Future | None:
+    async def _dispatch(self, result: TaskResult, task: Task) -> asyncio.Future[object] | None:
         if not self.enabled or self._blocked(task.routine_id, result.run_id):
             return None
         self._store.mark_task_result_running(result.id)
         self._store.update_run_status(result.run_id)
-        execution = asyncio.create_task(self._execute(result, task), name=f"scheduled-routine-{result.id}")
+        execution: asyncio.Task[object] = asyncio.create_task(self._execute(result, task), name=f"scheduled-routine-{result.id}")
         self._running[result.id] = (task.routine_id, result.run_id, execution)
         execution.add_done_callback(partial(self._forget, result.id))
         return execution
 
-    def _forget(self, result_id: str, execution: asyncio.Task) -> None:
+    def _forget(self, result_id: str, execution: asyncio.Task[object]) -> None:
         if result_id in self._running and self._running[result_id][2] is execution:
             del self._running[result_id]
 
-    async def _execute(self, task_result: "TaskResult", task: "Task") -> None:
+    async def _execute(self, task_result: TaskResult, task: Task) -> None:
         """Execute a task, recording outcome into its result."""
         try:
             result_text, file_paths = await self._executor.run(task_result, task)
@@ -186,11 +189,7 @@ class RoutineWorkSource:
         # Collect file outputs from all completed tasks in this run
         all_files: list[Path] = []
         if cfg.include_files:
-            for r in results:
-                for fp in r.file_outputs:
-                    p = Path(fp)
-                    if p.is_file():
-                        all_files.append(p)
+            all_files = await asyncio.to_thread(_existing_files, [fp for r in results for fp in r.file_outputs])
 
         if status == "completed":
             # Use the last completed task's result as the final output
@@ -229,7 +228,7 @@ class RoutineWorkSource:
             )
 
         assert self._notifier is not None  # Guarded by caller
-        await self._notifier.send(message, all_files if all_files else None)
+        await self._notifier.send(message, all_files or None)
 
 
 __all__ = ["RoutineWorkSource"]

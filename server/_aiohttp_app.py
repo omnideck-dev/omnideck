@@ -33,18 +33,13 @@ from functools import partial
 from agent_runtime import AgentRuntime
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
-from settings import AppConfig, RoutinesConfig, SettingsFile
 from conversations import ConversationFiles
-from skills import SkillStore
 from providers import ProviderSource
-from server._provider_lookup import PROVIDERS_KEY
 from scheduling import Scheduler
-from server._brokering import SupervisorCall
-from server._integration_catalog import IntegrationCatalog
-from server._scheduling import SCHEDULER_KEY
 from server._agent_run_routes import register_agent_run_routes
 from server._agent_runtime import AGENT_RUNTIME_KEY
 from server._artifacts_routes import register_artifacts_routes
+from server._brokering import SupervisorCall
 from server._browser_control_routes import register_browser_control_routes
 from server._browser_profile_routes import register_browser_profile_routes
 from server._container_file_routes import register_container_file_routes
@@ -56,25 +51,36 @@ from server._desktop_routes import register_desktop_routes
 from server._feature_routes import register_feature_routes
 from server._goal_routes import register_goal_routes
 from server._goals import GOAL_STORE_KEY, setup_goals, start_goals
-from server._run_activity import ACTIVITY_FEEDS_KEY
-from server._oauth_setup import register_oauth_routes
+from server._integration_catalog import IntegrationCatalog
 from server._integrations_routes import register_integrations_routes
 from server._memory_routes import register_memory_routes
 from server._model_routes import register_model_routes
+from server._oauth_setup import register_oauth_routes
 from server._pack_routes import register_pack_routes
 from server._profile_routes import register_profile_routes
+from server._provider_lookup import PROVIDERS_KEY
 from server._provider_routes import register_provider_routes
+from server._run_activity import ACTIVITY_FEEDS_KEY, ActivityFeed
+from server._scheduling import SCHEDULER_KEY
 from server._settings_routes import register_settings_routes
 from server._setup import is_ready as is_setup_ready
 from server._setup_routes import register_setup_routes
 from server._skill_routes import register_skill_routes
-from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
-from server._tool_category_routes import Categories as ToolCategories, register_tool_category_routes
-from server._ui_routes import UI_DIST_DIR, register_ui_routes
-from tools import CustomToolRegistry, Desktop, MemoryStore
 from server._stores import (
-    ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY, SKILLS_KEY,
+    ARTIFACTS_KEY,
+    CONVERSATION_FILES_KEY,
+    PROFILES_KEY,
+    ROUTINE_STORE_KEY,
+    SETTINGS_KEY,
+    SKILLS_KEY,
 )
+from server._task_routes import ROUTINE_SERVICE_KEY, register_task_routes
+from server._tool_category_routes import Categories as ToolCategories
+from server._tool_category_routes import register_tool_category_routes
+from server._ui_routes import UI_DIST_DIR, register_ui_routes
+from settings import AppConfig, RoutinesConfig, SettingsFile
+from skills import SkillStore
+from tools import CustomToolRegistry, Desktop, MemoryStore
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +206,8 @@ def create_app(
     app[PROVIDERS_KEY] = providers
     app[BROWSER_RUNTIME_KEY] = browser_runtime
     app[INTEGRATION_CACHE_KEY] = integration_cache
-    app[ACTIVITY_FEEDS_KEY] = [ConversationActivityFeed(conversation_files)]
+    activity_feeds: list[ActivityFeed] = [ConversationActivityFeed(conversation_files)]
+    app[ACTIVITY_FEEDS_KEY] = activity_feeds
     app[GOAL_STORE_KEY] = goal_store
     app[SELECTION_MUTATION_LOCK] = asyncio.Lock()
     app[AGENT_RUNTIME_KEY] = agent_runtime

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # This module is half data and half an embedded HTML/CSS template.
-# ruff: noqa: E501
 """Generate the "Welcome to Omnideck" capabilities page.
 
 The page shows what Omnideck can do as a grid of cards, plus a live

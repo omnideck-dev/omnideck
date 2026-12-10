@@ -5,13 +5,10 @@ from pathlib import Path
 
 from playwright.async_api import Error as PlaywrightError
 
-from browser import Browser
-from browser import Document
-from browser import BrowserToolError
-from browser import Tab
+from browser import Browser, BrowserToolError, Document, Tab
+from events import Publish
 from providers import VisionModel
 from settings import BrowserToolsConfig
-from events import Publish
 
 
 class BrowserToolContext:

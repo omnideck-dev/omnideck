@@ -50,7 +50,7 @@ class DriveClient:
     def __init__(self, creds: Credentials) -> None:
         self._creds = creds
 
-    def _service(self):  # noqa: ANN202
+    def _service(self):
         return build_service("drive", "v3", self._creds)
 
     def list_files(
@@ -287,6 +287,6 @@ class DriveClient:
         )
 
 
-async def run_sync(fn, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+async def run_sync(fn, *args, **kwargs):
     """Run a blocking googleapiclient call on the default executor."""
     return await asyncio.to_thread(fn, *args, **kwargs)

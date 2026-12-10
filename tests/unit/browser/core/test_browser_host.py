@@ -41,7 +41,7 @@ async def test_host_creates_isolated_session_from_supplied_state() -> None:
 
     session = await host.create_session(storage_state=state)
 
-    assert await session.capture_storage_state() is context.storage_state.return_value
+    assert await session.capture_storage_state() == context.storage_state.return_value
     browser.new_context.assert_awaited_once_with(
         no_viewport=True,
         locale="en-US",
@@ -50,6 +50,7 @@ async def test_host_creates_isolated_session_from_supplied_state() -> None:
         geolocation=None,
         permissions=[],
         java_script_enabled=True,
+        user_agent=None,
         storage_state=state,
     )
 

@@ -112,7 +112,7 @@ class ImapClient:
             raise RuntimeError("IMAP client retired")
         conn = imaplib.IMAP4_SSL(self._host, self._port, ssl_context=ssl.create_default_context(), timeout=120)
         try:
-            typ, data = conn.login(self._user, self._password)
+            typ, _ = conn.login(self._user, self._password)
             if typ != "OK":
                 raise ImapAuthError("IMAP LOGIN rejected")
             if self._closed:
@@ -145,10 +145,8 @@ class ImapClient:
             return op(conn)
         except imaplib.IMAP4.abort as exc:
             logger.info("IMAP connection stale (%s); reconnecting and retrying once", exc)
-            try:
+            with contextlib.suppress(Exception):
                 conn.shutdown()
-            except Exception:  # noqa: BLE001
-                pass
             self._current_mailbox = None
             conn = self._blocking_connect()
             self._imap = conn

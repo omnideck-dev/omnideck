@@ -12,8 +12,7 @@ import logging
 
 from playwright.async_api import Error as PlaywrightError
 
-from browser import Document
-from browser import BrowserToolError
+from browser import BrowserToolError, Document
 from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
@@ -131,7 +130,7 @@ class VisionTools(BrowserEvents):
             clean_prompt,
             answer,
             elapsed_ms,
-            image_source="%s (%s)" % (resolved_tab.url, normalized_mode),
+            image_source=f"{resolved_tab.url} ({normalized_mode})",
         )
 
         return answer

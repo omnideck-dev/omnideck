@@ -23,11 +23,10 @@ from collections.abc import Awaitable, Callable
 from aiohttp import web
 from aiohttp.web import Request, Response
 
-from server._agent_runtime import AGENT_RUNTIME_KEY
 from goals import GoalStore
+from server._agent_runtime import AGENT_RUNTIME_KEY
 from server._goals import GOAL_STORE_KEY
 from server._stores import CONVERSATION_FILES_KEY
-
 
 TITLE_GENERATOR_KEY: web.AppKey[Callable[[str], Awaitable[str]]] = web.AppKey("title_generator")
 

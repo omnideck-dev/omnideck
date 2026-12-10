@@ -5,11 +5,12 @@ import ipaddress
 import logging
 import socket
 from collections.abc import AsyncIterator
+from typing import override
 
 import httpx2
 
+from ._compression import MAX_RESPONSE_BYTES, DecompressedStream
 from ._errors import MCPFailure, MCPRequestError, request_failure
-from ._compression import DecompressedStream, MAX_RESPONSE_BYTES
 
 
 def quiet_protocol_logs() -> None:
@@ -61,6 +62,7 @@ class _BoundedStream(httpx2.AsyncByteStream):
     def __init__(self, stream: httpx2.AsyncByteStream) -> None:
         self._stream = stream
 
+    @override
     async def __aiter__(self) -> AsyncIterator[bytes]:
         total = 0
         try:
@@ -74,6 +76,7 @@ class _BoundedStream(httpx2.AsyncByteStream):
         except httpx2.TimeoutException as exc:
             raise httpx2.StreamError(str(request_failure(MCPFailure.NETWORK_TIMEOUT))) from exc
 
+    @override
     async def aclose(self) -> None:
         await self._stream.aclose()
 
@@ -93,6 +96,7 @@ class MCPTransport(httpx2.AsyncBaseTransport):
             trust_env=False, limits=httpx2.Limits(max_keepalive_connections=0),
         )
 
+    @override
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if request.headers.get("Authorization", "").lower().startswith("bearer "):
             expected = self._endpoint
@@ -142,6 +146,7 @@ class MCPTransport(httpx2.AsyncBaseTransport):
             response.headers.pop("content-length", None)
         return response
 
+    @override
     async def aclose(self) -> None:
         await self._transport.aclose()
 
@@ -155,6 +160,7 @@ class ToolSessionTransport(MCPTransport):
     failure reason stays available to the caller.
     """
 
+    @override
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if request.method != "POST":
             return await super().handle_async_request(request)

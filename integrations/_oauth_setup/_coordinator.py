@@ -4,14 +4,20 @@ import asyncio
 import logging
 import secrets
 import time
-from typing import Any
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from integrations._supervisor_errors import SupervisorError
+
 from ._callback import OAuthCallback, OAuthCallbackError
 from ._models import (
-    BrowserAuthorization, Commit, NewConnection, OAuthAdapter, Reconnect,
-    SetupAttempt, SetupError,
+    BrowserAuthorization,
+    Commit,
+    NewConnection,
+    OAuthAdapter,
+    Reconnect,
+    SetupAttempt,
+    SetupError,
 )
 
 logger = logging.getLogger(__name__)
@@ -79,7 +85,7 @@ class OAuthSetupCoordinator:
             pending.completed_at = time.monotonic()
             try:
                 await self._refresh()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.warning("Connection saved; discovery refresh failed")
         except asyncio.CancelledError:
             pending.status = "cancelled"
@@ -108,7 +114,7 @@ class OAuthSetupCoordinator:
         except OSError:
             pending.status = "error"
             pending.error = {"code": "UNAVAILABLE", "message": "The connection service is unavailable. Try again."}
-        except Exception:
+        except Exception:  # noqa: BLE001
             pending.status = "error"
             pending.error = {"code": "AUTH", "message": "Could not connect. Check the sign-in settings and try again."}
         finally:

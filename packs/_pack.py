@@ -27,7 +27,14 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, field_validator
 
 from agents import AgentProfile, AgentProfileStore, ProfileLookup
-from skills import SkillLookup, SkillRecord, SkillStore, grants_restricted_tool_category, is_legacy_tool_category, is_reserved_skill_id
+from skills import (
+    SkillLookup,
+    SkillRecord,
+    SkillStore,
+    grants_restricted_tool_category,
+    is_legacy_tool_category,
+    is_reserved_skill_id,
+)
 
 logger = logging.getLogger(__name__)
 

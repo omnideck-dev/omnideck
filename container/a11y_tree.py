@@ -6,7 +6,6 @@ Requires: python3-pyatspi2, at-spi2-core, libatk-adaptor
 
 import json
 import re
-import sys
 
 import pyatspi
 
@@ -79,7 +78,7 @@ def _get_window_ancestor(accessible):
                 extents = _get_extents(current)
                 x_pos = extents[0] if extents else 0
                 return name, x_pos
-        except Exception:
+        except Exception:  # noqa: BLE001
             return None, None
     return None, None
 
@@ -130,19 +129,19 @@ def _walk(accessible, depth=0):
     if visible and showing:
         role = accessible.getRole()
         is_interactive = role in _INTERACTIVE_ROLES
-        if not is_interactive:
-            # Check if sensitive+focusable
-            if state_set.contains(pyatspi.STATE_SENSITIVE) and state_set.contains(pyatspi.STATE_FOCUSABLE):
-                is_interactive = True
+        # Check if sensitive+focusable
+        if (
+            not is_interactive
+            and state_set.contains(pyatspi.STATE_SENSITIVE)
+            and state_set.contains(pyatspi.STATE_FOCUSABLE)
+        ):
+            is_interactive = True
 
         if is_interactive:
             extents = _get_extents(accessible)
             if extents and extents[2] > 0 and extents[3] > 0:
                 # Skip icon-theme noise (e.g. "dialog-error-symbolic")
-                if _is_icon_noise(role, accessible.name or ""):
-                    pass
-                # Skip full-screen Desktop frame
-                elif _is_desktop_frame(role, accessible.name or "", extents):
+                if _is_icon_noise(role, accessible.name or "") or _is_desktop_frame(role, accessible.name or "", extents):
                     pass
                 else:
                     name = accessible.name or ""
@@ -188,9 +187,9 @@ def _walk(accessible, depth=0):
                 child = accessible[i]
                 if child is not None:
                     yield from _walk(child, depth + 1)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 continue
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
 
 
@@ -218,12 +217,12 @@ def _disambiguate_windows(elements):
         sorted_positions = sorted(x_positions)
         if len(sorted_positions) == 2:
             # Use left/right labels
-            rename_map[(win_name, sorted_positions[0])] = "%s (left)" % win_name
-            rename_map[(win_name, sorted_positions[1])] = "%s (right)" % win_name
+            rename_map[(win_name, sorted_positions[0])] = f"{win_name} (left)"
+            rename_map[(win_name, sorted_positions[1])] = f"{win_name} (right)"
         else:
             # Use numbered labels sorted by position
             for idx, x_pos in enumerate(sorted_positions, 1):
-                rename_map[(win_name, x_pos)] = "%s #%d" % (win_name, idx)
+                rename_map[(win_name, x_pos)] = f"{win_name} #{idx}"
 
     # Apply renames and strip internal _win_x field
     for el in elements:
@@ -245,7 +244,7 @@ def main():
             app = desktop[i]
             if app is not None:
                 elements.extend(_walk(app, depth=1))
-        except Exception:
+        except Exception:  # noqa: BLE001
             continue
     elements = _disambiguate_windows(elements)
     print(json.dumps(elements))

@@ -25,8 +25,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from integrations import SupervisorError
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY
-from settings import validate_base_url
 from server._stores import SETTINGS_KEY
+from settings import validate_base_url
 
 logger = logging.getLogger(__name__)
 

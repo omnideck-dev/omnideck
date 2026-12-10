@@ -6,20 +6,40 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 from pydantic import ValidationError
 
+from ._files import GoalFiles
 from ._models import (
-    AcceptedGoalAnswer, CompleteChoice, ContinueChoice, Goal, GoalAnswer, GoalAnswerSubmission, GoalCancelled,
-    GoalChoice, GoalClaim, GoalDone, GoalError, GoalHistoryEntry, GoalQuestion, GoalQuestionChange, GoalStep,
-    GoalStepChange, GoalWait, GoalWake, HistoryActor, ScheduleChoice, apply_step_changes, has_open_step, local_time,
+    AcceptedGoalAnswer,
+    CompleteChoice,
+    ContinueChoice,
+    Goal,
+    GoalAnswer,
+    GoalAnswerSubmission,
+    GoalCancelled,
+    GoalChoice,
+    GoalClaim,
+    GoalDone,
+    GoalError,
+    GoalHistoryEntry,
+    GoalQuestion,
+    GoalQuestionChange,
+    GoalStep,
+    GoalStepChange,
+    GoalWait,
+    GoalWake,
+    HistoryActor,
+    ScheduleChoice,
+    apply_step_changes,
+    has_open_step,
+    local_time,
     utc_timestamp,
 )
-
-from ._files import GoalFiles
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +138,7 @@ class GoalStore:
         memory.latest.pop(conversation_id, None)
 
     def _now(self) -> str:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
 
     def _notify(self, goal: Goal, entries: list[GoalHistoryEntry]) -> None:
         for observer in tuple(self._observers):
@@ -150,7 +170,7 @@ class GoalStore:
             conversation_id = self._memory().chats.get(goal_id)
             return self._files.get(conversation_id, goal_id) if conversation_id is not None else None
 
-    def read_history(self, goal_id: str, query: str = "", before: int | None = None) -> dict:
+    def read_history(self, goal_id: str, query: str = "", before: int | None = None) -> dict[str, Any]:
         with self._lock:
             return self._files.read_history(self._require(goal_id), query.strip(), before)
 
@@ -302,7 +322,7 @@ class GoalStore:
         at = self._now()
         if isinstance(picked, ScheduleChoice):
             at = utc_timestamp(picked.at)
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             if datetime.fromisoformat(at) <= now:
                 raise ValueError(
                     f"The time must be in the future. It is now {local_time(now)}. "

@@ -11,9 +11,9 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from tool_schemas import Skill
 from skills import SkillLookup, SkillRecord, is_restricted_tool_category
 from tool_catalog._categories import ToolCategory
+from tool_schemas import Skill
 
 logger = logging.getLogger(__name__)
 

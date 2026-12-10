@@ -9,14 +9,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
-from integrations import IntegrationConnectionCache
 
+from agent_core import ExecutionResult
 from agents import AgentProfile
 from artifacts import ArtifactStore
-from conversations import ConversationStore
 from browser import BrowserRuntime
+from conversations import ConversationStore
 from events import AgentEvent, ErrorPayload, StopRequestedError
-from agent_core import ExecutionResult
+from integrations import IntegrationConnectionCache
 from settings import SettingsReader
 
 from ._extensions import RunExtension
@@ -234,6 +234,7 @@ class AgentRuntime:
         except (asyncio.CancelledError, StopRequestedError):
             root = ExecutionResult("stopped")
         except Exception as exc:
+            logger.exception("Agent run failed: %s", session.run_id)
             root = self._failure(session, exc)
         finally:
             session.return_unread()
@@ -256,6 +257,7 @@ class AgentRuntime:
         except (asyncio.CancelledError, StopRequestedError):
             return ExecutionResult("stopped")
         except Exception as exc:
+            logger.exception("Agent run failed: %s", session.run_id)
             return self._failure(session, exc)
 
     def _end_extensions(
@@ -275,7 +277,6 @@ class AgentRuntime:
 
     @staticmethod
     def _failure(session: RunSession, exc: Exception) -> ExecutionResult:
-        logger.exception("Agent run failed: %s", session.run_id)
         session.events.add_event(
             AgentEvent(
                 payload=ErrorPayload(

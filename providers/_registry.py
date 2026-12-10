@@ -2,9 +2,9 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Protocol
 
-from llm import LLMConfig, Provider, provider_adapter, provider_adapter_names
+from llm import LLMConfig, Provider, brokered_provider, provider_adapter, provider_adapter_names
 from settings import SettingsReader
 
 from ._fake import FakeProvider
@@ -75,10 +75,10 @@ class ProviderRegistry:
             return instance
 
         proxy_socket = self._sockets_dir / f"llm_{provider_name}.sock"
-        if proxy_socket.exists():
-            instance = cast(Any, cls)(proxy_socket=proxy_socket)
+        brokered = brokered_provider(provider_name, proxy_socket) if proxy_socket.exists() else None
+        if brokered is not None:
             logger.info("Initialized LLM provider: %s (via broker at %s)", provider_name, proxy_socket)
-            return instance
+            return brokered
 
         msg = f"Provider {provider_name!r} is not configured — add it on the Providers page"
         raise ValueError(msg)

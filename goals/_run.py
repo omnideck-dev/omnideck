@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from agent_runtime import AgentRunRequest, ExecutionResult, RunAdditions, RunView
 from events import AgentEvent, StopRequestedError
@@ -72,7 +72,7 @@ def outcome_divider(goal_id: str, before: GoalNext, after: GoalNext) -> AgentEve
     """The divider for what a run changed about what happens next, if anything."""
     data = None
     if after.kind == "wake":
-        future = datetime.fromisoformat(after.at) > datetime.now(timezone.utc)
+        future = datetime.fromisoformat(after.at) > datetime.now(UTC)
         if future and after != before:
             data = GoalTransitionData(kind="scheduled", resume_at=after.at)
     elif after.kind == "wait":
@@ -109,13 +109,13 @@ class GoalRunExtension:
         trigger = request.trigger if isinstance(request.trigger, GoalRunTrigger) else None
         if not self._enabled():
             if trigger is not None:
-                raise StopRequestedError()
+                raise StopRequestedError
             return None
         if trigger is not None:
             goal = self._store.get(trigger.goal_id)
             if (goal is None or goal.conversation_id != run.conversation_id
                     or goal.claim is None or goal.claim.id != trigger.claim_id):
-                raise StopRequestedError()
+                raise StopRequestedError
             claim_id: str | None = trigger.claim_id
         else:
             goal = self._store.latest(run.conversation_id)

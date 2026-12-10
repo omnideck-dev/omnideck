@@ -2,14 +2,14 @@
 
 import logging
 from collections.abc import Callable
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from rich.console import Console
 from rich.text import Text
 
+from agent_core._agent_capabilities import AgentCapabilities
 from events import AgentEvent, ContextUsagePayload
 from llm import ChatResponse
-from agent_core._agent_capabilities import AgentCapabilities
 
 from ._estimator import estimate_tokens
 from ._history import History
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
 
 
-class ContextManager(Generic[HistoryT]):
+class ContextManager[HistoryT: History]:
     """Per-agent context manager.
 
     Holds references to the live history and ``AgentCapabilities``

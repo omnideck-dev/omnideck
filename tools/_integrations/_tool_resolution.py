@@ -2,34 +2,34 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable
 from typing import Any
-import hashlib
-
-from tool_schemas import SchemaTool, callable_to_json_schema
 
 from integrations import IntegrationConnection
-from tools._integrations._mcp_tools import build_mcp_tool
-from tools._integrations._contacts import build_list_contacts_tool
-from tools._integrations._contacts import build_search_contacts_tool
+from tool_schemas import SchemaTool, callable_to_json_schema
+from tools._integrations._contacts import build_list_contacts_tool, build_search_contacts_tool
 from tools._integrations._create_event import build_create_event_tool
 from tools._integrations._delete_event import build_delete_event_tool
 from tools._integrations._delete_event_series import build_delete_event_series_tool
 from tools._integrations._download_email_attachment import build_download_email_attachment_tool
-from tools._integrations._drive import build_create_drive_folder_tool
-from tools._integrations._drive import build_export_drive_file_tool
-from tools._integrations._drive import build_get_drive_file_metadata_tool
-from tools._integrations._drive import build_list_drive_files_tool
-from tools._integrations._drive import build_search_drive_files_tool
-from tools._integrations._drive import build_share_drive_file_tool
-from tools._integrations._drive import build_trash_drive_file_tool
-from tools._integrations._drive import build_update_drive_file_tool
-from tools._integrations._drive import build_upload_drive_file_tool
+from tools._integrations._drive import (
+    build_create_drive_folder_tool,
+    build_export_drive_file_tool,
+    build_get_drive_file_metadata_tool,
+    build_list_drive_files_tool,
+    build_search_drive_files_tool,
+    build_share_drive_file_tool,
+    build_trash_drive_file_tool,
+    build_update_drive_file_tool,
+    build_upload_drive_file_tool,
+)
 from tools._integrations._http import build_call_api_tool
 from tools._integrations._list_calendars import build_list_calendars_tool
 from tools._integrations._list_email_folders import build_list_email_folders_tool
 from tools._integrations._list_email_messages import build_list_email_messages_tool
 from tools._integrations._list_events import build_list_events_tool
+from tools._integrations._mcp_tools import build_mcp_tool
 from tools._integrations._move_email import build_move_email_tool
 from tools._integrations._read_email_message import build_read_email_message_tool
 from tools._integrations._search_email import build_search_email_tool
@@ -104,7 +104,7 @@ def _bound_native(
     parameters["required"] = [key for key in parameters.get("required", []) if key != "integration_id"]
     suffix = hashlib.sha256(f"{connection.id}\0{operation_id}".encode()).hexdigest()[:16]
 
-    async def call(arguments: dict[str, Any]) -> Any:
+    async def call(arguments: dict[str, Any]) -> object:
         if "integration_id" in arguments:
             raise ValueError("Connection routing cannot be overridden")
         return await tool(integration_id=connection.id, **arguments)

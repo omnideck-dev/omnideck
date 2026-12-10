@@ -7,6 +7,7 @@ import base64
 import logging
 import mimetypes
 from pathlib import Path
+
 from providers import VisionModel
 
 logger = logging.getLogger(__name__)
@@ -46,27 +47,25 @@ class DescribeImageTool:
 
         file_path = Path(path)
 
-        if not file_path.exists():
-            return "Error: File not found: %s" % path
-
-        if not file_path.is_file():
-            return "Error: Path is not a file: %s" % path
-
         content_type, _ = mimetypes.guess_type(file_path.name)
         if content_type not in _SUPPORTED_IMAGE_TYPES:
-            return "Error: Unsupported image type '%s' for %s. Supported: %s" % (
+            return "Error: Unsupported image type '{}' for {}. Supported: {}".format(
                 content_type,
                 file_path.name,
                 ", ".join(sorted(_SUPPORTED_IMAGE_TYPES)),
             )
 
         try:
-            raw = file_path.read_bytes()
+            raw = await asyncio.to_thread(file_path.read_bytes)
+        except FileNotFoundError:
+            return f"Error: File not found: {path}"
+        except IsADirectoryError:
+            return f"Error: Path is not a file: {path}"
         except PermissionError:
-            return "Error: Permission denied: %s" % path
+            return f"Error: Permission denied: {path}"
         except OSError as exc:
             logger.exception("Failed to read image file %s", path)
-            return "Error: Failed to read file: %s" % exc
+            return f"Error: Failed to read file: {exc}"
 
         encoded = base64.b64encode(raw).decode("ascii")
 
@@ -75,10 +74,10 @@ class DescribeImageTool:
         try:
             vision = await self._vision.generate(prompt, encoded, media_type=content_type or "image/png")
         except ValueError as exc:
-            return "Error: %s" % exc
+            return f"Error: {exc}"
         except ProviderError as exc:
             logger.exception("Vision model failed for image %s", path)
-            return "Error: Vision model failed: %s" % exc
+            return f"Error: Vision model failed: {exc}"
 
         answer = vision.text
         if not answer:

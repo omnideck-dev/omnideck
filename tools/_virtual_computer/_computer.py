@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from providers import VisionModel
 from events import Publish
+from providers import VisionModel
 from tools._virtual_computer._describe_image import DescribeImageTool
 from tools._virtual_computer._file_output import SendFileTool
 from tools._virtual_computer._play_audio import PlayAudioTool

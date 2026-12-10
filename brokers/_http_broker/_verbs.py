@@ -31,8 +31,8 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 
-from broker_runtime import ATTACHMENT_FILE_MODE
 from broker_protocol import RpcError
+from broker_runtime import ATTACHMENT_FILE_MODE
 from brokers._common import OperationHandler, dispatch_granted_operation
 from integration_catalog import OperationGrants
 

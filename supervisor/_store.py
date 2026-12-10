@@ -22,10 +22,11 @@ import logging
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
-from supervisor._perms import VAULT_FILE_MODE
 from supervisor._connection_data import BrokerConnectionData
 from supervisor._crypto import DecryptError, decrypt_secrets, encrypt_secrets
+from supervisor._perms import VAULT_FILE_MODE
 from supervisor._types import ConnectionMeta
 
 logger = logging.getLogger(__name__)
@@ -82,13 +83,16 @@ def backup_meta_before_v3(vault_dir: Path, connection_id: str) -> Path:
     return backup
 
 
-def read_raw_meta(vault_dir: Path, connection_id: str) -> dict:
+def read_raw_meta(vault_dir: Path, connection_id: str) -> dict[str, Any]:
     """Load the ``.meta`` file as a raw dict.
 
     Callers are responsible for version migration and validation.
     """
     path = meta_path(vault_dir, connection_id)
-    return json.loads(path.read_text(encoding="utf-8"))
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(meta, dict):
+        raise ValueError(f"{path} does not hold a JSON object")
+    return meta
 
 
 def write_secrets(

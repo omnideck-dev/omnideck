@@ -27,7 +27,7 @@ class ExecutionControl:
 
     def check_stop(self) -> None:
         if self.stop_event.is_set():
-            raise StopRequestedError()
+            raise StopRequestedError
 
     def nudge(
         self, message: str, *, context: tuple[GoalQuestionContext, ...] = (), model_text: str | None = None,

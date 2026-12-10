@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import secrets as _secrets
 from pathlib import Path
+from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -62,7 +63,7 @@ def load_or_init_master_key(vault_dir: Path) -> bytes:
     return key
 
 
-def encrypt_secrets(master_key: bytes, connection_id: str, payload: dict) -> bytes:
+def encrypt_secrets(master_key: bytes, connection_id: str, payload: dict[str, Any]) -> bytes:
     """Encrypt ``payload`` under ``master_key``.
 
     Output framing: ``version(1) || nonce(12) || AES-256-GCM(json(payload), aad=id)``.
@@ -77,7 +78,7 @@ def encrypt_secrets(master_key: bytes, connection_id: str, payload: dict) -> byt
     return bytes([_VERSION]) + nonce + ciphertext
 
 
-def decrypt_secrets(master_key: bytes, connection_id: str, blob: bytes) -> dict:
+def decrypt_secrets(master_key: bytes, connection_id: str, blob: bytes) -> object:
     """Reverse ``encrypt_secrets``.
 
     Raises :class:`DecryptError` on any failure — wrong version byte, truncated

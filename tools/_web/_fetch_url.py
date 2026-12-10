@@ -6,8 +6,8 @@ import asyncio
 import hashlib
 import logging
 import mimetypes
-from pathlib import Path
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import NamedTuple
 
 import trafilatura

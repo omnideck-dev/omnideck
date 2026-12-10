@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -11,10 +11,20 @@ import ollama
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
-from tool_schemas import callable_to_json_schema
-from tool_schemas import SchemaTool
 
-from ._models import ChatDelta, ChatMessage, ChatResponse, LLMConfig, ModelInfo, ProviderError, TokenUsage, ToolCall, ToolCallFunction
+from tool_schemas import SchemaTool, callable_to_json_schema
+
+from ._models import (
+    ChatDelta,
+    ChatMessage,
+    ChatResponse,
+    LLMConfig,
+    ModelInfo,
+    ProviderError,
+    TokenUsage,
+    ToolCall,
+    ToolCallFunction,
+)
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -210,7 +220,7 @@ class OllamaProvider:
             return self._model_cache
 
         response = await self._client.list()
-        models = [m for m in response.models if m.model is not None]
+        models = [(m.model, m) for m in response.models if m.model is not None]
 
         async def _show_details(name: str) -> tuple[list[str], int | None]:
             try:
@@ -227,17 +237,16 @@ class OllamaProvider:
                         ctx = val
                         break
                 return caps, ctx
-            except Exception:
+            except (ollama.ResponseError, httpx.HTTPError, ConnectionError):
                 logger.debug("Failed to fetch details for model '%s'", name)
                 return [], None
 
         detail_lists = await asyncio.gather(
-            *(_show_details(m.model) for m in models)
+            *(_show_details(name) for name, _ in models)
         )
 
         results: list[ModelInfo] = []
-        for m, (capabilities, context_window) in zip(models, detail_lists, strict=True):
-            name = m.model
+        for (name, m), (capabilities, context_window) in zip(models, detail_lists, strict=True):
             details = getattr(m, "details", None)
             results.append(ModelInfo(
                 name=name,
@@ -266,7 +275,7 @@ class OllamaProvider:
 # ---------------------------------------------------------------------------
 
 
-async def _first_token_guard(stream: Any, timeout: float) -> Any:
+async def _first_token_guard[T](stream: AsyncIterator[T], timeout: float) -> AsyncIterator[T]:
     """Wrap an async iterator with a timeout on the first item only.
 
     After the first chunk arrives, remaining chunks are yielded without any
@@ -277,7 +286,7 @@ async def _first_token_guard(stream: Any, timeout: float) -> Any:
         first = await asyncio.wait_for(aiter.__anext__(), timeout=timeout)
     except StopAsyncIteration:
         return
-    except asyncio.TimeoutError:
+    except TimeoutError:
         raise ProviderError(
             f"No response from Ollama within {timeout:.0f}s",
             retryable=True,
@@ -328,10 +337,7 @@ def _log_stream_complete(
 
 
 def _log_stream_error(model: str, elapsed: float, chunks_received: int) -> None:
-    if chunks_received == 0:
-        phase = "waiting for first chunk"
-    else:
-        phase = f"generating ({chunks_received} chunks received)"
+    phase = "waiting for first chunk" if chunks_received == 0 else f"generating ({chunks_received} chunks received)"
     text = Text()
     text.append(f"failed while {phase} ", style="bold red")
     text.append(f"after {elapsed:.1f}s", style="red")
@@ -385,7 +391,7 @@ def _normalize_tool_calls(
     return result or None
 
 
-def _normalize_response(raw: Any) -> ChatResponse:
+def _normalize_response(raw: ollama.ChatResponse) -> ChatResponse:
     """Convert an Ollama ChatResponse to our normalized ChatResponse."""
     msg = raw.message
     return ChatResponse(

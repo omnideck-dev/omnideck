@@ -11,11 +11,12 @@ from typing import TYPE_CHECKING, Any, TypeGuard, Union, get_args, get_origin
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-logger = logging.getLogger(__name__)
-
 from pydantic import BaseModel
+
 from events import AgentEvent, StopRequestedError, ToolCallPayload
 from tool_schemas import SchemaTool
+
+logger = logging.getLogger(__name__)
 
 # Strings the LLM commonly sends for boolean values.
 _BOOL_TRUE = frozenset({"true", "1", "yes"})
@@ -47,7 +48,7 @@ def _unwrap_optional(tp: object) -> object:
     return tp
 
 
-def _coerce_bool(value: Any) -> bool:
+def _coerce_bool(value: object) -> bool:
     """Convert LLM string representations to bool correctly."""
     if isinstance(value, bool):
         return value
@@ -62,7 +63,7 @@ def _coerce_bool(value: Any) -> bool:
     return bool(value)
 
 
-def _validate_pydantic(model_type: type[BaseModel], value: Any) -> BaseModel:
+def _validate_pydantic(model_type: type[BaseModel], value: object) -> BaseModel:
     """JSON-parse (if string) then validate via Pydantic."""
     if isinstance(value, str):
         value = json.loads(value)
@@ -73,7 +74,7 @@ def _is_pydantic(tp: object) -> TypeGuard[type[BaseModel]]:
     return isinstance(tp, type) and issubclass(tp, BaseModel)
 
 
-def _coerce_value(expected_type: Any, value: Any) -> Any:
+def _coerce_value(expected_type: object, value: object) -> object:
     """Coerce a single *value* to *expected_type*."""
     # Unwrap Optional[T] / T | None so we dispatch on T.
     unwrapped = _unwrap_optional(expected_type)
@@ -99,6 +100,10 @@ def _coerce_value(expected_type: Any, value: Any) -> Any:
             return value
         return [_coerce_value(item_type, item) for item in value]
 
+    if (origin is dict or unwrapped is dict) and not isinstance(value, dict):
+        msg = f"expected an object, got {type(value).__name__}"
+        raise ValueError(msg)
+
     # Pydantic model
     if _is_pydantic(unwrapped):
         return _validate_pydantic(unwrapped, value)
@@ -106,10 +111,11 @@ def _coerce_value(expected_type: Any, value: Any) -> Any:
     # Scalar primitives
     if unwrapped is bool:
         return _coerce_bool(value)
-    if unwrapped is int:
-        return int(value)
-    if unwrapped is float:
-        return float(value)
+    if unwrapped is int or unwrapped is float:
+        if not isinstance(value, int | float | str):
+            msg = f"expected a number, got {type(value).__name__}"
+            raise ValueError(msg)
+        return int(value) if unwrapped is int else float(value)
     if unwrapped is str:
         return str(value)
 
@@ -203,8 +209,8 @@ async def execute_tool_call(
         rest = rest.rstrip(")")
         if rest and not arguments:
             arguments = {}
-            for part in rest.split(","):
-                part = part.strip()
+            for raw_part in rest.split(","):
+                part = raw_part.strip()
                 if "=" in part:
                     k, _, v = part.partition("=")
                     # Coerce simple Python literals

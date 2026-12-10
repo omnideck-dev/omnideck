@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._history import ConversationHistory
-
 from ._models import ConversationResumeState
 from ._store import ConversationFiles
 

@@ -21,7 +21,7 @@ issues (e.g., navigation problems, invalid refs, model failures).
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, override
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,7 @@ class BrowserToolError(Exception):
         self.tool = tool
         self.details = details or {}
 
+    @override
     def __str__(self) -> str:
         """Return a concise string representation with optional tool + details."""
         base = self.message

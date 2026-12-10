@@ -36,7 +36,7 @@ def action[Action: Callable[..., Any]](
     return decorate(function) if function is not None else decorate
 
 
-def get_action_name(value: Any) -> str | None:
+def get_action_name(value: object) -> str | None:
     """Return the registered action name for a decorated callable."""
     name = getattr(value, _ACTION_NAME_ATTRIBUTE, None)
     return name if callable(value) and isinstance(name, str) else None

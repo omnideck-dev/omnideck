@@ -34,10 +34,6 @@ from typing import Any
 
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
-from migrations._welcome_constants import (
-    WELCOME_CONVERSATION_ID,
-    WELCOME_DASHBOARD_FILENAME,
-)
 from events import (
     AgentCompletedPayload,
     AgentEvent,
@@ -49,6 +45,10 @@ from events import (
     SpawnRequestedPayload,
     ToolResultPayload,
     UserMessagePayload,
+)
+from migrations._welcome_constants import (
+    WELCOME_CONVERSATION_ID,
+    WELCOME_DASHBOARD_FILENAME,
 )
 from settings import SettingsReader
 

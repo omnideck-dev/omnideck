@@ -4,7 +4,7 @@ Before you finish, run `just check` and the tests for what you changed. `just --
 
 ## Rule files
 
-`.importlinter`, `ruff.toml`, `mypy.ini` and `tests/architecture/` hold the rules that `just check` enforces.
+`.importlinter`, `ruff.toml`, `tests/ruff.toml`, `mypy.ini` and `tests/architecture/` hold the rules that `just check` enforces.
 
 - Never edit them without asking the user first.
 - Never change a rule, an override or an ignore list to make a check pass.
@@ -65,6 +65,8 @@ class Browser:
 ## Code
 
 - When new code replaces old code, delete the old code in the same change.
+- Fix a type error by giving values their real types. Never add `# type: ignore` or `cast()`. Ruff and a check enforce this.
+- Never use `Any` as a whole parameter or return type. Use the library's real type, or `object` and an `isinstance` check. Ruff enforces this.
 - Log with `logger.info("saved %s", name)`, never an f-string. Ruff checks this.
 - Never add code comments, in Python or in the web UI. Delete a comment your change makes wrong.
 - Do not add docstrings that describe code.

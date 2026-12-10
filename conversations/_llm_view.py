@@ -168,6 +168,8 @@ def _walk(
 def _user_message_content(event: dict[str, Any]) -> str:
     """The text the model reads for a user message, with any attachments listed."""
     content = event.get("model_text") or event["content"]
+    if not isinstance(content, str):
+        raise ValueError(f"user message {event.get('id')!r} has no text content")
     if event.get("attachments"):
         content = _augment_with_attachments(content, event["attachments"])
     return content

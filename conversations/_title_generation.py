@@ -27,15 +27,15 @@ async def generate_conversation_title(
     provider_for: Callable[[str], Provider],
 ) -> str:
     """Generate a descriptive title for a conversation based on the first message.
-    
+
     Uses the configured summary model to generate a concise title.
     Falls back to a truncated version of the first message if generation fails.
-    
+
     Args:
         first_message: The first message from the user.
         settings: The user's settings, which name the title model.
         provider_for: Resolves a configured LLM provider by name.
-        
+
     Returns:
         A generated title string (3-5 words recommended).
     """
@@ -63,8 +63,8 @@ async def generate_conversation_title(
             options=options,
             think=False,
         )
-        
-        if response and response.message and response.message.content:
+
+        if response.message.content:
             # Clean up the generated title
             title = response.message.content.strip()
             # Remove surrounding quotes if present
@@ -72,14 +72,14 @@ async def generate_conversation_title(
             # Limit length
             if len(title) > 80:
                 title = title[:77] + "..."
-            
+
             if title:
                 logger.info("Generated title: %r", title)
                 return title
-        
+
         logger.warning("Empty response from title generation model, using fallback")
         return _truncate_for_title(first_message)
-        
+
     except Exception:
         logger.exception("Error generating conversation title")
         return _truncate_for_title(first_message)
@@ -87,11 +87,11 @@ async def generate_conversation_title(
 
 def _truncate_for_title(message: str, max_length: int = 50) -> str:
     """Truncate a message to create a fallback title.
-    
+
     Args:
         message: The message to truncate.
         max_length: Maximum length for the title.
-        
+
     Returns:
         Truncated message suitable as a title.
     """

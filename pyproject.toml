@@ -40,7 +40,7 @@ test = [
     "time-machine>=3.6.0",
 ]
 dev = [
-    "ruff",
+    "ruff>=0.17.6",
     "mypy",
     "types-cachetools",
     "types-croniter",

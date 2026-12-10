@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import json
 import logging
@@ -155,7 +156,7 @@ class SettingsFile:
             return copy.deepcopy(self._cache[1])
         try:
             data = json.loads(self._path.read_text())
-        except Exception:
+        except (OSError, ValueError):
             logger.warning("Failed to read settings file, using defaults")
             return copy.deepcopy(_DEFAULTS)
         self._cache = (key, data)
@@ -178,10 +179,8 @@ class SettingsFile:
             os.replace(tmp_path, self._path)
             self._cache = None
         except Exception:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp_path)
-            except OSError:
-                pass
             raise
         return current
 

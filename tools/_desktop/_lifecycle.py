@@ -5,6 +5,7 @@ These functions verify it's running, start it on demand, and notify the UI.
 """
 
 import asyncio
+import contextlib
 import logging
 
 from events import AgentEvent, DesktopActivePayload, Publish
@@ -20,8 +21,8 @@ def _build_desktop_cmd(
 ) -> str:
     """Build the shell command to start a desktop environment on the given display."""
     return (
-        "export DISPLAY=%s;"
-        " Xvfb %s -screen 0 %sx24 -ac &"
+        f"export DISPLAY={display};"
+        f" Xvfb {display} -screen 0 {resolution}x24 -ac &"
         " sleep 1;"
         " eval $(dbus-launch --sh-syntax);"
         " export GTK_MODULES=gail:atk-bridge ACCESSIBILITY_ENABLED=1;"
@@ -29,10 +30,9 @@ def _build_desktop_cmd(
         " sleep 2;"
         " xset s off -dpms 2>/dev/null || true;"
         " xsetroot -cursor_name left_ptr 2>/dev/null || true;"
-        " x11vnc -display %s -forever -nopw -noshm -listen 0.0.0.0 -rfbport %d -shared -cursor arrow -bg;"
-        " websockify --web /usr/share/novnc 0.0.0.0:%d localhost:%d &"
+        f" x11vnc -display {display} -forever -nopw -noshm -listen 0.0.0.0 -rfbport {vnc_port} -shared -cursor arrow -bg;"
+        f" websockify --web /usr/share/novnc 0.0.0.0:{ws_port} localhost:{vnc_port} &"
         " echo started"
-        % (display, display, resolution, display, vnc_port, ws_port, vnc_port)
     )
 
 
@@ -85,10 +85,8 @@ class DesktopLifecycle(DesktopShell):
     async def _restart_desktop(self) -> None:
         """Kill stale desktop processes and start fresh."""
         logger.warning("Restarting desktop environment (Xvfb unresponsive)")
-        try:
+        with contextlib.suppress(DesktopExecError):
             await self.stop_desktop()
-        except DesktopExecError:
-            pass
         await self.start_desktop()
 
     async def ensure_desktop_running(self) -> None:
@@ -125,9 +123,9 @@ class DesktopLifecycle(DesktopShell):
                 last_error = str(exc)
                 logger.debug("Desktop check at %.1fs failed: %s", elapsed, exc)
 
-        msg = "Desktop environment not ready within %ds" % _STARTUP_TIMEOUT_S
+        msg = f"Desktop environment not ready within {_STARTUP_TIMEOUT_S}s"
         if last_error:
-            msg += " (last error: %s)" % last_error
+            msg += f" (last error: {last_error})"
         logger.error(msg)
         raise DesktopExecError(msg)
 
@@ -165,7 +163,7 @@ class DesktopLifecycle(DesktopShell):
                 return
 
         raise DesktopExecError(
-            "Desktop processes did not come up within %ds" % _STARTUP_TIMEOUT_S
+            f"Desktop processes did not come up within {_STARTUP_TIMEOUT_S}s"
         )
 
     async def stop_desktop(self) -> None:

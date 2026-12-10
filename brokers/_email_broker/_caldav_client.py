@@ -34,8 +34,8 @@ from icalendar import Calendar as ICalendar
 from icalendar import Event as ICalendarEvent
 from icalendar import Timezone, vCalAddress
 
-from brokers._email_broker._types import Calendar, Event
 from brokers._common import normalize_recurrence_rule, normalize_time_zone
+from brokers._email_broker._types import Calendar, Event
 
 logger = logging.getLogger(__name__)
 
@@ -489,7 +489,7 @@ def _parse_event_time(
     try:
         if "T" not in value:
             return date.fromisoformat(value)
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
         raise ValueError(f"{field} must be an RFC 3339 datetime or ISO date") from exc
     if parsed.tzinfo is None:
@@ -504,7 +504,7 @@ def _parse_recurrence_id(value: str) -> date | datetime:
     try:
         if "T" not in value:
             return date.fromisoformat(value)
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return datetime.fromisoformat(value)
     except ValueError as exc:
         raise ValueError("invalid CalDAV recurrence identity") from exc
 

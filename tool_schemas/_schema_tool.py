@@ -9,13 +9,15 @@ from referencing.exceptions import Unresolvable
 
 from ._validation import schema_validator
 
+type _Json = str | int | float | bool | list[_Json] | dict[str, _Json] | None
+
 
 class SchemaTool:
     """Advertise and enforce the same input schema without coercing arguments."""
 
     def __init__(
         self, name: str, description: str, input_schema: dict[str, Any],
-        invoke: Callable[[dict[str, Any]], Awaitable[Any]],
+        invoke: Callable[[dict[str, Any]], Awaitable[object]],
     ) -> None:
         self.__name__ = name
         self.__doc__ = description
@@ -29,7 +31,7 @@ class SchemaTool:
             "parameters": deepcopy(self._schema),
         }}
 
-    async def __call__(self, **arguments: Any) -> Any:
+    async def __call__(self, **arguments: _Json) -> object:
         try:
             self._validator.validate(arguments)
         except ValidationError as exc:

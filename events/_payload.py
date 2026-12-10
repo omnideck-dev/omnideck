@@ -1,4 +1,4 @@
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, Literal, get_args, get_origin, override
 
 from pydantic import BaseModel
 
@@ -8,6 +8,7 @@ _PAYLOAD_CLASSES: dict[str, type["EventPayload"]] = {}
 class EventPayload(BaseModel):
     type: str
 
+    @override
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)

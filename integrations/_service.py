@@ -45,7 +45,7 @@ class IntegrationService:
         connection_id: str,
         operation_id: str,
         arguments: dict[str, Any],
-    ) -> Any:
+    ) -> object:
         """Invoke one canonical operation and return its structured result."""
         if not is_native_operation(operation_id) and not is_operation_id(operation_id):
             raise IntegrationError(f"unknown integration operation: {operation_id}")

@@ -5,7 +5,6 @@ This module provides:
 - llm_runtime_stats: function to parse and convert response stats
 """
 
-from typing import Any
 
 from pydantic import BaseModel
 
@@ -35,7 +34,7 @@ class LLMRuntimeStats(BaseModel):
     eval_tokens_per_sec: float | None = None
 
 
-def llm_runtime_stats(response: Any) -> LLMRuntimeStats:
+def llm_runtime_stats(response: object) -> LLMRuntimeStats:
     """Extracts and converts LLM runtime statistics from the response object.
 
     Args:

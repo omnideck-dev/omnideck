@@ -1,5 +1,7 @@
 """Slack preset policy; the remote MCP broker remains provider-independent."""
 
+from typing import Any
+
 from ._catalog_types import MCPPreset
 
 _ENDPOINT = "https://mcp.slack.com/mcp"
@@ -25,7 +27,7 @@ _SCOPES = (
 )
 
 
-def _manifest(redirect_uri: str) -> dict:
+def _manifest(redirect_uri: str) -> dict[str, Any]:
     """Build the internal-app template with this installation's callback."""
     return {
         "display_information": {"name": "omnideck", "description": "Connect your workspace to omnideck"},

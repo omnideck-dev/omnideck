@@ -47,10 +47,9 @@ import logging
 from typing import Any
 
 from broker_protocol import RpcError
-from supervisor._connection_data import BrokerConnectionData
-from integration_catalog import OperationGrants
-from integration_catalog import operation_descriptors
+from integration_catalog import OperationGrants, operation_descriptors
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
+from supervisor._connection_data import BrokerConnectionData
 from supervisor._manager import BrokerManager
 from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._types import IntegrationConnectionMeta
@@ -225,7 +224,7 @@ def _operations(record: BrokeredConnectionRecord) -> list[dict[str, Any]]:
     ]
 
 
-def _parse_operation_grants(value: Any) -> OperationGrants | None:
+def _parse_operation_grants(value: object) -> OperationGrants | None:
     if value is None:
         return None
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):

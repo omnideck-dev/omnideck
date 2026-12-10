@@ -6,7 +6,10 @@ from collections.abc import Callable
 
 from conversations import ConversationChange, ConversationFiles
 from server._activity_messages import (
-    ActivityMessage, ConversationChangedMessage, ConversationRemovedMessage, ConversationResyncMessage,
+    ActivityMessage,
+    ConversationChangedMessage,
+    ConversationRemovedMessage,
+    ConversationResyncMessage,
 )
 
 

@@ -5,21 +5,21 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Literal
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Frame as PlaywrightFrame
 from playwright.async_api import Page
 
 from browser._core._challenges import ChallengeInfo, detect_challenge
-from browser._core._rendering import DEFAULT_BUDGET, RenderedDocument
-from browser._core._rendering import render_document as render
 from browser._core._document import Document
 from browser._core._evaluation import evaluate_frame
+from browser._core._rendering import DEFAULT_BUDGET, RenderedDocument
+from browser._core._rendering import render_document as render
 from settings import BrowserToolsConfig
 
 if TYPE_CHECKING:
-    from playwright.async_api import CDPSession, FileChooser, Response
+    from playwright.async_api import CDPSession, ConsoleMessage, FileChooser, Response
 
     from browser._core._settling import SettleTimings
 
@@ -77,7 +77,7 @@ class TabState:
             self._challenge = challenge
 
         self._document = Document(
-            frame=frame or self.page.main_frame,
+            frame=frame,
             page=self.page,
             human=self.config.human,
         )
@@ -167,6 +167,8 @@ class TabState:
             )
         except PlaywrightError:
             return None
+        if not isinstance(window_size, dict):
+            return None
         width, height = window_size.get("width", 0), window_size.get("height", 0)
         if not width or not height:
             return None
@@ -205,6 +207,8 @@ class TabState:
                     }""",
                 )
             except Exception:  # noqa: BLE001 - cross-origin or detached
+                continue
+            if not isinstance(content, dict):
                 continue
 
             has_content = content["children"] > 0 and (content["text"] > 0 or content["interactive"] > 3)
@@ -273,7 +277,7 @@ class Tab:
         """Open a DevTools session attached to this tab."""
         return await self._page.context.new_cdp_session(self._page)
 
-    async def evaluate(self, expression: str) -> Any:
+    async def evaluate(self, expression: str) -> object:
         """Evaluate JavaScript in the document currently selected for this tab."""
         return await (await self.document()).evaluate(expression)
 
@@ -336,21 +340,13 @@ class Tab:
     async def screenshot(
         self,
         *,
-        image_type: str = "png",
+        image_type: Literal["jpeg", "png"] = "png",
         full_page: bool = False,
         quality: int | None = None,
         timeout_ms: int | None = None,
     ) -> bytes:
         """Capture this tab without exposing Playwright's Page requirement."""
-        options: dict[str, object] = {
-            "type": image_type,
-            "full_page": full_page,
-        }
-        if quality is not None:
-            options["quality"] = quality
-        if timeout_ms is not None:
-            options["timeout"] = timeout_ms
-        return await self._page.screenshot(**options)
+        return await self._page.screenshot(type=image_type, full_page=full_page, quality=quality, timeout=timeout_ms)
 
     @asynccontextmanager
     async def capture_console(self) -> AsyncIterator[list[str]]:
@@ -362,7 +358,7 @@ class Tab:
         """
         lines: list[str] = []
 
-        def _on_console(message: Any) -> None:
+        def _on_console(message: ConsoleMessage) -> None:
             text = message.text
             if text:
                 lines.append(text)
