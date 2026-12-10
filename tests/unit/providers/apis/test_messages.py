@@ -6,33 +6,43 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from providers import MessagesApi, ModelInfo, ProviderClient, build_model_info
+from providers import ChatResponse, MessagesApi, ModelInfo, ProviderClient, build_model_info
 
 pytestmark = pytest.mark.unit
 
 
 class _Stream:
+    def __init__(self, usage: SimpleNamespace | None = None, events: list[SimpleNamespace] = ()) -> None:
+        self._usage = usage or SimpleNamespace(input_tokens=1, output_tokens=1)
+        self._events = list(events)
+
     async def __aenter__(self) -> "_Stream":
         return self
 
     async def __aexit__(self, *exc: object) -> bool:
         return False
 
+    async def __aiter__(self):
+        for event in self._events:
+            yield event
+
     async def get_final_message(self) -> SimpleNamespace:
         return SimpleNamespace(
             content=[SimpleNamespace(type="text", text="ok")],
-            usage=SimpleNamespace(input_tokens=1, output_tokens=1),
+            usage=self._usage,
             stop_reason="end_turn",
         )
 
 
 class _Messages:
-    def __init__(self) -> None:
+    def __init__(self, usage: SimpleNamespace | None = None, events: list[SimpleNamespace] = ()) -> None:
         self.requests: list[dict[str, Any]] = []
+        self._usage = usage
+        self._events = events
 
     def stream(self, **kwargs: Any) -> _Stream:
         self.requests.append(kwargs)
-        return _Stream()
+        return _Stream(self._usage, self._events)
 
 
 class _BedrockMessages:
@@ -107,6 +117,47 @@ async def test_request_kwargs_leave_flexible_wrappers_untouched() -> None:
 
     assert request["temperature"] == 0.5
     assert request["cache_control"] == {"type": "ephemeral"}
+
+
+def _cached_usage() -> SimpleNamespace:
+    return SimpleNamespace(
+        input_tokens=2_000,
+        output_tokens=300,
+        cache_read_input_tokens=148_000,
+        cache_creation_input_tokens=5_000,
+    )
+
+
+async def test_reply_counts_cached_tokens_in_the_prompt() -> None:
+    api = _api(_client(_Messages(_cached_usage())))
+
+    response = await api.chat(
+        model="claude-opus-4-5",
+        messages=[{"role": "user", "content": "hello"}],
+        model_info=build_model_info("claude-opus-4-5", "anthropic_messages", {}),
+    )
+
+    assert response.usage.prompt_tokens == 155_000
+    assert response.usage.completion_tokens == 300
+    assert response.usage.cache_read_tokens == 148_000
+    assert response.usage.cache_creation_tokens == 5_000
+
+
+async def test_streamed_reply_counts_cached_tokens_in_the_prompt() -> None:
+    events = [SimpleNamespace(type="content_block_delta", delta=SimpleNamespace(type="text_delta", text="ok"))]
+    api = _api(_client(_Messages(_cached_usage(), events)))
+
+    chunks = [chunk async for chunk in api.chat_stream(
+        model="claude-opus-4-5",
+        messages=[{"role": "user", "content": "hello"}],
+        model_info=build_model_info("claude-opus-4-5", "anthropic_messages", {}),
+    )]
+
+    [response] = [chunk for chunk in chunks if isinstance(chunk, ChatResponse)]
+    assert response.usage.prompt_tokens == 155_000
+    assert response.usage.completion_tokens == 300
+    assert response.usage.cache_read_tokens == 148_000
+    assert response.usage.cache_creation_tokens == 5_000
 
 
 async def test_adaptive_thinking_uses_output_effort() -> None:

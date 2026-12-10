@@ -399,7 +399,7 @@ def _normalize_response(raw: Any) -> ChatResponse:
             tool_calls=tool_calls or None,
         ),
         usage=TokenUsage(
-            prompt_tokens=raw.usage.input_tokens,
+            prompt_tokens=raw.usage.input_tokens + cache_read + cache_creation,
             completion_tokens=raw.usage.output_tokens,
             cache_read_tokens=cache_read,
             cache_creation_tokens=cache_creation,
