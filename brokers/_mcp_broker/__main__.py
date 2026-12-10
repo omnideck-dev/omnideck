@@ -35,5 +35,5 @@ if __name__ == "__main__":
         pass
     except CredentialRejected as exc:
         sys.exit(AUTH_FAIL if exc.code == "AUTH" else GENERIC_ERROR)
-    except Exception:  # noqa: BLE001
+    except Exception:
         sys.exit(1)

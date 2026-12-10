@@ -83,9 +83,7 @@ class OAuthSetupCoordinator:
             pending.integration_id = connection_id
             pending.status = "success"
             pending.completed_at = time.monotonic()
-            try:
-                await self._refresh()
-            except Exception:  # noqa: BLE001
+            if not await self._refresh():
                 logger.warning("Connection saved; discovery refresh failed")
         except asyncio.CancelledError:
             pending.status = "cancelled"
@@ -114,7 +112,7 @@ class OAuthSetupCoordinator:
         except OSError:
             pending.status = "error"
             pending.error = {"code": "UNAVAILABLE", "message": "The connection service is unavailable. Try again."}
-        except Exception:  # noqa: BLE001
+        except Exception:
             pending.status = "error"
             pending.error = {"code": "AUTH", "message": "Could not connect. Check the sign-in settings and try again."}
         finally:

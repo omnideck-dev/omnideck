@@ -78,7 +78,7 @@ def _get_window_ancestor(accessible):
                 extents = _get_extents(current)
                 x_pos = extents[0] if extents else 0
                 return name, x_pos
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None, None
     return None, None
 
@@ -187,9 +187,9 @@ def _walk(accessible, depth=0):
                 child = accessible[i]
                 if child is not None:
                     yield from _walk(child, depth + 1)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 continue
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -244,7 +244,7 @@ def main():
             app = desktop[i]
             if app is not None:
                 elements.extend(_walk(app, depth=1))
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
     elements = _disambiguate_windows(elements)
     print(json.dumps(elements))

@@ -85,7 +85,7 @@ class _BrokerControl:
                 return {**reply, "status": "rejected", "code": exc.code}
             except (KeyError, ValueError):
                 return {**reply, "status": "rejected", "code": "BAD_REQUEST"}
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # Upstream errors can contain credentials. Never relay their text.
                 return {**reply, "status": "rejected", "code": "UPSTREAM"}
             self._pending = (update_id, candidate)

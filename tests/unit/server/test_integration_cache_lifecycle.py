@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from integrations import IntegrationError
 
 from tests.fast_discovery_polls import fast_discovery_polls
 from tests.unit.server.support import FakeIntegrationService
@@ -67,7 +68,7 @@ async def test_successful_empty_snapshot_starts_background_work_and_cleanup_stop
 
 async def test_discovery_keeps_retrying_and_background_work_starts_once_it_recovers(start_server):
     service = CountingService([WORK_GMAIL])
-    service.error = OSError("not ready")
+    service.error = IntegrationError("not ready")
     with fast_discovery_polls():
         client = await start_server(integrations=service)
         await _wait_for_calls(service, 3)

@@ -63,7 +63,7 @@ class BrowserEvents(BrowserToolContext):
                 quality=55,
                 timeout_ms=1000,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             elapsed_ms = (time.monotonic() - t0) * 1000
             logger.warning(
                 "Screenshot capture failed after %.0fms (tab=%s, page=%s, closed=%s): %s",
@@ -90,7 +90,7 @@ class BrowserEvents(BrowserToolContext):
 
         try:
             title = await tab.title()
-        except Exception:  # noqa: BLE001
+        except Exception:
             title = ""
 
         # Tag the event with the tab ID so the UI can route each screenshot
