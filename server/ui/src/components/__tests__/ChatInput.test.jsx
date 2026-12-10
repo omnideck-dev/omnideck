@@ -808,7 +808,7 @@ describe('ChatInput goal entry points', () => {
         expect(screen.getByTestId('chat-stop-btn')).toHaveAttribute('title', 'Stop generation');
     });
 
-    it('disables attaching while answering during a run and keeps an existing attachment', async () => {
+    it('keeps attaching off during a run while an answer is sent, and keeps an existing attachment', async () => {
         const user = userEvent.setup();
         const onSendAnswers = vi.fn();
         const goal = goalWith({ running: true, next: { kind: 'wait', question_ids: ['day'] }, questions: [openQuestion('day', 'Which day works?')] });
@@ -820,7 +820,7 @@ describe('ChatInput goal entry points', () => {
         await user.click(screen.getByRole('button', { name: 'Add to chat' }));
         expect(screen.getByRole('menuitem', { name: 'Attach file' })).toBeDisabled();
         await user.keyboard('{Escape}');
-        await user.type(screen.getByRole('textbox'), 'Tuesday');
+        await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Tuesday');
         await user.click(screen.getByRole('button', { name: 'Send answer' }));
         expect(onSendAnswers).toHaveBeenCalledWith('goal-1', [{
             question_id: 'day', question_revision: 1, question: 'Which day works?', answer: 'Tuesday',
@@ -844,14 +844,14 @@ describe('ChatInput goal entry points', () => {
         const goal = goalWith({ next: { kind: 'wait', question_ids: ['day', 'place'] },
             questions: [openQuestion('day', 'Which day works?'), openQuestion('place', 'Which park?')] });
         render(<ChatInput onSendAnswers={onSend} isStreaming={false} goal={goal} conversationId="chat" />);
-        await user.type(screen.getByRole('textbox'), 'Tuesday');
-        await user.click(screen.getByRole('button', { name: 'Send answer' }));
+        await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Tuesday');
+        await user.click(screen.getByRole('button', { name: 'Send 1 of 2 answers' }));
         expect(onSend).toHaveBeenCalledOnce();
         expect(screen.queryByText('Which day works?')).not.toBeInTheDocument();
         expect(screen.getByText('Which park?')).toBeVisible();
         await act(async () => finish({}));
-        await user.type(screen.getByRole('textbox'), 'Zilker');
-        expect(screen.getByRole('button', { name: 'Send answer' })).toBeEnabled();
+        await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Zilker');
+        expect(screen.getByRole('button', { name: 'Send 1 of 2 answers' })).toBeEnabled();
     });
 
     it('turns Send back on and keeps the drafts when the send is rejected', async () => {
@@ -860,14 +860,14 @@ describe('ChatInput goal entry points', () => {
         const goal = goalWith({ next: { kind: 'wait', question_ids: ['day', 'place'] },
             questions: [openQuestion('day', 'Which day works?'), openQuestion('place', 'Which park?')] });
         render(<ChatInput onSendAnswers={onSend} isStreaming={false} goal={goal} conversationId="chat" />);
-        await user.type(screen.getByRole('textbox'), 'Tuesday');
+        await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Tuesday');
         await user.click(screen.getByRole('button', { name: 'Question 2' }));
-        await user.type(screen.getByRole('textbox'), 'Zilker');
+        await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Zilker');
         await user.click(screen.getByRole('button', { name: 'Send 2 answers' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Send 2 answers' })).toBeEnabled());
         expect(onSend).toHaveBeenCalledOnce();
-        expect(screen.getByRole('textbox')).toHaveValue('Zilker');
+        expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('Zilker');
         await user.click(screen.getByRole('button', { name: 'Question 1, answer drafted' }));
-        expect(screen.getByRole('textbox')).toHaveValue('Tuesday');
+        expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('Tuesday');
     });
 });

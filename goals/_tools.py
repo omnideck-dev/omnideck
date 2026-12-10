@@ -123,9 +123,9 @@ def make_goal_tools(
 
         Args:
             changes: Question changes by ID. Send the ID plus only the fields that change.
-                A new ID adds a question; it needs question text and starts open. Resolve a
-                question once it is answered well enough, and withdraw one that no longer
-                applies. Example: {"id": "day", "status": "resolved"}.
+                A new ID adds a question; it needs question text and a short label, and
+                starts open. Resolve a question once it is answered well enough, and withdraw
+                one that no longer applies. Example: {"id": "day", "status": "resolved"}.
         """
         def body() -> str:
             _goal, owner, seen = write_check()

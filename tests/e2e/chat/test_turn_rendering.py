@@ -4,6 +4,7 @@ import time
 
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import model_script, model_tool, say, spawn
 from tests.e2e._runtime import (
     agent_profile, api, compaction_script, compaction_settings, delete_conversation,
@@ -22,8 +23,9 @@ def _nudge_turn(page):
     page.on("request", lambda request: captured.update(request.post_data_json)
             if request.method == "POST" and request.url.endswith("/api/chat") else None)
     chat = ChatView(page).goto().new_conversation()
+    held = HeldCommand()
     chat.send("run a long task " + model_script(
-        {"content": "starting on it", "tool_calls": [model_tool("run_bash_cmd", cmd="sleep 3")]},
+        {"content": "starting on it", "tool_calls": [model_tool("run_bash_cmd", cmd=held.command)]},
         {"content": "obsolete answer"},
     ))
     expect(page.get_by_test_id("entry-content").last).to_contain_text("starting on it", timeout=10_000)
@@ -35,6 +37,7 @@ def _nudge_turn(page):
         "message": "also do step two " + say("step two done"),
     })
     assert response.status == 200
+    held.release()
     chat.wait_streaming(timeout=10_000)
     return conversation
 

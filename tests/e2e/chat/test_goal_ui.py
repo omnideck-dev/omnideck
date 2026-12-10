@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, say, slow
 from tests.e2e.pages import SettingsPage
 from tests.e2e.pages.goals_view import (
@@ -227,8 +228,8 @@ def test_partial_goal_answers_leave_blank_questions_open_and_respect_pause(goal_
         expect(view.questions).to_contain_text('The goal stays paused')
     page.get_by_role('button', name='Saturday', exact=True).click()
     expect(view.questions).to_contain_text('Where should we meet?')
-    expect(view.composer).to_have_value('')
-    page.get_by_role('button', name='Send answer', exact=True).click()
+    expect(view.answer).to_have_value('')
+    page.get_by_role('button', name='Send 1 of 2 answers', exact=True).click()
     expect(page.get_by_test_id('message-user').last).to_contain_text('Which day works for you?')
     expect(page.get_by_test_id('message-user').last).to_contain_text('Saturday')
     expect(view.questions).to_contain_text('Where should we meet?')
@@ -246,17 +247,17 @@ def test_changed_question_requires_draft_review_before_batch_submission(goal_ui)
     view, page = goal_ui, goal_ui.page
     view.assign()
     view.ask()
-    view.composer.fill('Saturday')
-    view.questions.get_by_role('button', name='Skip for now', exact=True).click()
+    view.answer.fill('Saturday')
+    view.questions.get_by_role('button', name='Next question', exact=True).click()
     expect(view.questions).to_contain_text('Where should we meet?')
-    view.composer.fill('The library')
+    view.answer.fill('The library')
     view.background(read_goal() + update_questions({
-        'id': 'day', 'question': 'Which Sunday works for you?', 'choices': ['Next Sunday'],
+        'id': 'day', 'label': 'Day', 'question': 'Which Sunday works for you?', 'choices': ['Next Sunday'],
     }) + say('The venue is only available on Sundays.'))
     expect(page.get_by_text('Another drafted answer needs review because its question changed.')).to_be_visible(timeout=10000)
-    expect(page.get_by_role('button', name='Send answer', exact=True)).to_be_disabled()
+    expect(page.get_by_role('button', name='Send 1 of 2 answers', exact=True)).to_be_disabled()
     page.get_by_role('button', name='Review answer', exact=True).click()
-    expect(view.composer).to_have_value('Saturday')
+    expect(view.answer).to_have_value('Saturday')
     expect(page.get_by_text('The question changed. Edit your draft or pick a choice to confirm your answer.')).to_be_visible()
     page.get_by_role('button', name='Next Sunday', exact=True).click()
     page.get_by_role('button', name='Send 2 answers', exact=True).click()
@@ -271,16 +272,16 @@ def test_answers_during_active_goal_are_delivered_to_the_same_run(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
     script = read_goal() + update_questions({
-        'id': 'day', 'question': 'Which day works?', 'choices': ['Saturday'],
+        'id': 'day', 'label': 'Day', 'question': 'Which day works?', 'choices': ['Saturday'],
     }) + slow() + say('I am checking venue availability. ' * 150)
     view.composer.fill(script)
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(view.questions).to_be_visible(timeout=10000)
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible()
-    expect(page.get_by_role('button', name='Send answer', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='Send answer', exact=True)).to_be_disabled()
     running = view.current()['last_run_id']
     page.get_by_role('button', name='Saturday', exact=True).click()
-    expect(page.get_by_test_id('chat-stop-btn')).to_have_count(0)
+    expect(page.get_by_test_id('chat-stop-btn')).to_be_visible()
     with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith('/goal/answers')) as sent:
         page.get_by_role('button', name='Send answer', exact=True).click()
     assert sent.value.status == 202, sent.value.text()
@@ -303,7 +304,7 @@ def test_fake_provider_drives_goal_lifecycle_transcript_and_previous_goals(goal_
     first = view.assign('Arrange a community picnic')
     view.send(read_goal() + work_on('Confirm the picnic location', 'venue')
               + update_goal(summary='Choose a location before reserving it')
-              + update_questions({'id': 'location', 'question': 'Which picnic location should I reserve?', 'choices': ['Riverside Park']})
+              + update_questions({'id': 'location', 'label': 'Location', 'question': 'Which picnic location should I reserve?', 'choices': ['Riverside Park']})
               + choose('wait_for_input', 'I need the picnic location.', question_ids=['location']),
               'I need your preferred picnic location.')
     expect(view.header).to_contain_text('1 question for you')
@@ -367,13 +368,15 @@ def test_edit_is_off_while_a_run_holds_the_goal_and_pause_turns_it_on(goal_ui):
     view.open()
     edit = view.details.get_by_role('button', name='Edit', exact=True)
     expect(edit).to_be_enabled()
-    view.composer.fill(read_goal() + bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + held.directive() + say('Checked every venue.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(edit).to_be_disabled(timeout=8000)
     expect(view.details).to_contain_text('The agent is working. Pause it to edit now.')
     refused = page.request.patch(view.base, data={'expected_revision': view.current()['revision'], 'objective': 'Too early'})
     assert refused.status == 409, refused.text()
     view.details.get_by_role('button', name='Pause', exact=True).click()
+    held.release()
     view.wait(lambda g: g['paused'] and g['claim'] is None)
     expect(edit).to_be_enabled(timeout=10000)
     saved = page.request.patch(view.base, data={'expected_revision': view.current()['revision'], 'objective': 'Edited while paused'})
@@ -407,11 +410,13 @@ def test_panel_edit_opens_the_next_run_with_an_edited_event(goal_ui):
 def test_goals_off_stops_a_goal_run_and_on_reruns_it(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.composer.fill(read_goal() + work_on(bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + work_on(held.directive() + say('Checked every venue.'))
                        + choose('continue', 'Checking the venues next.') + say('Starting the venue check.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     view.until(lambda: view.transitions().count('run') == 2 and view.current()['claim'] is not None)
     view.set_goals(False)
+    held.release()
     view.until(lambda: view.active_run() is None)
     page.wait_for_timeout(1500)
     assert view.transitions().count('run') == 2
@@ -426,7 +431,8 @@ def test_goals_off_stops_a_goal_run_and_on_reruns_it(goal_ui):
 def test_goals_off_returns_a_queued_message_to_the_composer(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.composer.fill(read_goal() + bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + held.directive() + say('Checked every venue.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible(timeout=8000)
     expect(view.composer).to_have_attribute('placeholder', 'Message the agent while it works…', timeout=8000)
@@ -435,6 +441,7 @@ def test_goals_off_returns_a_queued_message_to_the_composer(goal_ui):
     strip = page.get_by_role('region', name="Queued for the agent's next step")
     expect(strip).to_contain_text('Also check the library hall')
     view.set_goals(False)
+    held.release()
     expect(strip).to_have_count(0, timeout=10000)
     expect(view.composer).to_have_value('Also check the library hall')
     assert not any(e['type'] == 'user_message' and e['content'] == 'Also check the library hall' for e in view.events())

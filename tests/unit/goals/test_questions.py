@@ -26,12 +26,12 @@ def submit(store, goal, answers, conversation="chat"):
 
 
 def insurance(**fields):
-    return GoalQuestionChange(id="insurance", **({"question": "Which insurance plan?"} | fields))
+    return GoalQuestionChange(id="insurance", **({"question": "Which insurance plan?", "label": "Insurance"} | fields))
 
 
 def test_asking_does_not_wait_and_partial_answers_need_agent_review(owner):
     store, goal = owner
-    asked = change(store, goal, insurance(), GoalQuestionChange(id="travel", question="How far can you travel?"))
+    asked = change(store, goal, insurance(), GoalQuestionChange(id="travel", label="travel", question="How far can you travel?"))
     assert asked.next == goal.next
     choose(store, goal, action="wait_for_input", question_ids=["insurance", "travel"])
     assert not due_goals(store)
@@ -48,9 +48,30 @@ def test_asking_does_not_wait_and_partial_answers_need_agent_review(owner):
     assert latest.next.question_ids == ["travel"]
 
 
+def test_new_question_needs_a_label_but_changes_to_an_old_one_do_not(owner):
+    store, goal = owner
+    with pytest.raises(ValueError, match="needs a short label"):
+        change(store, goal, GoalQuestionChange(id="travel", question="How far can you travel?"))
+    assert store.get(goal.id).questions == []
+    change(store, goal, insurance())
+    changed = change(store, goal, GoalQuestionChange(id="insurance", question="Which dental plan?"))
+    assert changed.questions[0].label == "Insurance"
+
+
+def test_label_names_the_question_and_renaming_it_keeps_answers_current(owner):
+    store, goal = owner
+    asked = change(store, goal, insurance(label=" Insurance "))
+    assert asked.questions[0].label == "Insurance"
+    renamed = change(store, goal, GoalQuestionChange(id="insurance", label="Dental plan"))
+    assert renamed.questions[0].label == "Dental plan"
+    assert renamed.questions[0].revision == 1
+    accepted = submit(store, goal, [{"question_id": "insurance", "question_revision": 1, "answer": "Aetna"}])
+    assert accepted[0].answer == "Aetna"
+
+
 def test_revised_question_rejects_stale_and_cross_chat_answers_atomically(owner):
     store, goal = owner
-    change(store, goal, insurance(), GoalQuestionChange(id="travel", question="How far?"))
+    change(store, goal, insurance(), GoalQuestionChange(id="travel", label="travel", question="How far?"))
     revised = change(store, goal, insurance(question="Which dental insurer and plan?"))
     assert revised.questions[0].revision == 2
     with pytest.raises(GoalConflictError, match="question changed"):
@@ -118,7 +139,7 @@ def test_save_answers_ignores_duplicate_answer(owner):
 
 def test_duplicate_answer_beside_a_new_one_saves_only_the_new_one(owner):
     store, goal = owner
-    change(store, goal, insurance(), GoalQuestionChange(id="travel", question="How far?"))
+    change(store, goal, insurance(), GoalQuestionChange(id="travel", label="travel", question="How far?"))
     first = {"question_id": "insurance", "question_revision": 1, "answer": "Aetna"}
     submit(store, goal, [first])
     accepted = submit(store, goal, [first, {"question_id": "travel", "question_revision": 1, "answer": "10 miles"}])

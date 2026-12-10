@@ -45,7 +45,7 @@ def test_disable_profile_hides_from_chat_dropdown(page: Page):
         agents.builder.set_enabled(False)
 
         agents.builder.save()
-        page.wait_for_timeout(500)
+        expect(page.get_by_text("Changes saved", exact=True)).to_be_visible()
 
         # API: enabled-only list should NOT include it
         enabled_only = page.request.get("/api/profiles").json()
@@ -142,7 +142,7 @@ def test_reenable_profile_restores_it(page: Page):
         expect(toggle).not_to_be_checked()
         agents.builder.set_enabled(True)
         agents.builder.save()
-        page.wait_for_timeout(500)
+        expect(page.get_by_text("Changes saved", exact=True)).to_be_visible()
 
         # Enabled-only list now includes it
         enabled = page.request.get("/api/profiles").json()

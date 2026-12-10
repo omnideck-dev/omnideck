@@ -13,6 +13,7 @@ WakeReason = Literal["planned", "run_now", "retry", "interrupted"]
 HistoryActor = Literal["agent", "user", "system"]
 ENDED_KINDS = frozenset({"done", "cancelled"})
 NOTE_MAX_LENGTH = 500
+QUESTION_LABEL_MAX_LENGTH = 40
 
 
 def utc_now() -> str:
@@ -240,6 +241,7 @@ class GoalQuestionChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$", description="Question ID. A new ID adds a question.")
     question: str | None = Field(default=None, min_length=1, max_length=4000, description="Question text to show the user. Required for a new question.")
+    label: str | None = Field(default=None, max_length=QUESTION_LABEL_MAX_LENGTH, description="Short title for the question's tab, about 12 characters, such as 'Promo dates'. Required for a new question.")
     status: Literal["open", "resolved", "withdrawn"] | None = Field(default=None, description="open: still needs an answer; resolved: answered well enough; withdrawn: no longer applies.")
     choices: list[str] | None = Field(default=None, max_length=12, description="Suggested answers. Free text is always allowed.")
 
@@ -248,6 +250,11 @@ class GoalQuestionChange(BaseModel):
     def question_not_blank(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
             raise ValueError("Question cannot be blank")
+        return value.strip() if value is not None else None
+
+    @field_validator("label")
+    @classmethod
+    def label_trimmed(cls, value: str | None) -> str | None:
         return value.strip() if value is not None else None
 
     @field_validator("choices")
@@ -303,6 +310,7 @@ class GoalQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
     question: str = Field(min_length=1, max_length=4000)
+    label: str = Field(default="", max_length=QUESTION_LABEL_MAX_LENGTH)
     status: Literal["open", "resolved", "withdrawn"] = "open"
     choices: list[str] = Field(default_factory=list, max_length=12)
     revision: int = Field(default=1, ge=1)

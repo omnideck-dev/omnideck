@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 
 class Sidebar:
@@ -29,5 +29,8 @@ class Sidebar:
     def set_collapsed(self, collapsed: bool) -> "Sidebar":
         if self.is_collapsed() != collapsed:
             self.toggle.click()
-            self.page.wait_for_timeout(250)
+            expect(self.root).to_have_attribute("data-collapsed", str(collapsed).lower())
+            self.root.evaluate(
+                "root => Promise.allSettled(root.getAnimations({ subtree: true }).map((a) => a.finished))"
+            )
         return self
