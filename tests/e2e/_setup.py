@@ -10,11 +10,49 @@ session loudly — silently no-op'ing would let wizard post-condition
 tests pass without actually exercising the wizard.
 """
 
+import json
 import os
 
 import pytest
 
 BASE_URL = os.environ.get("OMNIDECK_URL", "http://localhost:8080")
+
+_STALE_DESKTOP_LAYOUT = {
+    "version": 4,
+    "layout": {
+        "tabGroups": {
+            "left": {
+                "viewIds": ["destination:conversation", "destination:settings"],
+                "activeViewId": "destination:conversation",
+            },
+            "right": {"viewIds": [], "activeViewId": None},
+        },
+        "views": [
+            {
+                "id": "destination:conversation",
+                "type": "conversation",
+                "label": "Chat",
+                "identity": {
+                    "navigationTarget": {
+                        "kind": "chat",
+                        "conversationId": "conversation-from-an-earlier-install",
+                    },
+                },
+            },
+            {
+                "id": "destination:settings",
+                "type": "settings",
+                "label": "Settings",
+                "identity": {"navigationTarget": {"kind": "settings"}},
+            },
+        ],
+        "floatingViews": [],
+        "focusedTabGroupId": "left",
+        "focusedFloatingViewId": None,
+        "splitRatio": 50,
+        "fullscreenViewId": None,
+    },
+}
 
 
 @pytest.fixture(scope="session")
@@ -42,13 +80,15 @@ def _pick_model(page, name_fragment):
     return name
 
 
-@pytest.fixture(scope="session", autouse=True)
-def _complete_setup_wizard(browser, wizard_choices):
-    """Drive the setup wizard once before any test runs.
+@pytest.fixture(scope="session")
+def first_run_page(browser, wizard_choices):
+    """Drive the setup wizard once and keep its page open on the first desktop.
 
-    Picks Ollama as provider, kimi (cloud) as main model and qwen3.5
-    (cloud) as vision model. Records the chosen names in wizard_choices
-    so post-condition tests can verify persistence.
+    Before setup, the browser holds a saved layout from an earlier install
+    that points at a conversation this server never had. Picks Ollama as
+    provider, kimi (cloud) as main model and qwen3.5 (cloud) as vision model.
+    Records the chosen names in wizard_choices so post-condition tests can
+    verify persistence.
     """
     context = browser.new_context(base_url=BASE_URL)
     page = context.new_page()
@@ -64,6 +104,10 @@ def _complete_setup_wizard(browser, wizard_choices):
         )
 
     page.goto("/")
+    page.evaluate(
+        "layout => localStorage.setItem('omnideck_desktop_window_v1', layout)",
+        json.dumps(_STALE_DESKTOP_LAYOUT),
+    )
 
     # Step 0: Welcome. Matched by role — the seeded welcome conversation puts the
     # same words in a sidebar item, which a plain text match would also pick up.
@@ -105,5 +149,11 @@ def _complete_setup_wizard(browser, wizard_choices):
         timeout=10_000,
     )
 
+    yield page
     page.close()
     context.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _complete_setup_wizard(first_run_page):
+    return first_run_page
