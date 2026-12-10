@@ -88,6 +88,10 @@ _THINKING_EXCLUDED_CONTROLS: dict[RequestFormat, tuple[str, ...]] = {
 
 _UNSET_THINKING_OFF_FORMATS: frozenset[RequestFormat] = frozenset({"anthropic_messages", "ollama"})
 
+_NON_THINKING_LEVELS = frozenset({"none"})
+
+_THINKING_LEVEL_ORDER = ("none", "minimal", "low", "medium", "standard", "high", "extended", "xhigh", "max")
+
 
 def model_slug(model_id: str) -> str:
     """Strip a gateway provider qualifier and OpenAI's Bedrock prefix."""
@@ -255,6 +259,15 @@ def with_output_cap(
     if "num_predict" not in capped and "max_tokens" not in capped:
         capped["num_predict"] = min(cap, model_cap) if model_cap else cap
     return capped
+
+
+def level_thinks(level: str) -> bool:
+    return level not in _NON_THINKING_LEVELS
+
+
+def lowest_thinking_level(model: ModelInfo) -> str | None:
+    ranked = [level for level in model.thinking_levels or () if level in _THINKING_LEVEL_ORDER]
+    return min(ranked, key=_THINKING_LEVEL_ORDER.index, default=None)
 
 
 def reasoning_efforts(model_id: str) -> list[str]:

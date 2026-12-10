@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from providers import ProviderClient, ModelInfo, accepted_options, find_model, with_output_cap
+from providers import ProviderClient, ModelInfo, accepted_options, find_model, level_thinks, lowest_thinking_level, with_output_cap
 from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]
@@ -25,12 +25,13 @@ class _UtilitySettings:
     options_key: str | None
     think_key: str | None
     output_cap: int
+    lowest_thinking: bool = False
 
 
 _SETTINGS: dict[UtilityModel, _UtilitySettings] = {
     "vision": _UtilitySettings("vision_provider", "vision_model", "vision_options", "vision_think", 512),
     "compaction": _UtilitySettings("compaction_provider", "compaction_model", "compaction_options", None, 8192),
-    "title": _UtilitySettings("title_provider", "title_model", None, None, 50),
+    "title": _UtilitySettings("title_provider", "title_model", None, None, 50, lowest_thinking=True),
 }
 
 OUTPUT_CAPS: dict[UtilityModel, int] = {name: spec.output_cap for name, spec in _SETTINGS.items()}
@@ -81,6 +82,16 @@ async def prepare_utility_call(
 
     client = get_client(provider_name)
     model_info = await find_model(client, model)
+    capped = True
+    if spec.lowest_thinking and model_info is not None and model_info.thinking_when_unset not in (None, "off"):
+        think = True
+        control = model_info.thinking_control
+        lowest = lowest_thinking_level(model_info) if control else None
+        if control and lowest:
+            options[control] = lowest
+        capped = lowest is not None and not level_thinks(lowest)
     accepted = accepted_options(model_info, options, think=think)
-    return UtilityCall(client, model, with_output_cap(accepted, model_info, spec.output_cap), think, model_info)
+    if capped:
+        accepted = with_output_cap(accepted, model_info, spec.output_cap)
+    return UtilityCall(client, model, accepted, think, model_info)
 
