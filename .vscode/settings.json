@@ -5,7 +5,7 @@
     "python.analysis.diagnosticMode": "workspace",
     "mypy-type-checker.importStrategy": "fromEnvironment",
     "mypy-type-checker.args": [
-        "--config-file=${workspaceFolder}/pyproject.toml"
+        "--config-file=${workspaceFolder}/mypy.ini"
     ],
     "files.exclude": {
         "**/__pycache__": true,

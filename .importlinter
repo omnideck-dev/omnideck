@@ -1,0 +1,64 @@
+# This file holds the project's rules.
+# Agents must not edit it without asking the user first.
+# AGENTS.md has the details, under "Rule files".
+
+[importlinter]
+root_packages =
+    agent_core
+    agent_runtime
+    agents
+    artifacts
+    broker_protocol
+    broker_runtime
+    brokers
+    browser
+    conversations
+    custom_apps
+    events
+    goals
+    integration_catalog
+    integrations
+    llm
+    mcp_protocol
+    migrations
+    packs
+    providers
+    routines
+    scheduling
+    server
+    settings
+    skills
+    supervisor
+    tool_catalog
+    tool_schemas
+    tools
+
+[importlinter:contract:layers]
+name = App layers: a package may import rows below it, never rows above
+type = layers
+layers =
+    server
+    goals | routines
+    agent_runtime
+    packs | tool_catalog
+    migrations
+    conversations | tools
+    agent_core | integrations | providers
+    brokers | supervisor
+    broker_runtime | llm | mcp_protocol | skills
+    agents | artifacts | broker_protocol | browser | integration_catalog | tool_schemas
+    custom_apps | events | scheduling | settings
+
+[importlinter:contract:agent_core]
+name = Only agent_runtime may import agent_core
+type = protected
+protected_modules = agent_core
+allowed_importers = agent_runtime
+
+[importlinter:contract:broker_runtime]
+name = Only brokers and supervisor may import broker_runtime
+type = protected
+protected_modules = broker_runtime
+allowed_importers =
+    brokers
+    supervisor
