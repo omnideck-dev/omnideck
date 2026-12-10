@@ -121,7 +121,7 @@ def test_vision_advanced_defaults_load(page: Page):
 
 
 def test_change_vision_advanced_settings(page: Page):
-    """Every advanced field (thinking level + all four options) persists."""
+    """The thinking level and max output both persist."""
     original = page.request.get("/api/settings").json()
     page.request.put("/api/settings", data={"vision_model": "kimi-k2.5:cloud"})
     try:
@@ -138,11 +138,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
     settings = SettingsPage(page).goto_system()
     original_opts = dict(original["vision_options"])
 
-    # Pick a new value for each numeric option that's guaranteed different.
     new_values = {
-        "temperature": 0.9 if original_opts.get("temperature") != 0.9 else 0.1,
-        "top_k": 99 if original_opts.get("top_k") != 99 else 42,
-        "num_ctx": 12345 if original_opts.get("num_ctx") != 12345 else 16384,
         "num_predict": 777 if original_opts.get("num_predict") != 777 else 256,
     }
 

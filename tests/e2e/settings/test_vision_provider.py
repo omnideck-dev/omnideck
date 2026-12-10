@@ -10,86 +10,15 @@ def _set_vision_provider(page: Page, provider: str) -> None:
     page.request.put("/api/settings", data={"vision_provider": provider})
 
 
-def test_ollama_shows_all_vision_options(page: Page):
-    """All vision option fields are visible when vision runs on Ollama."""
+def test_vision_offers_only_max_output_among_number_fields(page: Page):
+    """Vision shows max output and none of the sampling or context fields."""
     _set_vision_provider(page, "ollama")
     settings = SettingsPage(page).goto_system()
     settings.system.open_vision_advanced()
 
-    for key in ("temperature", "top_k", "top_p", "num_ctx", "num_predict"):
-        expect(settings.system.vision_option(key)).to_be_visible()
-
-
-def test_openai_hides_top_k_and_num_ctx(page: Page):
-    """OpenAI does not support top_k or num_ctx for vision."""
-    _set_vision_provider(page, "openai")
-
-    try:
-        settings = SettingsPage(page).goto_system()
-        settings.system.open_vision_advanced()
-
-        for key in ("temperature", "top_p", "num_predict"):
-            expect(settings.system.vision_option(key)).to_be_visible()
-
-        for key in ("top_k", "num_ctx"):
-            expect(settings.system.vision_option(key)).not_to_be_attached()
-    finally:
-        _set_vision_provider(page, "ollama")
-
-
-def test_anthropic_shows_top_k_hides_num_ctx(page: Page):
-    """Anthropic supports top_k but not num_ctx."""
-    _set_vision_provider(page, "anthropic")
-
-    try:
-        settings = SettingsPage(page).goto_system()
-        settings.system.open_vision_advanced()
-
-        for key in ("temperature", "top_k", "top_p", "num_predict"):
-            expect(settings.system.vision_option(key)).to_be_visible()
-
-        expect(settings.system.vision_option("num_ctx")).not_to_be_attached()
-    finally:
-        _set_vision_provider(page, "ollama")
-
-
-def test_anthropic_vision_thinking_clears_temperature(page: Page):
-    """Turning vision thinking on removes the temperature older Claude models refuse."""
-    original_model = page.request.get("/api/settings").json()["vision_model"]
-    page.request.put("/api/settings", data={
-        "vision_provider": "anthropic",
-        "vision_model": "kimi-k2.5:cloud",
-        "vision_think": False,
-        "vision_options": {"temperature": 0.5, "top_p": 0.9},
-    })
-
-    try:
-        settings = SettingsPage(page).goto_system()
-        settings.system.open_vision_advanced()
-        expect(settings.system.vision_option("temperature")).to_have_value("0.5")
-
-        with page.expect_response(
-            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
-        ) as saved:
-            page.get_by_role("combobox", name="Vision thinking level").click()
-            page.locator('[role="option"][data-value="standard"]').click()
-        assert saved.value.ok
-
-        expect(settings.system.vision_option("temperature")).not_to_be_attached()
-        expect(settings.system.vision_option("top_k")).not_to_be_attached()
-        expect(settings.system.vision_option("top_p")).to_have_value("0.9")
-
-        stored = page.request.get("/api/settings").json()
-        assert stored["vision_think"] is True
-        assert stored["vision_options"].get("temperature") is None
-        assert stored["vision_options"]["top_p"] == 0.9
-    finally:
-        page.request.put("/api/settings", data={
-            "vision_provider": "ollama",
-            "vision_model": original_model,
-            "vision_think": False,
-            "vision_options": {},
-        })
+    expect(settings.system.vision_option("num_predict")).to_be_visible()
+    for key in ("temperature", "top_k", "top_p", "num_ctx"):
+        expect(settings.system.vision_option(key)).not_to_be_attached()
 
 
 def test_vision_model_switch_resets_options(page: Page):
@@ -99,13 +28,13 @@ def test_vision_model_switch_resets_options(page: Page):
         "vision_provider": "anthropic",
         "vision_model": "kimi-k2.5:cloud",
         "vision_think": True,
-        "vision_options": {"top_p": 0.9, "num_predict": 60000},
+        "vision_options": {"num_predict": 60000},
     })
 
     try:
         settings = SettingsPage(page).goto_system()
         settings.system.open_vision_advanced()
-        expect(settings.system.vision_option("top_p")).to_have_value("0.9")
+        expect(settings.system.vision_option("num_predict")).to_have_value("60000")
 
         with page.expect_response(
             lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
@@ -113,7 +42,7 @@ def test_vision_model_switch_resets_options(page: Page):
             settings.system.vision_model_picker.select("qwen3.5:cloud")
         assert saved.value.ok
 
-        expect(settings.system.vision_option("top_p")).to_have_value("")
+        expect(settings.system.vision_option("num_predict")).to_have_value("")
         stored = page.request.get("/api/settings").json()
         assert stored["vision_model"] == "qwen3.5:cloud"
         assert stored["vision_think"] is False
@@ -161,4 +90,42 @@ def test_ollama_vision_thinking_without_levels_is_off_or_on(page: Page):
             "vision_model": original_model,
             "vision_think": False,
             "vision_options": {},
+        })
+
+
+def test_compaction_thinking_level_persists(page: Page):
+    """Turning compaction thinking on and back off saves each choice."""
+    original = page.request.get("/api/settings").json()
+    page.request.put("/api/settings", data={
+        "compaction_provider": "ollama",
+        "compaction_model": "kimi-k2.5:cloud",
+        "compaction_think": False,
+        "compaction_options": {},
+    })
+
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_compaction_advanced()
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
+        ) as saved:
+            page.get_by_role("combobox", name="Compaction thinking level").click()
+            page.locator('[role="option"][data-value="on"]').click()
+        assert saved.value.ok
+        assert page.request.get("/api/settings").json()["compaction_think"] is True
+
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
+        ) as turned_off:
+            page.get_by_role("combobox", name="Compaction thinking level").click()
+            page.locator('[role="option"][data-value="off"]').click()
+        assert turned_off.value.ok
+        stored = page.request.get("/api/settings").json()
+        assert stored["compaction_think"] is False
+    finally:
+        page.request.put("/api/settings", data={
+            "compaction_provider": original["compaction_provider"],
+            "compaction_model": original["compaction_model"],
+            "compaction_think": False,
+            "compaction_options": original["compaction_options"],
         })

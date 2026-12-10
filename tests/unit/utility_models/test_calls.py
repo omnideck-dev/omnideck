@@ -110,6 +110,27 @@ async def test_thinking_drops_values_the_model_refuses_while_thinking(tmp_path):
     assert call.options == {"top_p": 0.9, "num_predict": 512}
 
 
+async def test_compaction_thinks_at_the_chosen_level(tmp_path):
+    client = _client(ModelInfo(
+        name="gpt-5.6", request_format="openai_responses",
+        supports_thinking=True,
+        inference_controls=["num_predict", "think", "reasoning_effort"],
+        thinking_control="reasoning_effort",
+        thinking_levels=["low", "medium", "high"],
+    ))
+
+    call, _ = await _prepare(tmp_path, "compaction", {
+        "compaction_provider": "openai",
+        "compaction_model": "gpt-5.6",
+        "compaction_think": True,
+        "compaction_options": {"reasoning_effort": "high"},
+    }, client)
+
+    assert call is not None
+    assert call.think is True
+    assert call.options == {"reasoning_effort": "high", "num_predict": 8192}
+
+
 async def test_unknown_model_keeps_the_settings_and_the_cap(tmp_path):
     call, _ = await _prepare(tmp_path, "vision", {
         "vision_provider": "ollama",

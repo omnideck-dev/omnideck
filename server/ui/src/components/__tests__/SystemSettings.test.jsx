@@ -288,12 +288,72 @@ describe('SystemSettings', () => {
         expect(screen.getByTestId('title-model-detection')).toHaveTextContent('50-token role cap');
 
         fireEvent.click(screen.getByTestId('vision-advanced-toggle'));
-        expect(screen.getByTestId('vision-option-temperature')).toBeInTheDocument();
-        expect(screen.queryByTestId('vision-option-top_k')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('vision-option-num_ctx')).not.toBeInTheDocument();
+        expect(screen.getByTestId('vision-option-num_predict')).toBeInTheDocument();
+        expect(screen.queryByTestId('vision-option-temperature')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByTestId('compaction-advanced-toggle'));
         expect(screen.queryByTestId('compaction-option-num_ctx')).not.toBeInTheDocument();
         expect(screen.getByTestId('compaction-model-detection')).toHaveTextContent('1.1M context');
+    });
+
+    it('saves thinking as off after switching to a vision model that must think', async () => {
+        providersHook.providers = [{ name: 'aperture', label: 'Tailscale Aperture' }];
+        let settings = {
+            setup_complete: true,
+            default_agent: 'omnideck',
+            vision_provider: 'aperture',
+            vision_model: 'plain-vision',
+            vision_think: false,
+            vision_options: {},
+        };
+        globalThis.fetch = vi.fn((url, init = {}) => {
+            if (url.startsWith('/api/models')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ models: [
+                        { name: 'plain-vision', supports_images: true, request_format: 'openai_responses' },
+                        {
+                            name: 'thinking-vision',
+                            supports_images: true,
+                            supports_thinking: true,
+                            request_format: 'anthropic_messages',
+                            inference_controls: ['num_predict', 'think', 'reasoning_effort'],
+                            thinking_control: 'reasoning_effort',
+                            thinking_levels: ['low', 'medium', 'high'],
+                            thinking_default: 'high',
+                            thinking_required: true,
+                            thinking_when_unset: 'default',
+                        },
+                    ] }),
+                });
+            }
+            if (url === '/api/settings' && init.method === 'PUT') {
+                settings = { ...settings, ...JSON.parse(init.body) };
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/settings') {
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/profiles') {
+                return Promise.resolve({ ok: true, json: async () => [{ id: 'omnideck', name: 'Omnideck' }] });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        });
+
+        render(
+            <OmnideckHostProvider host={null}>
+                <SystemSettings />
+            </OmnideckHostProvider>,
+        );
+
+        const picker = await screen.findByTestId('vision-model-picker');
+        fireEvent.click(within(picker).getByTestId('model-picker-trigger'));
+        fireEvent.click(await screen.findByText('thinking-vision'));
+
+        await waitFor(() => expect(settings.vision_model).toBe('thinking-vision'));
+        expect(settings.vision_think).toBe(false);
+        fireEvent.click(screen.getByTestId('vision-advanced-toggle'));
+        expect(await screen.findByRole('combobox', { name: 'Vision thinking level' }))
+            .toHaveTextContent('High (default)');
     });
 });

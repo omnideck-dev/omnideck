@@ -1,10 +1,4 @@
-"""Migration 017: replace legacy specialized-role defaults with Auto.
-
-The old values were copied from a local Ollama configuration and could leak
-``top_k``/``num_ctx`` plus arbitrary sampling overrides into cloud models.
-Only the exact historical dictionaries are cleared; user-customized values
-remain untouched.
-"""
+"""Migration 017: keep only the utility model settings the screen still offers."""
 
 from __future__ import annotations
 
@@ -26,10 +20,11 @@ _LEGACY_COMPACTION_OPTIONS = {
     "temperature": 0.3,
     "top_k": 20,
 }
+_REMOVED_OPTIONS = ("temperature", "top_k", "top_p", "repeat_penalty", "num_ctx")
 
 
 def migrate(state_dir: Path) -> None:
-    """Clear untouched legacy option snapshots so model defaults can apply."""
+    """Clear legacy option snapshots and drop the options the screen no longer offers."""
     path = state_dir / "settings.json"
     if not path.exists():
         return
@@ -47,7 +42,12 @@ def migrate(state_dir: Path) -> None:
     if data.get("compaction_options") == _LEGACY_COMPACTION_OPTIONS:
         data["compaction_options"] = {}
         changed = True
+    for key in ("vision_options", "compaction_options"):
+        options = data.get(key)
+        if isinstance(options, dict) and any(option in options for option in _REMOVED_OPTIONS):
+            data[key] = {name: value for name, value in options.items() if name not in _REMOVED_OPTIONS}
+            changed = True
 
     if changed:
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        logger.info("Reset legacy model-role inference values to Auto in %s", path)
+        logger.info("Reset utility model options in %s", path)

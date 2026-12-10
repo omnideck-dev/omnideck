@@ -103,11 +103,8 @@ async def test_setup_saves_no_context_size(start_server, profiles) -> None:
     assert saved.context_window is None
 
 
-@pytest.mark.parametrize("thinking_required", [True, False])
-async def test_setup_turns_on_vision_thinking_only_for_a_model_that_requires_it(
-    start_server, settings, thinking_required: bool,
-) -> None:
-    vision = ModelInfo(name="vision-model", request_format="ollama", thinking_required=thinking_required)
+async def test_setup_leaves_utility_thinking_unset_for_a_model_that_requires_it(start_server, settings) -> None:
+    vision = ModelInfo(name="vision-model", request_format="ollama", thinking_required=True)
     client = await start_server(providers=StubProviders(lambda _name: _listing(vision)))
 
     response = await client.post("/api/setup/complete", json={**COMPLETE, "vision_model": "vision-model"})
@@ -115,6 +112,7 @@ async def test_setup_turns_on_vision_thinking_only_for_a_model_that_requires_it(
     assert response.status == 200
     saved = settings.load()
     assert saved["vision_model"] == "vision-model"
-    assert saved["vision_think"] is thinking_required
+    assert saved["vision_think"] is False
     assert saved["vision_options"] == {}
+    assert saved["compaction_think"] is False
     assert saved["compaction_options"] == {}

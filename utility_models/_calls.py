@@ -30,7 +30,7 @@ class _UtilitySettings:
 
 _SETTINGS: dict[UtilityModel, _UtilitySettings] = {
     "vision": _UtilitySettings("vision_provider", "vision_model", "vision_options", "vision_think", 512),
-    "compaction": _UtilitySettings("compaction_provider", "compaction_model", "compaction_options", None, 8192),
+    "compaction": _UtilitySettings("compaction_provider", "compaction_model", "compaction_options", "compaction_think", 8192),
     "title": _UtilitySettings("title_provider", "title_model", None, None, 50, lowest_thinking=True),
 }
 

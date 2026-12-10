@@ -26,6 +26,7 @@ _DEFAULTS: dict[str, Any] = {
     "vision_options": {},
     "compaction_provider": "",
     "compaction_model": "",
+    "compaction_think": False,
     "compaction_options": {},
     "title_provider": "",
     "title_model": "",
@@ -81,6 +82,7 @@ class SettingsUpdate(BaseModel):
     vision_options: dict[str, Any] | None = None
     compaction_provider: str | None = None
     compaction_model: str | None = None
+    compaction_think: bool | None = None
     compaction_options: dict[str, Any] | None = None
     title_provider: str | None = None
     title_model: str | None = None

@@ -19,7 +19,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
-from providers import find_model
 from server._setup import mark_ready
 from server._provider_lookup import PROVIDERS_KEY
 from server._stores import ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
@@ -116,23 +115,19 @@ async def handle_complete(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     try:
-        configured_client = request.app[PROVIDERS_KEY].get_client(spec.provider)
+        request.app[PROVIDERS_KEY].get_client(spec.provider)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
-
-    vision_think = False
-    if spec.vision_model:
-        vision_info = await find_model(configured_client, spec.vision_model)
-        vision_think = bool(vision_info and vision_info.thinking_required)
 
     settings.save({
         "default_agent": spec.default_agent,
         "vision_provider": spec.provider if spec.vision_model else "",
         "vision_model": spec.vision_model or "",
-        "vision_think": vision_think,
+        "vision_think": False,
         "vision_options": {},
         "compaction_provider": spec.provider,
         "compaction_model": spec.main_model,
+        "compaction_think": False,
         "compaction_options": {},
         "title_provider": spec.provider,
         "title_model": spec.main_model,

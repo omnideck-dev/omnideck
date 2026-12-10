@@ -122,11 +122,9 @@ export default function SystemSettings() {
             [`${role}_provider`]: provider || '',
             [`${role}_model`]: model || '',
         };
-        if (role === 'vision') {
-            patch.vision_think = resolveInferenceCapabilities(provider, info).thinkingRequired;
-            patch.vision_options = {};
-        } else if (role === 'compaction') {
-            patch.compaction_options = {};
+        if (role === 'vision' || role === 'compaction') {
+            patch[`${role}_think`] = false;
+            patch[`${role}_options`] = {};
         }
         updateSettings(patch);
     }, [settings, updateSettings]);
@@ -365,6 +363,7 @@ export default function SystemSettings() {
                             capabilities={roleCapabilities.compaction}
                             outputCap={settings.utility_output_caps?.compaction}
                             options={settings.compaction_options}
+                            think={!!settings.compaction_think}
                             open={compactionAdvancedOpen}
                             onToggle={() => setCompactionAdvancedOpen((value) => !value)}
                             onPatch={updateSettings}

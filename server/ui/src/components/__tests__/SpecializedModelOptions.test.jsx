@@ -16,7 +16,7 @@ describe('ModelDefaultsSummary', () => {
         render(<ModelDefaultsSummary capabilities={CAPABILITIES} role="vision" outputCap={512} />);
 
         expect(screen.getByTestId('vision-model-detection')).toHaveTextContent(
-            'Auto sampling · 512-token role cap',
+            'Responses · 1.1M context · 128K max output · 512-token role cap',
         );
     });
 
@@ -26,12 +26,12 @@ describe('ModelDefaultsSummary', () => {
                 capabilities={CAPABILITIES}
                 role="vision"
                 outputCap={512}
-                options={{ temperature: 0.2, num_predict: 128 }}
+                options={{ num_predict: 128 }}
             />,
         );
 
         expect(screen.getByTestId('vision-model-detection')).toHaveTextContent(
-            'Custom sampling · 128 output override',
+            '128K max output · 128 output override',
         );
         expect(screen.getByTestId('vision-model-detection')).not.toHaveTextContent(
             '512-token role cap',
@@ -84,7 +84,7 @@ describe('SpecializedModelOptions thinking controls', () => {
                     thinkingRequired: false,
                     thinkingWhenUnset: 'off',
                 }}
-                options={{ temperature: 0.2 }}
+                options={{ num_predict: 256 }}
                 open
                 onToggle={() => {}}
                 onPatch={onPatch}
@@ -96,7 +96,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         expect(screen.getAllByRole('option').map((option) => option.dataset.value)).toEqual(['off', 'on']);
         await user.click(screen.getByRole('option', { name: 'On' }));
 
-        expect(onPatch).toHaveBeenCalledWith({ vision_think: true, vision_options: { temperature: 0.2 } });
+        expect(onPatch).toHaveBeenCalledWith({ vision_think: true, vision_options: { num_predict: 256 } });
     });
 
     it.each([
@@ -132,49 +132,40 @@ describe('SpecializedModelOptions thinking controls', () => {
         expect(screen.queryByRole('option', { name: 'Automatic' })).not.toBeInTheDocument();
     });
 
-    it('hides fields thinking turns off and clears a refused pair', async () => {
+    it('shows compaction only a thinking level and max output and saves its thinking', async () => {
         const user = userEvent.setup();
         const onPatch = vi.fn();
-        const capabilities = {
-            ...CAPABILITIES,
-            api: 'anthropic_messages',
-            controls: ['temperature', 'top_p', 'top_k', 'think', 'thinking_budget', 'num_predict'],
-            thinkingControl: 'thinking_budget',
-            thinkingLevels: ['minimal', 'standard', 'extended'],
-            thinkingRequired: false,
-            thinkingExcludedControls: ['temperature', 'top_k'],
-            exclusiveControls: [['temperature', 'top_p']],
-        };
-        const { rerender } = render(
+        render(
             <SpecializedModelOptions
-                role="vision"
-                capabilities={capabilities}
-                options={{ temperature: 0.4 }}
-                think={false}
-                open
-                onToggle={() => {}}
-                onPatch={onPatch}
-            />,
-        );
-
-        await user.type(screen.getByTestId('vision-option-top_p'), '9');
-        expect(onPatch).toHaveBeenLastCalledWith({
-            vision_options: { temperature: null, top_p: 9 },
-        });
-
-        rerender(
-            <SpecializedModelOptions
-                role="vision"
-                capabilities={capabilities}
+                role="compaction"
+                capabilities={{
+                    ...CAPABILITIES,
+                    api: 'anthropic_messages',
+                    controls: ['temperature', 'top_k', 'top_p', 'context_window', 'num_predict', 'think', 'thinking_budget'],
+                    thinkingControl: 'thinking_budget',
+                    thinkingLevels: ['minimal', 'standard', 'extended'],
+                    thinkingDefault: 'standard',
+                    thinkingRequired: false,
+                    thinkingWhenUnset: 'off',
+                    thinkingExcludedControls: ['temperature', 'top_k'],
+                }}
                 options={{}}
-                think
                 open
                 onToggle={() => {}}
                 onPatch={onPatch}
             />,
         );
-        expect(screen.queryByTestId('vision-option-temperature')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('vision-option-top_k')).not.toBeInTheDocument();
-        expect(screen.getByTestId('vision-option-top_p')).toBeInTheDocument();
+
+        expect(screen.getByTestId('compaction-option-num_predict')).toBeInTheDocument();
+        for (const key of ['temperature', 'top_k', 'top_p', 'num_ctx']) {
+            expect(screen.queryByTestId(`compaction-option-${key}`)).not.toBeInTheDocument();
+        }
+        await user.click(screen.getByRole('combobox', { name: 'Compaction thinking level' }));
+        await user.click(screen.getByRole('option', { name: 'Extended' }));
+
+        expect(onPatch).toHaveBeenCalledWith({
+            compaction_think: true,
+            compaction_options: { thinking_budget: 'extended' },
+        });
     });
 });
