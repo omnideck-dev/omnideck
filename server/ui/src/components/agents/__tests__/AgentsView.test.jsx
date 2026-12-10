@@ -20,7 +20,6 @@ const profilesHook = {
     profiles: PROFILES,
     selectedProfileId: null,
     setSelectedProfileId: vi.fn(),
-    newProfileDraft: vi.fn(),
     createProfile: vi.fn(),
     updateProfile: vi.fn(),
     deleteProfile: vi.fn(),
@@ -128,26 +127,6 @@ test('clicking an agent opens its detail full-width; back returns to the list', 
 
     fireEvent.click(screen.getByTestId('agent-detail-back'));
     await waitFor(() => expect(screen.getByTestId('agents-list')).toBeInTheDocument());
-});
-
-test('New agent opens the editor with the draft the server sends', async () => {
-    profilesHook.newProfileDraft.mockResolvedValueOnce({ id: 'draft1', name: 'New Agent', compaction_threshold: 0.75 });
-    renderView();
-    await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId('agents-new'));
-    expect(await screen.findByTestId('agent-detail')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-builder')).toHaveTextContent('New Agent');
-});
-
-test('New agent stays on the list when the draft cannot be loaded', async () => {
-    profilesHook.newProfileDraft.mockRejectedValueOnce(new Error('Could not start a new agent'));
-    renderView();
-    await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId('agents-new'));
-    expect(await screen.findByText('Could not start a new agent')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-detail')).not.toBeInTheDocument();
 });
 
 test('inline delete needs two clicks and does not open the detail', async () => {
