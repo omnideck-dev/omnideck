@@ -345,12 +345,16 @@ class GoalStore:
                 if previous is None:
                     if item.question is None:
                         raise ValueError(f"New question '{item.id}' needs its text")
+                    if not item.label:
+                        raise ValueError(f"New question '{item.id}' needs a short label for its tab")
                     goal.questions.append(GoalQuestion(
-                        id=item.id, question=item.question, status=item.status or "open", choices=item.choices or [],
-                        updated_at=self._now(),
+                        id=item.id, question=item.question, label=item.label or "", status=item.status or "open",
+                        choices=item.choices or [], updated_at=self._now(),
                     ))
                     continue
-                given = item.model_dump(exclude_unset=True, exclude={"id"})
+                if item.label is not None:
+                    previous.label = item.label
+                given = item.model_dump(exclude_unset=True, exclude={"id", "label"})
                 given = {name: value for name, value in given.items() if value is not None}
                 if any(getattr(previous, name) != value for name, value in given.items()):
                     for name, value in given.items():

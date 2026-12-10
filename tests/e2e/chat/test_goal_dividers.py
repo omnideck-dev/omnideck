@@ -64,7 +64,7 @@ def test_outcome_shows_below_the_reply_once_the_run_finishes(goal_ui):
 def test_run_that_changes_its_mind_shows_only_its_last_outcome(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.send(read_goal() + update_questions({'id': 'day', 'question': 'Which day works for you?'})
+    view.send(read_goal() + update_questions({'id': 'day', 'label': 'Day', 'question': 'Which day works for you?'})
               + choose('wait_for_input', 'I need the day first.', question_ids=['day'])
               + work_on('Check the calendar again.')
               + choose('schedule', 'Checking again tomorrow instead.', at=future(24 * 60)),

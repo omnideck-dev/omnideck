@@ -25,7 +25,7 @@ def setup_scheduled_goal(h, conversation_id):
         GoalStep(id="forecast", title="Check the forecast for cleanup day", status="in_progress"),
     ])
     store.claim_for_turn(goal.id, "setup")
-    goal = store.update_questions(goal.id, [GoalQuestionChange(id="place", question="Where should we meet?")],
+    goal = store.update_questions(goal.id, [GoalQuestionChange(id="place", label="place", question="Where should we meet?")],
                                   goal.revision, claim_id="setup")
     store.choose(goal.id, GoalChoice.model_validate({
         "action": "schedule", "at": "2099-01-01T09:00:00+00:00", "note": "Asked where to meet.",
@@ -81,9 +81,9 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     h.manager.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     goal = h.goal("answer-context", "Plan a cleanup", 'leaf')
     store.claim_for_turn(goal.id, "setup")
-    questions = [GoalQuestionChange(id="start_time", question="When should the cleanup start?")]
+    questions = [GoalQuestionChange(id="start_time", label="start_time", question="When should the cleanup start?")]
     if batched:
-        questions.append(GoalQuestionChange(id="place", question="Where should we meet?"))
+        questions.append(GoalQuestionChange(id="place", label="place", question="Where should we meet?"))
     goal = store.update_questions(goal.id, questions, goal.revision, claim_id="setup")
     store.choose(goal.id, GoalChoice.model_validate({
         "action": "wait_for_input", "question_ids": [question.id for question in questions], "note": "Asked.",

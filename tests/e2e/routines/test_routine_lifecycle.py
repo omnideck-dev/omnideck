@@ -70,7 +70,7 @@ def test_delete_routine(page: Page, test_routine):
 
     routines.delete_button().click()
     routines.confirm_button().click()
-    page.wait_for_timeout(500)
+    expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_have_count(0)
 
     resp = page.request.get("/api/routines")
     all_routines = resp.json().get("routines", [])
@@ -83,7 +83,7 @@ def test_delete_routine_inline_from_list(page: Page, test_routine):
     expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_be_visible(timeout=5000)
 
     routines.delete_from_list(ROUTINE_DESCRIPTION)
-    page.wait_for_timeout(500)
+    expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_have_count(0)
 
     resp = page.request.get("/api/routines")
     all_routines = resp.json().get("routines", [])

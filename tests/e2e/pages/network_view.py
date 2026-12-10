@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 if TYPE_CHECKING:
     from .agent_activity_view import AgentActivityView
@@ -57,7 +57,7 @@ class NetworkView:
 
     def open(self) -> NetworkView:
         self.indicator.click()
-        self.page.wait_for_timeout(500)
+        expect(self.agent_cards.first).to_be_visible()
         return self
 
     @property
@@ -85,8 +85,7 @@ class NetworkView:
         card = self.agent_cards.nth(index)
         agent_id = card.get_attribute("data-agent-id")
         card.click()
-        self.page.wait_for_timeout(500)
-        return _AgentActivityView(self.page, agent_id)
+        return _AgentActivityView(self.page, agent_id).wait_shown()
 
     def select_agent_by_name(self, name: str) -> AgentActivityView:
         from .agent_activity_view import AgentActivityView as _AgentActivityView
@@ -96,10 +95,9 @@ class NetworkView:
             if name.lower() in (AgentCard(card).name.lower()):
                 agent_id = card.get_attribute("data-agent-id")
                 card.click()
-                self.page.wait_for_timeout(500)
-                return _AgentActivityView(self.page, agent_id)
+                return _AgentActivityView(self.page, agent_id).wait_shown()
         raise ValueError(f"No card found with name containing '{name}'")
 
     def back_to_chat(self) -> None:
         self.page.get_by_test_id("back-btn-chat").click()
-        self.page.wait_for_timeout(500)
+        expect(self.page.get_by_test_id("agent-network")).to_be_hidden()

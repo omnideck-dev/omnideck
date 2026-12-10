@@ -33,7 +33,7 @@ def test_delete_from_list(page: Page):
         expect(agents.profiles.item(profile_id)).to_be_visible()
 
         agents.profiles.delete(profile_id)
-        page.wait_for_timeout(500)
+        expect(agents.profiles.item(profile_id)).to_have_count(0)
 
         profiles = page.request.get("/api/profiles?include_disabled=true").json()
         assert not any(p["id"] == profile_id for p in profiles)
@@ -49,7 +49,7 @@ def test_duplicate_from_list(page: Page):
     try:
         agents = AgentsPage(page).goto()
         agents.profiles.duplicate(profile_id)
-        page.wait_for_timeout(500)
+        expect(page.locator("[data-testid^='profile-item-']", has_text="List Dup Source")).to_have_count(2)
 
         # Still on the list, not in the editor.
         expect(page.get_by_test_id("agents-list")).to_be_visible()

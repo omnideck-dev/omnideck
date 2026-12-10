@@ -12,6 +12,8 @@ def _now() -> str:
 
 def _question(question: GoalQuestion) -> dict:
     view: dict = {"id": question.id, "question": question.question, "status": question.status}
+    if question.label:
+        view["label"] = question.label
     if question.choices:
         view["choices"] = question.choices
     answers = [
