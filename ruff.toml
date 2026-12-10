@@ -1,0 +1,38 @@
+# This file holds the project's rules.
+# Agents must not edit it without asking the user first.
+# AGENTS.md has the details, under "Rule files".
+
+target-version = "py312"
+line-length = 120
+extend-exclude = [
+    "desktop/tests",
+    "repls",
+    "repls/**",
+]
+
+[lint]
+select = [
+    # Syntax and name errors that are very likely to break at runtime.
+    "E9",
+    "F63",
+    "F7",
+    "F82",
+    # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
+    "B",
+    "G",
+    "LOG",
+    "SLF001",
+    "TID251",
+]
+ignore = [
+    # These require contextual judgment and produce noise in this codebase.
+    "B904",
+    "B905",
+]
+
+[lint.per-file-ignores]
+"browser/_core/_host.py" = ["SLF001"]
+"{main.py,migrations/__main__.py,tests/**}" = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"settings.load_config".msg = "Only an entrypoint loads the config. Take what you need as a required argument."

@@ -1,3 +1,4 @@
+from configparser import ConfigParser, SectionProxy
 from pathlib import Path
 import re
 import tomllib
@@ -6,8 +7,8 @@ ROOT = Path(__file__).resolve().parents[2]
 NOT_APP_CODE = {"tests", "scripts"}
 SINGLE_FILE_MODULES = {"logging_config", "main"}
 ADD_PACKAGE = (
-    "Add each package to `root_packages` and to one row of the layers contract under "
-    "[tool.importlinter] in pyproject.toml. Put it in a row above every package it imports "
+    "Add each package to `root_packages` and to one row of the layers contract in "
+    "`.importlinter`. Put it in a row above every package it imports "
     "and below every package that imports it. Packages in the same row cannot import each other."
 )
 
@@ -16,10 +17,24 @@ def _pyproject() -> dict:
     return tomllib.loads((ROOT / "pyproject.toml").read_text())
 
 
+def _import_linter() -> ConfigParser:
+    config = ConfigParser()
+    config.read(ROOT / ".importlinter")
+    return config
+
+
+def _lines(value: str) -> list[str]:
+    return [line.strip() for line in value.splitlines() if line.strip()]
+
+
+def _contracts() -> list[SectionProxy]:
+    config = _import_linter()
+    return [config[name] for name in config.sections() if name.startswith("importlinter:contract:")]
+
+
 def _layered_packages() -> list[str]:
-    contracts = _pyproject()["tool"]["importlinter"]["contracts"]
-    layers = next(contract for contract in contracts if contract["type"] == "layers")["layers"]
-    return [name.strip() for row in layers for name in re.split(r"[|:]", row)]
+    layers = next(contract for contract in _contracts() if contract["type"] == "layers")["layers"]
+    return [name.strip() for row in _lines(layers) for name in re.split(r"[|:]", row)]
 
 
 def _packages_on_disk() -> set[str]:
@@ -35,13 +50,13 @@ def test_every_package_is_in_one_layer():
     missing = sorted(_packages_on_disk() - set(layered))
     assert missing == [], f"Packages with no layer: {missing}. {ADD_PACKAGE}"
     gone = sorted(set(layered) - _packages_on_disk())
-    assert gone == [], f"The layers contract names packages that do not exist: {gone}. Remove them from pyproject.toml."
+    assert gone == [], f"The layers contract names packages that do not exist: {gone}. Remove them from `.importlinter`."
     repeated = sorted({name for name in layered if layered.count(name) > 1})
     assert repeated == [], f"Packages listed in more than one layer row: {repeated}. Keep each in exactly one row."
 
 
 def test_import_linter_reads_every_layered_package():
-    root_packages = set(_pyproject()["tool"]["importlinter"]["root_packages"])
+    root_packages = set(_lines(_import_linter()["importlinter"]["root_packages"]))
     layered = set(_layered_packages())
     assert sorted(layered - root_packages) == [], (
         f"Layered packages missing from `root_packages`: {sorted(layered - root_packages)}. {ADD_PACKAGE}"
@@ -52,8 +67,7 @@ def test_import_linter_reads_every_layered_package():
 
 
 def test_layers_contract_ignores_no_imports():
-    contracts = _pyproject()["tool"]["importlinter"]["contracts"]
-    ignored = [contract["name"] for contract in contracts if contract.get("ignore_imports")]
+    ignored = [contract["name"] for contract in _contracts() if contract.get("ignore_imports")]
     assert ignored == [], (
         f"Contracts with `ignore_imports`: {ignored}. Fix the import instead of ignoring it."
     )
