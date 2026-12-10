@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
+import fcntl
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-import fcntl
-
-from supervisor import migrate as _broker_operation_grants
 
 from migrations._001_task_agent_to_profile import migrate as _001_task_agent_to_profile
 from migrations._002_install_default_profiles import migrate as _002_install_default_profiles
@@ -24,10 +22,9 @@ from migrations._012_computron_path_rename import migrate as _012_computron_path
 from migrations._013_goals_to_routines import migrate as _013_goals_to_routines
 from migrations._014_software_updates_setting import migrate as _014_software_updates_setting
 from migrations._015_browser_profiles import migrate as _015_browser_profiles
-from migrations._016_connection_tool_categories import migrate_connections, cleanup, NAME, CLEANUP_NAME
-
-
-from migrations._engine import load_applied, save_applied, run_migration_plan
+from migrations._016_connection_tool_categories import CLEANUP_NAME, NAME, cleanup, migrate_connections
+from migrations._engine import load_applied, run_migration_plan, save_applied
+from supervisor import migrate as _broker_operation_grants
 
 
 # Migrations run top-to-bottom on first startup; already-applied entries are

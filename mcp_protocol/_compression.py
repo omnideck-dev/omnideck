@@ -3,6 +3,7 @@
 import asyncio
 import zlib
 from collections.abc import AsyncIterator
+from typing import override
 
 import httpx2
 
@@ -23,12 +24,14 @@ class DecompressedStream(httpx2.AsyncByteStream):
         self._stream = stream
         self._gzip = encoding == "gzip"
 
+    @override
     async def __aiter__(self) -> AsyncIterator[bytes]:
         window = zlib.MAX_WBITS | 16 if self._gzip else zlib.MAX_WBITS
         decoder = zlib.decompressobj(window)
         total = 0
         try:
-            async for incoming in self._stream:
+            async for chunk in self._stream:
+                incoming = chunk
                 while incoming:
                     if decoder.eof:
                         if not self._gzip:
@@ -51,5 +54,6 @@ class DecompressedStream(httpx2.AsyncByteStream):
         except zlib.error as exc:
             raise httpx2.StreamError("Invalid compressed MCP response.") from exc
 
+    @override
     async def aclose(self) -> None:
         await self._stream.aclose()

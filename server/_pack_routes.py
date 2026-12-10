@@ -13,13 +13,13 @@ import re
 from aiohttp import web
 from pydantic import BaseModel, ValidationError
 
-from server._stores import PROFILES_KEY, SKILLS_KEY
 from packs import (
     Pack,
     build_profile_pack,
     build_skill_pack,
     import_pack,
 )
+from server._stores import PROFILES_KEY, SKILLS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +118,7 @@ async def handle_import_pack(request: web.Request) -> web.Response:
         return web.json_response({"error": _INVALID_PACK_MESSAGE}, status=400)
     try:
         pack = Pack.model_validate(body)
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Rejected pack: %s", exc)
         return web.json_response({"error": _INVALID_PACK_MESSAGE}, status=400)
     try:

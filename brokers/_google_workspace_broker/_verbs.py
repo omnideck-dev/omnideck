@@ -9,18 +9,25 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from google.oauth2.credentials import Credentials
 from google.auth.exceptions import RefreshError
+from google.oauth2.credentials import Credentials
 from googleapiclient.errors import HttpError
 
-from broker_protocol import RpcError
-from broker_protocol import UNKNOWN_OUTCOME
-from brokers._common import OperationHandler, dispatch_granted_operation
+from broker_protocol import UNKNOWN_OUTCOME, RpcError
+from brokers._common import (
+    CalendarTarget,
+    InvalidCalendarRef,
+    OperationHandler,
+    decode_event_ref,
+    decode_series_ref,
+    dispatch_granted_operation,
+    encode_event_ref,
+    encode_series_ref,
+)
 from brokers._google_workspace_broker._calendar_client import CalendarClient
 from brokers._google_workspace_broker._contacts_client import ContactsClient
 from brokers._google_workspace_broker._drive_client import DriveClient, run_sync
 from brokers._google_workspace_broker._gmail_client import GmailClient
-from brokers._common import CalendarTarget, InvalidCalendarRef, decode_event_ref, decode_series_ref, encode_event_ref, encode_series_ref
 from integration_catalog import OperationGrants
 
 logger = logging.getLogger(__name__)

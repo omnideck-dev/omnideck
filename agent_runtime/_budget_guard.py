@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Any
 
+from agent_core import History
 from events import AgentEvent, UserMessagePayload
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ class BudgetGuard:
         self._publish = publish
         self._exhausted = False
 
-    async def before_model(self, history: Any, iteration: int, agent_name: str) -> None:
+    async def before_model(self, history: History, iteration: int, agent_name: str) -> None:
         """Publish a budget-exhaustion nudge if over the iteration limit."""
         if self._max <= 0 or self._exhausted:
             return

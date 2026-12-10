@@ -8,13 +8,19 @@ token before any subsequent network request or broker activation can fail.
 import json
 import math
 import time
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import override
 
 import httpx2
-
 from mcp.client.auth import OAuthClientProvider
-from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken, ProtectedResourceMetadata
+from mcp.shared.auth import (
+    AuthorizationCodeResult,
+    OAuthClientInformationFull,
+    OAuthClientMetadata,
+    OAuthMetadata,
+    OAuthToken,
+    ProtectedResourceMetadata,
+)
 
 
 class OAuthStorage:
@@ -46,6 +52,15 @@ class OAuthStorage:
         self.expires_at = time.time() + tokens.expires_in if tokens.expires_in is not None else None
         if self._persist is not None:
             self._persist(self.serialize(), tokens.access_token)
+
+    def client_metadata(self) -> OAuthClientMetadata:
+        if self.client_info is None:
+            raise ValueError("Sign in again to restore authorization.")
+        return OAuthClientMetadata(
+            client_name=self.client_info.client_name,
+            redirect_uris=self.client_info.redirect_uris or None,
+            scope=self.client_info.scope,
+        )
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         return self.client_info
@@ -82,11 +97,24 @@ class PersistentOAuthProvider(OAuthClientProvider):
     SDK still owns the refresh request, token response and registration logic.
     """
 
-    def __init__(self, *, storage: OAuthStorage, requested_scopes: str | None = None, **kwargs: Any) -> None:
-        super().__init__(storage=storage, **kwargs)
+    def __init__(
+        self,
+        *,
+        server_url: str,
+        client_metadata: OAuthClientMetadata,
+        storage: OAuthStorage,
+        requested_scopes: str | None = None,
+        redirect_handler: Callable[[str], Awaitable[None]] | None = None,
+        callback_handler: Callable[[], Awaitable[AuthorizationCodeResult]] | None = None,
+    ) -> None:
+        super().__init__(
+            server_url=server_url, client_metadata=client_metadata, storage=storage,
+            redirect_handler=redirect_handler, callback_handler=callback_handler,
+        )
         self._saved = storage
         self._requested_scopes = requested_scopes
 
+    @override
     async def _perform_authorization(self) -> httpx2.Request:
         # SDK discovery replaces client_metadata.scope with the server's
         # advertised scopes. An explicitly selected scope set is a ceiling,
@@ -95,6 +123,7 @@ class PersistentOAuthProvider(OAuthClientProvider):
             self.context.client_metadata.scope = self._requested_scopes
         return await super()._perform_authorization()
 
+    @override
     async def _initialize(self) -> None:
         await super()._initialize()
         self.context.token_expiry_time = self._saved.expires_at

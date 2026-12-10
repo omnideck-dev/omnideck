@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import mimetypes
 from pathlib import Path
@@ -9,6 +10,24 @@ from pathlib import Path
 from events import AgentEvent, FileOutputPayload, Publish
 
 logger = logging.getLogger(__name__)
+
+
+class _NotSendableError(Exception):
+    pass
+
+
+def _sendable_size(file_path: Path, home_dir: Path) -> int:
+    if not file_path.exists():
+        raise _NotSendableError(f"File not found: {file_path}")
+    if not file_path.is_file():
+        raise _NotSendableError(f"Path is not a file: {file_path}")
+    home = home_dir.resolve()
+    if not file_path.resolve().is_relative_to(home):
+        raise _NotSendableError(
+            f"File must live under {home} to be sent to the UI; got {file_path}. "
+            "Write or copy the file into the home directory first."
+        )
+    return file_path.stat().st_size
 
 
 class SendFileTool:
@@ -34,30 +53,12 @@ class SendFileTool:
         file_path = Path(path)
 
         try:
-            if not file_path.exists():
-                return {"status": "error", "message": "File not found: %s" % path}
-
-            if not file_path.is_file():
-                return {"status": "error", "message": "Path is not a file: %s" % path}
-
-            home_dir = self._home_dir.resolve()
-            resolved = file_path.resolve()
-            if not resolved.is_relative_to(home_dir):
-                return {
-                    "status": "error",
-                    "message": (
-                        "File must live under %s to be sent to the UI; got %s. "
-                        "Write or copy the file into the home directory first."
-                        % (home_dir, path)
-                    ),
-                }
-
+            file_size = await asyncio.to_thread(_sendable_size, file_path, self._home_dir)
             content_type, _ = mimetypes.guess_type(file_path.name)
             if content_type is None:
                 content_type = "application/octet-stream"
 
             filename = file_path.name
-            file_size = file_path.stat().st_size
 
             payload = FileOutputPayload(
                 type="file_output",
@@ -70,10 +71,12 @@ class SendFileTool:
 
             return {
                 "status": "ok",
-                "message": "File '%s' (%d bytes, %s) sent to the UI." % (filename, file_size, content_type),
+                "message": f"File '{filename}' ({file_size} bytes, {content_type}) sent to the UI.",
             }
+        except _NotSendableError as exc:
+            return {"status": "error", "message": str(exc)}
         except PermissionError:
-            return {"status": "error", "message": "Permission denied: %s" % path}
+            return {"status": "error", "message": f"Permission denied: {path}"}
         except OSError as exc:
             logger.exception("Failed to send file %s", path)
-            return {"status": "error", "message": "Failed to read file: %s" % exc}
+            return {"status": "error", "message": f"Failed to read file: {exc}"}

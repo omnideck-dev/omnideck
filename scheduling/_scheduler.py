@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ class ScheduledWork:
     id: str
     target: str
     due_at: datetime
-    dispatch: Callable[[], Awaitable[asyncio.Future | None]]
+    dispatch: Callable[[], Awaitable[asyncio.Future[object] | None]]
 
 
 class WorkSource(Protocol):
@@ -39,7 +39,7 @@ class WorkSource(Protocol):
 class RunningWork:
     source: str
     work: ScheduledWork
-    completion: asyncio.Future
+    completion: asyncio.Future[object]
 
 
 class Scheduler:
@@ -61,7 +61,7 @@ class Scheduler:
         self._tick_lock = asyncio.Lock()
         self._stopping = asyncio.Event()
         self._woken = asyncio.Event()
-        self._loop_task: asyncio.Task | None = None
+        self._loop_task: asyncio.Task[None] | None = None
 
     def register(self, source: WorkSource) -> None:
         if self._loop_task is not None or source.name in self._sources:
@@ -100,15 +100,13 @@ class Scheduler:
                         logger.error("Scheduled work %s failed: %s", key, error)
 
     async def tick(self) -> None:
-        instant = datetime.now(timezone.utc)
+        instant = datetime.now(UTC)
         async with self._tick_lock:
             if self._stopping.is_set():
                 return
             self._prune()
             limits = dict(self._limits)
-            for source in self._sources.values():
-                if not source.enabled:
-                    continue
+            for source in [source for source in self._sources.values() if source.enabled]:
                 try:
                     candidates = sorted(source.pending(instant), key=lambda work: work.due_at)
                 except Exception:
@@ -130,7 +128,7 @@ class Scheduler:
                         self._running[key] = RunningWork(source.name, work, completion)
 
     @staticmethod
-    async def _cancel(tasks: Sequence[asyncio.Future]) -> None:
+    async def _cancel(tasks: Sequence[asyncio.Future[object]]) -> None:
         for task in tasks:
             if not task.done() and (not isinstance(task, asyncio.Task) or not task.cancelling()):
                 task.cancel()

@@ -12,11 +12,9 @@ from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 
-from brokers._common import capture_connection_fields, env_required
-from broker_runtime import PROCESS_UMASK, disable_core_dumps
-from brokers._common import run_integration_broker
+from broker_runtime import PROCESS_UMASK, disable_core_dumps, operation_grants_from_env
+from brokers._common import capture_connection_fields, env_required, run_integration_broker
 from brokers._google_workspace_broker._verbs import VerbDispatcher
-from broker_runtime import operation_grants_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +65,7 @@ def main() -> None:
         asyncio.run(_run())
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # Upstream exceptions can contain tokens or passwords.
         logger.error("broker failed during startup or control handling (%s)", type(exc).__name__)
         sys.exit(1)

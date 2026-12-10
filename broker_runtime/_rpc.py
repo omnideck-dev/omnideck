@@ -128,8 +128,7 @@ async def serve_rpc(
     # EADDRINUSE. The supervisor normally unlinks broker sockets on clean shutdown,
     # but a crash or SIGKILL leaves them behind; unlink defensively so the next
     # run starts cleanly.
-    if path.exists() or path.is_symlink():
-        path.unlink()
+    await asyncio.to_thread(path.unlink, missing_ok=True)
 
     async def _connection_cb(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -141,5 +140,5 @@ async def serve_rpc(
     # process umask (0o077 in our broker processes), which is tighter than
     # we want for sockets. Setting the mode explicitly opens group access so
     # the app server can connect.
-    path.chmod(SOCKET_MODE)
+    await asyncio.to_thread(path.chmod, SOCKET_MODE)
     return server

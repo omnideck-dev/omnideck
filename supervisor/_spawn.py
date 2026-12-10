@@ -9,6 +9,7 @@ auth-fail (``77``) from a generic failure (``1``) and respond accordingly.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -87,7 +88,7 @@ async def spawn_broker(
     ``host_paths`` and injected as the binding's env_var). Awaits ``READY\\n``
     on the subprocess's stdout before returning.
     """
-    sockets_dir.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(sockets_dir.mkdir, parents=True, exist_ok=True)
     socket_path = sockets_dir / f"{connection_id}.sock"
 
     env = {name: os.environ[name] for name in _INHERITED_ENV if name in os.environ}
@@ -127,10 +128,9 @@ async def spawn_broker(
         # Until READY, this function owns the child. Failure or cancellation
         # must reap it because the registry has no handle to clean up yet.
         if proc.returncode is None:
-            try:
+            # The child exited between checking and signalling.
+            with contextlib.suppress(ProcessLookupError):
                 proc.kill()
-            except ProcessLookupError:
-                pass  # The child exited between checking and signalling.
         await proc.wait()
         if isinstance(exc, TimeoutError):
             msg = f"broker did not print READY within {_READY_TIMEOUT_SECONDS}s"

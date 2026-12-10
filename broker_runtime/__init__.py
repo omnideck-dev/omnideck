@@ -10,11 +10,11 @@ from ._session_slot import BrokerSessionSlot
 __all__ = [
     "ATTACHMENT_FILE_MODE",
     "AUTH_FAIL",
-    "BrokerSessionSlot",
-    "CredentialRejected",
     "GENERIC_ERROR",
     "PROCESS_UMASK",
     "SOCKET_MODE",
+    "BrokerSessionSlot",
+    "CredentialRejected",
     "disable_core_dumps",
     "operation_grants_from_env",
     "run_with_control",

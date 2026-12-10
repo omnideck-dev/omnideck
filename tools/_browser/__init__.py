@@ -25,6 +25,6 @@ from browser import BrowserToolError
 from ._tools import BrowserTools
 
 __all__ = [
-    "BrowserTools",
     "BrowserToolError",
+    "BrowserTools",
 ]

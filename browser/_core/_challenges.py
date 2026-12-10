@@ -196,7 +196,7 @@ async def detect_challenge(
     for detect in _DETECTORS:
         try:
             info = await detect(page, response)
-        except Exception:  # noqa: BLE001 - detection is best-effort
+        except Exception:
             logger.debug("challenge detector failed", exc_info=True)
             continue
         if info is not None:

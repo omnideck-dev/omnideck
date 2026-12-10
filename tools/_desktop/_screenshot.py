@@ -1,11 +1,18 @@
 """Screenshot capture from the desktop environment."""
 
+import asyncio
 import logging
 from pathlib import Path
 
 from tools._desktop._exec import DesktopExecError, DesktopShell
 
 logger = logging.getLogger(__name__)
+
+
+def _take_file(path: Path) -> bytes:
+    data = path.read_bytes()
+    path.unlink(missing_ok=True)
+    return data
 
 
 class DesktopScreenshot(DesktopShell):
@@ -23,20 +30,17 @@ class DesktopScreenshot(DesktopShell):
             RuntimeError: If the screenshot capture fails.
         """
         safe_display = self._config.user_display.replace(":", "")
-        screenshot_path = "/tmp/.desktop_screenshot_%s.png" % safe_display
+        screenshot_path = f"/tmp/.desktop_screenshot_{safe_display}.png"
 
         try:
-            await self._run_desktop_cmd("scrot -o -p %s" % screenshot_path)
+            await self._run_desktop_cmd(f"scrot -o -p {screenshot_path}")
         except DesktopExecError as exc:
-            msg = "Screenshot capture failed: %s" % exc
+            msg = f"Screenshot capture failed: {exc}"
             logger.error(msg)
             raise RuntimeError(msg) from exc
 
-        path = Path(screenshot_path)
-        if not path.exists():
-            msg = "Screenshot file not found at %s" % screenshot_path
-            raise RuntimeError(msg)
-
-        data = path.read_bytes()
-        path.unlink(missing_ok=True)
-        return data
+        try:
+            return await asyncio.to_thread(_take_file, Path(screenshot_path))
+        except FileNotFoundError as exc:
+            msg = f"Screenshot file not found at {screenshot_path}"
+            raise RuntimeError(msg) from exc

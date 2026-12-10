@@ -20,7 +20,7 @@ class ContactsClient:
     def __init__(self, creds: Credentials) -> None:
         self._creds = creds
 
-    def _service(self):  # noqa: ANN202
+    def _service(self):
         return build_service("people", "v1", self._creds)
 
     def list_contacts(self, limit: int = 50) -> list[dict[str, Any]]:

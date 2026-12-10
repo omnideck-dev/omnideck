@@ -9,9 +9,11 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from agent_core._hooks import Hook
 from agent_core._agent import Agent
+from agent_core._agent_capabilities import AgentCapabilities
 from agent_core._context import History
+from agent_core._hooks import Hook
+from agent_core._tools import execute_tool_call
 from events import (
     AgentEvent,
     ContentPayload,
@@ -21,9 +23,7 @@ from events import (
     StopRequestedError,
     ToolResultPayload,
 )
-from llm import ChatDelta, ChatResponse, ProviderError, ToolCall, Provider
-from agent_core._agent_capabilities import AgentCapabilities
-from agent_core._tools import execute_tool_call
+from llm import ChatDelta, ChatResponse, Provider, ProviderError, ToolCall
 
 from ._models import ExecutionContext, ExecutionResult, ToolLoopError
 
@@ -209,7 +209,7 @@ async def _run_tool_with_hooks(
                 type="tool_result",
                 tool_call_id=tool_call.id,
                 tool_name=tool_name,
-                content=str(tool_result) if tool_result is not None else "",
+                content=tool_result,
             )
         )
     )
@@ -292,6 +292,7 @@ class _AgentRun:
                 except StopRequestedError:
                     return self._stopped()
                 except Exception as exc:
+                    logger.exception("Unhandled exception in tool loop")
                     return self._failed(exc)
                 if result is not None:
                     return result
@@ -466,7 +467,6 @@ class _AgentRun:
         return ExecutionResult("stopped", self._final_content)
 
     def _failed(self, exc: Exception) -> ExecutionResult:
-        logger.exception("Unhandled exception in tool loop")
         # Keep whatever streamed before the failure — the user
         # already saw it, and the error event follows it.
         self._keep_partial_output()

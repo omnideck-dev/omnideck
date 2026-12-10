@@ -22,7 +22,7 @@ def _log_skill_loaded(skill_name: str, description: str, new_tools: list[str]) -
     body.append(skill_name, style="bright_magenta")
     body.append(f"  ({description})", style="dim")
     if new_tools:
-        body.append(f"\ntools: ", style="bold")
+        body.append("\ntools: ", style="bold")
         body.append(", ".join(new_tools), style="bright_magenta")
     else:
         body.append("\ntools: ", style="bold")
@@ -59,7 +59,7 @@ def _log_skill_error(skill_name: str, error: str) -> None:
     body = Text()
     body.append("skill: ", style="bold")
     body.append(skill_name, style="red")
-    body.append(f"\nerror: ", style="bold")
+    body.append("\nerror: ", style="bold")
     body.append(error, style="red")
 
     _console.print(

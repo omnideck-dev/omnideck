@@ -15,14 +15,13 @@ from typing import Any
 
 from aiohttp import web
 
-from integration_catalog import model_provider_catalog
-from integration_catalog import operation_descriptors
+from integration_catalog import model_provider_catalog, operation_descriptors
 from integrations import SupervisorError
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
-from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
-from server._integrations_http import error_response
 from server._integration_cache import INTEGRATION_CACHE_KEY
+from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integration_selections import SELECTION_MUTATION_LOCK, remove_integration_assignments
+from server._integrations_http import error_response
 from server._stores import PROFILES_KEY, SKILLS_KEY
 
 logger = logging.getLogger(__name__)

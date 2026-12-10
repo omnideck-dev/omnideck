@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import secrets
 import time
@@ -14,7 +15,9 @@ from typing import Any
 
 from playwright.async_api import (
     BrowserContext,
+    Download,
     Page,
+    Request,
     Response,
 )
 from playwright.async_api import Error as PlaywrightError
@@ -99,7 +102,7 @@ class Browser:
             return
         self._download_listener_pages.add(page_id)
 
-        def _on_download(download: Any) -> None:
+        def _on_download(download: Download) -> None:
             task = asyncio.ensure_future(self._handle_download(download))
             self._download_tasks.add(task)
             task.add_done_callback(self._download_tasks.discard)
@@ -128,25 +131,22 @@ class Browser:
         self._tabs_by_page[page] = tab
         self._attach_download_listener(page)
 
-        def _on_close(_p: Any) -> None:
+        def _on_close(_p: Page) -> None:
             self._tabs_by_page.pop(page, None)
             self._tabs_by_id.pop(tab.id, None)
             state.invalidate_document()
 
         page.on("close", _on_close)
 
-    async def _handle_download(self, download: Any) -> None:
+    async def _handle_download(self, download: Download) -> None:
         """Process a Playwright download event and record the result."""
         try:
             path = await download.path()
-            if not path:
-                logger.warning("Download completed but no path available")
-                return
 
             # Playwright saves downloads with opaque UUID filenames.  Rename
             # to the server's suggested name so the agent sees a meaningful
             # filename and MIME-type detection works correctly.
-            suggested: str = getattr(download, "suggested_filename", "")
+            suggested = download.suggested_filename
             if suggested and self._downloads_dir:
                 dest = Path(self._downloads_dir) / suggested
                 if dest.exists():
@@ -154,8 +154,8 @@ class Browser:
                     suggested = f"{stem}_{secrets.token_hex(4)}{suffix}"
                     dest = Path(self._downloads_dir) / suggested
                 try:
-                    Path(path).rename(dest)
-                    path = str(dest)
+                    path.rename(dest)
+                    path = dest
                 except OSError:
                     logger.debug("Could not rename download to %s", suggested)
 
@@ -197,7 +197,7 @@ class Browser:
 
     async def capture_storage_state(self) -> dict[str, Any]:
         """Capture transferable cookies, local storage, and IndexedDB."""
-        return await self._context.storage_state(indexed_db=True)
+        return dict(await self._context.storage_state(indexed_db=True))
 
     async def new_tab(self) -> Tab:
         """Open and return a new stable tab.
@@ -326,10 +326,8 @@ class Browser:
                     raise
                 logger.debug("Navigation aborted (likely download): %s", url)
                 response = None
-                try:
+                with contextlib.suppress(PlaywrightTimeoutError, PlaywrightError):
                     await page.wait_for_event("download", timeout=5_000)
-                except (PlaywrightTimeoutError, PlaywrightError):
-                    pass
             return await self._finalize_action(
                 page,
                 response=response,
@@ -351,7 +349,7 @@ class Browser:
                     page.go_back(wait_until="domcontentloaded"),
                     timeout=10.0,
                 )
-            except (asyncio.TimeoutError, PlaywrightError):
+            except (TimeoutError, PlaywrightError):
                 # SPA may handle back navigation client-side without firing
                 # domcontentloaded. Fall through to document settling/rendering.
                 logger.debug("go_back timed out (SPA likely handled navigation client-side)")
@@ -387,7 +385,7 @@ class Browser:
             try:
                 logger.debug("Closing page %s before shutdown", getattr(page, "url", "<unknown>"))
                 await asyncio.wait_for(page.close(), timeout=self._PAGE_CLOSE_TIMEOUT_S)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("Timed out closing page %s — proceeding", getattr(page, "url", "<unknown>"))
             except PlaywrightError as exc:  # pragma: no cover - defensive
                 logger.debug("Suppressed exception while closing page: %s: %s", type(exc).__name__, exc)
@@ -397,8 +395,8 @@ class Browser:
             logger.debug("Closing Playwright BrowserContext ...")
             await asyncio.wait_for(self._context.close(), timeout=self._CONTEXT_CLOSE_TIMEOUT_S)
             logger.debug("BrowserContext closed")
-        except asyncio.TimeoutError:
-            context_exc = asyncio.TimeoutError("BrowserContext.close() timed out")
+        except TimeoutError:
+            context_exc = TimeoutError("BrowserContext.close() timed out")
             logger.warning(
                 "Timed out closing BrowserContext after %.1fs",
                 self._CONTEXT_CLOSE_TIMEOUT_S,
@@ -514,7 +512,7 @@ class Browser:
         if download_info is None and saw_download_response:
             try:
                 await asyncio.wait_for(self._download_event.wait(), timeout=2.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.debug("Download grace period expired despite attachment header")
             if self._download_tasks:
                 await asyncio.gather(*self._download_tasks, return_exceptions=True)
@@ -666,7 +664,7 @@ class Browser:
 
         nav_started = asyncio.Event()
 
-        def _on_request(req: Any) -> None:
+        def _on_request(req: Request) -> None:
             # A main-frame navigation request means the action started a
             # navigation — even if it dispatched a beat after the action
             # returned (some sites defer navigation in a JS click handler).
@@ -701,15 +699,11 @@ class Browser:
             if not nav_started.is_set():
                 grace_ms = self._config.waits.post_action_nav_grace_ms
                 if grace_ms > 0:
-                    try:
+                    with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(nav_started.wait(), timeout=grace_ms / 1000)
-                    except asyncio.TimeoutError:
-                        pass
             if nav_started.is_set():
-                try:
+                with contextlib.suppress(PlaywrightError):
                     await source_page.wait_for_load_state("domcontentloaded", timeout=10_000)
-                except PlaywrightError:
-                    pass
             navigation_wait_ms = (time.monotonic() - navigation_wait_started) * 1000
 
         source_page.remove_listener("response", _on_response)
@@ -729,13 +723,11 @@ class Browser:
             # same list, so it stays current across the wait below.
             new_page_responses = responses_by_new_page.get(new_page, [])
             if not new_page_responses:
-                try:
+                with contextlib.suppress(PlaywrightTimeoutError, PlaywrightError):
                     await new_page.wait_for_load_state(
                         "domcontentloaded",
                         timeout=10_000,
                     )
-                except (PlaywrightTimeoutError, PlaywrightError):
-                    pass
             # The tab announced what it is — a document response, or a download
             # already under way.  Either way the agent is in it.
             if new_page_responses or self._pending_downloads or self._download_tasks:
@@ -759,10 +751,8 @@ class Browser:
 
         # Clean up response listeners on new pages
         for np, listener in _np_listeners:
-            try:
+            with contextlib.suppress(Exception):
                 np.remove_listener("response", listener)
-            except Exception:  # noqa: BLE001
-                pass
 
         result = await self._finalize_action(
             settled_page,
@@ -777,10 +767,8 @@ class Browser:
         # agent returns to the original page rather than receiving a closed or
         # about:blank download tab in the interaction result.
         if result.download and settled_page is not source_page:
-            try:
+            with contextlib.suppress(Exception):
                 await settled_page.close()
-            except Exception:  # noqa: BLE001
-                pass
             # That tab is gone; the agent is back where it started.
             result.tab = source_tab
 

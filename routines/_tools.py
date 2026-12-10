@@ -71,7 +71,7 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
             depends_on: Keys of tasks this task depends on. Omit to depend on the
                 previous task. Pass [] for no dependencies (parallel execution).
         """
-        if not isinstance(draft, dict) or "tasks" not in draft:
+        if "tasks" not in draft:
             return "Error: invalid draft. Start with begin_routine."
         if not key or not key.strip():
             return "Error: key is required."
@@ -121,8 +121,6 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
         Args:
             draft: The routine draft built with begin_routine and add_task.
         """
-        if not isinstance(draft, dict):
-            return "Error: invalid draft."
         description = draft.get("description", "")
         tasks = draft.get("tasks", [])
         cron = draft.get("cron")
@@ -182,7 +180,7 @@ def make_routine_tools(store: RoutineStore, profiles: ProfileLookup) -> list[Cal
         )
 
         key_to_id: dict[str, str] = {}
-        task_defs: list[dict] = []
+        task_defs: list[dict[str, Any]] = []
         for t in tasks:
             key = str(t["key"]).strip()
             dep_keys = t.get("depends_on") or []

@@ -1,12 +1,14 @@
 """Google-specific request validation; lifecycle belongs to the shared coordinator."""
 
 import json
+from typing import Any
 
 from aiohttp import web
 
+from integrations import GoogleOAuthAdapter, NewConnection, Reconnect
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
-from integrations import GoogleOAuthAdapter, NewConnection, Reconnect
+
 from ._app_keys import GOOGLE_CALLBACK_PATH, SETUP_KEY
 
 _GOOGLE_IDENTITY_SCOPES = frozenset({"openid", "email", "profile"})
@@ -28,7 +30,7 @@ _FIELD_LABEL = {
 }
 
 
-def _require_str(body: dict, key: str) -> str:
+def _require_str(body: dict[str, Any], key: str) -> str:
     value = body.get(key)
     if not isinstance(value, str) or not value.strip():
         label = _FIELD_LABEL.get(key, key.replace("_", " ").capitalize())

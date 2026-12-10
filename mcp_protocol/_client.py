@@ -9,9 +9,15 @@ from typing import Any
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from ._discovery import DiscoveredOperation, MAX_CATALOG_BYTES, MAX_OPERATIONS, is_operation_id, parse_discovered_operations
-from ._network import mcp_tool_session_client
+from ._discovery import (
+    MAX_CATALOG_BYTES,
+    MAX_OPERATIONS,
+    DiscoveredOperation,
+    is_operation_id,
+    parse_discovered_operations,
+)
 from ._errors import MCPFailure, MCPRequestError, mcp_error_boundary, request_failure
+from ._network import mcp_tool_session_client
 
 
 @asynccontextmanager
@@ -30,10 +36,12 @@ async def connect(
         nonlocal runtime_failed
         try:
             with mcp_error_boundary():
-                async with mcp_tool_session_client(token=token, resource_endpoint=endpoint) as http:
-                    async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
-                        ready.set_result(client)
-                        await stop.wait()
+                async with (
+                    mcp_tool_session_client(token=token, resource_endpoint=endpoint) as http,
+                    Client(streamable_http_client(endpoint, http_client=http), cache=None) as client,
+                ):
+                    ready.set_result(client)
+                    await stop.wait()
         except BaseException as exc:
             if not ready.done():
                 ready.set_exception(exc)
@@ -60,7 +68,7 @@ async def connect(
         if ready.cancelled() or not ready.done():
             owner.cancel()
         results = await asyncio.gather(owner, return_exceptions=True)
-        if results and isinstance(results[0], Exception) and not runtime_failed:
+        if isinstance(results[0], Exception) and not runtime_failed:
             raise results[0]
 
 

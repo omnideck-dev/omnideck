@@ -5,7 +5,7 @@ no-op methods for the others. Model phases are async; tool/lifecycle phases are
 synchronous, matching the executor's dispatch contract.
 """
 
-from typing import Any, Protocol, TypeAlias
+from typing import Any, Protocol
 
 from agent_core._context import History
 from llm import ChatResponse
@@ -41,4 +41,4 @@ class TurnEndHook(Protocol):
     def on_turn_end(self, final_content: str | None, agent_name: str) -> None: ...
 
 
-Hook: TypeAlias = TurnStartHook | BeforeModelHook | AfterModelHook | BeforeToolHook | AfterToolHook | TurnEndHook
+type Hook = TurnStartHook | BeforeModelHook | AfterModelHook | BeforeToolHook | AfterToolHook | TurnEndHook

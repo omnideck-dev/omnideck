@@ -7,7 +7,7 @@ import argparse
 import sys
 import types
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union, cast, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -17,7 +17,7 @@ OUTPUT = ROOT / "server/ui/src/features/conversation/events/conversationEvents.g
 ACTIVITY_OUTPUT = ROOT / "server/ui/src/features/app/activityMessages.generated.ts"
 
 
-def _typescript_type(annotation: Any) -> str:
+def _typescript_type(annotation: object) -> str:
     origin = get_origin(annotation)
     args = get_args(annotation)
 
@@ -52,7 +52,6 @@ def _typescript_type(annotation: Any) -> str:
 
 
 def _payload_models() -> list[type[BaseModel]]:
-    import goals
     from events import payload_classes
 
     return list(payload_classes())
@@ -68,7 +67,7 @@ def _activity_models() -> list[type[BaseModel]]:
 def _nested_models(payload_models: list[type[BaseModel]]) -> list[type[BaseModel]]:
     found: dict[str, type[BaseModel]] = {}
 
-    def visit(annotation: Any) -> None:
+    def visit(annotation: object) -> None:
         origin = get_origin(annotation)
         args = get_args(annotation)
         if origin is Annotated:
@@ -79,7 +78,7 @@ def _nested_models(payload_models: list[type[BaseModel]]) -> list[type[BaseModel
                 visit(arg)
             return
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            model = cast(type[BaseModel], annotation)
+            model = annotation
             if model in payload_models or model.__name__ in found:
                 return
             found[model.__name__] = model

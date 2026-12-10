@@ -4,8 +4,8 @@ import hashlib
 import json
 
 from integration_catalog import CatalogEntry
-from supervisor._connection_data import BrokerConnectionData
 from mcp_protocol import DiscoveredOperation
+from supervisor._connection_data import BrokerConnectionData
 
 
 def catalog_digest(operations: tuple[DiscoveredOperation, ...]) -> str:

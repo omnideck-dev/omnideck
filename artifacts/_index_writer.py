@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from events import AgentEvent
+from events import AgentEvent, FileOutputPayload
 
 from ._store import ArtifactStore
 
@@ -26,7 +26,7 @@ class ArtifactsIndexWriter:
     def handle_event(self, event: AgentEvent) -> None:
         """Record file_output events; ignore everything else. Never raises."""
         payload = event.payload
-        if payload.type != "file_output":
+        if not isinstance(payload, FileOutputPayload):
             return
         # Legacy base64-only outputs carry no path — nothing to index or
         # reconcile against disk, so skip them.

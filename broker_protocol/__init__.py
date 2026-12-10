@@ -4,8 +4,8 @@ from ._framing import RpcError, encode_frame, read_frame, write_frame
 from ._operation_errors import UNKNOWN_OUTCOME
 
 __all__ = [
-    "RpcError",
     "UNKNOWN_OUTCOME",
+    "RpcError",
     "encode_frame",
     "read_frame",
     "write_frame",

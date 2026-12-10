@@ -6,8 +6,8 @@ from ._file_ops import list_dir, write_file
 from ._install_packages import install_packages
 from ._patching import apply_text_patch
 from ._read_ops import read_file
-from ._search_ops import grep
 from ._receive_file import receive_attachment
+from ._search_ops import grep
 
 __all__ = [
     "VirtualComputer",

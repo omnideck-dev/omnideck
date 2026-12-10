@@ -5,14 +5,16 @@ import secrets
 
 from aiohttp import web
 
+from integrations import MCP_CALLBACK_PATH, CallbackReply, OAuthCallback, OAuthSetupCoordinator, callback_uri
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_cache import INTEGRATION_CACHE_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY, IntegrationCatalog
 from server._integrations_http import error_response
-from integrations import MCP_CALLBACK_PATH, CallbackReply, OAuthCallback, OAuthSetupCoordinator, callback_uri
+
 from ._app_keys import GOOGLE_CALLBACK_PATH, MCP_REDIRECT_KEY, SETUP_KEY
 from ._google_routes import start as start_google
-from ._mcp_routes import connection_settings, start as start_mcp
+from ._mcp_routes import connection_settings
+from ._mcp_routes import start as start_mcp
 
 
 def callback_response(reply: CallbackReply) -> web.Response:

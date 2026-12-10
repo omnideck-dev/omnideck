@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from tool_schemas import Skill
 from skills import SESSION_GOAL_SKILL_ID
+from tool_schemas import Skill
 
 from ._store import GoalStore
 from ._tools import GoalRevisionTracker, make_goal_tools

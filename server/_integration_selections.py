@@ -35,7 +35,7 @@ def remove_integration_assignments(connection_id: str, profiles: AgentProfileSto
             }))
 
 
-async def save_selection_record(
+async def save_selection_record[Record: (AgentProfile, SkillRecord)](
     request: web.Request, record: Record, save: Callable[[Record], Record],
 ) -> Record:
     """Save a draft without reintroducing connections deleted in another editor.

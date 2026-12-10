@@ -18,8 +18,7 @@ from typing import Any
 
 from playwright.async_api import Error as PlaywrightError
 
-from browser._core import Browser
-from browser._core import BrowserHost
+from browser._core import Browser, BrowserHost
 
 logger = logging.getLogger(__name__)
 

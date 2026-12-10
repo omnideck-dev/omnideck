@@ -7,7 +7,7 @@ import random
 from playwright.async_api import Locator, Page
 
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import sleep_ms, human_timing
+from browser._core._input._shared import human_timing, sleep_ms
 from settings import BrowserHumanConfig
 
 
@@ -51,13 +51,13 @@ async def human_type_text(page: Page, text: str, *, human: BrowserHumanConfig) -
 
 async def human_press_keys(page: Page, keys: list[str]) -> None:
     """Press keys in order, including modifier chords such as Control+Shift+P."""
-    if not isinstance(keys, list) or len(keys) == 0:
+    if not keys:
         raise BrowserToolError("keys must be a non-empty list of key names", tool="press_keys")
     if not hasattr(page, "keyboard") or page.keyboard is None:
         raise BrowserToolError("Provided page has no keyboard available", tool="press_keys")
 
     for key in keys:
-        if not isinstance(key, str) or not key:
+        if not key:
             raise BrowserToolError("Each key must be a non-empty string", tool="press_keys")
         parts = key.split("+")
         modifiers = parts[:-1]

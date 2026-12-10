@@ -38,8 +38,8 @@ def grants_restricted_tool_category(category_ids: Iterable[str]) -> bool:
 
 __all__ = [
     "LEGACY_BROWSER_SKILL_ID",
-    "RESTRICTED_TOOL_CATEGORY_IDS",
     "RESERVED_SKILL_IDS",
+    "RESTRICTED_TOOL_CATEGORY_IDS",
     "SESSION_GOAL_SKILL_ID",
     "grants_restricted_tool_category",
     "is_legacy_tool_category",

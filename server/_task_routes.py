@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
+
 from aiohttp import web
 
-from routines import RoutineService, RoutineStore
-from routines import Run
+from routines import RoutineService, RoutineStore, Run
 from server._scheduling import SCHEDULER_KEY
 from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY
 
@@ -17,13 +18,10 @@ ROUTINE_SERVICE_KEY = web.AppKey("routine_service", RoutineService)
 
 def _profile_names(request: web.Request) -> dict[str, str]:
     """Build a mapping of profile ID → display name."""
-    try:
-        return {p.id: p.name for p in request.app[PROFILES_KEY].list()}
-    except Exception:
-        return {}
+    return {p.id: p.name for p in request.app[PROFILES_KEY].list()}
 
 
-def _enrich_task(task_data: dict, names: dict[str, str]) -> dict:
+def _enrich_task(task_data: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
     """Add agent_profile_name to a serialized task dict."""
     pid = task_data.get("agent_profile")
     if pid:

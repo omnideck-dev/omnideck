@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 def _make_id(conversation_id: str, path: str) -> str:
-    digest = hashlib.sha256(f"{conversation_id}\x00{path}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{conversation_id}\x00{path}".encode()).hexdigest()
     return digest[:16]
 
 

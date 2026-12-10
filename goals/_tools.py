@@ -154,10 +154,10 @@ def make_goal_tools(
             question_ids: Only for wait_for_input. IDs of the open questions that block work.
             outcome: Only for complete. What was achieved and how it was checked.
         """
-        fields: dict[str, object] = {"action": action, "note": note}
-        for name, value in (("at", at), ("question_ids", question_ids), ("outcome", outcome)):
-            if value is not None:
-                fields[name] = value
+        optional = {"at": at, "question_ids": question_ids, "outcome": outcome}
+        fields: dict[str, object] = {
+            "action": action, "note": note, **{name: value for name, value in optional.items() if value is not None},
+        }
         choice = GoalChoice.model_validate(fields)
 
         def body() -> str:

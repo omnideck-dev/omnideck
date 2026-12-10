@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 from pydantic import BaseModel, field_serializer, field_validator
 
@@ -33,7 +33,7 @@ class IntegrationConnectionMeta(BrokeredConnectionMeta):
 
     @field_validator("discovered_operations", mode="before")
     @classmethod
-    def _parse_discovered_operations(cls, value: Any) -> tuple[DiscoveredOperation, ...]:
+    def _parse_discovered_operations(cls, value: object) -> tuple[DiscoveredOperation, ...]:
         if isinstance(value, tuple) and all(isinstance(item, DiscoveredOperation) for item in value):
             value = [item.public_dict() for item in value]
         try:
@@ -47,7 +47,7 @@ class IntegrationConnectionMeta(BrokeredConnectionMeta):
 
     @field_validator("agent_operation_grants", mode="before")
     @classmethod
-    def _parse_operation_grants(cls, value: Any) -> OperationGrants:
+    def _parse_operation_grants(cls, value: object) -> OperationGrants:
         if value is None:
             return frozenset()
         if isinstance(value, (list, set, frozenset, tuple)) and all(
@@ -67,7 +67,7 @@ class ModelProviderConnectionMeta(BrokeredConnectionMeta):
     kind: Literal["model_provider"] = "model_provider"
 
 
-ConnectionMeta: TypeAlias = IntegrationConnectionMeta | ModelProviderConnectionMeta
+type ConnectionMeta = IntegrationConnectionMeta | ModelProviderConnectionMeta
 
 
 def connection_meta_from_dict(raw: dict[str, Any]) -> ConnectionMeta:

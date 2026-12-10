@@ -45,18 +45,18 @@ async def install_packages(
     if manager not in _SUPPORTED_MANAGERS:
         return InstallPackagesResult(
             stdout=None,
-            stderr="Unsupported manager %r. Use one of: %s" % (manager, ", ".join(sorted(_SUPPORTED_MANAGERS))),
+            stderr="Unsupported manager {!r}. Use one of: {}".format(manager, ", ".join(sorted(_SUPPORTED_MANAGERS))),
             exit_code=1,
         )
 
     safe_pkgs = [shlex.quote(p) for p in packages]
 
     if manager == "apt":
-        cmd = "sudo -n apt-get update -qq && sudo -n apt-get install -y %s" % " ".join(safe_pkgs)
+        cmd = "sudo -n apt-get update -qq && sudo -n apt-get install -y {}".format(" ".join(safe_pkgs))
     elif manager == "pip":
-        cmd = "sudo -n pip install %s" % " ".join(safe_pkgs)
+        cmd = "sudo -n pip install {}".format(" ".join(safe_pkgs))
     else:
-        cmd = "sudo -n npm install -g %s" % " ".join(safe_pkgs)
+        cmd = "sudo -n npm install -g {}".format(" ".join(safe_pkgs))
 
     logger.info("Installing packages (%s): %s", manager, packages)
 
@@ -74,12 +74,12 @@ async def install_packages(
         logger.error("Package install timed out after %ss", _INSTALL_TIMEOUT)
         return InstallPackagesResult(
             stdout=None,
-            stderr="Install timed out after %ss" % _INSTALL_TIMEOUT,
+            stderr=f"Install timed out after {_INSTALL_TIMEOUT}s",
             exit_code=1,
         )
     except Exception as exc:
         logger.exception("Package install failed")
-        return InstallPackagesResult(stdout=None, stderr="Install failed: %s" % exc, exit_code=1)
+        return InstallPackagesResult(stdout=None, stderr=f"Install failed: {exc}", exit_code=1)
 
     stdout = (stdout_bytes or b"").decode("utf-8", errors="replace").strip() or None
     stderr = (stderr_bytes or b"").decode("utf-8", errors="replace").strip() or None

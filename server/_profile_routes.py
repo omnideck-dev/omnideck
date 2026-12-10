@@ -4,22 +4,22 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 
 from aiohttp import web
 
 from agents import AgentProfile
-from browser import EMPTY_BROWSER_PROFILE_ID
-from browser import BrowserProfileStore
-from server._browser_runtime import BROWSER_RUNTIME_KEY
+from browser import EMPTY_BROWSER_PROFILE_ID, BrowserProfileStore
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
+from server._browser_runtime import BROWSER_RUNTIME_KEY
 from server._integration_selections import save_selection_record
 from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY
-from skills import strip_reserved_skills, grants_restricted_tool_category
+from skills import grants_restricted_tool_category, strip_reserved_skills
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_browser_settings(body: dict, profiles: BrowserProfileStore) -> None:
+def _normalize_browser_settings(body: dict[str, Any], profiles: BrowserProfileStore) -> None:
     body["skills"] = strip_reserved_skills(body.get("skills", []))
     if grants_restricted_tool_category(body.get("tool_categories", [])):
         raise ValueError("Browser access is configured on the agent")
@@ -60,9 +60,7 @@ async def handle_create_profile(request: web.Request) -> web.Response:
         profile = AgentProfile.model_validate(body)
         saved = await save_selection_record(request, profile, request.app[PROFILES_KEY].save)
         return web.json_response(saved.model_dump(), status=201)
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to create profile: %s", exc)
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -104,9 +102,7 @@ async def handle_update_profile(request: web.Request) -> web.Response:
         profile = AgentProfile.model_validate(body)
         saved = await save_selection_record(request, profile, request.app[PROFILES_KEY].save)
         return web.json_response(saved.model_dump())
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to update profile '%s': %s", profile_id, exc)
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -146,7 +142,7 @@ async def handle_duplicate_profile(request: web.Request) -> web.Response:
     profile_id = request.match_info["id"]
     try:
         body = await request.json()
-    except Exception:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         body = {}
     new_name = body.get("name")
     try:
@@ -165,10 +161,10 @@ async def handle_profile_usage(request: web.Request) -> web.Response:
     return web.json_response({"usage": usage})
 
 
-def _get_profile_usage(request: web.Request, profile_id: str) -> list[dict]:
+def _get_profile_usage(request: web.Request, profile_id: str) -> list[dict[str, Any]]:
     """Find routines/tasks referencing a profile."""
     store = request.app[ROUTINE_STORE_KEY]
-    usage: list[dict] = []
+    usage: list[dict[str, Any]] = []
     for routine in store.list_routines():
         tasks = store.list_tasks(routine.id)
         for task in tasks:

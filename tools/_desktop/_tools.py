@@ -14,14 +14,14 @@ import base64
 import json
 import logging
 import shlex
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from rich.console import Console
 
+from providers import VisionModel
 from tools._desktop._lifecycle import DesktopLifecycle
 from tools._desktop._screenshot import DesktopScreenshot
-from providers import VisionModel
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def _get_console() -> Console:
 def _log_desktop_panel(
     tool_name: str,
     *,
-    elements: list[dict],
+    elements: list[dict[str, Any]],
     args: str = "",
     elapsed_ms: float = 0,
 ) -> None:
@@ -60,35 +60,35 @@ def _log_desktop_panel(
         body.append("(no interactive elements found)", style="dim italic")
     else:
         # Group elements by window, matching _format_a11y_tree layout.
-        groups: dict[str, list[tuple[int, dict]]] = {}
+        groups: dict[str, list[tuple[int, dict[str, Any]]]] = {}
         for i, el in enumerate(elements, 1):
             window = el.get("window") or "(desktop)"
             groups.setdefault(window, []).append((i, el))
 
         for window, items in groups.items():
-            body.append("[%s]\n" % window, style="bold")
+            body.append(f"[{window}]\n", style="bold")
             for i, el in items:
                 cx = el["x"] + el["w"] // 2
                 cy = el["y"] + el["h"] // 2
                 role = el.get("role") or "unknown"
                 label = el.get("label") or ""
                 states = el.get("states")
-                state_str = " (%s)" % ", ".join(states) if states else ""
+                state_str = " ({})".format(", ".join(states)) if states else ""
 
-                body.append("  [%d] " % i, style="bold cyan")
-                body.append("[%s] " % role, style="dim")
+                body.append(f"  [{i}] ", style="bold cyan")
+                body.append(f"[{role}] ", style="dim")
                 body.append(label + state_str)
-                body.append(" @ (%d, %d)\n" % (cx, cy), style="dim")
+                body.append(f" @ ({cx}, {cy})\n", style="dim")
 
-    title_parts = ["[bold cyan]%s[/bold cyan]" % tool_name]
+    title_parts = [f"[bold cyan]{tool_name}[/bold cyan]"]
     if args:
-        title_parts.append("[dim]%s[/dim]" % args)
+        title_parts.append(f"[dim]{args}[/dim]")
     title = "  ".join(title_parts)
 
     subtitle_parts = []
     if elapsed_ms > 0:
-        subtitle_parts.append("[bold]%.0fms[/bold]" % elapsed_ms)
-    subtitle_parts.append("%d elements" % len(elements))
+        subtitle_parts.append(f"[bold]{elapsed_ms:.0f}ms[/bold]")
+    subtitle_parts.append(f"{len(elements)} elements")
     subtitle = "  ".join(subtitle_parts)
 
     _get_console().print(Panel(
@@ -100,30 +100,27 @@ def _log_desktop_panel(
     ))
 
 
-def _format_a11y_tree(elements: list[dict]) -> str:
+def _format_a11y_tree(elements: list[dict[str, Any]]) -> str:
     """Format a11y elements grouped by window for the agent."""
     if not elements:
         return ""
 
     # Group elements by window
-    groups: dict[str, list[tuple[int, dict]]] = {}
+    groups: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     for i, el in enumerate(elements, 1):
         window = el.get("window") or "(desktop)"
         groups.setdefault(window, []).append((i, el))
 
     lines = ["INTERACTIVE ELEMENTS:"]
     for window, items in groups.items():
-        lines.append("  [%s]" % window)
+        lines.append(f"  [{window}]")
         for i, el in items:
             cx = el["x"] + el["w"] // 2
             cy = el["y"] + el["h"] // 2
             role = el.get("role") or "unknown"
             states = el.get("states")
-            state_str = " (%s)" % ", ".join(states) if states else ""
-            lines.append(
-                "    [%d] [%s] %s%s — click at (%d, %d)"
-                % (i, role, el["label"], state_str, cx, cy),
-            )
+            state_str = " ({})".format(", ".join(states)) if states else ""
+            lines.append(f"    [{i}] [{role}] {el['label']}{state_str} — click at ({cx}, {cy})")
     return "\n".join(lines)
 
 
@@ -141,7 +138,7 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
 
     _vision: VisionModel
 
-    async def _get_a11y_tree(self) -> list[dict]:
+    async def _get_a11y_tree(self) -> list[dict[str, Any]]:
         """Get the accessibility tree from the container."""
         try:
             raw = await self._run_desktop_cmd(
@@ -150,7 +147,10 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
             start = raw.find("[")
             if start == -1:
                 return []
-            return json.loads(raw[start:])
+            tree = json.loads(raw[start:])
+            if not isinstance(tree, list):
+                raise ValueError("accessibility tree must be a JSON list")
+            return tree
         except Exception:
             logger.debug("a11y tree unavailable", exc_info=True)
             return []
@@ -167,14 +167,12 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
             for i in range(0, len(text), 50):
                 chunk = text[i : i + 50]
                 await self._run_desktop_cmd(
-                    "xdotool type --clearmodifiers --delay 8 -- %s"
-                    % shlex.quote(chunk),
+                    f"xdotool type --clearmodifiers --delay 8 -- {shlex.quote(chunk)}",
                 )
         else:
             # Pipe through xclip then paste — handles any Unicode.
             await self._run_desktop_cmd(
-                "printf %%s %s | xclip -selection clipboard"
-                % shlex.quote(text),
+                f"printf %s {shlex.quote(text)} | xclip -selection clipboard",
             )
             await self._run_desktop_cmd("xdotool key --clearmodifiers ctrl+v")
 
@@ -217,10 +215,10 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
         button_map = {"left": "1", "middle": "2", "right": "3"}
         btn = button_map.get(button, "1")
         await self._run_desktop_cmd(
-            "xdotool mousemove --sync %d %d click %s" % (x, y, btn),
+            f"xdotool mousemove --sync {x} {y} click {btn}",
         )
         await asyncio.sleep(_SETTLE_DELAY_S)
-        return await self._observe("mouse_click", args="x=%d, y=%d, button=%s" % (x, y, button))
+        return await self._observe("mouse_click", args=f"x={x}, y={y}, button={button}")
 
     async def mouse_double_click(self, x: int, y: int) -> str:
         """Double-click at the specified coordinates on the desktop.
@@ -234,11 +232,10 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
         """
         await self.ensure_desktop_running()
         await self._run_desktop_cmd(
-            "xdotool mousemove --sync %d %d click --repeat 2 --delay 100 1"
-            % (x, y),
+            f"xdotool mousemove --sync {x} {y} click --repeat 2 --delay 100 1",
         )
         await asyncio.sleep(_SETTLE_DELAY_S)
-        return await self._observe("mouse_double_click", args="x=%d, y=%d" % (x, y))
+        return await self._observe("mouse_double_click", args=f"x={x}, y={y}")
 
     async def mouse_drag(self, x1: int, y1: int, x2: int, y2: int) -> str:
         """Drag from one point to another on the desktop.
@@ -254,13 +251,11 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
         """
         await self.ensure_desktop_running()
         await self._run_desktop_cmd(
-            "xdotool mousemove --sync %d %d mousedown 1 "
-            "mousemove --sync %d %d mouseup 1"
-            % (x1, y1, x2, y2),
+            f"xdotool mousemove --sync {x1} {y1} mousedown 1 mousemove --sync {x2} {y2} mouseup 1",
         )
         await asyncio.sleep(_SETTLE_DELAY_S)
         return await self._observe(
-            "mouse_drag", args="(%d,%d) -> (%d,%d)" % (x1, y1, x2, y2),
+            "mouse_drag", args=f"({x1},{y1}) -> ({x2},{y2})",
         )
 
     async def keyboard_type(self, text: str) -> str:
@@ -292,7 +287,7 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
             Observation of the desktop after pressing the key.
         """
         await self.ensure_desktop_running()
-        await self._run_desktop_cmd("xdotool key -- %s" % key)
+        await self._run_desktop_cmd(f"xdotool key -- {key}")
         await asyncio.sleep(_SETTLE_DELAY_S)
         return await self._observe("keyboard_press", args=key)
 
@@ -311,12 +306,11 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
         await self.ensure_desktop_running()
         btn = "4" if direction == "up" else "5"
         await self._run_desktop_cmd(
-            "xdotool mousemove --sync %d %d click --repeat %d %s"
-            % (x, y, clicks, btn),
+            f"xdotool mousemove --sync {x} {y} click --repeat {clicks} {btn}",
         )
         await asyncio.sleep(_SETTLE_DELAY_S)
         return await self._observe(
-            "scroll", args="x=%d, y=%d, %s, clicks=%d" % (x, y, direction, clicks),
+            "scroll", args=f"x={x}, y={y}, {direction}, clicks={clicks}",
         )
 
     async def desktop_shell(self, cmd: str) -> str:
@@ -354,17 +348,17 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
             screenshot_bytes = await self.capture_screenshot()
         except RuntimeError as exc:
             logger.exception("Failed to capture screenshot for describe_screen")
-            return "Error: Failed to capture screenshot: %s" % exc
+            return f"Error: Failed to capture screenshot: {exc}"
 
         encoded = base64.b64encode(screenshot_bytes).decode("ascii")
 
         try:
             vision = await self._vision.generate(_DESCRIBE_PROMPT, encoded)
         except ValueError as exc:
-            return "Error: %s" % exc
+            return f"Error: {exc}"
         except ProviderError as exc:
             logger.exception("Vision model failed for describe_screen")
-            return "Error: Vision model failed: %s" % exc
+            return f"Error: Vision model failed: {exc}"
 
         answer = vision.text
         if not answer:

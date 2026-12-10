@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import logging
 
-from browser import ActionResult
-from browser import ResolvedElement
-from ._formatting import format_download_message, format_rendered_document
-from browser import RenderedDocument
+from browser import ActionResult, RenderedDocument, ResolvedElement
 from tools._browser._events import set_result_tab
+
+from ._formatting import format_download_message, format_rendered_document
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +109,6 @@ async def format_action_result(
 
 
 __all__ = [
-    "log_browser_panel",
     "format_action_result",
+    "log_browser_panel",
 ]

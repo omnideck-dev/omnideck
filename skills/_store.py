@@ -53,7 +53,7 @@ class SkillStore:
             try:
                 record = SkillRecord.model_validate(json.loads(f.read_text()))
                 records[record.id] = record
-            except Exception:
+            except (OSError, ValueError):
                 logger.warning("Failed to load skill record %s", f.name)
         return records
 

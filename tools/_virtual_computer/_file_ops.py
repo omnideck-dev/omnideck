@@ -27,7 +27,7 @@ def write_file(path: str, content: str) -> WriteFileResult:
     """
     try:
         file_path = Path(path)
-        if file_path.parent and not file_path.parent.exists():
+        if not file_path.parent.exists():
             file_path.parent.mkdir(parents=True, exist_ok=True)
         with file_path.open("w", encoding="utf-8") as f:
             f.write(content)
@@ -43,11 +43,11 @@ def _read_directory(path: str) -> DirectoryReadResult:
     try:
         target_path = Path(path)
         if not target_path.exists():
-            msg = "Path does not exist: %s" % path
+            msg = f"Path does not exist: {path}"
             logger.error(msg)
             raise ReadFileError(msg)
         if not target_path.is_dir():
-            msg = "Path is not a directory: %s" % path
+            msg = f"Path is not a directory: {path}"
             logger.error(msg)
             raise ReadFileError(msg)
         entries: list[DirEntry] = [

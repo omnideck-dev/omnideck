@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, TypedDict
 from uuid import uuid4
 
@@ -16,7 +16,7 @@ NOTE_MAX_LENGTH = 500
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def utc_timestamp(value: str | datetime) -> str:
@@ -24,7 +24,7 @@ def utc_timestamp(value: str | datetime) -> str:
     parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("Timestamp must include a timezone offset")
-    return parsed.astimezone(timezone.utc).isoformat()
+    return parsed.astimezone(UTC).isoformat()
 
 
 def local_time(value: str | datetime) -> str:

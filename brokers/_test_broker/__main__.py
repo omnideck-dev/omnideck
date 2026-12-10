@@ -10,12 +10,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from broker_runtime import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
-from brokers._common import capture_connection_fields, env_required
-from broker_runtime import PROCESS_UMASK, disable_core_dumps
-from brokers._common import run_integration_broker
+from broker_runtime import (
+    AUTH_FAIL,
+    GENERIC_ERROR,
+    PROCESS_UMASK,
+    CredentialRejected,
+    disable_core_dumps,
+    operation_grants_from_env,
+)
+from brokers._common import capture_connection_fields, env_required, run_integration_broker
 from brokers._test_broker._verbs import VerbDispatcher
-from broker_runtime import operation_grants_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +55,7 @@ def main() -> None:
         pass
     except CredentialRejected as exc:
         sys.exit(AUTH_FAIL if exc.code == "AUTH" else GENERIC_ERROR)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # Upstream exceptions can contain tokens or passwords.
         logger.error("broker failed during startup or control handling (%s)", type(exc).__name__)
         sys.exit(1)

@@ -34,27 +34,28 @@ from collections.abc import Awaitable, Callable, Iterable
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Concatenate, Literal
 from uuid import uuid4
 
-from broker_runtime import AUTH_FAIL
 from broker_protocol import RpcError
-from broker_runtime import CredentialRejected
+from broker_runtime import AUTH_FAIL, CredentialRejected
+from integration_catalog import CatalogEntry, IntegrationCatalogEntry, ModelProviderCatalogEntry, OperationGrants
+from mcp_protocol import DiscoveredOperation
 from supervisor._broker_control import credential_command, update_broker_grants
 from supervisor._connection_data import BrokerConnectionData
-from integration_catalog import CatalogEntry
-from integration_catalog import IntegrationCatalogEntry
-from integration_catalog import ModelProviderCatalogEntry
-from integration_catalog import OperationGrants
 from supervisor._crypto import DecryptError
-from supervisor._registry import BrokeredConnectionRecord, Registry
-from supervisor._operation_metadata import bind_mcp_catalog, connection_operations
-from mcp_protocol import DiscoveredOperation
-from supervisor._mcp_refresh import refresh_mcp_authorization
 from supervisor._google_refresh import refresh_google_authorization
+from supervisor._mcp_refresh import refresh_mcp_authorization
+from supervisor._operation_metadata import bind_mcp_catalog, connection_operations
+from supervisor._registry import BrokeredConnectionRecord, Registry
 from supervisor._spawn import BrokerHandle, BrokerSpawnError, connection_fields, spawn_broker
 from supervisor._store import delete_connection, read_raw_meta, read_secrets, write_meta, write_secrets
-from supervisor._types import ConnectionMeta, IntegrationConnectionMeta, ModelProviderConnectionMeta, connection_meta_from_dict
+from supervisor._types import (
+    ConnectionMeta,
+    IntegrationConnectionMeta,
+    ModelProviderConnectionMeta,
+    connection_meta_from_dict,
+)
 
 ConnectionKind = Literal["integration", "model_provider"]
 
@@ -72,10 +73,12 @@ _BACKOFF_CAP_SECONDS = 30.0
 # How many consecutive failed respawns before giving up and marking "broken".
 _MAX_CONSECUTIVE_FAILURES = 3
 
-def _serialize_connection_mutation(method: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
+def _serialize_connection_mutation[**P, R](
+    method: Callable[Concatenate[BrokerManager, str, P], Awaitable[R]],
+) -> Callable[Concatenate[BrokerManager, str, P], Awaitable[R]]:
     """Keep one connection's control replies and lifecycle changes ordered."""
     @wraps(method)
-    async def wrapped(self: BrokerManager, connection_id: str, *args: Any, **kwargs: Any) -> Any:
+    async def wrapped(self: BrokerManager, connection_id: str, /, *args: P.args, **kwargs: P.kwargs) -> R:
         record = self._registry.get(connection_id)
         if record is None:
             raise RpcError("NOT_FOUND", f"unknown integration: {connection_id}")
@@ -152,20 +155,16 @@ class BrokerManager:
         )
 
         now = datetime.now(UTC)
-        common = {
-            "id": connection_id,
-            "slug": slug,
-            "label": label,
-            "added_at": now,
-            "updated_at": now,
-        }
         meta: ConnectionMeta
         if isinstance(entry, IntegrationCatalogEntry):
             meta = IntegrationConnectionMeta(
-                **common, agent_operation_grants=grants, discovered_operations=discovered_operations,
+                id=connection_id, slug=slug, label=label, added_at=now, updated_at=now,
+                agent_operation_grants=grants, discovered_operations=discovered_operations,
             )
         else:
-            meta = ModelProviderConnectionMeta(**common)
+            meta = ModelProviderConnectionMeta(
+                id=connection_id, slug=slug, label=label, added_at=now, updated_at=now,
+            )
 
         # Write vault first. A crash between here and the spawn leaves orphaned
         # files on disk; ``reconcile_existing`` picks them up on the next boot.
@@ -861,7 +860,7 @@ def _normalize_operation_grants(
     """Return only valid, currently available canonical operation IDs."""
     available = frozenset(available_operations)
     return frozenset(
-        operation_id for operation_id in requested if isinstance(operation_id, str) and operation_id in available
+        operation_id for operation_id in requested if operation_id in available
     )
 
 

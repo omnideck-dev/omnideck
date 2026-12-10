@@ -21,10 +21,10 @@ from __future__ import annotations
 import base64
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from functools import wraps
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Concatenate
 
 if TYPE_CHECKING:
     from browser import Tab
@@ -121,7 +121,7 @@ class BrowserEvents(BrowserToolContext):
         """
         try:
             await self._emit_screenshot(tab)
-        except Exception:  # noqa: BLE001
+        except Exception:
             url = tab.url
             closed = tab.is_closed()
             logger.warning(
@@ -154,7 +154,7 @@ class BrowserEvents(BrowserToolContext):
                     )
                 )
             )
-        except Exception:  # noqa: BLE001 - best-effort reconcile, never fail the tool
+        except Exception:
             logger.warning("Failed to emit tab-state reconcile", exc_info=True)
 
 
@@ -176,7 +176,9 @@ def set_result_tab(tab: Tab | None) -> None:
     _result_tab.set(tab)
 
 
-def emit_screenshot_after[F: Callable[..., Any]](func: F) -> F:
+def emit_screenshot_after[S: BrowserEvents, **P, R](
+    func: Callable[Concatenate[S, P], Awaitable[R]],
+) -> Callable[Concatenate[S, P], Awaitable[R]]:
     """Decorator that emits a browser screenshot after the wrapped tool runs.
 
     Wraps browser tool functions that return a rendered-document string.
@@ -190,7 +192,7 @@ def emit_screenshot_after[F: Callable[..., Any]](func: F) -> F:
     """
 
     @wraps(func)
-    async def wrapper(self: BrowserEvents, *args: Any, **kwargs: Any) -> Any:
+    async def wrapper(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
         # Start clean so this call can only ever read a tab its own interaction
         # settled on, never one left behind by an earlier call in this task.
         token = _result_tab.set(None)
@@ -223,7 +225,7 @@ def emit_screenshot_after[F: Callable[..., Any]](func: F) -> F:
                     resolved_tab.url,
                 )
                 await self._emit_screenshot(resolved_tab)
-        except Exception:  # noqa: BLE001 - never fail the tool call
+        except Exception:
             page_url = resolved_tab.url if resolved_tab else "no page"
             closed = resolved_tab.is_closed() if resolved_tab else "?"
             logger.warning(
@@ -236,7 +238,7 @@ def emit_screenshot_after[F: Callable[..., Any]](func: F) -> F:
 
         return result
 
-    return wrapper  # type: ignore
+    return wrapper
 
 
 __all__ = [

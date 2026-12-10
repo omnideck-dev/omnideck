@@ -1,15 +1,16 @@
 """MCP setup routes; provider tokens never cross the browser boundary."""
 
 import json
-import secrets
 import re
+import secrets
 
 from aiohttp import web
 
+from integrations import MCPOAuthAdapter, NewConnection, Reconnect, SupervisorError
 from server._brokering import SUPERVISOR_CALL_KEY
 from server._integration_catalog import INTEGRATION_CATALOG_KEY
 from server._integrations_http import error_response
-from integrations import MCPOAuthAdapter, NewConnection, Reconnect
+
 from ._app_keys import MCP_REDIRECT_KEY, SETUP_KEY
 
 
@@ -22,7 +23,7 @@ async def connection_settings(request: web.Request) -> web.Response:
     if connection_id := request.query.get("connection_id"):
         try:
             settings["connection"] = await request.app[SUPERVISOR_CALL_KEY]("mcp_setup_settings", {"id": connection_id})
-        except Exception:
+        except (SupervisorError, OSError):
             return error_response("UPSTREAM", "Could not load the saved sign-in settings. Close setup and try again.")
     return web.json_response(settings, headers={"Cache-Control": "no-store"})
 
@@ -63,6 +64,6 @@ async def start(request: web.Request) -> web.Response:
         )
     except (ValueError, json.JSONDecodeError):
         return error_response("BAD_REQUEST", "Check the connection settings and try again.")
-    except Exception:
+    except (SupervisorError, OSError):
         return error_response("UPSTREAM", "Could not start sign-in. Check the server and retry.")
     return web.json_response({**pending.public_status(), "authorize_url": pending.browser.authorize_url}, headers={"Cache-Control": "no-store"})

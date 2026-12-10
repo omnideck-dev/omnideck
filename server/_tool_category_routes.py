@@ -13,9 +13,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from aiohttp import web
 
 from integrations import ConnectionSnapshot
-from tool_catalog import ToolCategory
-from skills import is_restricted_tool_category
 from server._integration_cache import INTEGRATION_CACHE_KEY
+from skills import is_restricted_tool_category
+from tool_catalog import ToolCategory
 
 logger = logging.getLogger(__name__)
 

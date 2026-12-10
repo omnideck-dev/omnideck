@@ -96,7 +96,7 @@ class GoalFiles:
         return self.base / conversation_id / 'goals' / goal_id
 
     @staticmethod
-    def _write_json(path: Path, data: dict) -> None:
+    def _write_json(path: Path, data: dict[str, Any]) -> None:
         temporary = path.with_suffix('.tmp')
         try:
             with temporary.open('w', encoding='utf-8') as stream:
@@ -219,7 +219,7 @@ class GoalFiles:
         """One active chat's goals, newest first, reading only that chat's folder."""
         return self._read((self.base / conversation_id / 'goals').glob('*/goal.json'))
 
-    def _batches(self, goal: Goal) -> Iterator[dict]:
+    def _batches(self, goal: Goal) -> Iterator[dict[str, Any]]:
         directory = self.goal_dir(goal.conversation_id, goal.id) / 'history'
         for path in sorted(directory.glob('*.json'), reverse=True):
             if int(path.stem) <= goal.revision:
@@ -233,7 +233,7 @@ class GoalFiles:
                     return
                 yield entry
 
-    def read_history(self, goal: Goal, query: str, before: int | None) -> dict:
+    def read_history(self, goal: Goal, query: str, before: int | None) -> dict[str, Any]:
         if before is not None and before < 1:
             raise ValueError('History cursor must be positive')
         if len(query) > 1000:

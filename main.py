@@ -10,9 +10,9 @@ from pathlib import Path
 import aiohttp.web
 from dotenv import load_dotenv
 
-from logging_config import setup_logging
 from integration_catalog import enabled_integrations
 from integrations import IntegrationService
+from logging_config import setup_logging
 from providers import ProviderRegistry
 from routines import TelegramNotifier
 from server import build_app, supervisor_call
@@ -73,7 +73,7 @@ def main() -> None:
         loop = asyncio.get_running_loop()
         try:
             await asyncio.wait_for(loop.shutdown_default_executor(), timeout=5.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # Some thread (e.g. a Docker exec stream) is stuck on blocking I/O.
             # Python's _python_exit atexit handler would join it indefinitely, so
             # force-quit now to avoid requiring multiple Ctrl+C presses.

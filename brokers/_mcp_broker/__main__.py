@@ -5,11 +5,16 @@ import os
 import sys
 from pathlib import Path
 
-from broker_runtime import AUTH_FAIL, GENERIC_ERROR, CredentialRejected
-from brokers._common import capture_connection_fields, env_required
-from broker_runtime import PROCESS_UMASK, disable_core_dumps
-from brokers._common import run_integration_broker
-from broker_runtime import operation_grants_from_env
+from broker_runtime import (
+    AUTH_FAIL,
+    GENERIC_ERROR,
+    PROCESS_UMASK,
+    CredentialRejected,
+    disable_core_dumps,
+    operation_grants_from_env,
+)
+from brokers._common import capture_connection_fields, env_required, run_integration_broker
+
 from ._session import create_session
 
 
@@ -30,5 +35,5 @@ if __name__ == "__main__":
         pass
     except CredentialRejected as exc:
         sys.exit(AUTH_FAIL if exc.code == "AUTH" else GENERIC_ERROR)
-    except Exception:
+    except Exception:  # noqa: BLE001
         sys.exit(1)

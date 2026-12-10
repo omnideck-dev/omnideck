@@ -60,8 +60,8 @@ def log_vision_panel(
     body.append("\n\nRESPONSE:\n", style="bold green")
     body.append(response)
 
-    title = "[bold cyan]%s[/bold cyan]  [dim]%s[/dim]" % (tool_name, model)
-    subtitle = "[bold]%.0fms[/bold]  %d chars" % (elapsed_ms, len(response))
+    title = f"[bold cyan]{tool_name}[/bold cyan]  [dim]{model}[/dim]"
+    subtitle = f"[bold]{elapsed_ms:.0f}ms[/bold]  {len(response)} chars"
 
     _get_console().print(Panel(
         body,

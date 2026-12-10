@@ -6,7 +6,6 @@ import asyncio
 import logging
 import re
 import time
-from typing import Any
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
@@ -14,8 +13,9 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from ._formatting import format_javascript_result
 from tools._browser._events import BrowserEvents
+
+from ._formatting import format_javascript_result
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -50,7 +50,7 @@ def _print_js_panel(
     code_preview: str,
     url: str,
     elapsed_ms: float,
-    result: Any = None,
+    result: object = None,
     error: str | None = None,
     console_lines: list[str] | None = None,
 ) -> None:

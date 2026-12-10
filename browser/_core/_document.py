@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Frame as PlaywrightFrame
@@ -61,14 +61,17 @@ class Document:
     async def evaluate(
         self,
         expression: str,
-        arg: Any = NO_ARGUMENT,
-    ) -> Any:
+        arg: object = NO_ARGUMENT,
+    ) -> object:
         """Evaluate JavaScript in this document's DOM context."""
         return await evaluate_frame(self._frame, expression, arg)
 
     async def content(self) -> str:
         """Return this document's HTML, including shadow content and assigned slots."""
-        return await self.evaluate(CONTENT_HTML_JS)
+        html = await self.evaluate(CONTENT_HTML_JS)
+        if not isinstance(html, str):
+            raise BrowserToolError("the page returned no HTML")
+        return html
 
     async def resolve_ref(self, ref: str, *, tool_name: str) -> ResolvedElement:
         """Resolve one agent-visible numeric ref inside this document.
@@ -205,7 +208,7 @@ class Document:
             }""",
                 element.ref,
             )
-            if metadata:
+            if isinstance(metadata, dict):
                 tag_name = metadata["tag"]
                 input_type = metadata["type"]
                 is_contenteditable = metadata["editable"]
