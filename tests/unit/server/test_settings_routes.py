@@ -8,7 +8,7 @@ from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
 
-_OUTPUT_CAPS = {"vision": 512, "compaction": 8192, "title": 50}
+_OUTPUT_CAPS = {"vision": 2048, "compaction": 8192, "title": 50}
 
 
 async def test_settings_include_the_output_limit_each_helper_role_uses(start_server, settings) -> None:

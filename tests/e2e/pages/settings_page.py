@@ -87,6 +87,14 @@ class SystemTab:
     def vision_option(self, key: str) -> Locator:
         return self.page.get_by_test_id(f"vision-option-{key}")
 
+    def open_title_advanced(self) -> "SystemTab":
+        self.page.get_by_test_id("title-advanced-toggle").click()
+        self.page.get_by_test_id("title-advanced-panel").wait_for(state="visible")
+        return self
+
+    def title_option(self, key: str) -> Locator:
+        return self.page.get_by_test_id(f"title-option-{key}")
+
     def open_compaction_advanced(self) -> "SystemTab":
         self.page.get_by_test_id("compaction-advanced-toggle").click()
         self.page.get_by_test_id("compaction-advanced-panel").wait_for(state="visible")

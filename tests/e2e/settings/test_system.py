@@ -82,6 +82,39 @@ def test_change_title_model(page: Page):
         page.wait_for_timeout(500)
 
 
+def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: Page):
+    original = page.request.get("/api/settings").json()
+    page.request.put("/api/settings", data={"title_model": "kimi-k2.5:cloud", "title_think": False, "title_options": {}})
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_title_advanced()
+
+        page.get_by_role("combobox", name="Title thinking level").click()
+        page.locator('[role="option"][data-value="on"]').click()
+        field = settings.system.title_option("num_predict")
+        field.fill("400")
+        field.blur()
+        page.wait_for_timeout(300)
+
+        saved = page.request.get("/api/settings").json()
+        assert saved["title_think"] is True
+        assert saved["title_options"] == {"num_predict": 400}
+
+        settings.system.title_model_picker.select_different("kimi-k2.5:cloud")
+        page.wait_for_timeout(500)
+
+        switched = page.request.get("/api/settings").json()
+        assert switched["title_model"] != "kimi-k2.5:cloud"
+        assert switched["title_think"] is False
+        assert switched["title_options"] == {}
+    finally:
+        page.request.put("/api/settings", data={
+            "title_model": original["title_model"],
+            "title_think": original.get("title_think", False),
+            "title_options": original.get("title_options", {}),
+        })
+
+
 def test_model_pickers_stay_inside_grouped_rows_at_zoom(page: Page):
     """Zoom must scroll the settings page instead of compressing model rows."""
     settings = SettingsPage(page).goto_system()

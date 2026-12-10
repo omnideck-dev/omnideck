@@ -12,7 +12,7 @@ import SparkleIcon from './icons/SparkleIcon';
 import SoftwareUpdateStatus from './SoftwareUpdateStatus.jsx';
 import Select from './primitives/Select.jsx';
 import { useIsHosted } from '../features/app/OmnideckHost.jsx';
-import SpecializedModelOptions, { ModelDefaultsSummary } from './SpecializedModelOptions.jsx';
+import SpecializedModelOptions from './SpecializedModelOptions.jsx';
 import { resolveInferenceCapabilities } from './inference';
 
 const EARLY_ACCESS_STORAGE_KEY = 'omnideck_early_access';
@@ -56,6 +56,7 @@ export default function SystemSettings() {
     const [loading, setLoading] = useState(true);
     const [visionAdvancedOpen, setVisionAdvancedOpen] = useState(false);
     const [compactionAdvancedOpen, setCompactionAdvancedOpen] = useState(false);
+    const [titleAdvancedOpen, setTitleAdvancedOpen] = useState(false);
     const [resolvedModels, setResolvedModels] = useState({});
     // Omnideck run from the command line, or opened in a plain browser, has no
     // installer behind it: there is nothing for these settings to act on, and
@@ -118,15 +119,12 @@ export default function SystemSettings() {
     const updateProviderModel = useCallback((role, provider, model, info) => {
         setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));
         if (settings[`${role}_provider`] === provider && settings[`${role}_model`] === model) return;
-        const patch = {
+        updateSettings({
             [`${role}_provider`]: provider || '',
             [`${role}_model`]: model || '',
-        };
-        if (role === 'vision' || role === 'compaction') {
-            patch[`${role}_think`] = false;
-            patch[`${role}_options`] = {};
-        }
-        updateSettings(patch);
+            [`${role}_think`]: false,
+            [`${role}_options`]: {},
+        });
     }, [settings, updateSettings]);
 
     const handleModelResolved = useCallback((role, provider, model, info) => {
@@ -393,10 +391,16 @@ export default function SystemSettings() {
                                 inline
                             />
                         </div>
-                        <ModelDefaultsSummary
-                            capabilities={roleCapabilities.title}
+                        <SpecializedModelOptions
                             role="title"
+                            capabilities={roleCapabilities.title}
                             outputCap={settings.utility_output_caps?.title}
+                            options={settings.title_options}
+                            think={!!settings.title_think}
+                            lowestThinkingWhenUnset
+                            open={titleAdvancedOpen}
+                            onToggle={() => setTitleAdvancedOpen((value) => !value)}
+                            onPatch={updateSettings}
                         />
                     </div>
                 </section>

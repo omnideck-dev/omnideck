@@ -36,7 +36,7 @@ async def test_vision_asks_the_configured_provider_and_model(tmp_path):
     assert asked == ["ollama"]
     (call,) = provider.calls
     assert call["model"] == "llava"
-    assert call["options"] == {"temperature": 0, "num_predict": 512}
+    assert call["options"] == {"temperature": 0, "num_predict": 2048}
     assert call["think"] is True
     assert call["messages"] == [{
         "role": "user", "content": "What is it?", "images": [{"data": "aW1n", "media_type": "image/jpeg"}],

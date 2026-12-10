@@ -147,6 +147,29 @@ async def test_compaction_failure_ends_the_turn_with_a_user_facing_message(store
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("summary", "detail"),
+    [
+        (SummaryModel("## Completed Work\n- Booked", done_reason="length"), "hit its output limit"),
+        (SummaryModel("  "), "returned an empty summary"),
+    ],
+)
+async def test_a_cut_off_or_empty_summary_keeps_the_history(stores, summary, detail):
+    configure_summary_model(stores)
+    seeded = _seed_one_task(stores)
+    main = MainModel()
+
+    (turn,) = await run_turns(stores, main, summary, "Send the invites")
+
+    (error,) = turn.payloads("error")
+    assert detail in error.message
+    assert main.requests == []
+    assert turn.payloads("compaction") == []
+    assert stores.files.load_events(CONVERSATION)[:len(seeded)] == seeded
+    assert all(event["type"] != "compaction" for event in stores.files.load_events(CONVERSATION))
+
+
+@pytest.mark.unit
 async def test_prior_summary_is_passed_once_and_not_counted_again(stores):
     configure_summary_model(stores)
     seed(

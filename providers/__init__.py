@@ -19,7 +19,6 @@ from ._model_lookup import find_model
 from ._model_metadata import (
     accepted_options,
     build_model_info,
-    level_thinks,
     lowest_thinking_level,
     planned_context_window,
     run_context_window,
@@ -66,7 +65,6 @@ __all__ = [
     "connect",
     "find_model",
     "get_provider",
-    "level_thinks",
     "lowest_thinking_level",
     "normalize_base_url",
     "planned_context_window",

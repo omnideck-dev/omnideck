@@ -77,6 +77,7 @@ class _Models:
 
 async def _title_request(
     tmp_path, model: str, request_format: RequestFormat, listed: dict[str, Any] | None = None,
+    title_settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     requests: list[dict[str, Any]] = []
     if request_format == "anthropic_messages":
@@ -92,7 +93,7 @@ async def _title_request(
             api = ResponsesApi()
     client = ProviderClient(_Models(build_model_info(model, request_format, listed or {})), {request_format: api})
     settings = SettingsFile(tmp_path)
-    settings.save({"title_provider": "p", "title_model": model})
+    settings.save({"title_provider": "p", "title_model": model, **(title_settings or {})})
 
     await generate_conversation_title("Plan a trip", settings=settings, get_client=lambda _: client)
 
@@ -129,3 +130,21 @@ async def test_title_picks_the_lowest_level_when_the_provider_lists_levels_out_o
 
     assert request["reasoning"]["effort"] == "low"
     assert "max_output_tokens" not in request
+
+
+async def test_sonnet_4_5_title_thinks_at_a_set_budget_with_room_for_the_answer(tmp_path):
+    request = await _title_request(
+        tmp_path, "claude-sonnet-4-5", "anthropic_messages",
+        title_settings={"title_think": True, "title_options": {"thinking_budget": "minimal"}},
+    )
+
+    assert request["max_tokens"] == 64_000
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": 1024}
+
+
+async def test_title_sends_a_set_max_output(tmp_path):
+    request = await _title_request(
+        tmp_path, "claude-sonnet-4-5", "anthropic_messages", title_settings={"title_options": {"num_predict": 400}},
+    )
+
+    assert request["max_tokens"] == 400

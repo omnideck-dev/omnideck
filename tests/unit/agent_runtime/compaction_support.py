@@ -51,9 +51,12 @@ class MainModel:
 class SummaryModel:
     """The compaction model: answers with scripted replies, or numbers its answers, or fails; it keeps every request."""
 
-    def __init__(self, *replies: str, error: Exception | None = None, models: Sequence[ModelInfo] = ()) -> None:
+    def __init__(
+        self, *replies: str, error: Exception | None = None, models: Sequence[ModelInfo] = (), done_reason: str = "stop",
+    ) -> None:
         self.replies = list(replies)
         self.error = error
+        self.done_reason = done_reason
         self.models = list(models)
         self.requests: list[dict[str, Any]] = []
 
@@ -67,7 +70,7 @@ class SummaryModel:
         if not self.replies:
             return ChatResponse(message=ChatMessage(content=f"summary {len(self.requests)}"), done_reason="stop")
         text = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-        return ChatResponse(message=ChatMessage(content=text), done_reason="stop")
+        return ChatResponse(message=ChatMessage(content=text), done_reason=self.done_reason)
 
     def texts(self) -> list[str]:
         """What the user part of each request asked about."""

@@ -30,6 +30,8 @@ const UNSET_THINKING_OPTIONS = {
     automatic: { value: 'automatic', label: 'Automatic' },
 };
 
+const LOWEST_THINKING_OPTION = { value: 'lowest', label: 'Lowest (default)' };
+
 /**
  * Resolve the controls for one provider/model pair from the model details the
  * server sends. Without details no model setting is offered, so nothing can
@@ -68,10 +70,13 @@ export function isSupported(field, capabilities) {
     return capabilities.controls.includes(field);
 }
 
-export function thinkingMenu(capabilities, think, level) {
+export function thinkingMenu(capabilities, think, level, { lowestWhenUnset = false } = {}) {
     const hasLevels = capabilities.thinkingLevels.length > 0;
-    const unsetOption = UNSET_THINKING_OPTIONS[capabilities.thinkingWhenUnset];
-    const unsetValue = capabilities.thinkingWhenUnset === 'default'
+    const thinksWhenUnset = ['default', 'automatic'].includes(capabilities.thinkingWhenUnset);
+    const unsetOption = lowestWhenUnset && thinksWhenUnset
+        ? LOWEST_THINKING_OPTION
+        : UNSET_THINKING_OPTIONS[capabilities.thinkingWhenUnset];
+    const unsetValue = capabilities.thinkingWhenUnset === 'default' && !unsetOption
         ? (hasLevels ? capabilities.thinkingDefault : 'on')
         : unsetOption?.value || 'off';
     const levels = (hasLevels ? capabilities.thinkingLevels : ['on']).map((value) => {
@@ -86,7 +91,7 @@ export function thinkingMenu(capabilities, think, level) {
 }
 
 export function isUnsetThinkingChoice(value) {
-    return Object.values(UNSET_THINKING_OPTIONS).some((option) => option.value === value);
+    return [...Object.values(UNSET_THINKING_OPTIONS), LOWEST_THINKING_OPTION].some((option) => option.value === value);
 }
 
 /** Whether a field can be set for this model with thinking on or off. */

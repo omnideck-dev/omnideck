@@ -30,6 +30,8 @@ _DEFAULTS: dict[str, Any] = {
     "compaction_options": {},
     "title_provider": "",
     "title_model": "",
+    "title_think": False,
+    "title_options": {},
     "custom_apps_enabled": False,
     "custom_tools_enabled": False,
     "goals_enabled": False,
@@ -86,6 +88,8 @@ class SettingsUpdate(BaseModel):
     compaction_options: dict[str, Any] | None = None
     title_provider: str | None = None
     title_model: str | None = None
+    title_think: bool | None = None
+    title_options: dict[str, Any] | None = None
     custom_apps_enabled: bool | None = None
     custom_tools_enabled: bool | None = None
     goals_enabled: bool | None = None

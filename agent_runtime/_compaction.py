@@ -516,7 +516,12 @@ class LLMCompactionStrategy:
             ),
             timeout=_CALL_TIMEOUT,
         )
-        return response.message.content or "", call.model
+        summary = response.message.content or ""
+        if response.done_reason == "length":
+            raise ProviderError("hit its output limit before the summary was done")
+        if not summary.strip():
+            raise ProviderError("returned an empty summary")
+        return summary, call.model
 
     async def _extract_intent(self, call: UtilityCall, user_messages: list[str]) -> str:
         """Extract the user's current intent from multiple user messages.

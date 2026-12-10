@@ -10,6 +10,7 @@ import styles from './SystemSettings.module.css';
 const ROLE_LABELS = {
     vision: 'Vision',
     compaction: 'Compaction',
+    title: 'Title',
 };
 
 function formatTokens(tokens) {
@@ -47,6 +48,7 @@ export default function SpecializedModelOptions({
     outputCap = null,
     options,
     think = false,
+    lowestThinkingWhenUnset = false,
     open,
     onToggle,
     onPatch,
@@ -56,7 +58,12 @@ export default function SpecializedModelOptions({
     const roleLabel = ROLE_LABELS[role];
     const hasThinkingLevels = capabilities.thinkingLevels.length > 0;
     const thinkingOptionField = capabilities.thinkingControl;
-    const thinkingLevelMenu = thinkingMenu(capabilities, think, options?.[thinkingOptionField]);
+    const thinkingLevelMenu = thinkingMenu(
+        capabilities,
+        think,
+        options?.[thinkingOptionField],
+        { lowestWhenUnset: lowestThinkingWhenUnset },
+    );
     const setThinkingLevel = (value) => {
         const enabled = !isUnsetThinkingChoice(value);
         const next = { ...(options || {}) };
@@ -109,8 +116,8 @@ export default function SpecializedModelOptions({
                                 <span className={styles.settingTitle}>Max Output</span>
                                 <span className={styles.settingDesc}>
                                     {outputCap
-                                        ? `Auto uses the ${outputCap.toLocaleString()}-token role cap.`
-                                        : 'Auto uses the role cap.'}
+                                        ? `Auto uses ${outputCap.toLocaleString()} tokens, or the model's own limit when it thinks.`
+                                        : "Auto uses the model's own limit when it thinks."}
                                 </span>
                             </div>
                             <input

@@ -116,3 +116,5 @@ async def test_setup_leaves_utility_thinking_unset_for_a_model_that_requires_it(
     assert saved["vision_options"] == {}
     assert saved["compaction_think"] is False
     assert saved["compaction_options"] == {}
+    assert saved["title_think"] is False
+    assert saved["title_options"] == {}

@@ -241,7 +241,7 @@ describe('SystemSettings', () => {
             compaction_options: {},
             title_provider: 'aperture',
             title_model: 'openai.gpt-5.6-luna',
-            utility_output_caps: { vision: 512, compaction: 8192, title: 50 },
+            utility_output_caps: { vision: 2048, compaction: 8192, title: 50 },
         };
         globalThis.fetch = vi.fn((url) => {
             if (url.startsWith('/api/models')) {
@@ -283,7 +283,7 @@ describe('SystemSettings', () => {
         );
 
         expect(await screen.findAllByText(/Responses · 1.1M context/)).toHaveLength(3);
-        expect(screen.getByTestId('vision-model-detection')).toHaveTextContent('512-token role cap');
+        expect(screen.getByTestId('vision-model-detection')).toHaveTextContent('2K-token role cap');
         expect(screen.getByTestId('compaction-model-detection')).toHaveTextContent('8K-token role cap');
         expect(screen.getByTestId('title-model-detection')).toHaveTextContent('50-token role cap');
 
@@ -355,5 +355,73 @@ describe('SystemSettings', () => {
         fireEvent.click(screen.getByTestId('vision-advanced-toggle'));
         expect(await screen.findByRole('combobox', { name: 'Vision thinking level' }))
             .toHaveTextContent('High (default)');
+    });
+
+    it('saves the title thinking level and max output from the real settings screen', async () => {
+        providersHook.providers = [{ name: 'aperture', label: 'Tailscale Aperture' }];
+        let settings = {
+            setup_complete: true,
+            default_agent: 'omnideck',
+            title_provider: 'aperture',
+            title_model: 'gpt-6-sol',
+            title_think: false,
+            title_options: {},
+            utility_output_caps: { vision: 2048, compaction: 8192, title: 50 },
+        };
+        const saved = [];
+        globalThis.fetch = vi.fn((url, init = {}) => {
+            if (url.startsWith('/api/models')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ models: [{
+                        name: 'gpt-6-sol',
+                        max_output_tokens: 128_000,
+                        supports_thinking: true,
+                        request_format: 'openai_chat',
+                        inference_controls: ['num_predict', 'think', 'reasoning_effort'],
+                        thinking_control: 'reasoning_effort',
+                        thinking_levels: ['none', 'low', 'medium', 'high'],
+                        thinking_default: 'medium',
+                        thinking_when_unset: 'default',
+                    }] }),
+                });
+            }
+            if (url === '/api/settings' && init.method === 'PUT') {
+                const patch = JSON.parse(init.body);
+                saved.push(patch);
+                settings = { ...settings, ...patch };
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/settings') {
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/profiles') {
+                return Promise.resolve({ ok: true, json: async () => [{ id: 'omnideck', name: 'Omnideck' }] });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        });
+
+        render(
+            <OmnideckHostProvider host={null}>
+                <SystemSettings />
+            </OmnideckHostProvider>,
+        );
+
+        fireEvent.click(await screen.findByTestId('title-advanced-toggle'));
+        const level = await screen.findByRole('combobox', { name: 'Title thinking level' });
+        await waitFor(() => expect(level).toHaveTextContent('Lowest (default)'));
+        expect(screen.getByText("Auto uses 50 tokens, or the model's own limit when it thinks.")).toBeInTheDocument();
+
+        fireEvent.click(level);
+        expect(screen.getAllByRole('option').map((option) => option.getAttribute('title'))).toEqual([
+            'Lowest (default)', 'None', 'Low', 'Medium', 'High',
+        ]);
+        fireEvent.click(screen.getByRole('option', { name: 'Medium' }));
+        await waitFor(() => expect(settings.title_think).toBe(true));
+        expect(settings.title_options).toEqual({ reasoning_effort: 'medium' });
+
+        fireEvent.change(screen.getByTestId('title-option-num_predict'), { target: { value: '400' } });
+        await waitFor(() => expect(settings.title_options).toEqual({ reasoning_effort: 'medium', num_predict: 400 }));
+        expect(saved).toHaveLength(2);
     });
 });

@@ -116,7 +116,7 @@ class MessagesApi:
                 kwargs["max_tokens"] = max_tok
                 kwargs["thinking"] = {
                     "type": "enabled",
-                    "budget_tokens": min(max_tok - 1, budget),
+                    "budget_tokens": min(max_tok // 2, budget),
                 }
 
         # Automatic prompt caching — Anthropic places a cache breakpoint at

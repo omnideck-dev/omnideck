@@ -131,6 +131,8 @@ async def handle_complete(request: web.Request) -> web.Response:
         "compaction_options": {},
         "title_provider": spec.provider,
         "title_model": spec.main_model,
+        "title_think": False,
+        "title_options": {},
     })
 
     request.app[PROFILES_KEY].apply_llm_config(spec.main_model, provider=spec.provider)

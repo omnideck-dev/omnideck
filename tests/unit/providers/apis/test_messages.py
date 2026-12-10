@@ -168,11 +168,18 @@ async def test_adaptive_thinking_uses_output_effort() -> None:
     assert "budget_tokens" not in request["thinking"]
 
 
-async def test_manual_thinking_budget_is_strictly_below_max_tokens() -> None:
+async def test_a_small_max_output_raises_to_2048_and_thinks_with_half() -> None:
     request = await _request("claude-opus-4-5", {"thinking_budget": "extended", "num_predict": 512}, True)
 
     assert request["max_tokens"] == 2048
-    assert request["thinking"] == {"type": "enabled", "budget_tokens": 2047}
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": 1024}
+
+
+async def test_thinking_budget_leaves_half_of_a_set_max_output_for_the_answer() -> None:
+    request = await _request("claude-sonnet-4-5", {"thinking_budget": "standard", "num_predict": 8192}, True)
+
+    assert request["max_tokens"] == 8192
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": 4096}
 
 
 async def test_thinking_without_a_level_sends_the_model_default_effort() -> None:

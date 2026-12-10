@@ -249,20 +249,31 @@ def with_output_cap(
     options: Mapping[str, Any],
     model: ModelInfo | None,
     cap: int,
+    *,
+    think: bool,
 ) -> dict[str, Any]:
-    """Limit output to the model's maximum, defaulting to *cap* when unset."""
+    """Limit output to the model's maximum, defaulting to *cap* when unset and the request does not think."""
     capped = dict(options)
     model_cap = model.max_output_tokens if model else None
     for key in ("num_predict", "max_tokens"):
         if model_cap and isinstance(capped.get(key), (int, float)):
             capped[key] = min(capped[key], model_cap)
-    if "num_predict" not in capped and "max_tokens" not in capped:
+    if "num_predict" in capped or "max_tokens" in capped:
+        return capped
+    if model is None or not request_thinks(model, capped, think=think):
         capped["num_predict"] = min(cap, model_cap) if model_cap else cap
     return capped
 
 
-def level_thinks(level: str) -> bool:
-    return level not in _NON_THINKING_LEVELS
+def request_thinks(model: ModelInfo, options: Mapping[str, Any], *, think: bool) -> bool:
+    """Return whether *model* will think for one request."""
+    if not model.supports_thinking:
+        return False
+    thinks = model.thinking_required or think
+    level = request_thinking_level(model, options, think=thinks)
+    if level is not None:
+        return level not in _NON_THINKING_LEVELS
+    return thinks or model.thinking_when_unset in ("default", "automatic")
 
 
 def lowest_thinking_level(model: ModelInfo) -> str | None:
