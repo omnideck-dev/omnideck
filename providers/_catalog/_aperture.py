@@ -85,6 +85,7 @@ def connect_aperture(gateway_url: str) -> ProviderClient:
 class _UpstreamInfo(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    id: str | None = None
     requires_client_auth: bool = False
 
 
@@ -225,54 +226,36 @@ def _request_format(endpoints: set[str]) -> RequestFormat | None:
     return None
 
 
-def _smallest_limit(values: list[int | None]) -> int | None:
-    """Return the tightest positive limit, since any upstream may serve the request."""
-    reported = [value for value in values if value is not None and value > 0]
-    return min(reported) if reported else None
-
-
 def _served_models(entries: list[_ModelEntry]) -> dict[str, _ServedModel]:
-    """Merge entries that share a model id into one listing per model.
-
-    The same model can be served by several upstreams. Requests send the bare
-    id and Aperture picks the upstream, so each model is listed once with the
-    formats any of its upstreams accept and the limits all of them can honor.
-    """
-    by_model: dict[str, list[_ModelEntry]] = {}
+    served_models: dict[str, _ServedModel] = {}
     for entry in entries:
         upstream = entry.metadata.provider if entry.metadata else None
         if upstream and upstream.requires_client_auth:
             continue
-        by_model.setdefault(entry.id.strip(), []).append(entry)
-
-    served_models: dict[str, _ServedModel] = {}
-    for model, served in by_model.items():
-        endpoints = {
-            endpoint
-            for entry in served
-            for endpoint in (
-                entry.supported_endpoints
-                if entry.supported_endpoints is not None
-                else _DEFAULT_ENDPOINTS
-            )
-        }
-        request_format = _request_format(endpoints)
+        model = entry.id.strip()
+        upstream_id = upstream.id.strip() if upstream and upstream.id else ""
+        name = f"{upstream_id}/{model}" if upstream_id else model
+        if name in served_models:
+            continue
+        endpoints = entry.supported_endpoints if entry.supported_endpoints is not None else _DEFAULT_ENDPOINTS
+        request_format = _request_format(set(endpoints))
         if request_format is None:
             continue
-        served_models[model] = _ServedModel(
+        label = entry.display_name or model
+        served_models[name] = _ServedModel(
             request_format=request_format,
-            display_name=next((entry.display_name for entry in served if entry.display_name), model),
-            context_window=_smallest_limit([entry.context_window_tokens for entry in served]),
-            max_output_tokens=_smallest_limit([entry.max_output_tokens for entry in served]),
+            display_name=f"{label} · {upstream_id}" if upstream_id else label,
+            context_window=entry.context_window_tokens,
+            max_output_tokens=entry.max_output_tokens,
         )
     return served_models
 
 
 def _model_info(model: str, served: _ServedModel) -> ModelInfo:
     discovered: dict[str, int] = {}
-    if served.context_window:
+    if served.context_window is not None and served.context_window > 0:
         discovered["context_window"] = served.context_window
-    if served.max_output_tokens:
+    if served.max_output_tokens is not None and served.max_output_tokens > 0:
         discovered["max_output_tokens"] = served.max_output_tokens
     info = build_model_info(
         model,

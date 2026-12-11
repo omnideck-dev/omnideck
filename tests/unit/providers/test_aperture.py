@@ -120,30 +120,30 @@ async def _list_error(payload: Any) -> str:
 async def test_each_model_uses_the_best_endpoint_it_supports() -> None:
     served = await _models(_payload())
 
-    assert served["claude-haiku-5-5"].request_format == "anthropic_messages"
-    assert served["gpt-5.4"].request_format == "openai_responses"
-    assert served["us.moonshotai.kimi-k3"].request_format == "openai_chat"
+    assert served["cheap-anthropic/claude-haiku-5-5"].request_format == "anthropic_messages"
+    assert served["openai/gpt-5.4"].request_format == "openai_responses"
+    assert served["bedrock-open-weight/us.moonshotai.kimi-k3"].request_format == "openai_chat"
 
 
 async def test_models_with_only_unsupported_endpoints_are_hidden() -> None:
     served = await _models(_payload())
 
-    assert "gemini-3" not in served
+    assert "gemini/gemini-3" not in served
 
 
-async def test_model_served_by_two_upstreams_is_listed_once_with_the_tighter_limits() -> None:
-    with patch("aiohttp.ClientSession", _Gateway(_payload())):
-        models = await _aperture().list_models()
+async def test_each_upstream_of_one_model_is_its_own_model_with_its_own_limits() -> None:
+    served = await _models(_payload())
 
-    [haiku] = [model for model in models if model.name == "claude-haiku-5-5"]
-    assert haiku.display_name == "Claude Haiku 5.5"
-    assert haiku.context_window == 200_000
-    assert haiku.max_output_tokens == 64_000
-    assert haiku.request_format == "anthropic_messages"
-    assert haiku.wire_api == "Anthropic Messages"
+    cheap = served["cheap-anthropic/claude-haiku-5-5"]
+    expensive = served["expensive-anthropic/claude-haiku-5-5"]
+    assert cheap.display_name == "Claude Haiku 5.5 · cheap-anthropic"
+    assert expensive.display_name == "Claude Haiku 5.5 · expensive-anthropic"
+    assert (cheap.context_window, cheap.max_output_tokens) == (1_000_000, 128_000)
+    assert (expensive.context_window, expensive.max_output_tokens) == (200_000, 64_000)
+    assert cheap.wire_api == "Anthropic Messages"
 
 
-async def test_model_uses_responses_when_any_upstream_offers_it() -> None:
+async def test_each_upstream_of_one_model_keeps_its_own_format() -> None:
     served = await _models({
         "data": [
             _entry("gpt-5.4", "chat-only", ["/v1/chat/completions"]),
@@ -151,13 +151,24 @@ async def test_model_uses_responses_when_any_upstream_offers_it() -> None:
         ],
     })
 
-    assert served["gpt-5.4"].request_format == "openai_responses"
+    assert served["chat-only/gpt-5.4"].request_format == "openai_chat"
+    assert served["full/gpt-5.4"].request_format == "openai_responses"
+
+
+async def test_entry_without_a_provider_id_keeps_its_bare_id() -> None:
+    entry = _entry("company-model", "internal", ["/v1/chat/completions"])
+    del entry["metadata"]
+
+    served = await _models({"data": [entry]})
+
+    assert list(served) == ["company-model"]
+    assert served["company-model"].display_name == "company-model"
 
 
 async def test_entry_without_endpoints_defaults_to_chat_completions() -> None:
     served = await _models({"data": [_entry("company-model", "internal", None)]})
 
-    assert served["company-model"].request_format == "openai_chat"
+    assert served["internal/company-model"].request_format == "openai_chat"
 
 
 async def test_upstreams_that_need_the_callers_own_key_are_hidden() -> None:
@@ -177,7 +188,7 @@ async def test_malformed_entries_are_skipped() -> None:
         ],
     })
 
-    assert list(served) == ["gpt-5.4"]
+    assert list(served) == ["openai/gpt-5.4"]
 
 
 async def test_model_list_fills_missing_details_from_the_known_model_catalog() -> None:
@@ -185,8 +196,8 @@ async def test_model_list_fills_missing_details_from_the_known_model_catalog() -
         "data": [_entry("gpt-5.6-luna", "openai", ["/v1/responses", "/v1/chat/completions"])],
     })
 
-    model = served["gpt-5.6-luna"]
-    assert model.display_name == "gpt-5.6-luna"
+    model = served["openai/gpt-5.6-luna"]
+    assert model.display_name == "gpt-5.6-luna · openai"
     assert model.request_format == "openai_responses"
     assert model.context_window == 1_050_000
     assert model.max_output_tokens == 128_000
@@ -200,7 +211,7 @@ async def test_model_list_fills_missing_details_from_the_known_model_catalog() -
 async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
     served = await _models({"data": [_entry("claude-sonnet-5-5", "anthropic", ["/v1/messages"])]})
 
-    model = served["claude-sonnet-5-5"]
+    model = served["anthropic/claude-sonnet-5-5"]
     assert model.request_format == "anthropic_messages"
     assert model.thinking_control == "reasoning_effort"
     assert model.thinking_levels == ["low", "medium", "high", "xhigh", "max"]
@@ -231,6 +242,28 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
     assert str(request.url).startswith(GATEWAY)
     assert "authorization" not in request.headers
     assert "x-api-key" not in request.headers
+
+
+@pytest.mark.parametrize(
+    ("upstream", "endpoint"),
+    [("openai", "/v1/responses"), ("openai-chat", "/v1/chat/completions")],
+)
+async def test_request_sends_the_name_pinned_to_its_upstream(upstream: str, endpoint: str) -> None:
+    payload = {"data": [_entry("gpt-5.4", upstream, [endpoint])]}
+    sent: list[httpx.Request] = []
+
+    async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(400, json={"error": {"message": "stop here"}}, request=request)
+
+    with patch("aiohttp.ClientSession", _Gateway(payload)), patch.object(httpx.AsyncClient, "send", send):
+        client = _aperture()
+        with pytest.raises(ProviderError):
+            await client.chat(model=f"{upstream}/gpt-5.4", messages=[{"role": "user", "content": "hi"}])
+
+    [request] = sent
+    assert request.url.path == endpoint
+    assert json.loads(request.content)["model"] == f"{upstream}/gpt-5.4"
 
 
 async def test_discovery_reads_only_the_model_list() -> None:
