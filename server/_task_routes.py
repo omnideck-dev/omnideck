@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from aiohttp import web
 
-from routines import RoutineService, RoutineStore, Run
+from routines import Routine, RoutineService, RoutineStore, Run, next_cron_fire
 from server._scheduling import SCHEDULER_KEY
 from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY
 
@@ -38,6 +39,15 @@ def _serialize_run(
     return {**run.model_dump(), "task_results": [tr.model_dump() for tr in results]}
 
 
+def _serialize_routine(routine: Routine) -> dict[str, object]:
+    data: dict[str, object] = dict(routine.model_dump())
+    next_fire = None
+    if routine.cron and routine.status == "active":
+        next_fire = next_cron_fire(routine.cron, routine.timezone, now=datetime.now(UTC))
+    data["next_run_at"] = next_fire.isoformat() if next_fire else None
+    return data
+
+
 async def handle_list_routines(request: web.Request) -> web.Response:
     """List routines, optionally filtered by status."""
     status = request.query.get("status")
@@ -45,7 +55,7 @@ async def handle_list_routines(request: web.Request) -> web.Response:
     routines = store.list_routines(status=status)
     result = []
     for g in routines:
-        data = g.model_dump()
+        data = _serialize_routine(g)
         runs = store.get_routine_runs(g.id)
         if runs:
             latest = max(runs, key=lambda r: r.started_at or r.created_at)
@@ -65,7 +75,7 @@ async def handle_get_routine(request: web.Request) -> web.Response:
     runs = store.get_routine_runs(routine_id)
     names = _profile_names(request)
     return web.json_response({
-        "routine": routine.model_dump(),
+        "routine": _serialize_routine(routine),
         "tasks": [_enrich_task(t.model_dump(), names) for t in tasks],
         "runs": [_serialize_run(store, r) for r in runs],
     })
@@ -88,8 +98,11 @@ async def handle_pause_routine(request: web.Request) -> web.Response:
 async def handle_resume_routine(request: web.Request) -> web.Response:
     """Resume a paused routine."""
     routine_id = request.match_info["routine_id"]
-    request.app[ROUTINE_STORE_KEY].set_routine_status(routine_id, "active")
-    return web.json_response({"status": "active"})
+    store = request.app[ROUTINE_STORE_KEY]
+    store.set_routine_status(routine_id, "active")
+    routine = store.get_routine(routine_id)
+    next_run_at = _serialize_routine(routine)["next_run_at"] if routine else None
+    return web.json_response({"status": "active", "next_run_at": next_run_at})
 
 
 async def handle_trigger_routine(request: web.Request) -> web.Response:

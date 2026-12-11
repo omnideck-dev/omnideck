@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, available_timezones
 
-from croniter import croniter
+from croniter import CroniterError, croniter
 
 
 def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, now: datetime) -> bool:
@@ -41,3 +41,18 @@ def cron_has_fired_since(cron_expr: str, anchor: str, tz_name: str = "UTC", *, n
     next_fire_utc = next_fire.astimezone(UTC)
 
     return next_fire_utc <= now
+
+
+def next_cron_fire(cron_expr: str, tz_name: str = "UTC", *, now: datetime) -> datetime | None:
+    if not croniter.is_valid(cron_expr):
+        return None
+    tz = ZoneInfo(tz_name) if tz_name in available_timezones() else ZoneInfo("UTC")
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    try:
+        next_fire = croniter(cron_expr, now.astimezone(tz)).get_next(datetime)
+    except CroniterError:
+        return None
+    if next_fire.tzinfo is None:
+        next_fire = next_fire.replace(tzinfo=tz)
+    return next_fire.astimezone(UTC)
