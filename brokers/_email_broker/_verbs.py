@@ -411,7 +411,7 @@ def _calendar_changes(
         changes["recurrence_rule"] = _optional_update_str(args, "recurrence_rule")
         changes["time_zone"] = _optional_update_str(args, "time_zone")
         if any(
-            isinstance(changes[field], str) and "T" in changes[field]
+            isinstance(value := changes[field], str) and "T" in value
             for field in ("start", "end")
         ) and changes["time_zone"] is None:
             raise RpcError(
@@ -430,7 +430,7 @@ def _require_str(args: dict[str, Any], key: str) -> str:
 
 
 def _require_int(args: dict[str, Any], key: str, *, default: int) -> int:
-    value = args.get(key, default)
+    value: object = args.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int):
         raise RpcError("BAD_REQUEST", f"{key!r} must be an integer")
     return value

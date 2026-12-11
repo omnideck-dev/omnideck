@@ -29,6 +29,7 @@ import logging
 import re
 import socket
 import ssl
+from collections.abc import Callable, Sequence
 
 from brokers._email import MimePart, is_attachment, render_email_body
 from brokers._email_broker._types import Attachment, Mailbox, Message, MessageHeader
@@ -123,7 +124,7 @@ class ImapClient:
             raise
         return conn
 
-    def _with_reconnect(self, op):
+    def _with_reconnect[T](self, op: Callable[[imaplib.IMAP4], T]) -> T:
         """Run ``op(conn)`` synchronously; reconnect+retry once on stale-conn errors.
 
         Caller must hold ``self._lock`` and must have awaited ``connect()``
@@ -312,8 +313,8 @@ class ImapClient:
                     msg = f"UID FETCH failed: {typ} {data!r}"
                     raise RuntimeError(msg)
                 for part in data:
-                    if isinstance(part, tuple) and len(part) >= 2:
-                        return part[1]
+                    if isinstance(part, tuple) and len(part) >= 2 and isinstance(body := part[1], bytes):
+                        return body
                 raise LookupError(f"no such message: uid={uid}")
 
             raw = await asyncio.to_thread(self._with_reconnect, _op)
@@ -360,8 +361,8 @@ class ImapClient:
                     msg = f"UID FETCH failed: {typ} {data!r}"
                     raise RuntimeError(msg)
                 for part in data:
-                    if isinstance(part, tuple) and len(part) >= 2:
-                        return part[1]
+                    if isinstance(part, tuple) and len(part) >= 2 and isinstance(body := part[1], bytes):
+                        return body
                 raise LookupError(f"no such message: uid={uid}")
 
             raw = await asyncio.to_thread(self._with_reconnect, _op)
@@ -473,7 +474,7 @@ def _parse_list_line(line: bytes) -> Mailbox:
 _UID_RE = re.compile(rb"UID (\d+)")
 
 
-def _collect_fetch_pairs(data: list) -> list[tuple[str, bytes]]:
+def _collect_fetch_pairs(data: Sequence[object]) -> list[tuple[str, bytes]]:
     """Extract ``(uid, raw_bytes)`` pairs from an ``imaplib.IMAP4.fetch`` response.
 
     imaplib returns a list where each FETCH hit is a 2-tuple
@@ -537,8 +538,6 @@ def _normalize_date(value: str) -> str:
     try:
         dt = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError):
-        return value
-    if dt is None:
         return value
     return dt.isoformat()
 

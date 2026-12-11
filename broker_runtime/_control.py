@@ -118,7 +118,7 @@ class _BrokerControl:
 
 
 async def run_with_control(
-    serve: Awaitable[None],
+    serve: Awaitable[object],
     *,
     replace_grants: Callable[[frozenset[str]], None] | None,
     prepare_session: Callable[[dict[str, str]], Awaitable[PreparedBrokerSession]],

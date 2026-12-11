@@ -76,13 +76,22 @@ def init_file(package: str) -> Path:
 
 
 @cache
+def all_value(node: ast.stmt) -> ast.expr | None:
+    if isinstance(node, ast.Assign) and any(
+        isinstance(target, ast.Name) and target.id == "__all__" for target in node.targets
+    ):
+        return node.value
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "__all__":
+        return node.value
+    return None
+
+
 def public_names(package: str) -> frozenset[str] | None:
     for node in tree(init_file(package)).body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "__all__" for target in node.targets
-        ):
+        value = all_value(node)
+        if value is not None:
             try:
-                return frozenset(ast.literal_eval(node.value))
+                return frozenset(ast.literal_eval(value))
             except ValueError:
                 return None
     return None

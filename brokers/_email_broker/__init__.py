@@ -5,4 +5,4 @@ and policy in the environment. Serves domain verbs (search_messages,
 fetch_message, send_message, …) to the app server over a Unix Domain Socket.
 """
 
-__all__ = []
+__all__: list[str] = []
