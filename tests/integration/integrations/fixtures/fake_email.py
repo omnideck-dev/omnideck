@@ -236,7 +236,7 @@ class FakeEmail:
         for writer in list(self._active_writers):
             try:
                 writer.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         self._active_writers.clear()
         for srv in (self._imap_server, self._smtp_server):

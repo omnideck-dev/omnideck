@@ -119,9 +119,11 @@ def make_fetch_url_tool(save_dir: Path) -> Callable[[str], Awaitable[str]]:
             and size, followed by the page text. Returns a plain message when the
             fetch fails or is blocked by bot detection.
         """
+        from curl_cffi import CurlError
+
         try:
             result = await _curl_fetch(url)
-        except Exception as exc:  # noqa: BLE001 - any fetch failure -> plain message
+        except (CurlError, UnicodeDecodeError) as exc:
             logger.warning("fetch_url failed for %r: %s", url, exc)
             return f"Could not fetch {url}: {exc}. {_BROWSER_HINT}"
 

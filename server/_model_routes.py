@@ -7,7 +7,7 @@ import re
 
 from aiohttp import web
 
-from llm import Provider
+from llm import Provider, ProviderError
 from server._provider_lookup import PROVIDERS_KEY
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ async def handle_list_models(request: web.Request) -> web.Response:
     provider_name = request.query["provider"]
     try:
         models = await provider.list_models()
-    except Exception as exc:  # noqa: BLE001 - any failure means "couldn't reach the provider"
+    except ProviderError as exc:
         safe_msg = _sanitize(str(exc))
         logger.warning("Provider %s error listing models: %s", provider_name, safe_msg)
         return web.json_response(

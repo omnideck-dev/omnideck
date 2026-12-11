@@ -162,7 +162,7 @@ class RunBashCmdTool:
                     _kill_process_group(proc.pid)
                     # Best-effort reap; don't mask the original exception if this
                     # await is interrupted. SIGKILL already sent.
-                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                    with contextlib.suppress(asyncio.CancelledError):
                         await proc.wait()
 
             exit_code = proc.returncode

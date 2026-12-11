@@ -145,7 +145,7 @@ class ImapClient:
             return op(conn)
         except imaplib.IMAP4.abort as exc:
             logger.info("IMAP connection stale (%s); reconnecting and retrying once", exc)
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(OSError):
                 conn.shutdown()
             self._current_mailbox = None
             conn = self._blocking_connect()

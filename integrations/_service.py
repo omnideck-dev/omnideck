@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ class IntegrationService:
             )
         except SupervisorError as exc:
             raise IntegrationError(f"could not list integrations: {exc.message}") from exc
-        except OSError as exc:
+        except (OSError, asyncio.IncompleteReadError) as exc:
             raise IntegrationError(f"could not list integrations: {exc}") from exc
         # Keep wire-format validation here; consumers receive connections, not
         # supervisor envelopes. Do not coerce malformed containers with list().

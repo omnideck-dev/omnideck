@@ -67,7 +67,7 @@ class BrowserHost:
             process = getattr(transport, "_proc", None)
             if process is not None:
                 self._driver_pid = process.pid
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     @classmethod
@@ -91,7 +91,7 @@ class BrowserHost:
         pw = await async_api.async_playwright().start()
         try:
             browser = await pw.chromium.launch(**launch_kwargs)
-        except Exception:  # noqa: BLE001 - restart the driver after any launch failure
+        except Exception:
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(pw.stop(), timeout=cls._CLOSE_TIMEOUT_S)
             pw = await async_api.async_playwright().start()
@@ -164,7 +164,7 @@ class BrowserHost:
         self._closed = True
         try:
             await asyncio.wait_for(self._browser.close(), timeout=self._CLOSE_TIMEOUT_S)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Failed to close Playwright Browser")
         try:
             await asyncio.wait_for(self._pw.stop(), timeout=self._CLOSE_TIMEOUT_S)
@@ -172,7 +172,7 @@ class BrowserHost:
             logger.warning("Timed out stopping Playwright driver")
         except PlaywrightError as exc:  # pragma: no cover - defensive
             logger.warning("Suppressed exception while stopping Playwright driver: %s", exc)
-        except Exception as exc:  # noqa: BLE001  pragma: no cover - defensive
+        except Exception as exc:  # pragma: no cover - defensive
             logger.warning("Suppressed unexpected exception while stopping Playwright driver: %s", exc)
 
 

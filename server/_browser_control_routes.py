@@ -416,7 +416,7 @@ class _ControlSession:
         """
         try:
             data = base64.b64decode(params["data"])
-        except Exception:  # noqa: BLE001 - malformed frame, nothing to show
+        except Exception:
             return
         self._frame = (data, FrameMetadata.from_params(params), params.get("sessionId"))
         self._frame_ready.set()
@@ -516,7 +516,7 @@ class _ControlSession:
                     "returnByValue": True,
                 },
             )
-        except Exception:  # noqa: BLE001 - cursor mirroring is cosmetic
+        except Exception:
             return
         cursor = (res.get("result") or {}).get("value") or ""
         if cursor and cursor != self._last_cursor:
@@ -674,7 +674,7 @@ class _ControlSession:
         for tab in self._browser.tabs():
             try:
                 title = await tab.title()
-            except Exception:  # noqa: BLE001 - best-effort
+            except Exception:
                 title = ""
             tabs.append(
                 {
@@ -707,7 +707,7 @@ class _ControlSession:
             return
         try:
             text = await tab.evaluate(_SELECTION_JS)
-        except Exception:  # noqa: BLE001 - selection read is best-effort
+        except Exception:
             text = ""
         if text:
             with contextlib.suppress(Exception):

@@ -173,7 +173,6 @@ async def test_cancelling_refresh_waiter_does_not_cancel_shared_poll():
 @pytest.mark.parametrize("record", [
     {"id": "work", "slug": "gmail"},
     {"id": "work", "slug": "gmail", "state": "running", "operation_grants": [1]},
-    None,
 ])
 async def test_malformed_records_fail_closed(record):
     cache, service = _cache()

@@ -50,6 +50,11 @@ _STALE_CONN_ERRORS: tuple[type[BaseException], ...] = (
     urllib3.exceptions.ProtocolError,
 )
 
+_LOOKUP_ERRORS: tuple[type[Exception], ...] = (
+    caldav_error.DAVError,
+    requests.exceptions.RequestException,
+)
+
 
 class CalDavAuthError(Exception):
     """Server rejected the credential. The broker's entry code maps this to exit(77)."""
@@ -539,7 +544,7 @@ def _calendar_address(address: str) -> vCalAddress:
 
 def _organizer_address(principal: Any, username: str) -> vCalAddress | None:
     """Resolve the principal's scheduling address, with an email fallback."""
-    with contextlib.suppress(Exception):
+    with contextlib.suppress(*_LOOKUP_ERRORS, IndexError):
         address = principal.get_vcal_address()
         if isinstance(address, vCalAddress):
             return address
@@ -716,15 +721,9 @@ def _exdate_values(component: Any) -> list[Any]:
 
 
 def _calendar_name(cal: Any) -> str:
-    """Extract the human-readable display name from a CalDAV calendar object.
-
-    caldav exposes ``Calendar.name`` as a lazy property that fetches the
-    displayname from the server; the fetch can raise from any layer of
-    the HTTP/DAV/network stack. Treat any failure as "no name available"
-    and fall back to the URL's last segment — always-safe identifier.
-    """
+    """Extract the human-readable display name from a CalDAV calendar object."""
     name: Any | None = None
-    with contextlib.suppress(Exception):
+    with contextlib.suppress(*_LOOKUP_ERRORS):
         name = cal.name
     if name:
         return str(name)

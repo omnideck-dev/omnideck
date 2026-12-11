@@ -75,6 +75,15 @@ ignore = [
 "browser/_core/_host.py" = ["SLF001"]
 "{main.py,migrations/__main__.py}" = ["TID251"]
 "brokers/**" = ["ANN401"]
+# The only files allowed to catch every exception. A check also limits suppress(Exception) to them.
+"broker_runtime/_control.py" = ["BLE001"]
+"brokers/*/__main__.py" = ["BLE001"]
+"integrations/_oauth_setup/_coordinator.py" = ["BLE001"]
+"server/_custom_app_runner.py" = ["BLE001"]
+"browser/**" = ["BLE001"]
+"container/a11y_tree.py" = ["BLE001"]
+"server/_browser_control_routes.py" = ["BLE001"]
+"tools/_browser/_events.py" = ["BLE001"]
 
 [lint.flake8-tidy-imports.banned-api]
 "settings.load_config".msg = "Only an entrypoint loads the config. Take what you need as a required argument."

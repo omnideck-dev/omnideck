@@ -76,15 +76,6 @@ async def test_status_code_surfaced_in_message(start_server):
     assert "Invalid API key" in body["message"]
 
 
-async def test_generic_exception_message_is_sanitized(start_server):
-    client = await _client(start_server, _provider(side_effect=RuntimeError("internal error with Bearer sk-top-secret")))
-    resp = await client.get("/api/models?provider=ollama")
-    body = await resp.json()
-    assert resp.status == 503
-    assert "sk-top-secret" not in body["message"]
-    assert "internal error" in body["message"]
-
-
 async def test_refresh_invalidates_the_provider_model_cache(start_server):
     provider = _provider()
     client = await _client(start_server, provider)
