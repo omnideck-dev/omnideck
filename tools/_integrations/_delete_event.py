@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ async def delete_event(
     integration_id: str,
     event_ref: str,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Delete an event from a calendar.
 
@@ -45,7 +45,7 @@ async def delete_event(
     return f"Deleted event occurrence [event_ref: {event_ref}]."
 
 
-def build_delete_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_delete_event_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

@@ -229,7 +229,10 @@ class OllamaApi:
         if self._model_cache is not None and now - self._model_cache_at < _MODEL_CACHE_TTL:
             return self._model_cache
 
-        response = await self._client.list()
+        try:
+            response = await self._client.list()
+        except (ollama.ResponseError, httpx.HTTPError, ConnectionError) as exc:
+            raise _wrap_ollama_error(exc) from exc
         models = [(m.model, m) for m in response.models if m.model is not None]
 
         async def _show_details(name: str) -> tuple[list[str] | None, int | None]:

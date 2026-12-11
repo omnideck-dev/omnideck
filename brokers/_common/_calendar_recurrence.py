@@ -27,7 +27,8 @@ def normalize_recurrence_rule(value: str | None) -> str | None:
         raise ValueError("recurrence_rule must be a valid RFC 5545 RRULE") from exc
     if "FREQ" not in parsed:
         raise ValueError("recurrence_rule must include FREQ")
-    return parsed.to_ical().decode("ascii")
+    ical: bytes = parsed.to_ical()
+    return ical.decode("ascii")
 
 
 def normalize_time_zone(value: str | None) -> str | None:

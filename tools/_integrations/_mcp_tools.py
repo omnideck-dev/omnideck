@@ -3,10 +3,9 @@
 import hashlib
 import json
 import re
-from collections.abc import Callable
 from typing import Any
 
-from integrations import IntegrationConnection
+from integrations import IntegrationConnection, InvokeOperation
 from mcp_protocol import DiscoveredOperation
 from tool_schemas import SchemaTool
 
@@ -14,7 +13,7 @@ from tool_schemas import SchemaTool
 def build_mcp_tool(
     connection: IntegrationConnection,
     operation: DiscoveredOperation,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> SchemaTool:
     """Preserve upstream inputs without adding routing arguments to their schema."""
     # Tool names have provider-specific length/character limits. A stable digest

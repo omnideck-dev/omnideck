@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING
 
 from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
 
-from brokers._google_workspace_broker._api import build_service
+if TYPE_CHECKING:
+    from googleapiclient._apis.people.v1 import PeopleServiceResource, Person
+
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +23,12 @@ class ContactsClient:
     def __init__(self, creds: Credentials) -> None:
         self._creds = creds
 
-    def _service(self):
-        return build_service("people", "v1", self._creds)
+    def _service(self) -> PeopleServiceResource:
+        return build("people", "v1", credentials=self._creds, cache_discovery=False)
 
-    def list_contacts(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_contacts(self, limit: int = 50) -> list[Person]:
         """List the user's contacts."""
-        results: list[dict[str, Any]] = []
+        results: list[Person] = []
         page_token: str | None = None
         while len(results) < limit:
             page_size = min(limit - len(results), 100)
@@ -47,7 +50,7 @@ class ContactsClient:
                 break
         return results[:limit]
 
-    def search_contacts(self, query: str, limit: int = 20) -> list[dict[str, Any]]:
+    def search_contacts(self, query: str, limit: int = 20) -> list[Person]:
         """Search the user's contacts by name, email, or phone."""
         resp = (
             self._service().people()

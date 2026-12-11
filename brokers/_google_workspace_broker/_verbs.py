@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import mimetypes
 import secrets
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from google.auth.exceptions import RefreshError
 from google.oauth2.credentials import Credentials
@@ -26,9 +28,13 @@ from brokers._common import (
 )
 from brokers._google_workspace_broker._calendar_client import CalendarClient
 from brokers._google_workspace_broker._contacts_client import ContactsClient
-from brokers._google_workspace_broker._drive_client import DriveClient, run_sync
+from brokers._google_workspace_broker._drive_client import DriveClient
 from brokers._google_workspace_broker._gmail_client import GmailClient
 from integration_catalog import OperationGrants
+
+if TYPE_CHECKING:
+    from googleapiclient._apis.calendar.v3 import Event
+    from googleapiclient._apis.people.v1 import Person
 
 logger = logging.getLogger(__name__)
 
@@ -43,65 +49,62 @@ class VerbDispatcher:
         operation_grants: OperationGrants,
         downloads_dir: Path,
     ) -> None:
-        self._creds = creds
         self._operation_grants = operation_grants
         self._downloads_dir = downloads_dir
 
-        self._drive: DriveClient | None = None
-        self._calendar: CalendarClient | None = None
-        self._gmail: GmailClient | None = None
-        self._contacts: ContactsClient | None = None
-
+        self._handlers: dict[str, OperationHandler] = {}
         scopes = set(creds.scopes or ())
         if scopes & {
             "https://www.googleapis.com/auth/drive.readonly",
             "https://www.googleapis.com/auth/drive.file",
         }:
-            self._drive = DriveClient(creds)
+            drive = DriveClient(creds)
+            self._handlers |= {
+                "drive.files.list": partial(self._handle_list_drive_files, drive),
+                "drive.files.search": partial(self._handle_search_drive_files, drive),
+                "drive.files.get_metadata": partial(self._handle_get_drive_file_metadata, drive),
+                "drive.files.export": partial(self._handle_export_drive_file, drive),
+                "drive.files.upload": partial(self._handle_upload_drive_file, drive),
+                "drive.folders.create": partial(self._handle_create_drive_folder, drive),
+                "drive.files.update": partial(self._handle_update_drive_file, drive),
+                "drive.files.trash": partial(self._handle_trash_drive_file, drive),
+                "drive.files.share": partial(self._handle_share_drive_file, drive),
+            }
         if scopes & {
             "https://www.googleapis.com/auth/calendar.readonly",
             "https://www.googleapis.com/auth/calendar.events",
         }:
-            self._calendar = CalendarClient(creds)
+            calendar = CalendarClient(creds)
+            self._handlers |= {
+                "calendar.calendars.list": partial(self._handle_list_calendars, calendar),
+                "calendar.events.list": partial(self._handle_list_events, calendar),
+                "calendar.events.search": partial(self._handle_search_events, calendar),
+                "calendar.events.create": partial(self._handle_create_event, calendar),
+                "calendar.events.update": partial(self._handle_update_event, calendar),
+                "calendar.events.delete": partial(self._handle_delete_event, calendar),
+                "calendar.series.update": partial(self._handle_update_event_series, calendar),
+                "calendar.series.delete": partial(self._handle_delete_event_series, calendar),
+            }
         if scopes & {
             "https://www.googleapis.com/auth/gmail.readonly",
             "https://www.googleapis.com/auth/gmail.modify",
         }:
-            self._gmail = GmailClient(creds)
+            gmail = GmailClient(creds)
+            self._handlers |= {
+                "email.mailboxes.list": partial(self._handle_list_mailboxes, gmail),
+                "email.messages.list": partial(self._handle_list_messages, gmail),
+                "email.messages.search": partial(self._handle_search_messages, gmail),
+                "email.messages.get": partial(self._handle_fetch_message, gmail),
+                "email.attachments.download": partial(self._handle_fetch_attachment, gmail),
+                "email.messages.send": partial(self._handle_send_message, gmail),
+                "email.messages.move": partial(self._handle_move_messages, gmail),
+            }
         if "https://www.googleapis.com/auth/contacts.readonly" in scopes:
-            self._contacts = ContactsClient(creds)
-
-        self._handlers: dict[str, OperationHandler] = {}
-        if self._drive is not None:
-            self._handlers["drive.files.list"] = self._handle_list_drive_files
-            self._handlers["drive.files.search"] = self._handle_search_drive_files
-            self._handlers["drive.files.get_metadata"] = self._handle_get_drive_file_metadata
-            self._handlers["drive.files.export"] = self._handle_export_drive_file
-            self._handlers["drive.files.upload"] = self._handle_upload_drive_file
-            self._handlers["drive.folders.create"] = self._handle_create_drive_folder
-            self._handlers["drive.files.update"] = self._handle_update_drive_file
-            self._handlers["drive.files.trash"] = self._handle_trash_drive_file
-            self._handlers["drive.files.share"] = self._handle_share_drive_file
-        if self._calendar is not None:
-            self._handlers["calendar.calendars.list"] = self._handle_list_calendars
-            self._handlers["calendar.events.list"] = self._handle_list_events
-            self._handlers["calendar.events.search"] = self._handle_search_events
-            self._handlers["calendar.events.create"] = self._handle_create_event
-            self._handlers["calendar.events.update"] = self._handle_update_event
-            self._handlers["calendar.events.delete"] = self._handle_delete_event
-            self._handlers["calendar.series.update"] = self._handle_update_event_series
-            self._handlers["calendar.series.delete"] = self._handle_delete_event_series
-        if self._gmail is not None:
-            self._handlers["email.mailboxes.list"] = self._handle_list_mailboxes
-            self._handlers["email.messages.list"] = self._handle_list_messages
-            self._handlers["email.messages.search"] = self._handle_search_messages
-            self._handlers["email.messages.get"] = self._handle_fetch_message
-            self._handlers["email.attachments.download"] = self._handle_fetch_attachment
-            self._handlers["email.messages.send"] = self._handle_send_message
-            self._handlers["email.messages.move"] = self._handle_move_messages
-        if self._contacts is not None:
-            self._handlers["contacts.people.list"] = self._handle_list_contacts
-            self._handlers["contacts.people.search"] = self._handle_search_contacts
+            contacts = ContactsClient(creds)
+            self._handlers |= {
+                "contacts.people.list": partial(self._handle_list_contacts, contacts),
+                "contacts.people.search": partial(self._handle_search_contacts, contacts),
+            }
 
     def replace_operation_grants(self, grants: OperationGrants) -> None:
         """Install a supervisor-provided allowlist for subsequent calls."""
@@ -124,37 +127,37 @@ class VerbDispatcher:
 
     # --- Drive handlers ------------------------------------------------------
 
-    async def _handle_list_drive_files(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_drive_files(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         folder_id = args.get("folder_id") or "root"
         limit = _require_int(args, "limit", default=50)
         try:
-            result = await run_sync(self._drive.list_files, folder_id, limit)
+            result = await asyncio.to_thread(drive.list_files, folder_id, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"files": result["files"], "incomplete": result["incomplete"]}
 
-    async def _handle_search_drive_files(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_search_drive_files(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=30)
         try:
-            result = await run_sync(self._drive.search_files, query, limit)
+            result = await asyncio.to_thread(drive.search_files, query, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"files": result["files"], "incomplete": result["incomplete"]}
 
-    async def _handle_get_drive_file_metadata(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_get_drive_file_metadata(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            meta = await run_sync(self._drive.get_file_metadata, file_id)
+            meta = await asyncio.to_thread(drive.get_file_metadata, file_id)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": meta}
 
-    async def _handle_export_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_export_drive_file(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            content, filename, mime_type = await run_sync(
-                self._drive.export_file, file_id,
+            content, filename, mime_type = await asyncio.to_thread(
+                drive.export_file, file_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -167,7 +170,7 @@ class VerbDispatcher:
             "size": len(content),
         }
 
-    async def _handle_upload_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_upload_drive_file(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         name = _require_str(args, "name")
         data_b64 = _require_str(args, "data_b64")
         mime_type = _require_str(args, "mime_type")
@@ -177,25 +180,25 @@ class VerbDispatcher:
         except Exception as exc:
             raise RpcError("BAD_REQUEST", f"invalid base64 in data_b64: {exc}") from exc
         try:
-            result = await run_sync(
-                self._drive.upload_file, name, content, mime_type, parent_id,
+            result = await asyncio.to_thread(
+                drive.upload_file, name, content, mime_type, parent_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": result}
 
-    async def _handle_create_drive_folder(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_create_drive_folder(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         name = _require_str(args, "name")
         parent_id = args.get("parent_id") or None
         try:
-            result = await run_sync(
-                self._drive.create_folder, name, parent_id,
+            result = await asyncio.to_thread(
+                drive.create_folder, name, parent_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": result}
 
-    async def _handle_update_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_update_drive_file(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         name = args.get("name") or None
         data_b64 = args.get("data_b64") or None
@@ -209,22 +212,22 @@ class VerbDispatcher:
             except Exception as exc:
                 raise RpcError("BAD_REQUEST", f"invalid base64 in data_b64: {exc}") from exc
         try:
-            result = await run_sync(
-                self._drive.update_file, file_id, content, mime_type, name,
+            result = await asyncio.to_thread(
+                drive.update_file, file_id, content, mime_type, name,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": result}
 
-    async def _handle_trash_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_trash_drive_file(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         try:
-            result = await run_sync(self._drive.trash_file, file_id)
+            result = await asyncio.to_thread(drive.trash_file, file_id)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"file": result}
 
-    async def _handle_share_drive_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_share_drive_file(self, drive: DriveClient, args: dict[str, Any]) -> dict[str, Any]:
         file_id = _require_str(args, "file_id")
         role = _require_str(args, "role")
         share_type = _require_str(args, "type")
@@ -236,8 +239,8 @@ class VerbDispatcher:
         if share_type in ("user", "group") and not email:
             raise RpcError("BAD_REQUEST", f"'email' required when type is {share_type!r}")
         try:
-            result = await run_sync(
-                self._drive.share_file, file_id, role, share_type, email,
+            result = await asyncio.to_thread(
+                drive.share_file, file_id, role, share_type, email,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -245,9 +248,9 @@ class VerbDispatcher:
 
     # --- Calendar handlers ---------------------------------------------------
 
-    async def _handle_list_calendars(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_calendars(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            items = await run_sync(self._calendar.list_calendars)
+            items = await asyncio.to_thread(calendar.list_calendars)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -258,14 +261,14 @@ class VerbDispatcher:
         ]
         return {"calendars": calendars}
 
-    async def _handle_list_events(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_events(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         calendar_ref = _require_str(args, "calendar_ref")
         days_forward = _require_int(args, "days_forward", default=30)
         days_back = _require_int(args, "days_back", default=0)
         limit = _require_int(args, "limit", default=50)
         try:
-            items, cal_name = await run_sync(
-                self._calendar.list_events,
+            items, cal_name = await asyncio.to_thread(
+                calendar.list_events,
                 calendar_ref,
                 days_forward=days_forward,
                 days_back=days_back,
@@ -280,7 +283,7 @@ class VerbDispatcher:
             result["calendar_name"] = cal_name
         return result
 
-    async def _handle_search_events(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_search_events(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         """Search expanded occurrences while preserving opaque mutation refs."""
         calendar_ref = _require_str(args, "calendar_ref")
         query = _require_str(args, "query")
@@ -288,8 +291,8 @@ class VerbDispatcher:
         days_back = _require_int(args, "days_back", default=0)
         limit = _require_int(args, "limit", default=50)
         try:
-            items, cal_name = await run_sync(
-                self._calendar.search_events,
+            items, cal_name = await asyncio.to_thread(
+                calendar.search_events,
                 calendar_ref,
                 query,
                 days_forward=days_forward,
@@ -308,7 +311,7 @@ class VerbDispatcher:
             result["calendar_name"] = cal_name
         return result
 
-    async def _handle_create_event(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_create_event(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         calendar_ref = _require_str(args, "calendar_ref")
         summary = _require_str(args, "summary")
         start = _require_str(args, "start")
@@ -325,8 +328,8 @@ class VerbDispatcher:
         if time_zone is not None and not isinstance(time_zone, str):
             raise RpcError("BAD_REQUEST", "'time_zone' must be a string")
         try:
-            event = await run_sync(
-                self._calendar.create_event,
+            event = await asyncio.to_thread(
+                calendar.create_event,
                 calendar_ref, summary, start, end,
                 description=description,
                 location=location,
@@ -340,13 +343,13 @@ class VerbDispatcher:
             raise _wrap_http_error(exc) from exc
         return {"event": _wire_event(event, calendar_ref)}
 
-    async def _handle_update_event(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_update_event(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         event_ref = _require_str(args, "event_ref")
         target = _decode_google_ref(event_ref, series=False)
         changes = _calendar_changes(args)
         try:
-            event = await run_sync(
-                self._calendar.update_event,
+            event = await asyncio.to_thread(
+                calendar.update_event,
                 target.calendar_ref, target.event_id, **changes,
             )
         except ValueError as exc:
@@ -355,24 +358,24 @@ class VerbDispatcher:
             raise _wrap_http_error(exc) from exc
         return {"event": _wire_event(event, target.calendar_ref)}
 
-    async def _handle_delete_event(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_delete_event(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         event_ref = _require_str(args, "event_ref")
         target = _decode_google_ref(event_ref, series=False)
         try:
-            await run_sync(
-                self._calendar.delete_event, target.calendar_ref, target.event_id,
+            await asyncio.to_thread(
+                calendar.delete_event, target.calendar_ref, target.event_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"deleted": True}
 
-    async def _handle_update_event_series(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_update_event_series(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         series_ref = _require_str(args, "series_ref")
         target = _decode_google_ref(series_ref, series=True)
         changes = _calendar_changes(args, include_recurrence=True)
         try:
-            event = await run_sync(
-                self._calendar.update_event,
+            event = await asyncio.to_thread(
+                calendar.update_event,
                 target.calendar_ref, target.event_id, **changes,
             )
         except ValueError as exc:
@@ -384,12 +387,12 @@ class VerbDispatcher:
             "series_ref": series_ref,
         }
 
-    async def _handle_delete_event_series(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_delete_event_series(self, calendar: CalendarClient, args: dict[str, Any]) -> dict[str, Any]:
         series_ref = _require_str(args, "series_ref")
         target = _decode_google_ref(series_ref, series=True)
         try:
-            await run_sync(
-                self._calendar.delete_event, target.calendar_ref, target.event_id,
+            await asyncio.to_thread(
+                calendar.delete_event, target.calendar_ref, target.event_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -397,9 +400,9 @@ class VerbDispatcher:
 
     # --- Gmail handlers ------------------------------------------------------
 
-    async def _handle_list_mailboxes(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_mailboxes(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            labels = await run_sync(self._gmail.list_labels)
+            labels = await asyncio.to_thread(gmail.list_labels)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -410,11 +413,11 @@ class VerbDispatcher:
         ]
         return {"mailboxes": mailboxes}
 
-    async def _handle_list_messages(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_messages(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         folder = _require_str(args, "folder")
         limit = _require_int(args, "limit", default=20)
         try:
-            headers = await run_sync(self._gmail.list_messages, folder, limit)
+            headers = await asyncio.to_thread(gmail.list_messages, folder, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
 
@@ -422,13 +425,13 @@ class VerbDispatcher:
             h["folder"] = folder
         return {"headers": headers}
 
-    async def _handle_search_messages(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_search_messages(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         folder = _require_str(args, "folder")
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=20)
         try:
-            headers = await run_sync(
-                self._gmail.search_messages, query, folder, limit,
+            headers = await asyncio.to_thread(
+                gmail.search_messages, query, folder, limit,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -437,22 +440,22 @@ class VerbDispatcher:
             h["folder"] = folder
         return {"headers": headers}
 
-    async def _handle_fetch_message(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_fetch_message(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         folder = args.get("folder", "")
         uid = _require_str(args, "uid")
         try:
-            message = await run_sync(self._gmail.get_message, uid)
+            message = await asyncio.to_thread(gmail.get_message, uid)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         message["header"]["folder"] = folder
         return {"message": message}
 
-    async def _handle_fetch_attachment(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_fetch_attachment(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         uid = _require_str(args, "uid")
         attachment_id = _require_str(args, "attachment_id")
         try:
-            content, filename, mime_type = await run_sync(
-                self._gmail.get_attachment, uid, attachment_id,
+            content, filename, mime_type = await asyncio.to_thread(
+                gmail.get_attachment, uid, attachment_id,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -468,7 +471,7 @@ class VerbDispatcher:
             "size": len(content),
         }
 
-    async def _handle_send_message(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_send_message(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         to = _require_str_list(args, "to")
         subject = _require_str(args, "subject")
         body = _require_str(args, "body")
@@ -476,14 +479,14 @@ class VerbDispatcher:
         if attachments is not None and not isinstance(attachments, list):
             raise RpcError("BAD_REQUEST", "'attachments' must be a list")
         try:
-            message_id = await run_sync(
-                self._gmail.send_message, to, subject, body, attachments,
+            message_id = await asyncio.to_thread(
+                gmail.send_message, to, subject, body, attachments,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"sent": True, "message_id": message_id}
 
-    async def _handle_move_messages(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_move_messages(self, gmail: GmailClient, args: dict[str, Any]) -> dict[str, Any]:
         folder = _require_str(args, "folder")
         uids = _require_str_list(args, "uids")
         dest_folder = _require_str(args, "dest_folder")
@@ -495,8 +498,8 @@ class VerbDispatcher:
                 f"cannot move more than 200 messages per call (got {len(uids)})",
             )
         try:
-            await run_sync(
-                self._gmail.move_messages, folder, uids, dest_folder,
+            await asyncio.to_thread(
+                gmail.move_messages, folder, uids, dest_folder,
             )
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
@@ -504,19 +507,19 @@ class VerbDispatcher:
 
     # --- Contacts handlers ---------------------------------------------------
 
-    async def _handle_list_contacts(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_list_contacts(self, contacts: ContactsClient, args: dict[str, Any]) -> dict[str, Any]:
         limit = _require_int(args, "limit", default=50)
         try:
-            people = await run_sync(self._contacts.list_contacts, limit)
+            people = await asyncio.to_thread(contacts.list_contacts, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"contacts": [_flatten_contact(p) for p in people]}
 
-    async def _handle_search_contacts(self, args: dict[str, Any]) -> dict[str, Any]:
+    async def _handle_search_contacts(self, contacts: ContactsClient, args: dict[str, Any]) -> dict[str, Any]:
         query = _require_str(args, "query")
         limit = _require_int(args, "limit", default=20)
         try:
-            people = await run_sync(self._contacts.search_contacts, query, limit)
+            people = await asyncio.to_thread(contacts.search_contacts, query, limit)
         except HttpError as exc:
             raise _wrap_http_error(exc) from exc
         return {"contacts": [_flatten_contact(p) for p in people]}
@@ -543,7 +546,7 @@ def _require_str_list(args: dict[str, Any], key: str) -> list[str]:
 
 
 def _require_int(args: dict[str, Any], key: str, *, default: int) -> int:
-    value = args.get(key, default)
+    value: object = args.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int):
         raise RpcError("BAD_REQUEST", f"{key!r} must be an integer")
     return value
@@ -573,7 +576,7 @@ def _write_download(dir_path: Path, payload: bytes, filename: str) -> Path:
     return dest
 
 
-def _wire_event(e: dict[str, Any], calendar_ref: str) -> dict[str, Any]:
+def _wire_event(e: Event, calendar_ref: str) -> dict[str, Any]:
     """Flatten a Google event while hiding provider IDs behind opaque refs."""
     start_block = e.get("start", {})
     end_block = e.get("end", {})
@@ -628,7 +631,7 @@ def _calendar_changes(
         )
         changes["time_zone"] = args.get("time_zone") if "time_zone" in args else None
         if any(
-            isinstance(changes[field], str) and "T" in changes[field]
+            isinstance(value := changes[field], str) and "T" in value
             for field in ("start", "end")
         ) and changes["time_zone"] is None:
             raise RpcError(
@@ -653,7 +656,7 @@ def _calendar_changes(
     return changes
 
 
-def _flatten_contact(person: dict[str, Any]) -> dict[str, Any]:
+def _flatten_contact(person: Person) -> dict[str, Any]:
     """Flatten a People API person resource to a simple dict."""
     names = person.get("names", [])
     name = names[0].get("displayName", "") if names else ""

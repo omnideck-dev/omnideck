@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import io
 import logging
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
 from googleapiclient.http import MediaInMemoryUpload, MediaIoBaseDownload
 
-from brokers._google_workspace_broker._api import build_service
+if TYPE_CHECKING:
+    from googleapiclient._apis.drive.v3 import DriveResource, File, Permission
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ class DriveListResult(TypedDict):
     short ``files`` list here does not mean there is nothing more to find.
     """
 
-    files: list[dict[str, Any]]
+    files: list[File]
     incomplete: bool
 
 _GOOGLE_DOC_EXPORTS: dict[str, tuple[str, str]] = {
@@ -50,8 +51,8 @@ class DriveClient:
     def __init__(self, creds: Credentials) -> None:
         self._creds = creds
 
-    def _service(self):
-        return build_service("drive", "v3", self._creds)
+    def _service(self) -> DriveResource:
+        return build("drive", "v3", credentials=self._creds, cache_discovery=False)
 
     def list_files(
         self,
@@ -66,7 +67,7 @@ class DriveClient:
             skipped, so an empty or short result is not necessarily final).
         """
         q = f"'{folder_id}' in parents and trashed = false"
-        results: list[dict[str, Any]] = []
+        results: list[File] = []
         incomplete = False
         page_token: str | None = None
         while len(results) < limit:
@@ -105,7 +106,7 @@ class DriveClient:
             skipped, so an empty or short result is not necessarily final).
         """
         q = f"{query} and trashed = false"
-        results: list[dict[str, Any]] = []
+        results: list[File] = []
         incomplete = False
         page_token: str | None = None
         while len(results) < limit:
@@ -130,7 +131,7 @@ class DriveClient:
                 break
         return {"files": results[:limit], "incomplete": incomplete}
 
-    def get_file_metadata(self, file_id: str) -> dict[str, Any]:
+    def get_file_metadata(self, file_id: str) -> File:
         """Get metadata for a single file."""
         return (
             self._service().files()
@@ -181,9 +182,9 @@ class DriveClient:
         content: bytes,
         mime_type: str,
         parent_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> File:
         """Upload a file to Drive. Returns the created file resource."""
-        file_metadata: dict[str, Any] = {"name": name}
+        file_metadata: File = {"name": name}
         if parent_id:
             file_metadata["parents"] = [parent_id]
         media = MediaInMemoryUpload(content, mimetype=mime_type, resumable=True)
@@ -202,9 +203,9 @@ class DriveClient:
         self,
         name: str,
         parent_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> File:
         """Create a folder on Drive. Returns the created folder resource."""
-        file_metadata: dict[str, Any] = {
+        file_metadata: File = {
             "name": name,
             "mimeType": "application/vnd.google-apps.folder",
         }
@@ -222,26 +223,22 @@ class DriveClient:
         content: bytes | None = None,
         mime_type: str | None = None,
         name: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> File:
         """Update an existing file's content and/or name."""
-        body: dict[str, Any] = {}
+        body: File = {}
         if name is not None:
             body["name"] = name
-        kwargs: dict[str, Any] = {
-            "fileId": file_id,
-            "fields": _FILE_FIELDS,
-            "supportsAllDrives": True,
-        }
-        if body:
-            kwargs["body"] = body
+        media = None
         if content is not None:
             mt = mime_type or "application/octet-stream"
-            kwargs["media_body"] = MediaInMemoryUpload(
-                content, mimetype=mt, resumable=True,
-            )
-        return self._service().files().update(**kwargs).execute()
+            media = MediaInMemoryUpload(content, mimetype=mt, resumable=True)
+        return (
+            self._service().files()
+            .update(fileId=file_id, body=body, media_body=media, fields=_FILE_FIELDS, supportsAllDrives=True)
+            .execute()
+        )
 
-    def trash_file(self, file_id: str) -> dict[str, Any]:
+    def trash_file(self, file_id: str) -> File:
         """Move a file to the trash. Returns the updated file resource."""
         return (
             self._service().files()
@@ -260,7 +257,7 @@ class DriveClient:
         role: str,
         share_type: str,
         email: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> Permission:
         """Create a permission on a file.
 
         Args:
@@ -272,7 +269,7 @@ class DriveClient:
         Returns:
             The created permission resource (id, role, type, emailAddress).
         """
-        permission: dict[str, str] = {"role": role, "type": share_type}
+        permission: Permission = {"role": role, "type": share_type}
         if email:
             permission["emailAddress"] = email
         return (
@@ -285,8 +282,3 @@ class DriveClient:
             )
             .execute()
         )
-
-
-async def run_sync(fn, *args, **kwargs):
-    """Run a blocking googleapiclient call on the default executor."""
-    return await asyncio.to_thread(fn, *args, **kwargs)

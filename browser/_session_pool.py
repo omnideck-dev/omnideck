@@ -108,7 +108,7 @@ class BrowserSessionPool:
         try:
             await browser.close_session()
             logger.info("Released browser context for '%s'", key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Failed to release browser context for '%s'", key)
 
     async def close(self) -> None:
@@ -120,7 +120,7 @@ class BrowserSessionPool:
         for key, browser in sessions:
             try:
                 await browser.close_session()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.warning("Failed to close scoped browser for '%s'", key)
 
         if self._host is None:
@@ -130,7 +130,7 @@ class BrowserSessionPool:
             await self._host.close()
         except PlaywrightError as exc:  # pragma: no cover - defensive
             logger.warning("Suppressed browser shutdown error: %s", exc)
-        except Exception as exc:  # noqa: BLE001  pragma: no cover
+        except Exception as exc:  # pragma: no cover
             logger.warning("Suppressed unexpected browser shutdown error: %s", exc)
         finally:
             self._host = None

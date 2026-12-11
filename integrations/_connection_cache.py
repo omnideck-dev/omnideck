@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from integration_catalog import OperationGrants
+from integrations._errors import IntegrationError
 from integrations._service import IntegrationService
 from mcp_protocol import DiscoveredOperation, parse_discovered_operations
 
@@ -137,7 +138,7 @@ class IntegrationConnectionCache:
             async with asyncio.timeout(_REQUEST_TIMEOUT):
                 entries = await self._service.list_connections()
             snapshot = _project_connections(entries)
-        except Exception as exc:  # noqa: BLE001
+        except (IntegrationError, TimeoutError, ValueError) as exc:
             # Fail closed, but keep retrying even after malformed responses.
             logger.warning("Integration discovery unavailable (%s)", type(exc).__name__)
             self._snapshot = ()

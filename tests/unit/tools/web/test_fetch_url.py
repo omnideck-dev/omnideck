@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from curl_cffi.requests import exceptions as requests_exceptions
 
 from tools import make_fetch_url_tool
 
@@ -166,7 +167,7 @@ async def test_fetch_url_network_error_returns_message(
     """A network failure returns a plain message instead of raising."""
     _patch_fetch(
         monkeypatch,
-        exc=ConnectionError("connection refused"),
+        exc=requests_exceptions.ConnectionError("connection refused"),
     )
 
     out = await fetch_url(_url())

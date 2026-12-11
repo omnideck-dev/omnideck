@@ -6,13 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
 
 
-async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any]) -> str:
+async def list_email_folders(integration_id: str, *, invoke: InvokeOperation) -> str:
     """List the folders (mailboxes) available on a connected email integration.
 
     Args:
@@ -44,7 +44,7 @@ async def list_email_folders(integration_id: str, *, invoke: Callable[..., Any])
     return f"Folders on {integration_id!r}:\n{joined}"
 
 
-def build_list_email_folders_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_list_email_folders_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Return a turn-scoped tool whose docstring advertises the given IDs.
 
     The tool-to-JSON-schema converter reads `__doc__`, so embedding the current

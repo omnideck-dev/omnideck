@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._drive._format import format_file
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,7 @@ async def search_drive_files(
     query: str,
     limit: int = 30,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Search for files in Google Drive by name or content.
 
@@ -57,7 +57,7 @@ async def search_drive_files(
     )
 
 
-def build_search_drive_files_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_search_drive_files_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

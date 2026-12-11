@@ -1,6 +1,6 @@
 import ast
 
-from tests.architecture.source_files import ROOT, app_imports, is_app, python_files, tree, where
+from tests.architecture.source_files import ROOT, all_value, app_imports, is_app, python_files, tree, where
 
 
 def test_files_and_folders_in_a_package_start_with_underscore():
@@ -33,8 +33,8 @@ def test_underscore_names_are_used_only_in_their_own_file():
     }
     for path in filter(is_app, python_files()):
         for node in tree(path).body:
-            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__all__":
-                names = ast.literal_eval(node.value)
+            if (value := all_value(node)) is not None:
+                names = ast.literal_eval(value)
                 problems |= {f"{where(path, node)}: {name}" for name in names if _is_private(name)}
     assert sorted(problems) == [], (
         "A name that starts with `_` is used only in its own file. Remove the `_` from a name another "

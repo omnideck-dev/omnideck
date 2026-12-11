@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +13,8 @@ from integrations._errors import IntegrationError
 from integrations._supervisor_client import call_supervisor
 from integrations._supervisor_errors import SupervisorError
 from mcp_protocol import is_operation_id
+
+InvokeOperation = Callable[[str, str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class IntegrationService:
@@ -29,7 +33,7 @@ class IntegrationService:
             )
         except SupervisorError as exc:
             raise IntegrationError(f"could not list integrations: {exc.message}") from exc
-        except OSError as exc:
+        except (OSError, asyncio.IncompleteReadError) as exc:
             raise IntegrationError(f"could not list integrations: {exc}") from exc
         # Keep wire-format validation here; consumers receive connections, not
         # supervisor envelopes. Do not coerce malformed containers with list().
@@ -45,7 +49,7 @@ class IntegrationService:
         connection_id: str,
         operation_id: str,
         arguments: dict[str, Any],
-    ) -> object:
+    ) -> dict[str, Any]:
         """Invoke one canonical operation and return its structured result."""
         if not is_native_operation(operation_id) and not is_operation_id(operation_id):
             raise IntegrationError(f"unknown integration operation: {operation_id}")
@@ -66,4 +70,5 @@ class IntegrationService:
 
 __all__ = [
     "IntegrationService",
+    "InvokeOperation",
 ]

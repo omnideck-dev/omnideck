@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from providers import ModelInfo
+from providers import ModelInfo, ProviderError
 
 from tests.unit.server.support import FakeSupervisor, StubProviders
 
@@ -32,7 +32,7 @@ class ModelClient:
 
 async def _probe_message(start_server, error: str) -> str:
     """The message a failed probe of a newly added direct provider reports."""
-    client = await start_server(providers=StubProviders(lambda _name: ModelClient(RuntimeError(error))))
+    client = await start_server(providers=StubProviders(lambda _name: ModelClient(ProviderError(error))))
     response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
     assert response.status == 503
     return (await response.json())["message"]

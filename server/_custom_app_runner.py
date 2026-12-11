@@ -114,7 +114,7 @@ def main() -> None:
         _emit({"ok": True, "result": result})
     except ActionError as exc:
         _emit({"ok": False, "error": {"code": exc.code, "message": str(exc)}})
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _emit({
             "ok": False,
             "error": {"code": "ACTION_FAILED", "message": f"{type(exc).__name__}: {exc}"},

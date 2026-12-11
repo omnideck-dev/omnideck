@@ -11,12 +11,15 @@ import email.mime.text
 import logging
 from collections.abc import Callable
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+
+if TYPE_CHECKING:
+    from googleapiclient._apis.gmail.v1 import GmailResource, Label, MessagePart
 
 from brokers._email import BodyUnavailableError, MimePart, is_attachment, render_email_body
-from brokers._google_workspace_broker._api import build_service
 
 logger = logging.getLogger(__name__)
 
@@ -28,21 +31,22 @@ class GmailClient:
         self._creds = creds
         self._label_cache: dict[str, str] | None = None
 
-    def _service(self):
-        return build_service("gmail", "v1", self._creds)
+    def _service(self) -> GmailResource:
+        return build("gmail", "v1", credentials=self._creds, cache_discovery=False)
 
-    def list_labels(self) -> list[dict[str, Any]]:
+    def list_labels(self) -> list[Label]:
         """List all labels visible to the user."""
         resp = self._service().users().labels().list(userId="me").execute()
         labels = resp.get("labels", [])
-        self._label_cache = {label["name"]: label["id"] for label in labels if "name" in label and "id" in label}
+        self._label_cache = _label_ids(labels)
         return labels
 
     def _resolve_label_id(self, name: str) -> str:
         """Map a human-readable label name to its Gmail label ID."""
-        if self._label_cache is None:
-            self.list_labels()
-        label_id = self._label_cache.get(name)
+        cache = self._label_cache
+        if cache is None:
+            cache = _label_ids(self.list_labels())
+        label_id = cache.get(name)
         if label_id is None:
             logger.warning("Gmail label %r not found, passing as-is", name)
             return name
@@ -157,6 +161,7 @@ class GmailClient:
             body: Plain-text body.
             attachments: Optional list of ``{filename, mime_type, data_b64}`` dicts.
         """
+        msg: email.mime.base.MIMEBase
         if attachments:
             msg = email.mime.multipart.MIMEMultipart()
             msg.attach(email.mime.text.MIMEText(body, "plain"))
@@ -261,7 +266,11 @@ class GmailClient:
         }
 
 
-def _headers_dict(payload: dict[str, Any]) -> dict[str, str]:
+def _label_ids(labels: list[Label]) -> dict[str, str]:
+    return {label["name"]: label["id"] for label in labels if "name" in label and "id" in label}
+
+
+def _headers_dict(payload: MessagePart) -> dict[str, str]:
     """Extract headers list into a name→value dict."""
     return {
         h["name"]: h["value"]
@@ -271,7 +280,7 @@ def _headers_dict(payload: dict[str, Any]) -> dict[str, str]:
 
 
 def _extract_text_body(
-    payload: dict[str, Any],
+    payload: MessagePart,
     *,
     body_loader: Callable[[str], bytes] | None = None,
 ) -> str:
@@ -285,7 +294,7 @@ def _extract_text_body(
 
 
 def _gmail_payload_to_mime_part(
-    payload: dict[str, Any],
+    payload: MessagePart,
     *,
     body_loader: Callable[[str], bytes] | None = None,
 ) -> MimePart:
@@ -313,22 +322,18 @@ def _gmail_payload_to_mime_part(
         children=tuple(
             _gmail_payload_to_mime_part(part, body_loader=body_loader)
             for part in payload.get("parts", [])
-            if isinstance(part, dict)
         ),
     )
 
 
-def _part_header(payload: dict[str, Any], wanted_name: str) -> str:
+def _part_header(payload: MessagePart, wanted_name: str) -> str:
     for header in payload.get("headers", []):
-        if (
-            isinstance(header, dict)
-            and str(header.get("name", "")).casefold() == wanted_name.casefold()
-        ):
-            return str(header.get("value", ""))
+        if header.get("name", "").casefold() == wanted_name.casefold():
+            return header.get("value", "")
     return ""
 
 
-def _gmail_part_metadata(payload: dict[str, Any]) -> email.message.Message:
+def _gmail_part_metadata(payload: MessagePart) -> email.message.Message:
     """Parse MIME headers without traversing or decoding a Gmail part."""
     metadata = email.message.Message()
     content_type_header = _part_header(payload, "Content-Type")
@@ -349,7 +354,7 @@ def _decode_base64url(data: str) -> bytes | None:
 
 
 def _list_attachments(
-    message_id: str, payload: dict[str, Any],
+    message_id: str, payload: MessagePart,
 ) -> list[dict[str, Any]]:
     """Collect attachment metadata from MIME parts."""
     attachments: list[dict[str, Any]] = []
@@ -370,9 +375,9 @@ def _list_attachments(
     return attachments
 
 
-def _walk_parts(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def _walk_parts(payload: MessagePart) -> list[MessagePart]:
     """Flatten the nested MIME part tree into a list."""
-    parts: list[dict[str, Any]] = []
+    parts: list[MessagePart] = []
     for part in payload.get("parts", []):
         parts.append(part)
         parts.extend(_walk_parts(part))

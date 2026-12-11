@@ -8,4 +8,4 @@ results, attaches auth, forwards, then either returns the response body inline
 or spills it to ``DOWNLOADS_DIR`` and returns a path.
 """
 
-__all__ = []
+__all__: list[str] = []

@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ async def update_drive_file(
     file_path: str | None = None,
     name: str | None = None,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Update an existing Drive file's content and/or name.
 
@@ -69,7 +69,7 @@ async def update_drive_file(
     return f"Updated '{updated_name}' (file ID: {file_id})."
 
 
-def build_update_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_update_drive_file_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

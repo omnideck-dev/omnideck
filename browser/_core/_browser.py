@@ -188,11 +188,11 @@ class Browser:
             try:
                 if not page.is_closed():
                     await asyncio.wait_for(page.close(), timeout=3.0)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         try:
             await asyncio.wait_for(self._context.close(), timeout=5.0)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Failed to close ephemeral browser context")
 
     async def capture_storage_state(self) -> dict[str, Any]:
@@ -380,7 +380,7 @@ class Browser:
             try:
                 if getattr(page, "is_closed", lambda: False)():
                     continue
-            except Exception:  # noqa: BLE001 - treat unknown failures as closed
+            except Exception:
                 continue
             try:
                 logger.debug("Closing page %s before shutdown", getattr(page, "url", "<unknown>"))
@@ -389,7 +389,7 @@ class Browser:
                 logger.warning("Timed out closing page %s — proceeding", getattr(page, "url", "<unknown>"))
             except PlaywrightError as exc:  # pragma: no cover - defensive
                 logger.debug("Suppressed exception while closing page: %s: %s", type(exc).__name__, exc)
-            except Exception as exc:  # noqa: BLE001  pragma: no cover - highly defensive
+            except Exception as exc:  # pragma: no cover - highly defensive
                 logger.debug("Unexpected exception while closing page: %s: %s", type(exc).__name__, exc)
         try:
             logger.debug("Closing Playwright BrowserContext ...")
@@ -408,7 +408,7 @@ class Browser:
                 type(exc).__name__,
                 exc,
             )
-        except Exception as exc:  # noqa: BLE001  pragma: no cover - highly defensive
+        except Exception as exc:  # pragma: no cover - highly defensive
             context_exc = exc
             logger.warning(
                 "Suppressed unexpected exception while closing BrowserContext: %s: %s",
@@ -556,7 +556,7 @@ class Browser:
                             document_transition = f"→ iframe {selected.url}"
                         elif previous_frame is not None:
                             document_transition = "→ main page"
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.debug("Embedded document selection failed; keeping current state")
 
         return ActionResult(
@@ -605,7 +605,7 @@ class Browser:
                 await api_resp.dispose()
                 return
             await api_resp.dispose()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("Failed to probe new tab URL: %s", url)
 
     async def coordinate_action(
@@ -671,7 +671,7 @@ class Browser:
             try:
                 if req.is_navigation_request() and req.frame == source_page.main_frame:
                     nav_started.set()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
         source_page.on("response", _on_response)

@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ async def update_event(
     location: str | None = None,
     attendees: list[str] | None = None,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Update fields on an existing calendar event.
 
@@ -79,7 +79,7 @@ async def update_event(
     return f"Updated event '{title}' [event_ref: {returned_ref}]."
 
 
-def build_update_event_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_update_event_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

@@ -37,7 +37,7 @@ async def call_broker(
     args: dict[str, Any],
     *,
     app_sock_path: Path | str,
-) -> object:
+) -> dict[str, Any]:
     """Invoke ``operation_id`` on the broker for ``connection_id``.
 
     Args:
@@ -50,8 +50,7 @@ async def call_broker(
             in tests).
 
     Returns:
-        Whatever the broker returned in its ``result`` field. The shape
-        depends on the verb.
+        The broker's ``result`` object. Its fields depend on the operation.
 
     Raises:
         IntegrationNotConnected: supervisor doesn't know about this integration.
@@ -124,7 +123,10 @@ async def call_broker(
             f"{connection_id} {operation_id} -> {code}: {message}",
         )
 
-    return broker_response["result"]
+    result = broker_response["result"]
+    if not isinstance(result, dict):
+        raise IntegrationError(f"{connection_id} {operation_id}: broker result must be an object")
+    return result
 
 
 async def _rpc_one_shot(

@@ -6,7 +6,7 @@ import hashlib
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationConnection
+from integrations import IntegrationConnection, InvokeOperation
 from tool_schemas import SchemaTool, callable_to_json_schema
 from tools._integrations._contacts import build_list_contacts_tool, build_search_contacts_tool
 from tools._integrations._create_event import build_create_event_tool
@@ -38,7 +38,7 @@ from tools._integrations._send_email import build_send_email_tool
 from tools._integrations._update_event import build_update_event_tool
 from tools._integrations._update_event_series import build_update_event_series_tool
 
-ToolBuilder = Callable[[Iterable[str], Callable[..., Any]], Callable[..., Any]]
+ToolBuilder = Callable[[Iterable[str], InvokeOperation], Callable[..., Any]]
 
 _BUILDERS: dict[str, ToolBuilder] = {
     "email.mailboxes.list": build_list_email_folders_tool,
@@ -74,7 +74,7 @@ _BUILDERS: dict[str, ToolBuilder] = {
 def connection_tools(
     connection: IntegrationConnection,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> list[Callable[..., Any]]:
     """Bind approved operations to exactly one connection, with no routing input."""
     if connection.kind != "integration" or connection.state != "running":
@@ -95,7 +95,7 @@ def _bound_native(
     connection: IntegrationConnection,
     operation_id: str,
     builder: ToolBuilder,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> SchemaTool:
     tool = builder([connection.id], invoke)
     schema = callable_to_json_schema(tool)["function"]

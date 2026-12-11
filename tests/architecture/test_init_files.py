@@ -1,6 +1,6 @@
 import ast
 
-from tests.architecture.source_files import ROOT, init_file, packages, public_names, tree, where
+from tests.architecture.source_files import ROOT, all_value, init_file, packages, public_names, tree, where
 
 
 def test_every_package_has_all():
@@ -18,9 +18,7 @@ def test_init_files_hold_only_imports_and_all():
     for package in sorted(packages()):
         for index, node in enumerate(tree(init_file(package)).body):
             docstring = index == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
-            lists_all = isinstance(node, ast.Assign) and [
-                target.id for target in node.targets if isinstance(target, ast.Name)
-            ] == ["__all__"]
+            lists_all = all_value(node) is not None
             if not (docstring or lists_all or isinstance(node, (ast.Import, ast.ImportFrom))):
                 problems.append(where(init_file(package), node))
     assert problems == [], (

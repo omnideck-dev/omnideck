@@ -6,12 +6,12 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
 
-async def delete_event_series(integration_id: str, series_ref: str, *, invoke: Callable[..., Any]) -> str:
+async def delete_event_series(integration_id: str, series_ref: str, *, invoke: InvokeOperation) -> str:
     """Permanently delete every occurrence in a recurring series."""
     try:
         await invoke(
@@ -29,7 +29,7 @@ async def delete_event_series(integration_id: str, series_ref: str, *, invoke: C
     return f"Deleted recurring series [series_ref: {series_ref}]."
 
 
-def build_delete_event_series_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_delete_event_series_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

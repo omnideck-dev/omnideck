@@ -67,6 +67,7 @@ class Browser:
 - When new code replaces old code, delete the old code in the same change.
 - Fix a type error by giving values their real types. Never add `# type: ignore` or `cast()`. Ruff and a check enforce this.
 - Never use `Any` as a whole parameter or return type. Use the library's real type, or `object` and an `isinstance` check. Ruff enforces this.
+- Catch only the errors that can happen. Never add `# noqa: BLE001` or `contextlib.suppress(Exception)`. Only the files listed for BLE001 in `ruff.toml` may catch every error. Ask the user before adding a file to that list. Ruff and a check enforce this.
 - Log with `logger.info("saved %s", name)`, never an f-string. Ruff checks this.
 - Never add code comments, in Python or in the web UI. Delete a comment your change makes wrong.
 - Do not add docstrings that describe code.

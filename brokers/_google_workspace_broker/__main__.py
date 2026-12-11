@@ -65,7 +65,7 @@ def main() -> None:
         asyncio.run(_run())
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         # Upstream exceptions can contain tokens or passwords.
         logger.error("broker failed during startup or control handling (%s)", type(exc).__name__)
         sys.exit(1)

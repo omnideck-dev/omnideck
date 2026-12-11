@@ -85,7 +85,7 @@ class _BrokerControl:
                 return {**reply, "status": "rejected", "code": exc.code}
             except (KeyError, ValueError):
                 return {**reply, "status": "rejected", "code": "BAD_REQUEST"}
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # Upstream errors can contain credentials. Never relay their text.
                 return {**reply, "status": "rejected", "code": "UPSTREAM"}
             self._pending = (update_id, candidate)
@@ -118,7 +118,7 @@ class _BrokerControl:
 
 
 async def run_with_control(
-    serve: Awaitable[None],
+    serve: Awaitable[object],
     *,
     replace_grants: Callable[[frozenset[str]], None] | None,
     prepare_session: Callable[[dict[str, str]], Awaitable[PreparedBrokerSession]],

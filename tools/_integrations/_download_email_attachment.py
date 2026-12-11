@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._format import format_size
 from tools._integrations._messages import auth_failed_message
 
@@ -19,7 +19,7 @@ async def download_email_attachment(
     uid: str,
     attachment_id: str,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Download one attachment to the local virtual-computer uploads folder.
 
@@ -62,7 +62,7 @@ async def download_email_attachment(
 
 def build_download_email_attachment_tool(
     integration_ids: Iterable[str],
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)

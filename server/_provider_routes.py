@@ -24,7 +24,7 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from integrations import SupervisorError
-from providers import ProviderCatalog, available_providers, normalize_base_url, provider_available
+from providers import ProviderCatalog, ProviderError, available_providers, normalize_base_url, provider_available
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY
 from server._stores import SETTINGS_KEY
@@ -248,7 +248,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
     request.app[PROVIDERS_KEY].reset_client(name)
     try:
         models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
-    except Exception as exc:  # noqa: BLE001 - any failure here is "couldn't reach"
+    except (ProviderError, ValueError) as exc:
         if spec.api_key:
             await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": added["id"]})
             request.app[PROVIDERS_KEY].reset_client(name)
@@ -436,7 +436,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
     request.app[PROVIDERS_KEY].reset_client(name)
     try:
         models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
-    except Exception as exc:  # noqa: BLE001 - any failure here is "couldn't reach"
+    except (ProviderError, ValueError) as exc:
         return web.json_response(
             {
                 "error": "provider_unreachable",

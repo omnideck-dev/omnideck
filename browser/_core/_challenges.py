@@ -106,7 +106,7 @@ def is_cloudflare_challenge_response(response: Response | None) -> bool:
         return False
     try:
         mitigated = (response.headers or {}).get("cf-mitigated", "").strip().lower()
-    except Exception:  # noqa: BLE001 - header access is best-effort
+    except Exception:
         return False
     return mitigated in _CF_MITIGATED_VALUES
 

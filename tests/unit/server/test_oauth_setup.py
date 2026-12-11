@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 from google_auth_oauthlib.flow import Flow
+from integrations import IntegrationError
 
 from tests.unit.server.support import FakeIntegrationService, FakeSupervisor
 
@@ -308,7 +309,7 @@ async def test_success_is_visible_before_discovery_refresh_and_survives_its_fail
             if self.calls > 1:
                 refreshing.set()
                 await release.wait()
-                raise OSError("secret cache failure")
+                raise IntegrationError("secret cache failure")
             return []
 
     client = await start_server(supervisor=FakeSupervisor(add=added), integrations=SlowDiscovery())

@@ -6,7 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import (
+    IntegrationAuthFailed,
+    IntegrationError,
+    IntegrationNotConnected,
+    IntegrationPermissionDenied,
+    InvokeOperation,
+)
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
@@ -18,7 +24,7 @@ async def move_email(
     uids: list[str],
     dest_folder: str,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Move one or more messages from ``folder`` to ``dest_folder``.
 
@@ -61,7 +67,7 @@ async def move_email(
     return f"Moved {noun} from {folder!r} to {dest_folder!r}."
 
 
-def build_move_email_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_move_email_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

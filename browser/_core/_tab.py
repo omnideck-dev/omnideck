@@ -154,7 +154,7 @@ class TabState:
 
         try:
             selected = await self._detect_embedded_content_frame()
-        except Exception:  # noqa: BLE001 - selection is best-effort
+        except Exception:
             selected = None
         return selected or self.page.main_frame, None
 
@@ -183,7 +183,7 @@ class TabState:
             try:
                 element = await frame.frame_element()
                 box = await element.bounding_box()
-            except Exception:  # noqa: BLE001 - skip inaccessible frames
+            except Exception:
                 continue
             if box is None:
                 continue
@@ -206,7 +206,7 @@ class TabState:
                         };
                     }""",
                 )
-            except Exception:  # noqa: BLE001 - cross-origin or detached
+            except Exception:
                 continue
             if not isinstance(content, dict):
                 continue

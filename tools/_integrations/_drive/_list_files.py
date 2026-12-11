@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._drive._format import format_file
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,7 @@ async def list_drive_files(
     folder_id: str = "root",
     limit: int = 50,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """List files in a Google Drive folder.
 
@@ -53,7 +53,7 @@ async def list_drive_files(
     return f"Drive files ({len(lines)}):\n" + "\n".join(lines) + incomplete_note
 
 
-def build_list_drive_files_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_list_drive_files_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"
