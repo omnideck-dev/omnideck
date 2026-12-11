@@ -6,72 +6,93 @@ do NOT execute the JavaScript; runtime behavior is validated via live browser
 testing against bot-detection sites.
 """
 
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
-from browser.core.launch import _ANTI_BOT_SCRIPT, _chrome_args, _launch_options
-
-# ---------------------------------------------------------------------------
-# Webdriver patch — the only patch needed for real Chrome
-# ---------------------------------------------------------------------------
+from browser import BrowserHost
+from settings import BrowserToolsConfig
 
 
-@pytest.mark.unit
-class TestWebdriverPatch:
-    """navigator.webdriver removal.
+class _FakePlaywright:
+    def __init__(self) -> None:
+        self.browser = MagicMock()
+        self.browser.version = "120.0.0.0"
+        self.chromium = MagicMock()
+        self.chromium.launch = AsyncMock(return_value=self.browser)
+        self.stop = AsyncMock()
 
-    The property is deleted entirely so navigator.webdriver is undefined,
-    matching a real non-automated browser.  Redefining it as false is
-    detectable by fp-collect which checks for existence, not just value.
-    """
+    async def start(self) -> "_FakePlaywright":
+        return self
 
-    def test_deletes_prototype_property(self):
-        assert "delete Navigator.prototype.webdriver" in _ANTI_BOT_SCRIPT
-
-    def test_deletes_instance_property(self):
-        assert "delete navigator.webdriver" in _ANTI_BOT_SCRIPT
-
-    def test_does_not_redefine_property(self):
-        assert "Object.defineProperty(navigator, 'webdriver'" not in _ANTI_BOT_SCRIPT
-        assert "Object.defineProperty(Navigator.prototype, 'webdriver'" not in _ANTI_BOT_SCRIPT
-
-    def test_has_make_native_helper(self):
-        assert "_makeNative" in _ANTI_BOT_SCRIPT
+    @property
+    def launch_options(self) -> dict[str, Any]:
+        return self.chromium.launch.await_args.kwargs
 
 
-# ---------------------------------------------------------------------------
-# Chrome args
-# ---------------------------------------------------------------------------
+async def _launch(monkeypatch: pytest.MonkeyPatch) -> _FakePlaywright:
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    playwright = _FakePlaywright()
+    monkeypatch.setattr("playwright.async_api.async_playwright", lambda: playwright)
+    await BrowserHost.start(config=BrowserToolsConfig(), headless=False)
+    return playwright
 
 
-@pytest.mark.unit
-class TestChromeArgs:
-    """Verify stealth-related Chrome flags are present."""
-
-    def test_webrtc_ip_leak_prevention(self):
-        assert "--webrtc-ip-handling-policy=disable_non_proxied_udp" in _chrome_args()
-
-    def test_uses_system_chrome_when_supported(self, monkeypatch: pytest.MonkeyPatch):
-        monkeypatch.setattr("browser.core.launch.platform.machine", lambda: "x86_64")
-        options = _launch_options(
-            headless=False,
-            chrome_args=[],
-            downloads_path=None,
-        )
-        assert options["channel"] == "chrome"
+@pytest.fixture
+async def anti_bot_script(monkeypatch: pytest.MonkeyPatch) -> str:
+    playwright = await _launch(monkeypatch)
+    context = MagicMock()
+    context.pages = []
+    context.set_extra_http_headers = AsyncMock()
+    context.add_init_script = AsyncMock()
+    playwright.browser.new_context = AsyncMock(return_value=context)
+    host = await BrowserHost.start(config=BrowserToolsConfig())
+    await host.create_session()
+    return context.add_init_script.await_args_list[0].args[0]
 
 
 @pytest.mark.unit
-def test_drops_enable_automation_flag():
+def test_webdriver_patch_deletes_prototype_property(anti_bot_script: str):
+    assert "delete Navigator.prototype.webdriver" in anti_bot_script
+
+
+@pytest.mark.unit
+def test_webdriver_patch_deletes_instance_property(anti_bot_script: str):
+    assert "delete navigator.webdriver" in anti_bot_script
+
+
+@pytest.mark.unit
+def test_webdriver_patch_does_not_redefine_property(anti_bot_script: str):
+    assert "Object.defineProperty(navigator, 'webdriver'" not in anti_bot_script
+    assert "Object.defineProperty(Navigator.prototype, 'webdriver'" not in anti_bot_script
+
+
+@pytest.mark.unit
+def test_webdriver_patch_has_make_native_helper(anti_bot_script: str):
+    assert "_makeNative" in anti_bot_script
+
+
+@pytest.mark.unit
+async def test_webrtc_ip_leak_prevention(monkeypatch: pytest.MonkeyPatch):
+    playwright = await _launch(monkeypatch)
+    assert "--webrtc-ip-handling-policy=disable_non_proxied_udp" in playwright.launch_options["args"]
+
+
+@pytest.mark.unit
+async def test_uses_system_chrome_when_supported(monkeypatch: pytest.MonkeyPatch):
+    playwright = await _launch(monkeypatch)
+    assert playwright.launch_options["channel"] == "chrome"
+
+
+@pytest.mark.unit
+async def test_drops_enable_automation_flag(monkeypatch: pytest.MonkeyPatch):
     """Playwright's default --enable-automation is removed, not re-added.
 
     The flag turns on Chrome's automation mode (a bot signal). The old
     --enable-automation=false arg was a no-op — Chromium keys on the flag's
     presence, not its value — so it is dropped in favour of ignore_default_args.
     """
-    options = _launch_options(
-        headless=False,
-        chrome_args=[],
-        downloads_path=None,
-    )
-    assert options["ignore_default_args"] == ["--enable-automation"]
-    assert "--enable-automation=false" not in options["args"]
+    playwright = await _launch(monkeypatch)
+    assert playwright.launch_options["ignore_default_args"] == ["--enable-automation"]
+    assert "--enable-automation=false" not in playwright.launch_options["args"]

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
+
+from .fullscreen_preview import FullscreenPreview
 
 
 class FilePreview:
@@ -32,12 +34,11 @@ class FilePreview:
         self.page.keyboard.press("Control+a")
         self.page.keyboard.press("Delete")
         self.page.keyboard.type(text)
-        self.page.wait_for_timeout(150)
         return self
 
     def save(self) -> "FilePreview":
         self.save_button.click()
-        self.page.wait_for_timeout(300)
+        expect(self.save_button).to_have_attribute("title", "Saved")
         return self
 
     @property
@@ -50,16 +51,15 @@ class FilePreview:
 
     def view_source(self) -> "FilePreview":
         self.content.get_by_test_id("file-view-source").click()
-        self.page.wait_for_timeout(200)
+        expect(self.editor).to_be_visible()
         return self
 
     def view_preview(self) -> "FilePreview":
         self.content.get_by_test_id("file-view-preview").click()
-        self.page.wait_for_timeout(200)
+        expect(self.editor).to_be_hidden()
         return self
 
-    def open_fullscreen(self) -> "FullscreenPreview":
-        from .fullscreen_preview import FullscreenPreview
+    def open_fullscreen(self) -> FullscreenPreview:
 
         host = self.content
         host_testid = host.get_attribute("data-testid")
@@ -71,8 +71,9 @@ class FilePreview:
         else:
             self.page.get_by_test_id(f"view-tab-actions-{view_key}").click()
             self.page.get_by_test_id(f"maximize-view-{view_key}").click()
-        self.page.wait_for_timeout(300)
-        return FullscreenPreview(self.page)
+        fullscreen = FullscreenPreview(self.page)
+        expect(fullscreen.root).to_be_visible()
+        return fullscreen
 
     def download_button(self) -> Locator:
         return self.content.get_by_test_id("file-download")

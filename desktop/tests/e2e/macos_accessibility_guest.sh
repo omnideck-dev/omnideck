@@ -427,7 +427,7 @@ podman exec \
   --env "E2E_ARTIFACT_FILENAME=$artifact_filename" \
   --env "E2E_ARTIFACT_CONTENTS=$artifact_contents" \
   "$container_name" python -c \
-  'import os; from pathlib import Path; from artifacts import record_artifact; name=os.environ["E2E_ARTIFACT_FILENAME"]; path=Path("/home/computron") / name; path.write_text(os.environ["E2E_ARTIFACT_CONTENTS"], encoding="utf-8"); record_artifact(conversation_id="desktop-macos-artifact", path=str(path), filename=name, content_type="text/plain", agent_name="Desktop macOS", sent_at="2026-08-12T00:00:00Z")'
+  'import os; from pathlib import Path; from artifacts import ArtifactStore; from settings import load_config; config=load_config(); name=os.environ["E2E_ARTIFACT_FILENAME"]; path=Path("/home/computron") / name; path.write_text(os.environ["E2E_ARTIFACT_CONTENTS"], encoding="utf-8"); ArtifactStore(Path(config.settings.home_dir) / "artifacts", Path(config.virtual_computer.home_dir)).record(conversation_id="desktop-macos-artifact", path=str(path), filename=name, content_type="text/plain", agent_name="Desktop macOS", sent_at="2026-08-12T00:00:00Z")'
 python3 - "$update_fixture" "$update_version" <<'PY'
 import json, sys
 from pathlib import Path

@@ -26,18 +26,14 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
-from agents._agent_profiles import (
-    AgentProfile,
-    get_agent_profile,
-    list_agent_profiles,
-    save_agent_profile,
-)
-from skills._policy import grants_restricted_tool_category, is_reserved_skill_id
-from skills._store import (
+from agents import AgentProfile, AgentProfileStore, ProfileLookup
+from skills import (
+    SkillLookup,
     SkillRecord,
-    get_skill_record,
-    list_skill_records,
-    save_skill_record,
+    SkillStore,
+    grants_restricted_tool_category,
+    is_legacy_tool_category,
+    is_reserved_skill_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,9 +45,7 @@ PACK_VERSION = 1
 def _portable_categories(categories: list[str]) -> list[str]:
     # Connection identities are local authority, not portable permissions.
     # Neither old broad grants nor same-ID connections may attach on import.
-    from migrations._016_connection_tool_categories import LEGACY
-
-    return [cid for cid in categories if not cid.startswith("integration:") and cid not in LEGACY]
+    return [cid for cid in categories if not cid.startswith("integration:") and not is_legacy_tool_category(cid)]
 
 # Profile fields that only make sense next to the provider and model they were
 # tuned for. Cleared from an export that leaves the provider and model behind,
@@ -151,7 +145,9 @@ def _pack_skill(record: SkillRecord) -> PackedSkill:
     )
 
 
-def _pack_profile(profile: AgentProfile, *, include_skills: bool, include_model: bool) -> PackedProfile:
+def _pack_profile(
+    profile: AgentProfile, skills: SkillLookup, *, include_skills: bool, include_model: bool,
+) -> PackedProfile:
     """Convert a stored profile into its packable form.
 
     When ``include_skills`` is False the skills are left behind entirely — no
@@ -161,7 +157,7 @@ def _pack_profile(profile: AgentProfile, *, include_skills: bool, include_model:
     packed_skills: list[PackedSkill] = []
     if include_skills:
         for skill_id in profile.skills:
-            record = get_skill_record(skill_id)
+            record = skills.get(skill_id)
             if record is None:
                 logger.warning(
                     "profile %r references unknown skill %r; omitting from pack",
@@ -192,6 +188,8 @@ def _pack_profile(profile: AgentProfile, *, include_skills: bool, include_model:
 def build_profile_pack(
     profile_id: str,
     *,
+    profiles: ProfileLookup,
+    skills: SkillLookup,
     include_skills: bool,
     include_model: bool,
 ) -> Pack:
@@ -199,6 +197,8 @@ def build_profile_pack(
 
     Args:
         profile_id: The profile to export.
+        profiles: Where the profile is saved.
+        skills: Where the profile's skills are saved.
         include_skills: When True, the profile's attached skill records are
             embedded so the profile arrives complete. Skills that no longer
             resolve are silently dropped. When False the profile arrives with
@@ -211,32 +211,36 @@ def build_profile_pack(
     Raises:
         KeyError: If the profile doesn't exist.
     """
-    profile = get_agent_profile(profile_id)
+    profile = profiles.get(profile_id)
     if profile is None:
         raise KeyError(profile_id)
-    packed = _pack_profile(profile, include_skills=include_skills, include_model=include_model)
+    packed = _pack_profile(profile, skills, include_skills=include_skills, include_model=include_model)
     return Pack(profiles=[packed])
 
 
-def build_skill_pack(skill_id: str) -> Pack:
+def build_skill_pack(skill_id: str, *, skills: SkillLookup) -> Pack:
     """Pack a single skill record.
+
+    Args:
+        skill_id: The skill to export.
+        skills: Where the skill is saved.
 
     Raises:
         KeyError: If the skill doesn't exist.
     """
-    record = get_skill_record(skill_id)
+    record = skills.get(skill_id)
     if record is None or is_reserved_skill_id(record.id) or grants_restricted_tool_category(record.tool_categories):
         raise KeyError(skill_id)
     return Pack(skills=[_pack_skill(record)])
 
 
-def _import_skill(packed: PackedSkill, used_names: set[str]) -> SkillRecord:
+def _import_skill(packed: PackedSkill, skills: SkillStore, used_names: set[str]) -> SkillRecord:
     """Persist a packed skill as a fresh record, de-duplicating its name."""
     if grants_restricted_tool_category(packed.tool_categories):
         raise ValueError("Browser access is configured on the agent and cannot be imported as a skill.")
     new_name = _dedupe_name(packed.name, used_names)
     used_names.add(new_name)
-    return save_skill_record(
+    return skills.save(
         SkillRecord(
             id=uuid4().hex[:12],
             name=new_name,
@@ -247,8 +251,13 @@ def _import_skill(packed: PackedSkill, used_names: set[str]) -> SkillRecord:
     )
 
 
-def import_pack(pack: Pack) -> ImportSummary:
+def import_pack(pack: Pack, *, profiles: AgentProfileStore, skills: SkillStore) -> ImportSummary:
     """Persist a pack's profiles and skills as fresh copies.
+
+    Args:
+        pack: The pack to import.
+        profiles: Where imported profiles are saved.
+        skills: Where imported skills are saved.
 
     Raises:
         ValueError: If the pack's kind or version is unsupported, or it
@@ -274,17 +283,17 @@ def import_pack(pack: Pack) -> ImportSummary:
     if any(grants_restricted_tool_category(profile.tool_categories) for profile in pack.profiles):
         raise ValueError("Browser access must be configured locally and cannot be imported as a tool selection.")
 
-    used_skill_names = {r.name for r in list_skill_records()}
-    imported_skills: list[SkillRecord] = [_import_skill(packed, used_skill_names) for packed in pack.skills]
+    used_skill_names = {r.name for r in skills.list()}
+    imported_skills: list[SkillRecord] = [_import_skill(packed, skills, used_skill_names) for packed in pack.skills]
 
-    used_profile_names = {p.name for p in list_agent_profiles(include_disabled=True)}
+    used_profile_names = {p.name for p in profiles.list(include_disabled=True)}
     imported_profiles: list[AgentProfile] = []
     for packed_profile in pack.profiles:
         # Each profile's bundled skills become fresh records; the new profile
         # points at those new ids.
         skill_ids: list[str] = []
         for packed_skill in packed_profile.skills:
-            record = _import_skill(packed_skill, used_skill_names)
+            record = _import_skill(packed_skill, skills, used_skill_names)
             imported_skills.append(record)
             skill_ids.append(record.id)
 
@@ -292,7 +301,7 @@ def import_pack(pack: Pack) -> ImportSummary:
         used_profile_names.add(new_name)
         data = packed_profile.model_dump(exclude={"skills"})
         data["name"] = new_name
-        saved = save_agent_profile(AgentProfile(id=uuid4().hex[:12], skills=skill_ids, **data))
+        saved = profiles.save(AgentProfile(id=uuid4().hex[:12], skills=skill_ids, **data))
         imported_profiles.append(saved)
 
     return ImportSummary(profiles=imported_profiles, skills=imported_skills)

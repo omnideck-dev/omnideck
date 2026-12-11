@@ -8,7 +8,7 @@ reconcile) there is no existing entry to preserve, so dropping them loses
 nothing. We reuse the store's own prune rather than a migration-only existence
 check.
 
-Idempotent: record_artifact upserts by (conversation_id, path) and the final
+Idempotent: recording upserts by (conversation_id, path) and the final
 prune is deterministic, so a re-run yields the same index.
 """
 
@@ -18,12 +18,12 @@ import json
 import logging
 from pathlib import Path
 
-from artifacts import load_index, prune_missing, record_artifact
+from artifacts import ArtifactStore
 
 logger = logging.getLogger(__name__)
 
 
-def _index_conversation(conversation_id: str, events_path: Path) -> int:
+def _index_conversation(store: ArtifactStore, conversation_id: str, events_path: Path) -> int:
     """Record the file_output events of one conversation. Returns count recorded.
 
     Events are read in append (chronological) order, so the first send of a
@@ -42,7 +42,7 @@ def _index_conversation(conversation_id: str, events_path: Path) -> int:
         path = event.get("path")
         if not path:
             continue
-        record_artifact(
+        store.record(
             conversation_id=conversation_id,
             path=path,
             filename=event.get("filename") or Path(path).name,
@@ -54,20 +54,20 @@ def _index_conversation(conversation_id: str, events_path: Path) -> int:
     return recorded
 
 
-def migrate(state_dir: Path) -> None:
+def migrate(state_dir: Path, *, container_home: Path) -> None:
     """Build the artifacts index from existing conversations under state_dir."""
     conv_root = state_dir / "conversations"
     if not conv_root.is_dir():
         return
+    store = ArtifactStore(state_dir / "artifacts", container_home)
     recorded = 0
     for conv_dir in sorted(conv_root.iterdir()):
         events_path = conv_dir / "events.jsonl"
         if not events_path.is_file():
             continue
-        recorded += _index_conversation(conv_dir.name, events_path)
-    # Drop entries whose file is already gone (reuses the feature's prune).
-    pruned = prune_missing()
-    indexed = len(load_index().artifacts)
+        recorded += _index_conversation(store, conv_dir.name, events_path)
+    pruned = store.prune_missing()
+    indexed = store.count()
     logger.info(
         "Backfill: %d file_output event(s) -> %d artifact(s) indexed, %d pruned as missing",
         recorded, indexed, pruned,

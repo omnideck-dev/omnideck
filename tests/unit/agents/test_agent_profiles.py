@@ -1,33 +1,10 @@
-"""Tests for agents._agent_profiles."""
+"""Tests for agent profiles."""
 
 import json
 
 import pytest
 
-from agents._agent_profiles import (
-    AgentProfile,
-    apply_llm_config_to_profiles,
-    delete_agent_profile,
-    duplicate_agent_profile,
-    get_agent_profile,
-    get_default_profile,
-    list_agent_profiles,
-    save_agent_profile,
-    _profiles_dir,
-)
-
-
-@pytest.fixture(autouse=True)
-def _isolate_profiles(tmp_path, monkeypatch):
-    """Point profiles at a temp directory and stub settings per test."""
-    monkeypatch.setattr(
-        "agents._agent_profiles._profiles_dir",
-        lambda: tmp_path / "agent_profiles",
-    )
-    monkeypatch.setattr(
-        "agents._agent_profiles.load_settings",
-        lambda: {"default_agent": "omnideck"},
-    )
+from agents import AgentProfile, AgentProfileStore, make_list_profiles_tool
 
 
 def _make_profile(**overrides):
@@ -41,262 +18,248 @@ def _make_profile(**overrides):
     return AgentProfile(**defaults)
 
 
-@pytest.mark.unit
-class TestAgentProfileModel:
-    """AgentProfile Pydantic model validation."""
-
-    def test_minimal_profile(self):
-        """Profile with just required fields."""
-        p = AgentProfile(id="x", name="X", model="m")
-        assert p.id == "x"
-        assert p.skills == []
-        assert p.temperature is None
-        assert p.think is None
-        assert p.icon == "bi-robot"
-
-    def test_bootstrap_icon_survives_save_reload_and_duplicate(self):
-        profile = _make_profile(icon="bi-bookshelf")
-        save_agent_profile(profile)
-        assert get_agent_profile(profile.id).icon == "bi-bookshelf"
-        assert duplicate_agent_profile(profile.id).icon == "bi-bookshelf"
-
-    def test_autonomy_toggles_default_true(self):
-        """allow_spawn/allow_load_skills default True, and legacy JSON without
-        them loads as True — so the cutover doesn't strip spawn/load from any
-        existing profile."""
-        p = AgentProfile(id="x", name="X", model="m")
-        assert p.allow_spawn is True
-        assert p.allow_load_skills is True
-        legacy = AgentProfile.model_validate({"id": "old", "name": "Old", "model": "m"})
-        assert legacy.allow_spawn is True
-        assert legacy.allow_load_skills is True
-
-    def test_full_profile(self):
-        """Profile with all fields set."""
-        p = AgentProfile(
-            id="full", name="Full", model="m",
-            description="desc",
-            system_prompt="prompt", skills=["coder", "browser"],
-            temperature=0.5, top_k=40, top_p=0.9,
-            repeat_penalty=1.1, num_predict=1000,
-            think=True, context_window=32000, max_iterations=10,
-        )
-        assert p.skills == ["coder", "browser"]
-        assert p.temperature == 0.5
-        assert p.context_window == 32000
-
-    def test_roundtrip_serialization(self):
-        """Profile survives JSON round-trip."""
-        p = _make_profile(skills=["coder"], temperature=0.3)
-        data = json.loads(json.dumps(p.model_dump()))
-        p2 = AgentProfile.model_validate(data)
-        assert p2.id == p.id
-        assert p2.skills == p.skills
-        assert p2.temperature == p.temperature
+@pytest.fixture
+def store(tmp_path):
+    return AgentProfileStore(tmp_path / "agent_profiles")
 
 
 @pytest.mark.unit
-class TestProfileCRUD:
-    """Save, load, list, delete operations."""
-
-    def test_save_and_get(self):
-        """Saved profile can be retrieved by ID."""
-        p = _make_profile()
-        save_agent_profile(p)
-        loaded = get_agent_profile("test")
-        assert loaded is not None
-        assert loaded.name == "Test"
-        assert loaded.model == "test-model:7b"
-
-    def test_get_nonexistent(self):
-        """Missing profile returns None."""
-        assert get_agent_profile("nope") is None
-
-    def test_list_profiles_empty(self):
-        """Empty directory returns empty list."""
-        assert list_agent_profiles() == []
-
-    def test_list_profiles_sorted(self):
-        """Profiles are sorted by name, Omnideck first."""
-        save_agent_profile(_make_profile(id="zebra", name="Zebra"))
-        save_agent_profile(_make_profile(id="omnideck", name="Omnideck"))
-        save_agent_profile(_make_profile(id="alpha", name="Alpha"))
-        result = list_agent_profiles()
-        names = [p.name for p in result]
-        assert names == ["Omnideck", "Alpha", "Zebra"]
-
-    def test_delete_profile(self):
-        """Deleted profile is gone."""
-        save_agent_profile(_make_profile())
-        assert delete_agent_profile("test") is True
-        assert get_agent_profile("test") is None
-
-    def test_delete_nonexistent(self):
-        """Deleting missing profile returns False."""
-        assert delete_agent_profile("nope") is False
-
-    def test_save_overwrites(self):
-        """Saving with same ID overwrites."""
-        save_agent_profile(_make_profile(name="V1"))
-        save_agent_profile(_make_profile(name="V2"))
-        loaded = get_agent_profile("test")
-        assert loaded.name == "V2"
+def test_minimal_profile():
+    p = AgentProfile(id="x", name="X", model="m")
+    assert p.id == "x"
+    assert p.skills == []
+    assert p.temperature is None
+    assert p.think is None
+    assert p.icon == "bi-robot"
+    assert p.enabled is True
 
 
 @pytest.mark.unit
-class TestEnabledFilter:
-    """enabled field and list_agent_profiles filtering behavior."""
-
-    def test_enabled_defaults_true(self):
-        """New profiles are enabled by default."""
-        p = AgentProfile(id="x", name="X", model="m")
-        assert p.enabled is True
-
-    def test_list_filters_disabled_by_default(self):
-        """list_agent_profiles() hides disabled profiles."""
-        save_agent_profile(_make_profile(id="on", name="On", enabled=True))
-        save_agent_profile(_make_profile(id="off", name="Off", enabled=False))
-        result = list_agent_profiles()
-        ids = {p.id for p in result}
-        assert "on" in ids
-        assert "off" not in ids
-
-    def test_list_include_disabled_returns_all(self):
-        """list_agent_profiles(include_disabled=True) returns everything."""
-        save_agent_profile(_make_profile(id="on", name="On", enabled=True))
-        save_agent_profile(_make_profile(id="off", name="Off", enabled=False))
-        result = list_agent_profiles(include_disabled=True)
-        ids = {p.id for p in result}
-        assert ids == {"on", "off"}
-
-    def test_get_agent_profile_returns_disabled(self):
-        """Direct lookup by ID works for disabled profiles (needed for tasks)."""
-        save_agent_profile(_make_profile(id="off", name="Off", enabled=False))
-        assert get_agent_profile("off") is not None
-
-    def test_legacy_json_without_enabled_loads_as_enabled(self, tmp_path):
-        """Profiles saved before the enabled field default to enabled."""
-        import json as _json
-        d = tmp_path / "agent_profiles"
-        d.mkdir(parents=True, exist_ok=True)
-        # Write raw JSON without the enabled field
-        (d / "legacy.json").write_text(_json.dumps({
-            "id": "legacy", "name": "Legacy", "model": "m",
-        }))
-        p = get_agent_profile("legacy")
-        assert p is not None
-        assert p.enabled is True
+def test_bootstrap_icon_survives_save_reload_and_duplicate(store):
+    profile = _make_profile(icon="bi-bookshelf")
+    store.save(profile)
+    assert store.get(profile.id).icon == "bi-bookshelf"
+    assert store.duplicate(profile.id).icon == "bi-bookshelf"
 
 
 @pytest.mark.unit
-class TestDuplicate:
-    """Profile duplication."""
-
-    def test_duplicate_creates_new_id(self):
-        """Duplicate gets a new ID."""
-        save_agent_profile(_make_profile())
-        clone = duplicate_agent_profile("test")
-        assert clone.id != "test"
-        assert clone.name == "Test (copy)"
-        assert clone.model == "test-model:7b"
-
-    def test_duplicate_custom_name(self):
-        """Duplicate with custom name."""
-        save_agent_profile(_make_profile())
-        clone = duplicate_agent_profile("test", new_name="My Clone")
-        assert clone.name == "My Clone"
-
-    def test_duplicate_nonexistent_raises(self):
-        """Duplicating missing profile raises ValueError."""
-        with pytest.raises(ValueError, match="not found"):
-            duplicate_agent_profile("nope")
-
-    def test_duplicate_is_independent(self):
-        """Changes to duplicate don't affect original."""
-        save_agent_profile(_make_profile())
-        clone = duplicate_agent_profile("test")
-        clone = clone.model_copy(update={"name": "Changed"})
-        save_agent_profile(clone)
-        original = get_agent_profile("test")
-        assert original.name == "Test"
+def test_autonomy_toggles_default_true():
+    p = AgentProfile(id="x", name="X", model="m")
+    assert p.allow_spawn is True
+    assert p.allow_load_skills is True
+    legacy = AgentProfile.model_validate({"id": "old", "name": "Old", "model": "m"})
+    assert legacy.allow_spawn is True
+    assert legacy.allow_load_skills is True
 
 
 @pytest.mark.unit
-class TestApplyLLMConfigToProfiles:
-    """Bulk LLM config setting for setup wizard."""
-
-    def test_sets_model_on_empty_profiles(self):
-        """Profiles with no model get the new model."""
-        save_agent_profile(_make_profile(id="a", name="A", model=""))
-        save_agent_profile(_make_profile(id="b", name="B", model=""))
-        apply_llm_config_to_profiles("new-model:32b")
-        assert get_agent_profile("a").model == "new-model:32b"
-        assert get_agent_profile("b").model == "new-model:32b"
-
-    def test_skips_profiles_with_model(self):
-        """Profiles that already have a model are untouched."""
-        save_agent_profile(_make_profile(id="a", name="A", model="existing:7b"))
-        save_agent_profile(_make_profile(id="b", name="B", model=""))
-        apply_llm_config_to_profiles("new-model:32b")
-        assert get_agent_profile("a").model == "existing:7b"
-        assert get_agent_profile("b").model == "new-model:32b"
-
-    def test_sets_provider_alongside_model(self):
-        """When provider is given, it's written to each updated profile."""
-        save_agent_profile(_make_profile(id="a", name="A", model=""))
-        apply_llm_config_to_profiles("claude-x", provider="anthropic")
-        updated = get_agent_profile("a")
-        assert updated.model == "claude-x"
-        assert updated.provider == "anthropic"
-
-    def test_provider_omitted_leaves_existing(self):
-        """Without a provider arg, the profile's provider is left as-is."""
-        save_agent_profile(_make_profile(id="a", name="A", model="", provider="ollama"))
-        apply_llm_config_to_profiles("new-model:32b")
-        assert get_agent_profile("a").provider == "ollama"
+def test_full_profile():
+    p = AgentProfile(
+        id="full", name="Full", model="m",
+        description="desc",
+        system_prompt="prompt", skills=["coder", "browser"],
+        temperature=0.5, top_k=40, top_p=0.9,
+        repeat_penalty=1.1, num_predict=1000,
+        think=True, context_window=32000, max_iterations=10,
+    )
+    assert p.skills == ["coder", "browser"]
+    assert p.temperature == 0.5
+    assert p.context_window == 32000
 
 
 @pytest.mark.unit
-class TestGetDefaultProfile:
-    """Default profile retrieval."""
-
-    def test_returns_configured_default(self):
-        """Returns the profile whose id matches settings.default_agent."""
-        save_agent_profile(_make_profile(id="omnideck", name="Omnideck"))
-        p = get_default_profile()
-        assert p.id == "omnideck"
-
-    def test_honors_non_omnideck_default(self, monkeypatch):
-        """Returns whichever profile is configured as default_agent."""
-        monkeypatch.setattr(
-            "agents._agent_profiles.load_settings",
-            lambda: {"default_agent": "code_expert"},
-        )
-        save_agent_profile(_make_profile(id="code_expert", name="Code Expert"))
-        p = get_default_profile()
-        assert p.id == "code_expert"
-
-    def test_raises_when_missing(self):
-        """Raises RuntimeError if the configured default profile is absent."""
-        with pytest.raises(RuntimeError, match="not found"):
-            get_default_profile()
+def test_roundtrip_serialization():
+    p = _make_profile(skills=["coder"], temperature=0.3)
+    data = json.loads(json.dumps(p.model_dump()))
+    p2 = AgentProfile.model_validate(data)
+    assert p2.id == p.id
+    assert p2.skills == p.skills
+    assert p2.temperature == p.temperature
 
 
 @pytest.mark.unit
-class TestLegacySystemFieldStripped:
-    """Legacy 'system' field is stripped on load."""
+def test_save_and_get(store, tmp_path):
+    store.save(_make_profile())
+    loaded = store.get("test")
+    assert loaded is not None
+    assert loaded.name == "Test"
+    assert loaded.model == "test-model:7b"
+    assert (tmp_path / "agent_profiles" / "test.json").is_file()
 
-    def test_system_field_ignored(self, tmp_path, monkeypatch):
-        """Old profiles with 'system' field load without error."""
-        monkeypatch.setattr(
-            "agents._agent_profiles._profiles_dir",
-            lambda: tmp_path / "agent_profiles",
-        )
-        d = tmp_path / "agent_profiles"
-        d.mkdir(parents=True)
-        data = {"id": "old", "name": "Old", "model": "m", "system": True}
-        (d / "old.json").write_text(json.dumps(data))
-        p = get_agent_profile("old")
-        assert p is not None
-        assert p.id == "old"
-        assert not hasattr(p, "system")
+
+@pytest.mark.unit
+def test_get_nonexistent(store):
+    assert store.get("nope") is None
+
+
+@pytest.mark.unit
+def test_list_profiles_empty(store):
+    assert store.list() == []
+
+
+@pytest.mark.unit
+def test_list_profiles_sorted_with_omnideck_first(store):
+    store.save(_make_profile(id="zebra", name="Zebra"))
+    store.save(_make_profile(id="omnideck", name="Omnideck"))
+    store.save(_make_profile(id="alpha", name="Alpha"))
+    assert [p.name for p in store.list()] == ["Omnideck", "Alpha", "Zebra"]
+
+
+@pytest.mark.unit
+def test_delete_profile(store):
+    store.save(_make_profile())
+    assert store.delete("test") is True
+    assert store.get("test") is None
+
+
+@pytest.mark.unit
+def test_delete_nonexistent(store):
+    assert store.delete("nope") is False
+
+
+@pytest.mark.unit
+def test_save_overwrites(store):
+    store.save(_make_profile(name="V1"))
+    store.save(_make_profile(name="V2"))
+    assert store.get("test").name == "V2"
+
+
+@pytest.mark.unit
+def test_list_filters_disabled_by_default(store):
+    store.save(_make_profile(id="on", name="On", enabled=True))
+    store.save(_make_profile(id="off", name="Off", enabled=False))
+    assert {p.id for p in store.list()} == {"on"}
+
+
+@pytest.mark.unit
+def test_list_include_disabled_returns_all(store):
+    store.save(_make_profile(id="on", name="On", enabled=True))
+    store.save(_make_profile(id="off", name="Off", enabled=False))
+    assert {p.id for p in store.list(include_disabled=True)} == {"on", "off"}
+
+
+@pytest.mark.unit
+def test_get_returns_disabled_profile(store):
+    store.save(_make_profile(id="off", name="Off", enabled=False))
+    assert store.get("off") is not None
+
+
+@pytest.mark.unit
+def test_legacy_json_without_enabled_loads_as_enabled(store, tmp_path):
+    (tmp_path / "agent_profiles").mkdir(parents=True)
+    (tmp_path / "agent_profiles" / "legacy.json").write_text(json.dumps({
+        "id": "legacy", "name": "Legacy", "model": "m",
+    }))
+    p = store.get("legacy")
+    assert p is not None
+    assert p.enabled is True
+
+
+@pytest.mark.unit
+def test_legacy_system_field_ignored(store, tmp_path):
+    (tmp_path / "agent_profiles").mkdir(parents=True)
+    data = {"id": "old", "name": "Old", "model": "m", "system": True}
+    (tmp_path / "agent_profiles" / "old.json").write_text(json.dumps(data))
+    p = store.get("old")
+    assert p is not None
+    assert not hasattr(p, "system")
+
+
+@pytest.mark.unit
+def test_unreadable_profile_file_is_skipped(store, tmp_path):
+    store.save(_make_profile(id="good", name="Good"))
+    (tmp_path / "agent_profiles" / "broken.json").write_text("{not json")
+    assert [p.id for p in store.list()] == ["good"]
+
+
+@pytest.mark.unit
+def test_duplicate_creates_new_id(store):
+    store.save(_make_profile())
+    clone = store.duplicate("test")
+    assert clone.id != "test"
+    assert clone.name == "Test (copy)"
+    assert clone.model == "test-model:7b"
+    assert store.get(clone.id) is not None
+
+
+@pytest.mark.unit
+def test_duplicate_custom_name(store):
+    store.save(_make_profile())
+    assert store.duplicate("test", new_name="My Clone").name == "My Clone"
+
+
+@pytest.mark.unit
+def test_duplicate_nonexistent_raises(store):
+    with pytest.raises(ValueError, match="not found"):
+        store.duplicate("nope")
+
+
+@pytest.mark.unit
+def test_duplicate_is_independent(store):
+    store.save(_make_profile())
+    clone = store.duplicate("test")
+    store.save(clone.model_copy(update={"name": "Changed"}))
+    assert store.get("test").name == "Test"
+
+
+@pytest.mark.unit
+def test_apply_llm_config_sets_model_on_empty_profiles(store):
+    store.save(_make_profile(id="a", name="A", model=""))
+    store.save(_make_profile(id="b", name="B", model=""))
+    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
+    assert store.get("a").model == "new-model:32b"
+    assert store.get("b").model == "new-model:32b"
+
+
+@pytest.mark.unit
+def test_apply_llm_config_skips_profiles_with_model(store):
+    store.save(_make_profile(id="a", name="A", model="existing:7b"))
+    store.save(_make_profile(id="b", name="B", model=""))
+    store.apply_llm_config("new-model:32b", provider="ollama", context_window=None)
+    assert store.get("a").model == "existing:7b"
+    assert store.get("b").model == "new-model:32b"
+
+
+@pytest.mark.unit
+def test_apply_llm_config_sets_provider_and_context_window(store):
+    store.save(_make_profile(id="a", name="A", model=""))
+    store.apply_llm_config("claude-x", provider="anthropic", context_window=64000)
+    updated = store.get("a")
+    assert updated.model == "claude-x"
+    assert updated.provider == "anthropic"
+    assert updated.context_window == 64000
+
+
+@pytest.mark.unit
+def test_default_returns_profile_with_given_id(store):
+    store.save(_make_profile(id="omnideck", name="Omnideck"))
+    store.save(_make_profile(id="code_expert", name="Code Expert"))
+    assert store.default("code_expert").id == "code_expert"
+
+
+@pytest.mark.unit
+def test_default_raises_when_missing(store):
+    with pytest.raises(RuntimeError, match="not found"):
+        store.default("omnideck")
+
+
+@pytest.mark.unit
+def test_list_profiles_tool_lists_enabled_profiles(store):
+    store.save(_make_profile(id="alpha", name="Alpha", description="first", skills=["coder"]))
+    store.save(_make_profile(id="off", name="Off", enabled=False))
+    output = make_list_profiles_tool(store)()
+    assert output.startswith("Available agent profiles:")
+    assert "alpha: Alpha — first (model=test-model:7b, skills=['coder'])" in output
+    assert "off" not in output
+
+
+@pytest.mark.unit
+def test_list_profiles_tool_reports_none(store):
+    assert make_list_profiles_tool(store)() == "No agent profiles available."
+
+
+@pytest.mark.unit
+def test_list_profiles_tool_name_and_docstring(store):
+    tool = make_list_profiles_tool(store)
+    assert tool.__name__ == "list_agent_profiles"
+    assert tool.__doc__

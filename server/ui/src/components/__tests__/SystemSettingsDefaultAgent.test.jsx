@@ -16,7 +16,6 @@ const PROFILES = [
     { id: 'research_agent', name: 'Research Agent' },
 ];
 
-// Stands in for the part of the app that picks the agent for a new chat.
 function NewChatAgent() {
     const { defaultProfileId } = useAppSettings();
     return <output data-testid="new-chat-agent">{defaultProfileId}</output>;

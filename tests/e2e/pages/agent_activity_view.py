@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 from .preview_panel import PreviewTabGroup
 
@@ -24,6 +24,10 @@ class AgentActivityView:
     def root(self) -> Locator:
         return self.page.get_by_test_id("agent-activity-view")
 
+    def wait_shown(self) -> AgentActivityView:
+        expect(self.root).to_be_visible()
+        return self
+
     @property
     def file_preview_btns(self) -> Locator:
         """Preview buttons on file outputs inside this agent's activity stream."""
@@ -33,7 +37,6 @@ class AgentActivityView:
         btn = self.file_preview_btns.first
         btn.scroll_into_view_if_needed()
         btn.click(force=True)
-        self.page.wait_for_timeout(300)
         return self
 
     @property
@@ -46,12 +49,10 @@ class AgentActivityView:
 
     def open_browser(self) -> AgentActivityView:
         self.browser_action.click()
-        self.page.wait_for_timeout(300)
         return self
 
     def open_terminal(self) -> AgentActivityView:
         self.terminal_action.click()
-        self.page.wait_for_timeout(300)
         return self
 
     def execution_tab(self, resource_id: str) -> Locator:
@@ -72,5 +73,6 @@ class AgentActivityView:
         from .network_view import NetworkView as _NetworkView
 
         self.page.get_by_test_id("back-btn-agents").click()
-        self.page.wait_for_timeout(500)
-        return _NetworkView(self.page)
+        network = _NetworkView(self.page)
+        expect(network.agent_cards.first).to_be_visible()
+        return network

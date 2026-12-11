@@ -77,7 +77,6 @@ def test_drill_into_nested_agent_activity(page: Page, deep_tree):
 
     executor = network.card_by_name("Executor Agent")
     executor.click()
-    page.wait_for_timeout(500)
 
     activity_view = page.get_by_test_id("agent-activity-view")
     expect(activity_view).to_be_visible(timeout=5000)

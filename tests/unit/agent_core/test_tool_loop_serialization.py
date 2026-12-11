@@ -2,7 +2,7 @@
 
 These tests mock the provider to emit tool_calls and verify that tool
 results are stored as plain strings in tool messages — Pydantic models are
-normalized via _normalize_tool_result and str()-converted, exceptions become
+normalized to plain data and str()-converted, exceptions become
 their string representation, and dicts are str()-converted.
 
 Additional tests verify that thinking content is always persisted in the
@@ -14,16 +14,20 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from contextlib import nullcontext
-from tests.unit.agent_core._execution_inputs import execution_inputs
+from tests.no_skills import no_skills
+from tests.unit.agent_core._execution_inputs import execution_inputs, make_history
 
-from agent_core.context import ConversationHistory
-from agent_core.events import agent_span
-from agent_core.agent_capabilities import AgentCapabilities
-from agent_core.providers._models import ChatMessage, ChatResponse, TokenUsage
-from agent_core.turn import AgentExecutor
-from agent_core.agent import Agent
-from tools.virtual_computer.models import ApplyPatchResult
+from agent_core import AgentCapabilities
+from llm import ChatMessage, ChatResponse, TokenUsage
+from agent_core import AgentExecutor
+from agent_core import Agent
+from pydantic import BaseModel
+
+
+class ApplyPatchResult(BaseModel):
+    success: bool
+    file_path: str
+    error: str | None = None
 
 
 def _make_response(
@@ -32,7 +36,7 @@ def _make_response(
     tool_calls: list[dict[str, Any]] | None = None,
 ) -> ChatResponse:
     """Build a normalized ChatResponse for testing."""
-    from agent_core.providers._models import ToolCall, ToolCallFunction
+    from llm import ToolCall, ToolCallFunction
 
     tc_list = None
     if tool_calls:
@@ -75,8 +79,6 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
@@ -85,11 +87,12 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
             file_path=path,
         )
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([apply_text_patch])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    history = make_history("go")
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
+    )
+    execution.raise_for_status()
 
     messages = history.messages
     tool_msg = next(msg for msg in reversed(messages) if msg.get("role") == "tool")
@@ -115,18 +118,17 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
         return ApplyPatchResult(success=False, file_path=path, error="No match found")
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([apply_text_patch])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    history = make_history("go")
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([apply_text_patch], skill_resolver=no_skills)),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -142,18 +144,17 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
     resp1 = _make_response(tool_calls=[{"name": "explode", "arguments": {"x": 1}}])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     def explode(x: int) -> str:
         raise RuntimeError("boom")
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([explode])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    history = make_history("go")
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([explode], skill_resolver=no_skills)),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -168,18 +169,17 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
     resp1 = _make_response(tool_calls=[{"name": "run_bash_cmd", "arguments": {"cmd": "echo hi"}}])
     resp2 = _make_response(content="done")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp1, resp2])
 
     async def run_bash_cmd(cmd: str) -> dict[str, Any]:
         return {"stdout": "hi\n", "stderr": None, "exit_code": 0}
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
-    agent = Agent(name="Test", description="d", instruction="x", provider="ollama", model="dummy", options={}, )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([run_bash_cmd])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    history = make_history("go")
+    agent = Agent(name="Test", instruction="x", provider="ollama", model="dummy", options={}, )
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([run_bash_cmd], skill_resolver=no_skills)),
+    )
+    execution.raise_for_status()
 
     tool_msg = next(msg for msg in reversed(history.messages) if msg.get("role") == "tool")
     content = tool_msg["content"]
@@ -198,18 +198,17 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
     """Thinking content is always stored in the assistant message."""
     resp = _make_response(content="hello", thinking="deep thought")
 
-    import agent_core.turn._execution as mod
-
     provider = _ProviderScript([resp])
 
-    history = ConversationHistory([{"role": "system", "content": "x"}])
+    history = make_history("go")
     agent = Agent(
-        name="Test", description="d", instruction="x",
+        name="Test", instruction="x",
         provider="ollama", model="dummy", options={},
     )
-    async with agent_span("Test", agent_capabilities=AgentCapabilities([])):
-        execution = await AgentExecutor().execute(history=history, agent=agent, **execution_inputs(provider, 1))
-        execution.raise_for_status()
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=agent, **execution_inputs(provider, history, 1, capabilities=AgentCapabilities([], skill_resolver=no_skills)),
+    )
+    execution.raise_for_status()
 
     assistant_msg = next(m for m in history.messages if m["role"] == "assistant")
     assert assistant_msg["thinking"] == "deep thought"

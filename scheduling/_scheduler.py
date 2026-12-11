@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ class ScheduledWork:
     id: str
     target: str
     due_at: datetime
-    dispatch: Callable[[], Awaitable[asyncio.Future | None]]
+    dispatch: Callable[[], Awaitable[asyncio.Future[object] | None]]
 
 
 class WorkSource(Protocol):
@@ -39,7 +39,7 @@ class WorkSource(Protocol):
 class RunningWork:
     source: str
     work: ScheduledWork
-    completion: asyncio.Future
+    completion: asyncio.Future[object]
 
 
 class Scheduler:
@@ -53,7 +53,7 @@ class Scheduler:
     def __init__(self, *, limits: Mapping[str, int], poll_interval: float, shutdown_timeout: float) -> None:
         if any(limit < 1 for limit in limits.values()) or poll_interval <= 0 or shutdown_timeout < 0:
             raise ValueError("Invalid scheduler limits")
-        self.limits = limits
+        self._limits = limits
         self._poll_interval = poll_interval
         self._shutdown_timeout = shutdown_timeout
         self._sources: dict[str, WorkSource] = {}
@@ -61,12 +61,12 @@ class Scheduler:
         self._tick_lock = asyncio.Lock()
         self._stopping = asyncio.Event()
         self._woken = asyncio.Event()
-        self._loop_task: asyncio.Task | None = None
+        self._loop_task: asyncio.Task[None] | None = None
 
     def register(self, source: WorkSource) -> None:
         if self._loop_task is not None or source.name in self._sources:
             raise ValueError("Register each work source once, before scheduler startup")
-        if source.name not in self.limits:
+        if source.name not in self._limits:
             raise ValueError(f"Scheduled work source '{source.name}' has no run limit")
         self._sources[source.name] = source
 
@@ -86,7 +86,7 @@ class Scheduler:
                 logger.exception("Could not recover scheduled work from %s", source.name)
         self._loop_task = asyncio.create_task(self._poll(), name="scheduled-work")
 
-    def active(self, source: str) -> list[RunningWork]:
+    def _active(self, source: str) -> list[RunningWork]:
         self._prune()
         return [entry for entry in self._running.values() if entry.source == source]
 
@@ -99,25 +99,21 @@ class Scheduler:
                     if error is not None:
                         logger.error("Scheduled work %s failed: %s", key, error)
 
-    async def tick(self, now: datetime | str | None = None) -> None:
-        instant = datetime.fromisoformat(now) if isinstance(now, str) else now or datetime.now(timezone.utc)
-        if instant.tzinfo is None:
-            raise ValueError("Scheduler time must include a timezone")
+    async def tick(self) -> None:
+        instant = datetime.now(UTC)
         async with self._tick_lock:
             if self._stopping.is_set():
                 return
             self._prune()
-            limits = dict(self.limits)
-            for source in self._sources.values():
-                if not source.enabled:
-                    continue
+            limits = dict(self._limits)
+            for source in [source for source in self._sources.values() if source.enabled]:
                 try:
                     candidates = sorted(source.pending(instant), key=lambda work: work.due_at)
                 except Exception:
                     logger.exception("Could not read scheduled work from %s", source.name)
                     continue
                 for work in candidates:
-                    if self._stopping.is_set() or len(self.active(source.name)) >= limits[source.name]:
+                    if self._stopping.is_set() or len(self._active(source.name)) >= limits[source.name]:
                         break
                     key = (source.name, work.id)
                     if (not source.enabled or work.due_at > instant or key in self._running
@@ -132,7 +128,7 @@ class Scheduler:
                         self._running[key] = RunningWork(source.name, work, completion)
 
     @staticmethod
-    async def _cancel(tasks: Sequence[asyncio.Future]) -> None:
+    async def _cancel(tasks: Sequence[asyncio.Future[object]]) -> None:
         for task in tasks:
             if not task.done() and (not isinstance(task, asyncio.Task) or not task.cancelling()):
                 task.cancel()

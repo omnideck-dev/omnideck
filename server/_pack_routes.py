@@ -19,6 +19,7 @@ from packs import (
     build_skill_pack,
     import_pack,
 )
+from server._stores import PROFILES_KEY, SKILLS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,8 @@ async def handle_export_profile(request: web.Request) -> web.Response:
     try:
         pack = build_profile_pack(
             profile_id,
+            profiles=request.app[PROFILES_KEY],
+            skills=request.app[SKILLS_KEY],
             include_skills=options.include_skills,
             include_model=options.include_model,
         )
@@ -95,7 +98,7 @@ async def handle_export_skill(request: web.Request) -> web.Response:
     """Export a single skill as a pack."""
     skill_id = request.match_info["id"]
     try:
-        pack = build_skill_pack(skill_id)
+        pack = build_skill_pack(skill_id, skills=request.app[SKILLS_KEY])
     except KeyError:
         return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
     return _download_response(pack, pack.skills[0].name, "skill")
@@ -115,11 +118,11 @@ async def handle_import_pack(request: web.Request) -> web.Response:
         return web.json_response({"error": _INVALID_PACK_MESSAGE}, status=400)
     try:
         pack = Pack.model_validate(body)
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Rejected pack: %s", exc)
         return web.json_response({"error": _INVALID_PACK_MESSAGE}, status=400)
     try:
-        summary = import_pack(pack)
+        summary = import_pack(pack, profiles=request.app[PROFILES_KEY], skills=request.app[SKILLS_KEY])
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
     return web.json_response(summary.model_dump(), status=201)

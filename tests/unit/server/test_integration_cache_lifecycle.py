@@ -1,76 +1,97 @@
-"""Integration discovery participates in readiness without blocking recovery."""
+"""Integration discovery gates background work at startup without blocking recovery."""
 
 import asyncio
-from unittest.mock import AsyncMock
 
 import pytest
-from aiohttp import web
 
-from integrations.connection_cache import IntegrationConnectionCache
-from integrations.service import IntegrationService
-from server import aiohttp_app
-from server._integration_cache import INTEGRATION_CACHE_KEY
+from tests.fast_discovery_polls import fast_discovery_polls
+from tests.unit.server.support import FakeIntegrationService
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
-
-async def test_successful_empty_snapshot_releases_readiness_and_cleanup_stops_polling():
-    service = AsyncMock(spec=IntegrationService)
-    service.list_connections.return_value = []
-    cache = IntegrationConnectionCache(service, poll_interval=60)
-    app = web.Application()
-    app[INTEGRATION_CACHE_KEY] = cache
-    await aiohttp_app._init_integrations_signal(app)
-    await aiohttp_app._init_ready_signal(app)
-    try:
-        await asyncio.wait_for(app["ready"].wait(), 1)
-        assert cache.available and cache.snapshot() == ()
-    finally:
-        await aiohttp_app._stop_integrations(app)
-    assert app["_integrations_load"].done()
-    assert app["_ready_watcher"].done()
-    assert not cache.available
+WORK_GMAIL = {
+    "id": "work", "slug": "gmail", "state": "running", "label": "Work mail",
+    "operation_grants": ["email.messages.search"],
+}
 
 
-async def test_startup_deadline_releases_readiness_but_discovery_can_recover(monkeypatch):
-    monkeypatch.setattr(aiohttp_app, "_INTEGRATIONS_LOAD_DEADLINE_SECONDS", .01)
-    service = AsyncMock(spec=IntegrationService)
-    service.list_connections.side_effect = OSError("not ready")
-    cache = IntegrationConnectionCache(service, poll_interval=.01)
-    app = web.Application()
-    app[INTEGRATION_CACHE_KEY] = cache
-    await aiohttp_app._init_integrations_signal(app)
-    await aiohttp_app._init_ready_signal(app)
-    try:
-        await asyncio.wait_for(app["ready"].wait(), 1)
-        assert not cache.available
-        service.list_connections.side_effect = None
-        service.list_connections.return_value = []
-        await asyncio.wait_for(cache.wait_loaded(), 1)
-        assert cache.available
-        assert app["ready"].is_set()
-    finally:
-        await aiohttp_app._stop_integrations(app)
+class CountingService(FakeIntegrationService):
+    def __init__(self, connections: list[dict] | None = None) -> None:
+        super().__init__(connections)
+        self.calls = 0
+        self.error: Exception | None = None
+
+    async def list_connections(self) -> list[dict]:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return await super().list_connections()
 
 
-async def test_shutdown_cancels_pending_startup_and_supervisor_request():
+@pytest.fixture(autouse=True)
+def setup_is_complete(settings):
+    settings.save({"setup_complete": True})
+
+
+async def _background_work_running(client) -> bool:
+    return (await (await client.get("/api/runner/status")).json())["running"]
+
+
+async def _wait_until_running(client) -> None:
+    async with asyncio.timeout(2):
+        while not await _background_work_running(client):
+            await asyncio.sleep(0.01)
+
+
+async def _category_ids(client) -> set[str]:
+    return {category["id"] for category in await (await client.get("/api/tool-categories")).json()}
+
+
+async def _wait_for_calls(service: CountingService, count: int) -> None:
+    async with asyncio.timeout(2):
+        while service.calls < count:
+            await asyncio.sleep(0.01)
+
+
+async def test_successful_empty_snapshot_starts_background_work_and_cleanup_stops_polling(start_server):
+    service = CountingService()
+    with fast_discovery_polls():
+        client = await start_server(integrations=service)
+        await _wait_until_running(client)
+        assert not any(category.startswith("integration:") for category in await _category_ids(client))
+        await client.close()
+        calls = service.calls
+        await asyncio.sleep(0.05)
+    assert service.calls == calls
+
+
+async def test_discovery_keeps_retrying_and_background_work_starts_once_it_recovers(start_server):
+    service = CountingService([WORK_GMAIL])
+    service.error = OSError("not ready")
+    with fast_discovery_polls():
+        client = await start_server(integrations=service)
+        await _wait_for_calls(service, 3)
+        assert not await _background_work_running(client)
+        assert "integration:work" not in await _category_ids(client)
+        service.error = None
+        await _wait_until_running(client)
+        assert "integration:work" in await _category_ids(client)
+
+
+async def test_shutdown_cancels_a_pending_discovery_request(start_server):
     entered, cancelled = asyncio.Event(), asyncio.Event()
 
-    async def hang():
-        entered.set()
-        try:
-            await asyncio.Event().wait()
-        finally:
-            cancelled.set()
+    class HangingService(FakeIntegrationService):
+        async def list_connections(self) -> list[dict]:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+            return []
 
-    service = AsyncMock(spec=IntegrationService)
-    service.list_connections.side_effect = hang
-    app = web.Application()
-    app[INTEGRATION_CACHE_KEY] = IntegrationConnectionCache(service)
-    await aiohttp_app._init_integrations_signal(app)
-    await aiohttp_app._init_ready_signal(app)
+    client = await start_server(integrations=HangingService())
     await asyncio.wait_for(entered.wait(), 1)
-    await asyncio.wait_for(aiohttp_app._stop_integrations(app), 1)
+    assert not await _background_work_running(client)
+    await asyncio.wait_for(client.close(), 2)
     assert cancelled.is_set()
-    assert app["_integrations_load"].done()
-    assert app["_ready_watcher"].done()

@@ -5,13 +5,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from agent_core.control import StopRequestedError
-from agent_core.events import AgentEvent, GoalEventPayload, GoalTransitionData, GoalWakeupData
-from agent_core.turn import ExecutionResult
-from agent_runtime import AgentRunRequest, AgentRuntime, RunAdditions, RunSession
+from agent_runtime import AgentRunRequest, ExecutionResult, RunAdditions, RunView
+from events import AgentEvent, StopRequestedError
 
+from ._events import GoalEventPayload, GoalTransitionData, GoalWakeupData
 from ._models import GoalNext, WakeReason
 from ._skill import goal_skill
 from ._store import GoalStore
@@ -73,7 +72,7 @@ def outcome_divider(goal_id: str, before: GoalNext, after: GoalNext) -> AgentEve
     """The divider for what a run changed about what happens next, if anything."""
     data = None
     if after.kind == "wake":
-        future = datetime.fromisoformat(after.at) > datetime.now(timezone.utc)
+        future = datetime.fromisoformat(after.at) > datetime.now(UTC)
         if future and after != before:
             data = GoalTransitionData(kind="scheduled", resume_at=after.at)
     elif after.kind == "wait":
@@ -89,18 +88,12 @@ def outcome_divider(goal_id: str, before: GoalNext, after: GoalNext) -> AgentEve
     return AgentEvent(payload=GoalEventPayload(type="goal", goal_id=goal_id, data=data))
 
 
-def _latest_compaction(run: RunSession) -> str | None:
-    history = run.history
-    if history is None:
-        return None
-    return next((event["id"] for event in reversed(history.scoped_events) if event["type"] == "compaction"), None)
+def _latest_compaction(run: RunView) -> str | None:
+    return next((event["id"] for event in reversed(run.chat_events()) if event["type"] == "compaction"), None)
 
 
-def _previous_run_start(run: RunSession) -> str | None:
-    history = run.history
-    if history is None:
-        return None
-    return next((event["timestamp"] for event in reversed(history.scoped_events)
+def _previous_run_start(run: RunView) -> str | None:
+    return next((event["timestamp"] for event in reversed(run.chat_events())
                  if event["type"] == "agent_started"), None)
 
 
@@ -112,17 +105,17 @@ class GoalRunExtension:
         self._enabled = enabled
         self._owned: dict[str, _OwnedRun] = {}
 
-    async def before_run(self, request: AgentRunRequest, run: RunSession) -> RunAdditions | None:
+    async def before_run(self, request: AgentRunRequest, run: RunView) -> RunAdditions | None:
         trigger = request.trigger if isinstance(request.trigger, GoalRunTrigger) else None
         if not self._enabled():
             if trigger is not None:
-                raise StopRequestedError()
+                raise StopRequestedError
             return None
         if trigger is not None:
             goal = self._store.get(trigger.goal_id)
             if (goal is None or goal.conversation_id != run.conversation_id
                     or goal.claim is None or goal.claim.id != trigger.claim_id):
-                raise StopRequestedError()
+                raise StopRequestedError
             claim_id: str | None = trigger.claim_id
         else:
             goal = self._store.latest(run.conversation_id)
@@ -144,14 +137,14 @@ class GoalRunExtension:
         if trigger is not None:
             opening.append(_wakeup_event(trigger))
         skill = goal_skill(
-            self._store, goal.id, run.root_context.execution_id, claim_id, enabled=self._enabled,
-            tracker=GoalRevisionTracker(), latest_compaction=lambda: _latest_compaction(run),
-            read_only=claim_id is None,
+            self._store, goal.id, conversation_id=run.conversation_id, check_stop=run.check_stop,
+            claim_id=claim_id, enabled=self._enabled, tracker=GoalRevisionTracker(),
+            latest_compaction=lambda: _latest_compaction(run), read_only=claim_id is None,
         )
         return RunAdditions(skills=(skill,), opening_events=tuple(opening))
 
     def after_run(
-        self, request: AgentRunRequest, run: RunSession, result: ExecutionResult, *, shutting_down: bool,
+        self, request: AgentRunRequest, run: RunView, result: ExecutionResult, *, shutting_down: bool,
     ) -> Sequence[AgentEvent]:
         owned = self._owned.pop(run.run_id, None)
         if owned is None or shutting_down:
@@ -163,14 +156,3 @@ class GoalRunExtension:
             return []
         divider = outcome_divider(goal.id, owned.before, goal.next)
         return [divider] if divider is not None else []
-
-
-def stop_goal_runs(store: GoalStore, runtime: AgentRuntime) -> None:
-    """Stop every goal run and goal chat turn, leaving every goal as it was.
-
-    A stopped wake run keeps its wake and runs again, marked interrupted.
-    """
-    for goal in store.recover_claims():
-        handle = runtime.active_for_conversation(goal.conversation_id)
-        if handle is not None:
-            handle.stop()

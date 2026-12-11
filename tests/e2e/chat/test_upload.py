@@ -1,6 +1,6 @@
 """E2E tests for chat-input file uploads.
 
-Both tests run the real upload path: the file is base64-encoded into the
+The browser tests run the real upload path: the file is base64-encoded into the
 /api/chat request, decoded and written to the virtual computer, echoed back in
 the user_message event, and served from its stored path. The request is
 intercepted only to capture its body, never to answer it — the in-process fake
@@ -14,7 +14,9 @@ import time
 
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e._helpers import container_exec
 from tests.e2e._protocol import say
+from tests.e2e._runtime import delete_conversation, run_turn
 from tests.e2e.pages import ChatView
 
 _FIXTURE_RED_SQUARE = Path(__file__).resolve().parent.parent / "fixtures" / "red_square.png"
@@ -107,3 +109,24 @@ def test_image_upload_round_trip(page: Page, tmp_path):
     served = page.request.get(img.get_attribute("src"))
     assert served.ok, f"serving the stored upload failed with {served.status}"
     assert served.body() == raw, "served bytes differ from the uploaded file"
+
+
+def test_upload_name_with_folders_is_saved_inside_uploads():
+    nonce = time.time_ns()
+    conversation_id = f"e2e_upload_name_{nonce}"
+    name = f"e2e-upload-{nonce}.txt"
+    try:
+        events = run_turn(conversation_id, say("ok"), attachments=[{
+            "base64": base64.b64encode(b"contents").decode(),
+            "filename": f"../{name}", "content_type": "text/plain",
+        }])
+        user_message = next(e["payload"] for e in events if e["payload"]["type"] == "user_message")
+        assert user_message["attachments"][0]["path"] == f"/home/omnideck/uploads/{name}"
+        assert container_exec(f"from pathlib import Path\nprint(Path('/home/omnideck/{name}').exists())") == "False"
+    finally:
+        delete_conversation(conversation_id)
+        container_exec(
+            "from pathlib import Path\n"
+            f"Path('/home/omnideck/uploads/{name}').unlink(missing_ok=True)\n"
+            f"Path('/home/omnideck/{name}').unlink(missing_ok=True)"
+        )

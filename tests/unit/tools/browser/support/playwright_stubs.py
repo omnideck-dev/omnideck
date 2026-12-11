@@ -17,20 +17,20 @@ class EventEmitterStub:
     """
 
     def __init__(self) -> None:
-        self._listeners: dict[str, list[Callable[..., Any]]] = {}
+        self.listeners: dict[str, list[Callable[..., Any]]] = {}
 
     def on(self, event: str, callback: Callable[..., Any]) -> None:
-        self._listeners.setdefault(event, []).append(callback)
+        self.listeners.setdefault(event, []).append(callback)
 
     def remove_listener(self, event: str, callback: Callable[..., Any]) -> None:
-        if event in self._listeners:
+        if event in self.listeners:
             try:
-                self._listeners[event].remove(callback)
+                self.listeners[event].remove(callback)
             except ValueError:
                 pass
 
     def emit(self, event: str, *args: Any) -> None:
-        for cb in list(self._listeners.get(event, [])):
+        for cb in list(self.listeners.get(event, [])):
             cb(*args)
 
 
@@ -90,14 +90,14 @@ class StubElementHandle:
         attrs: dict[str, Any] | None = None,
         visible: bool = True,
     ) -> None:
-        self._tag = tag
-        self._input_type = input_type or "text"
+        self.tag = tag
+        self.input_type = input_type or "text"
         self._bounding_box = bounding_box
         self._frame = frame
-        self._dom_tag = dom_tag or tag
-        self._dom_parent_selector = dom_parent_selector
-        self._dom_nth = dom_nth
-        self._dom_path = dom_path or f"{dom_parent_selector} > {self._dom_tag}:nth-of-type({dom_nth})"
+        self.dom_tag = dom_tag or tag
+        self.dom_parent_selector = dom_parent_selector
+        self.dom_nth = dom_nth
+        self.dom_path = dom_path or f"{dom_parent_selector} > {self.dom_tag}:nth-of-type({dom_nth})"
         self._visible = visible
         self._text_value = text_value or ""
         self._attrs = dict(attrs or {})
@@ -105,14 +105,14 @@ class StubElementHandle:
     async def evaluate(self, script: str) -> Any:
         if "siblings.indexOf" in script:
             return {
-                "tagName": self._dom_tag,
-                "nth": self._dom_nth,
-                "parentSelector": self._dom_parent_selector,
+                "tagName": self.dom_tag,
+                "nth": self.dom_nth,
+                "parentSelector": self.dom_parent_selector,
             }
         if "segments.join" in script:
-            return self._dom_path
+            return self.dom_path
         if "tagName" in script:
-            return self._dom_tag
+            return self.dom_tag
         # Support viewport check from viewport_only filtering
         if "getBoundingClientRect" in script and "window.innerHeight" in script:
             # Default to elements being in viewport for tests
@@ -121,7 +121,7 @@ class StubElementHandle:
 
     async def get_attribute(self, name: str) -> str | None:
         if name == "type":
-            return self._input_type
+            return self.input_type
         return self._attrs.get(name)
 
     async def is_visible(self) -> bool:
@@ -163,9 +163,9 @@ class StubLocator:
     ) -> None:
         self._page = page
         self.key = key
-        self._present = present
-        self._tag = tag
-        self._input_type = input_type
+        self.present = present
+        self.tag = tag
+        self.input_type = input_type
         self._navigates_to = navigates_to
         self._navigation_title = navigation_title
         self._navigation_body = navigation_body
@@ -175,28 +175,28 @@ class StubLocator:
         self._bounding_box = bounding_box
         self._frame = frame
         self._text_value = text_value
-        self._texts = list(texts or [])
-        self._dom_parent_selector = dom_parent_selector
-        self._dom_tag = dom_tag or tag
-        self._dom_nth = dom_nth
-        self._dom_path = dom_path or f"{dom_parent_selector} > {self._dom_tag}:nth-of-type({dom_nth})"
+        self.texts = list(texts or [])
+        self.dom_parent_selector = dom_parent_selector
+        self.dom_tag = dom_tag or tag
+        self.dom_nth = dom_nth
+        self.dom_path = dom_path or f"{dom_parent_selector} > {self.dom_tag}:nth-of-type({dom_nth})"
 
     async def count(self) -> int:
-        if not self._present:
+        if not self.present:
             return 0
-        if self._texts:
-            return len(self._texts)
+        if self.texts:
+            return len(self.texts)
         return 1
 
     async def click(self, timeout: int | None = None, force: bool = False) -> None:
-        if not self._present:
+        if not self.present:
             raise PlaywrightError("element does not exist")
         if self._on_click is not None:
             result = self._on_click(self._page, self)
             if asyncio.iscoroutine(result):
                 await result
         if self._navigates_to is not None:
-            self._page._apply_navigation(
+            self._page.apply_navigation(
                 url=self._navigates_to,
                 title=self._navigation_title,
                 body=self._navigation_body,
@@ -206,16 +206,16 @@ class StubLocator:
         return None
 
     async def element_handle(self, timeout: int | None = None) -> StubElementHandle | None:
-        if not self._present:
+        if not self.present:
             return None
         return StubElementHandle(
-            tag=self._tag,
-            input_type=self._input_type,
+            tag=self.tag,
+            input_type=self.input_type,
             bounding_box=self._bounding_box,
             frame=self._frame,
-            dom_parent_selector=self._dom_parent_selector,
-            dom_tag=self._dom_tag,
-            dom_nth=self._dom_nth,
+            dom_parent_selector=self.dom_parent_selector,
+            dom_tag=self.dom_tag,
+            dom_nth=self.dom_nth,
             dom_path=None,
         )
 
@@ -224,44 +224,44 @@ class StubLocator:
         return [] if handle is None else [handle]
 
     async def fill(self, text: str) -> None:
-        if not self._present:
+        if not self.present:
             raise PlaywrightError("element does not exist")
-        if self._tag not in {"input", "textarea"}:
+        if self.tag not in {"input", "textarea"}:
             raise PlaywrightError("fill not supported for this element")
-        if self._tag == "input" and self._input_type in {"checkbox", "radio", "file"}:
-            raise PlaywrightError(f"unsupported input type: {self._input_type}")
+        if self.tag == "input" and self.input_type in {"checkbox", "radio", "file"}:
+            raise PlaywrightError(f"unsupported input type: {self.input_type}")
         self._filled_value = text
         self._page.record_fill(text)
 
     async def type(self, text: str) -> None:
-        if not self._present:
+        if not self.present:
             raise PlaywrightError("element does not exist")
         self._filled_value = text
         self._page.record_fill(text)
 
     async def select_option(self, value: str | None = None, *, label: str | None = None) -> None:
-        if not self._present:
+        if not self.present:
             raise PlaywrightError("element does not exist")
-        if self._tag != "select":
+        if self.tag != "select":
             raise PlaywrightError("select_option only valid for select elements")
         selected = label or value or ""
         self._filled_value = selected
         self._page.record_fill(selected)
 
     def nth(self, idx: int) -> "StubLocator | StubElement":
-        if not self._texts:
-            if idx == 0 and self._present:
+        if not self.texts:
+            if idx == 0 and self.present:
                 return self
             raise IndexError("locator has no multiple entries")
-        return StubElement(self._texts[idx])
+        return StubElement(self.texts[idx])
 
     async def inner_text(self) -> str:
-        if not self._present:
+        if not self.present:
             return ""
         if self._text_value is not None:
             return self._text_value
-        if self._texts:
-            return self._texts[0] if self._texts else ""
+        if self.texts:
+            return self.texts[0] if self.texts else ""
         return ""
 
     async def evaluate(self, script: str) -> Any:
@@ -274,7 +274,7 @@ class StubLocator:
         return None
 
     async def all_text_contents(self) -> list[str]:
-        return list(self._texts) if self._texts else []
+        return list(self.texts) if self.texts else []
 
     def locator(self, selector: str) -> "StubLocator":
         return StubLocator(self._page, key=f"{self.key} >> {selector}", present=False, tag="div")
@@ -332,7 +332,7 @@ class StubPage:
 
     async def goto(self, url: str, wait_until: str = "domcontentloaded") -> StubResponse:
         final_url = self._final_url or url
-        self._apply_navigation(url=final_url)
+        self.apply_navigation(url=final_url)
         return StubResponse(final_url, self._status)
 
     async def evaluate(self, script: str, arg: Any = None) -> Any:
@@ -343,7 +343,7 @@ class StubPage:
             locator = self._ref_locators.get(f'[data-ct-ref="{arg}"]')
             if locator is None:
                 return None
-            return {"tag": locator._tag, "type": locator._input_type or "text", "editable": False}
+            return {"tag": locator.tag, "type": locator.input_type or "text", "editable": False}
         # Handle structured snapshot JS DOM walker (called with params dict)
         if isinstance(script, str) and "fullPage" in script and "nodes" in script and arg is not None:
             return {
@@ -381,7 +381,7 @@ class StubPage:
                 index = 0
             base_locator = self.locator(base_selector)
             if isinstance(base_locator, StubLocator):
-                texts = getattr(base_locator, "_texts", [])
+                texts = getattr(base_locator, "texts", [])
                 if texts:
                     if 0 <= index < len(texts):
                         element_text = texts[index]
@@ -389,24 +389,24 @@ class StubPage:
                             self,
                             key=selector,
                             present=True,
-                            tag=base_locator._tag,
+                            tag=base_locator.tag,
                             text_value=element_text,
-                            dom_parent_selector=base_locator._dom_parent_selector,
-                            dom_tag=base_locator._dom_tag,
-                            dom_nth=base_locator._dom_nth + index,
-                            dom_path=base_locator._dom_path,
+                            dom_parent_selector=base_locator.dom_parent_selector,
+                            dom_tag=base_locator.dom_tag,
+                            dom_nth=base_locator.dom_nth + index,
+                            dom_path=base_locator.dom_path,
                         )
                     return StubLocator(self, key=selector, present=False)
-                if base_locator._present:
+                if base_locator.present:
                     return StubLocator(
                         self,
                         key=selector,
                         present=True,
-                        tag=base_locator._tag,
-                        dom_parent_selector=base_locator._dom_parent_selector,
-                        dom_tag=base_locator._dom_tag,
-                        dom_nth=base_locator._dom_nth,
-                        dom_path=base_locator._dom_path,
+                        tag=base_locator.tag,
+                        dom_parent_selector=base_locator.dom_parent_selector,
+                        dom_tag=base_locator.dom_tag,
+                        dom_nth=base_locator.dom_nth,
+                        dom_path=base_locator.dom_path,
                     )
             return StubLocator(self, key=selector, present=False)
 
@@ -457,7 +457,7 @@ class StubPage:
     def record_fill(self, value: str) -> None:
         self._body_text = f"Filled value: {value}"
 
-    def _apply_navigation(
+    def apply_navigation(
         self,
         *,
         url: str,
@@ -488,7 +488,7 @@ class StubPage:
             return
         self._history_index -= 1
         entry = self._history[self._history_index]
-        self._apply_navigation(
+        self.apply_navigation(
             url=entry.get("url", self.url),
             title=entry.get("title"),
             body=entry.get("body"),
@@ -500,7 +500,7 @@ class StubPage:
             return
         self._history_index = max(0, self._history_index - 1)
         entry = self._history[self._history_index]
-        self._apply_navigation(url=entry["url"], title=entry.get("title"), body=entry.get("body"))
+        self.apply_navigation(url=entry["url"], title=entry.get("title"), body=entry.get("body"))
 
     def expect_navigation(self, *args: Any, **kwargs: Any) -> _NavigationContext:
         return _NavigationContext(self)

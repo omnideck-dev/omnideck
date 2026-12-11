@@ -5,70 +5,70 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
-from agent_core.turn import ExecutionResult
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent_runtime import AgentRuntime, AgentRunner, AgentRunRequest, RunAdditions, RunAttachment
-from agent_runtime import _runner as runner_module
-from agent_runtime import _factory as factory_module
-from agents._agent_profiles import AgentProfile
-from conversations import load_events_jsonl
-from agent_core.context import ConversationHistory
-from agent_core.events import (
+from agent_runtime import AgentRuntime, AgentRunRequest, RunAdditions, RunAttachment
+from agents import AgentProfile
+from events import (
     AgentCompletedPayload,
     AgentEvent,
     AgentStartedPayload,
-    ContentPayload,
     ErrorPayload,
-    agent_span,
-    publish_event,
+    StopRequestedError,
 )
-from agent_core.turn import StopRequestedError, ToolLoopError
+from skills import SkillRecord
+from tool_catalog import ToolCategory
+from tool_schemas import Skill
+from tests.e2e._protocol import call_tool, model_script, model_tool, provider_fail, say, spawn
+from tests.recording_provider import RecordingProvider
+from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
 
-@pytest.fixture(autouse=True)
-def _browser_runtime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """Keep agent-run tests isolated from the process Browser runtime."""
-    monkeypatch.setattr(factory_module, "get_provider", lambda _: MagicMock())
-    runtime = MagicMock()
-    runtime.prepare_current_agent_browser = AsyncMock()
+class _Browser:
+    def __init__(self) -> None:
+        self.prepared: list[dict[str, Any]] = []
+
     @asynccontextmanager
-    async def execution(**kwargs):
-        await runtime.prepare_current_agent_browser(
-            agent_profile_id=kwargs["agent_profile_id"], browser_profile_id=kwargs["browser_profile_id"],
-        )
+    async def execution(self, **kwargs):
+        self.prepared.append({
+            "agent_profile_id": kwargs["agent_profile_id"], "browser_profile_id": kwargs["browser_profile_id"],
+        })
         yield
 
-    runtime.execution = execution
-    monkeypatch.setattr("agent_runtime._runtime.BrowserRuntime", lambda: runtime)
-    monkeypatch.setattr(runner_module, "BrowserRuntime", lambda: runtime)
-    runtime.close = AsyncMock()
-    return runtime
+    async def close(self) -> None:
+        pass
 
 
-def _request(conversation_id: str) -> AgentRunRequest:
+def _runtime(
+    stores: Stores, *, provider: RecordingProvider | None = None, browser: _Browser | None = None, extensions=(),
+    base_tools=(), categories=None,
+) -> AgentRuntime:
+    browser = browser if browser is not None else _Browser()
+    factory = make_factory(
+        stores, categories, base_tools=base_tools, provider=provider if provider is not None else RecordingProvider(),
+    )
+    return make_runtime(
+        stores, factory=factory, browser_runtime=browser, extensions=extensions,
+    )
+
+
+def _request(conversation_id: str, attachments=None, message: str = "hello") -> AgentRunRequest:
     return AgentRunRequest(
         conversation_id=conversation_id,
-        message="hello",
-        attachments=None,
+        message=message,
+        attachments=attachments,
         profile_id="profile-1",
     )
 
 
-async def _load_empty_history(
-    conversation_id: str,
-) -> ConversationHistory:
-    return ConversationHistory(conversation_id=conversation_id)
-
-
-async def _run(conversation_id: str) -> list[AgentEvent]:
-    seen: list[AgentEvent] = []
-    runtime = AgentRuntime()
-    handle = await runtime.start(_request(conversation_id))
-    seen = [record.event async for record in handle.events()]
-    return seen
+async def _run(stores: Stores, conversation_id: str, message: str = "hello", **options: Any) -> list[AgentEvent]:
+    runtime = _runtime(stores, **options)
+    try:
+        handle = await runtime.start(_request(conversation_id, message=message))
+        return [record.event async for record in handle.events()]
+    finally:
+        await runtime.close()
 
 
 def _profile() -> AgentProfile:
@@ -82,124 +82,90 @@ def _profile() -> AgentProfile:
     )
 
 
-def test_attachments_produce_model_text_and_structured_metadata(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.fixture(autouse=True)
+def _saved_profile(stores: Stores) -> None:
+    stores.profiles.save(_profile())
+
+
+async def test_attachments_produce_model_text_and_structured_metadata(stores) -> None:
     """Attachment setup retains both model paths and user-facing metadata."""
-    paths = iter(["/virt/uploads/a.png", "/virt/uploads/b.csv"])
-    monkeypatch.setattr(runner_module, "receive_attachment", lambda **_: next(paths))
     attachments = [
         RunAttachment(base64_encoded="aaaa", content_type="image/png", filename="a.png"),
-        RunAttachment(base64_encoded="bbbb", content_type="text/csv", filename="b.csv"),
+        RunAttachment(base64_encoded="bbbb", content_type="text/csv", filename=None),
     ]
+    runtime = _runtime(stores)
+    try:
+        handle = await runtime.start(_request("runner-attachments", attachments))
+        seen = [record.event async for record in handle.events()]
+    finally:
+        await runtime.close()
 
-    text, attachments = runner_module._augment_message_with_attachments(
-        "describe these",
-        attachments,
-    )
-
-    assert "/virt/uploads/a.png" in text
-    assert "/virt/uploads/b.csv" in text
-    assert [item.filename for item in attachments] == ["a.png", "b.csv"]
-    assert [item.path for item in attachments] == [
-        "/virt/uploads/a.png",
-        "/virt/uploads/b.csv",
-    ]
-
-
-def test_attachment_without_filename_falls_back_to_unnamed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Missing browser filenames still produce useful attachment records."""
-    monkeypatch.setattr(
-        runner_module,
-        "receive_attachment",
-        lambda **_: "/virt/uploads/synth.png",
-    )
-
-    _text, attachments = runner_module._augment_message_with_attachments(
-        "look",
-        [RunAttachment(base64_encoded="aaaa", content_type="image/png", filename=None)],
-    )
-
-    assert attachments[0].filename == "unnamed"
-    assert attachments[0].path == "/virt/uploads/synth.png"
+    started = next(event.payload for event in seen if isinstance(event.payload, AgentStartedPayload))
+    message = next(event.payload for event in seen if event.payload.type == "user_message")
+    uploads = stores.artifacts.files_root / "uploads"
+    assert message.content == "hello"
+    assert [item.filename for item in message.attachments] == ["a.png", "unnamed"]
+    assert message.attachments[0].path == str(uploads / "a.png")
+    assert all(item.path in started.instruction for item in message.attachments)
+    assert (uploads / "a.png").exists()
 
 
-async def test_manager_stop_before_concrete_runner_starts_skips_setup(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_manager_stop_before_concrete_runner_starts_skips_setup(stores) -> None:
     """The manager-owned stop event reaches the runner's earliest checkpoint."""
-    profile_lookups = 0
+    runtime = _runtime(stores)
+    try:
+        info = await runtime.start(_request("early-stop"))
+        stream = info.events(after_seq=0)
+        info.stop()
+        records = [record async for record in stream]
+    finally:
+        await runtime.close()
 
-    def _unexpected_profile_lookup(_profile_id: str) -> None:
-        nonlocal profile_lookups
-        profile_lookups += 1
-
-    monkeypatch.setattr(
-        factory_module,
-        "get_agent_profile",
-        _unexpected_profile_lookup,
-    )
-    manager = AgentRuntime()
-
-    info = await manager.start(_request("early-stop"))
-    stream = info.events(after_seq=0)
-    info.stop()
-
-    records = [record async for record in stream]
-
-    assert profile_lookups == 0
     assert [record.event.payload.type for record in records] == ["turn_end"]
 
 
-async def test_setup_failure_is_persisted_and_ends_once(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Fallible setup runs after persistence is subscribed."""
+async def test_start_rejects_a_missing_profile_without_a_run(stores) -> None:
+    runtime = _runtime(stores)
+    try:
+        with pytest.raises(ValueError, match="'missing' not found"):
+            await runtime.start(AgentRunRequest(
+                conversation_id="runner-missing-profile", message="hello", attachments=None, profile_id="missing",
+            ))
+        assert runtime.active_for_conversation("runner-missing-profile") is None
+    finally:
+        await runtime.close()
+    assert stores.files.load_events("runner-missing-profile") == []
+
+
+class _BrokenBrowser(_Browser):
+    @asynccontextmanager
+    async def execution(self, **kwargs):
+        raise RuntimeError("browser unavailable")
+        yield
+
+
+async def test_setup_failure_is_persisted_and_ends_once(stores) -> None:
     conversation_id = "runner-setup-failure"
+    stores.profiles.save(_profile())
+    runtime = _runtime(stores, browser=_BrokenBrowser())
+    try:
+        info = await runtime.start(AgentRunRequest(
+            conversation_id=conversation_id, message="hello", attachments=None, profile_id="profile-1",
+        ))
+        records = [record async for record in info.events(after_seq=0)]
+    finally:
+        await runtime.close()
+    persisted = stores.files.load_events(conversation_id)
 
-    def _explode(_profile_id: str) -> None:
-        raise RuntimeError("profile store unavailable")
-
-    monkeypatch.setattr(factory_module, "get_agent_profile", _explode)
-    manager = AgentRuntime()
-    info = await manager.start(_request(conversation_id))
-    stream = info.events(after_seq=0)
-
-    records = [record async for record in stream]
-    persisted = load_events_jsonl(conversation_id)
-
-    assert [record.event.payload.type for record in records] == [
-        "error",
-        "turn_end",
-    ]
-    # turn_end is deliberately transport-only; the canonical error is what
-    # must survive conversation resume with the same stable event identity.
-    assert [event["type"] for event in persisted] == ["error"]
-    assert records[0].event.id == persisted[0]["id"]
+    assert [record.event.payload.type for record in records][-2:] == ["error", "turn_end"]
+    assert [event["type"] for event in persisted].count("error") == 1
+    error = next(record for record in records if record.event.payload.type == "error")
+    assert error.event.id == next(event["id"] for event in persisted if event["type"] == "error")
 
 
-async def test_tool_loop_failure_is_not_duplicated(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_tool_loop_failure_is_not_duplicated(stores) -> None:
     """A ToolLoopError keeps its specific error and one scope-owned turn_end."""
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: _profile())
-
-    async def _failing_execute(self, **_kwargs: Any) -> None:
-        publish_event(
-            AgentEvent(
-                payload=ErrorPayload(
-                    type="error",
-                    message="usage limit reached",
-                )
-            )
-        )
-        raise ToolLoopError("usage limit reached")
-
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", _failing_execute)
-
-    seen = await _run("runner-tool-failure")
+    seen = await _run(stores, "runner-tool-failure", provider_fail("usage limit reached"))
     errors = [event for event in seen if event.payload.type == "error"]
 
     assert len(errors) == 1
@@ -207,95 +173,64 @@ async def test_tool_loop_failure_is_not_duplicated(
     assert [event.payload.type for event in seen].count("turn_end") == 1
 
 
-async def test_published_events_are_forwarded_once_and_in_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Runner delivery includes nested lifecycle without duplicate events."""
+async def test_published_events_are_forwarded_once_and_in_order(stores) -> None:
+    """Runner delivery includes nested agent events without duplicates."""
+    child = model_script({"thinking": "hidden", "content": "secret"})
+    prompt = model_script(
+        {"content": "one", "tool_calls": [model_tool("spawn_agent", instructions=child, profile="profile-1",
+                                                     agent_name="NESTED")]},
+        {"content": "two"},
+    )
 
-    async def _fake_tool_loop(self, **_kwargs: Any) -> ExecutionResult:
-        publish_event(
-            AgentEvent(
-                payload=ContentPayload(
-                    type="content",
-                    content="one",
-                )
-            )
-        )
-        await asyncio.sleep(0)
-        async with agent_span("nested"):
-            publish_event(
-                AgentEvent(
-                    payload=ContentPayload(
-                        type="content",
-                        content="secret",
-                        thinking="hidden",
-                    )
-                )
-            )
-
-        return ExecutionResult("success")
-
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: _profile())
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", _fake_tool_loop)
-
-    seen = await _run("runner-event-order")
+    seen = await _run(stores, "runner-event-order", prompt)
 
     content = [(event.payload.content, event.payload.thinking) for event in seen if event.payload.type == "content"]
-    assert content == [("one", None), ("secret", "hidden")]
-    assert any(
-        isinstance(event.payload, AgentStartedPayload) and event.payload.agent_name == "nested" for event in seen
-    )
+    assert content == [("one", None), (None, "hidden"), ("secret", None), ("two", None)]
     completed_indexes = [index for index, event in enumerate(seen) if isinstance(event.payload, AgentCompletedPayload)]
     assert completed_indexes[-1] < len(seen) - 1
     assert seen[-1].payload.type == "turn_end"
 
 
-async def test_runner_prepares_browser_from_agent_profile(
-    monkeypatch: pytest.MonkeyPatch,
-    _browser_runtime: MagicMock,
-) -> None:
+async def test_runner_prepares_browser_from_agent_profile(stores) -> None:
     """The application runner passes the selected profile to Browser runtime."""
-    profile = _profile().model_copy(update={"browser_profile_id": "empty"})
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: profile)
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", AsyncMock(return_value=ExecutionResult("success")))
+    stores.profiles.save(_profile().model_copy(update={"browser_profile_id": "empty"}))
+    browser = _Browser()
 
-    await _run("runner-browser-profile")
+    await _run(stores, "runner-browser-profile", browser=browser)
 
-    _browser_runtime.prepare_current_agent_browser.assert_awaited_once_with(
-        agent_profile_id="profile-1",
-        browser_profile_id="empty",
-    )
+    assert browser.prepared == [{"agent_profile_id": "profile-1", "browser_profile_id": "empty"}]
 
 
-async def test_stopped_root_lifecycle_precedes_turn_end(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_stopped_root_lifecycle_precedes_turn_end(stores) -> None:
     """A stopped root records stopped completion before terminal delivery."""
+    reached, release = asyncio.Event(), asyncio.Event()
 
-    async def _stopped_tool_loop(self, **_kwargs: Any) -> None:
-        publish_event(
-            AgentEvent(
-                payload=ContentPayload(
-                    type="content",
-                    content="partial",
-                )
-            )
-        )
-        raise StopRequestedError
+    async def pause() -> str:
+        """Wait until the test has asked the run to stop."""
+        reached.set()
+        await release.wait()
+        return "released"
 
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: _profile())
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", _stopped_tool_loop)
-
-    seen = await _run("runner-stop-order")
+    prompt = model_script({"content": "partial", "tool_calls": [model_tool("pause")]}, {"content": "never"})
+    runtime = _runtime(stores, base_tools=[pause])
+    try:
+        handle = await runtime.start(_request("runner-stop-order", message=prompt))
+        await asyncio.wait_for(reached.wait(), 5)
+        handle.stop()
+        release.set()
+        seen = [record.event async for record in handle.events()]
+    finally:
+        await runtime.close()
     root_completed = [
         event
         for event in seen
-        if isinstance(event.payload, AgentCompletedPayload) and event.payload.agent_name == "TEST"
+        if isinstance(event.payload, AgentCompletedPayload) and event.payload.agent_name == "Test"
     ]
 
     assert root_completed[-1].payload.status == "stopped"
     assert seen.index(root_completed[-1]) < len(seen) - 1
     assert seen[-1].payload.type == "turn_end"
+    assert not any(event.payload.type == "content" and event.payload.content == "never" for event in seen)
 
 
 class _Extension:
@@ -316,8 +251,6 @@ class _Extension:
 
 
 def _skill():
-    from agent_core.skills import Skill
-
     async def check_the_calendar() -> str:
         """Check the calendar."""
         return "Free on Saturday"
@@ -326,91 +259,89 @@ def _skill():
                  tools=[check_the_calendar])
 
 
-async def _run_with(monkeypatch, conversation_id: str, extension: _Extension, execute=None):
-    async def default_execute(self, **kwargs):
-        return ExecutionResult("success", output="done")
-
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: _profile())
-    monkeypatch.setattr(runner_module, "get_agent_profile", lambda _pid: _profile())
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", execute or default_execute)
-    runtime = AgentRuntime(extensions=[extension])
+async def _run_with(
+    stores: Stores, conversation_id: str, extension: _Extension, message: str = "hello",
+    provider: RecordingProvider | None = None,
+):
+    runtime = _runtime(stores, provider=provider, extensions=[extension])
     try:
-        handle = await runtime.start(_request(conversation_id))
+        handle = await runtime.start(_request(conversation_id, message=message))
         result = await handle.wait()
         return result, [record.event async for record in handle.events()]
     finally:
         await runtime.close()
 
 
-async def test_run_with_no_extensions_works_as_before(monkeypatch) -> None:
-    monkeypatch.setattr(factory_module, "get_agent_profile", lambda _pid: _profile())
-    monkeypatch.setattr(runner_module.AgentExecutor, "execute", AsyncMock(return_value=ExecutionResult("success")))
-    seen = await _run("runner-no-extensions")
+async def test_run_with_no_extensions_works_as_before(stores) -> None:
+    seen = await _run(stores, "runner-no-extensions")
     assert [event.payload.content for event in seen if event.payload.type == "user_message"] == ["hello"]
     assert seen[-1].payload.type == "turn_end"
 
 
-async def test_before_run_adds_tools_and_opening_events(monkeypatch) -> None:
+async def test_before_run_adds_tools_and_opening_events(stores) -> None:
     opening = AgentEvent(payload=ErrorPayload(type="error", message="Opened"), model_text="The calendar changed.")
-    tools: list[set[str]] = []
-
-    async def execute(self, **kwargs):
-        tools.append({tool.__name__ for tool in kwargs["capabilities"].tools})
-        return ExecutionResult("success")
-
+    provider = RecordingProvider()
     extension = _Extension(RunAdditions(skills=(_skill(),), opening_events=(opening,)))
-    result, seen = await _run_with(monkeypatch, "runner-opening", extension, execute)
+    result, seen = await _run_with(stores, "runner-opening", extension, provider=provider)
     assert result.status == "success"
-    assert "check_the_calendar" in tools[0]
+    assert "check_the_calendar" in provider.tools()
     kinds = [event.payload.type for event in seen]
     assert kinds.index("error") < kinds.index("user_message")
-    persisted = load_events_jsonl("runner-opening")
+    persisted = stores.files.load_events("runner-opening")
     assert next(event for event in persisted if event["type"] == "error")["model_text"] == "The calendar changed."
 
 
-async def test_before_run_stops_the_run_with_stop_requested(monkeypatch) -> None:
-    execute = AsyncMock(return_value=ExecutionResult("success"))
-    result, seen = await _run_with(monkeypatch, "runner-stopped", _Extension(stop=True), execute)
+async def test_before_run_stops_the_run_with_stop_requested(stores) -> None:
+    provider = RecordingProvider()
+    result, seen = await _run_with(stores, "runner-stopped", _Extension(stop=True), provider=provider)
     assert result.status == "stopped"
-    execute.assert_not_awaited()
+    assert provider.calls == []
     assert not any(event.payload.type == "user_message" for event in seen)
 
 
-async def test_after_run_gets_the_result_and_shutting_down(monkeypatch) -> None:
+async def test_after_run_gets_the_result_and_shutting_down(stores) -> None:
     extension = _Extension()
-    await _run_with(monkeypatch, "runner-after", extension)
+    await _run_with(stores, "runner-after", extension)
     assert extension.ended == [("success", False)]
 
 
-async def test_extensions_apply_only_to_the_root_execution(monkeypatch) -> None:
-    seen: list[tuple[str, set[str]]] = []
-
-    async def execute(self, **kwargs):
-        context = kwargs["context"]
-        names = {tool.__name__ for tool in kwargs["capabilities"].tools}
-        if context.parent_execution_id is not None:
-            seen.append(("child", names))
-            return ExecutionResult("success", output="child done")
-        seen.append(("root", names))
-        with context.bind("TEST", kwargs["capabilities"]):
-            tools = {tool.__name__: tool for tool in kwargs["capabilities"].tools}
-            await tools["spawn_agent"]("Check dates", "profile-1", "HELPER")
-        return ExecutionResult("success")
-
+async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
+    provider = RecordingProvider()
     extension = _Extension(RunAdditions(skills=(_skill(),)))
-    await _run_with(monkeypatch, "runner-root-only", extension, execute)
-    found = dict(seen)
-    assert "check_the_calendar" in found["root"]
-    assert "check_the_calendar" not in found["child"]
+    prompt = spawn(say("child done"), "profile-1", "HELPER")
+    await _run_with(stores, "runner-root-only", extension, prompt, provider=provider)
+    assert "check_the_calendar" in provider.tools(root=True)
+    assert "check_the_calendar" not in provider.tools(root=False)
     assert len(extension.ended) == 1
 
 
-async def test_closing_events_publish_before_turn_end(monkeypatch) -> None:
+async def test_closing_events_publish_before_turn_end(stores) -> None:
     closing = AgentEvent(payload=ErrorPayload(type="error", message="Closed"))
-    _, seen = await _run_with(monkeypatch, "runner-closing", _Extension(closing=(closing,)))
+    _, seen = await _run_with(stores, "runner-closing", _Extension(closing=(closing,)))
     kinds = [event.payload.type for event in seen]
     assert kinds[-2:] == ["error", "turn_end"]
     closed = seen[-2]
-    assert closed.depth == 0 and closed.agent_name == "TEST"
+    assert closed.depth == 0 and closed.agent_name == "Test"
     assert any(event["type"] == "error" and event["message"] == "Closed"
-               for event in load_events_jsonl("runner-closing"))
+               for event in stores.files.load_events("runner-closing"))
+
+
+async def test_root_run_restores_the_conversations_loaded_skills(stores) -> None:
+    async def check_the_calendar() -> str:
+        """Check the calendar."""
+        return "Free on Saturday"
+
+    stores.skills.save(SkillRecord(id="calendar", name="Calendar", tool_categories=["calendar"]))
+    stores.files.save_loaded_skills("runner-restore", frozenset({"calendar"}))
+    provider = RecordingProvider()
+    categories = {"calendar": ToolCategory("calendar", "Calendar", "", [check_the_calendar])}
+
+    await _run(stores, "runner-restore", provider=provider, categories=categories)
+    assert "check_the_calendar" in provider.tools()
+
+
+async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) -> None:
+    stores.skills.save(SkillRecord(id="calendar", name="Calendar"))
+
+    await _run(stores, "runner-persist", call_tool("load_skill", name="Calendar"))
+    assert stores.files.load_loaded_skills("runner-persist") == {"calendar"}
