@@ -13,6 +13,7 @@ import SparkleIcon from './icons/SparkleIcon';
 import SoftwareUpdateStatus from './SoftwareUpdateStatus.jsx';
 import Select from './primitives/Select.jsx';
 import { useIsHosted } from '../features/app/OmnideckHost.jsx';
+import { useAppSettings } from '../features/app/AppSettings.jsx';
 
 const EARLY_ACCESS_STORAGE_KEY = 'omnideck_early_access';
 const EARLY_ACCESS_CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
@@ -50,6 +51,7 @@ function useEarlyAccess() {
 export default function SystemSettings() {
     const { providersHook, refreshFeatures } = useAppData();
     const { providers } = providersHook;
+    const { setDefaultProfileId } = useAppSettings();
     const [profiles, setProfiles] = useState([]);
     const [settings, setSettings] = useState({ default_agent: 'omnideck' });
     const [loading, setLoading] = useState(true);
@@ -93,6 +95,9 @@ export default function SystemSettings() {
             if (res.ok) {
                 const updated = await res.json();
                 setSettings(updated);
+                if (key === 'default_agent') {
+                    setDefaultProfileId(updated.default_agent || null);
+                }
                 if (key === 'custom_apps_enabled' || key === 'custom_tools_enabled' || key === 'goals_enabled') {
                     await refreshFeatures();
                 }
@@ -102,7 +107,7 @@ export default function SystemSettings() {
             // Restore the server-backed value below.
         }
         setSettings((prev) => ({ ...prev, [key]: previousValue }));
-    }, [refreshFeatures, settings]);
+    }, [refreshFeatures, setDefaultProfileId, settings]);
 
     // Update a (provider, model) pair atomically so they always stay in sync.
     const updateProviderModel = useCallback(async (providerKey, modelKey, provider, model) => {

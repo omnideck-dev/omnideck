@@ -19,6 +19,11 @@ from skills import grants_restricted_tool_category, strip_reserved_skills
 logger = logging.getLogger(__name__)
 
 
+def _default_agent_id(request: web.Request) -> str:
+    default_id = request.app[SETTINGS_KEY].load().get("default_agent")
+    return default_id if isinstance(default_id, str) else "omnideck"
+
+
 def _normalize_browser_settings(body: dict[str, Any], profiles: BrowserProfileStore) -> None:
     body["skills"] = strip_reserved_skills(body.get("skills", []))
     if grants_restricted_tool_category(body.get("tool_categories", [])):
@@ -82,19 +87,17 @@ async def handle_update_profile(request: web.Request) -> web.Response:
         return web.json_response({"error": "Invalid JSON"}, status=400)
 
     # Block disabling the currently-set default agent.
-    if body.get("enabled") is False:
-        default_id = request.app[SETTINGS_KEY].load().get("default_agent")
-        if default_id == profile_id:
-            return web.json_response(
-                {
-                    "error": "default_agent_cannot_be_disabled",
-                    "message": (
-                        "This profile is currently set as the default agent. "
-                        "Change the default in Settings → System before disabling it."
-                    ),
-                },
-                status=400,
-            )
+    if body.get("enabled") is False and _default_agent_id(request) == profile_id:
+        return web.json_response(
+            {
+                "error": "default_agent_cannot_be_disabled",
+                "message": (
+                    "This profile is currently set as the default agent. "
+                    "Change the default in Settings → System before disabling it."
+                ),
+            },
+            status=400,
+        )
 
     try:
         body["id"] = profile_id
@@ -113,6 +116,18 @@ async def handle_delete_profile(request: web.Request) -> web.Response:
     profile = request.app[PROFILES_KEY].get(profile_id)
     if profile is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
+
+    if _default_agent_id(request) == profile_id:
+        return web.json_response(
+            {
+                "error": "default_agent_cannot_be_deleted",
+                "message": (
+                    "This profile is currently set as the default agent. "
+                    "Change the default in Settings → System before deleting it."
+                ),
+            },
+            status=409,
+        )
 
     # Check for task usage
     usage = _get_profile_usage(request, profile_id)
@@ -183,11 +198,10 @@ def _get_profile_usage(request: web.Request, profile_id: str) -> list[dict[str, 
 async def handle_list_agents(request: web.Request) -> web.Response:
     """Return agent profile IDs and the default agent."""
     profiles = request.app[PROFILES_KEY].list()
-    default_agent = request.app[SETTINGS_KEY].load().get("default_agent", "omnideck")
     return web.json_response(
         {
             "agents": [p.id for p in profiles],
-            "default": default_agent,
+            "default": _default_agent_id(request),
         }
     )
 
