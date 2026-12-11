@@ -341,3 +341,15 @@ async def test_malformed_and_mismatched_refs_are_rejected(tmp_path: Path) -> Non
         "event_ref belongs to a different calendar provider",
     ]
     assert cal.writes() == []
+
+
+async def test_a_dropped_connection_reconnects_and_retries_once(tmp_path: Path) -> None:
+    async with calendar(tmp_path) as cal:
+        before = len(cal.dav.calls)
+        cal.dav.drop_next_request = True
+        response = await cal.call("calendar.calendars.list")
+    assert response["result"] == {"calendars": [{"name": "Home", "calendar_ref": cal.url}]}
+    dropped, = cal.dav.dropped
+    after = [(call.method, call.path) for call in cal.dav.calls[before:]]
+    assert after[0] == ("PROPFIND", "/dav/")
+    assert (dropped.method, dropped.path) in after[1:]

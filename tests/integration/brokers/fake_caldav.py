@@ -48,6 +48,8 @@ class FakeCalDav:
     password: str = "secret"
     calendars: dict[str, Collection] = field(default_factory=dict)
     reject_uid_reports: bool = False
+    drop_next_request: bool = False
+    dropped: list[Call] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
     base_url: str = ""
 
@@ -148,6 +150,12 @@ def _app(fake: FakeCalDav) -> web.Application:
     @web.middleware
     async def record(request: web.Request, handler: Any) -> web.StreamResponse:
         body = await request.text()
+        if fake.drop_next_request:
+            fake.drop_next_request = False
+            fake.dropped.append(Call(request.method, request.path, body))
+            assert request.transport is not None
+            request.transport.abort()
+            raise web.HTTPServiceUnavailable
         fake.calls.append(Call(request.method, request.path, body))
         expected = BasicAuth(fake.user, fake.password).encode()
         if request.headers.get("Authorization") != expected:
