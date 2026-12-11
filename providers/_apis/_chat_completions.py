@@ -61,6 +61,7 @@ class ChatCompletionsApi:
     ) -> None:
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
+        self._completion_token_models: set[str] = set()
         # Lazy import — the openai package is an optional heavy dep.
         import openai
 
@@ -114,7 +115,8 @@ class ChatCompletionsApi:
         }
         max_tokens = opts.get("num_predict") or opts.get("max_tokens")
         if max_tokens:
-            kwargs["max_tokens"] = max_tokens
+            limit_name = "max_completion_tokens" if model in self._completion_token_models else "max_tokens"
+            kwargs[limit_name] = max_tokens
         sampling = request_sampling(model_info, opts, think=think)
         extra_body = {
             name: sampling.pop(key) for key, name in _EXTRA_BODY_SAMPLING.items() if key in sampling
@@ -142,7 +144,12 @@ class ChatCompletionsApi:
         """Send a chat request via OpenAI and return a normalized response."""
         kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
         try:
-            response = await self._client.chat.completions.create(**kwargs, stream=False)
+            try:
+                response = await self._client.chat.completions.create(**kwargs, stream=False)
+            except Exception as exc:
+                if not self._switch_to_completion_tokens(model, kwargs, exc):
+                    raise
+                response = await self._client.chat.completions.create(**kwargs, stream=False)
         except Exception as exc:
             raise _wrap_error(exc) from exc
         return _normalize_response(response)
@@ -171,7 +178,12 @@ class ChatCompletionsApi:
         finish_reason: str | None = None
 
         try:
-            stream = await self._client.chat.completions.create(**kwargs)
+            try:
+                stream = await self._client.chat.completions.create(**kwargs)
+            except Exception as exc:
+                if not self._switch_to_completion_tokens(model, kwargs, exc):
+                    raise
+                stream = await self._client.chat.completions.create(**kwargs)
             async for chunk in stream:
                 # Some providers send usage on a dedicated empty-choices chunk;
                 # others attach it to the final chunk alongside finish_reason.
@@ -221,6 +233,13 @@ class ChatCompletionsApi:
             usage=_extract_usage(usage_data),
             done_reason=_DONE_REASON_MAP.get(finish_reason or "", finish_reason),
         )
+
+    def _switch_to_completion_tokens(self, model: str, kwargs: dict[str, object], exc: Exception) -> bool:
+        if "max_tokens" not in kwargs or not _rejects_max_tokens(exc):
+            return False
+        self._completion_token_models.add(model)
+        kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
+        return True
 
     async def list_models(self) -> list[ModelInfo]:
         """Return available models with metadata, cached for 5 minutes.
@@ -484,6 +503,16 @@ def _extract_api_message(exc: Exception) -> str:
             if isinstance(nested, str) and nested:
                 return nested
     return str(exc)
+
+
+def _rejects_max_tokens(exc: Exception) -> bool:
+    import openai
+
+    if not isinstance(exc, openai.BadRequestError):
+        return False
+    message = _extract_api_message(exc)
+    names_max_tokens = exc.param == "max_tokens" or "max_tokens" in message
+    return names_max_tokens and "max_completion_tokens" in message
 
 
 def _wrap_error(exc: Exception) -> ProviderError:

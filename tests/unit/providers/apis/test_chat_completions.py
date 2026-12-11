@@ -1,11 +1,13 @@
 """Tests for ChatCompletionsApi message conversion, normalization, and caching."""
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from openai.types import Model
 
@@ -472,3 +474,141 @@ async def test_a_chosen_level_wins_over_the_default():
     )
 
     assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "low"
+
+
+_UNSUPPORTED_MAX_TOKENS = {
+    "error": {
+        "message": "Unsupported parameter: 'max_tokens' is not supported with this model. "
+        "Use 'max_completion_tokens' instead.",
+        "type": "invalid_request_error",
+        "param": "max_tokens",
+        "code": "unsupported_parameter",
+    }
+}
+
+_OUTPUT_LIMIT_REACHED = {
+    "error": {
+        "message": "Could not finish the message because max_tokens or model output limit was reached. "
+        "Please try again with higher max_tokens.",
+        "type": "invalid_request_error",
+        "param": None,
+        "code": None,
+    }
+}
+
+_COMPLETION = {
+    "id": "c",
+    "object": "chat.completion",
+    "created": 1,
+    "model": "gpt-5-nano",
+    "choices": [{"index": 0, "message": {"role": "assistant", "content": "hi"}, "finish_reason": "stop"}],
+}
+
+_CHUNK = {
+    "id": "c",
+    "object": "chat.completion.chunk",
+    "created": 1,
+    "model": "gpt-5-nano",
+    "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}],
+}
+
+_Send = Callable[..., Awaitable[httpx.Response]]
+
+
+def _openai_server(max_tokens_error: dict[str, object] | None) -> tuple[list[dict[str, object]], _Send]:
+    bodies: list[dict[str, object]] = []
+
+    async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: object) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if max_tokens_error is not None and "max_tokens" in body:
+            return httpx.Response(400, json=max_tokens_error, request=request)
+        if body.get("stream"):
+            events = f"data: {json.dumps(_CHUNK)}\n\ndata: [DONE]\n\n"
+            return httpx.Response(
+                200, content=events.encode(), headers={"content-type": "text/event-stream"}, request=request,
+            )
+        return httpx.Response(200, json=_COMPLETION, request=request)
+
+    return bodies, send
+
+
+async def _chat(api: ChatCompletionsApi, send: _Send) -> str | None:
+    with patch.object(httpx.AsyncClient, "send", send):
+        response = await api.chat(
+            model="gpt-5-nano",
+            messages=[{"role": "user", "content": "hi"}],
+            options={"num_predict": 50},
+            model_info=build_model_info("gpt-5-nano", "openai_chat", {}),
+        )
+    return response.message.content
+
+
+@pytest.mark.asyncio
+async def test_output_limit_is_sent_as_max_tokens():
+    bodies, send = _openai_server(max_tokens_error=None)
+
+    assert await _chat(ChatCompletionsApi(base_url="http://server/v1"), send) == "hi"
+
+    [body] = bodies
+    assert body["max_tokens"] == 50
+    assert "max_completion_tokens" not in body
+
+
+@pytest.mark.asyncio
+async def test_rejected_max_tokens_is_resent_as_max_completion_tokens():
+    bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
+
+    assert await _chat(ChatCompletionsApi(base_url="http://server/v1"), send) == "hi"
+
+    first, second = bodies
+    assert first["max_tokens"] == 50
+    assert second["max_completion_tokens"] == 50
+    assert "max_tokens" not in second
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_rejected_max_tokens_gets_max_completion_tokens_first_next_time():
+    bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
+    api = ChatCompletionsApi(base_url="http://server/v1")
+
+    await _chat(api, send)
+    await _chat(api, send)
+
+    assert len(bodies) == 3
+    assert bodies[2]["max_completion_tokens"] == 50
+    assert "max_tokens" not in bodies[2]
+
+
+@pytest.mark.asyncio
+async def test_rejected_max_tokens_is_resent_when_streaming():
+    bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
+    api = ChatCompletionsApi(base_url="http://server/v1")
+
+    with patch.object(httpx.AsyncClient, "send", send):
+        chunks = [
+            chunk
+            async for chunk in api.chat_stream(
+                model="gpt-5-nano",
+                messages=[{"role": "user", "content": "hi"}],
+                options={"num_predict": 50},
+                model_info=build_model_info("gpt-5-nano", "openai_chat", {}),
+            )
+        ]
+
+    assert chunks[-1].message.content == "hi"
+    first, second = bodies
+    assert first["max_tokens"] == 50
+    assert second["max_completion_tokens"] == 50
+    assert "max_tokens" not in second
+
+
+@pytest.mark.asyncio
+async def test_other_bad_requests_are_not_resent():
+    bodies, send = _openai_server(max_tokens_error=_OUTPUT_LIMIT_REACHED)
+
+    with pytest.raises(ProviderError) as caught:
+        await _chat(ChatCompletionsApi(base_url="http://server/v1"), send)
+
+    assert caught.value.status_code == 400
+    assert len(bodies) == 1
