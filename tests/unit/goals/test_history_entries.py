@@ -2,10 +2,10 @@
 
 import pytest
 
-from goals import GoalQuestionChange, GoalStore
+from goals import GoalStore
 
 from tests.unit.goals.support import (
-    ask, bind, chat_turn, choose, claim_wake, completed, create, failed, future, goal_tools, root_context, scheduled,
+    chat_turn, choose, claim_wake, create, failed, future, goal_tools, scheduled,
     waiting, with_plan,
 )
 
@@ -25,11 +25,9 @@ def all_entries(store, goal):
 
 async def test_update_goal_tool_records_agent_actor_and_run(store):
     goal = create(store)
-    claim_wake(store, goal)
-    tools = goal_tools(store, goal)
-    with bind(root_context()):
-        await tools["read_goal"]()
-        assert await tools["update_goal"](summary="The pavilion costs $80 a day.") == "Saved."
+    tools = await goal_tools(store, goal)
+    await tools["read_goal"]()
+    assert await tools["update_goal"](summary="The pavilion costs $80 a day.") == "Saved."
     entry = newest(store, goal)
     assert entry["kind"] == "summary"
     assert entry["actor"] == "agent" and entry["claim_id"] == "claim"
@@ -105,10 +103,10 @@ def test_chat_turn_that_changes_nothing_adds_no_entry(store):
     assert store.get(goal.id).history_count == count
 
 
-def test_interrupted_wake_is_recorded_by_the_app_in_the_run_group(store):
+def test_interrupted_wake_is_recorded_by_the_app_in_the_run_group(store, tmp_path):
     goal = create(store)
     claim_wake(store, goal)
-    GoalStore(store._base).recover_claims()
+    GoalStore(tmp_path / "session-goals").recover_claims()
     entry = newest(store, goal)
     assert entry["summary"] == "The run was interrupted. It will run again."
     assert entry["actor"] == "system" and entry["claim_id"] == "claim"

@@ -4,16 +4,38 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import partial
+from pathlib import Path
 
 import aiohttp.web
 from dotenv import load_dotenv
 
+from integration_catalog import enabled_integrations
+from integrations import IntegrationService
 from logging_config import setup_logging
-from server.aiohttp_app import create_app
+from providers import ProviderRegistry
+from routines import TelegramNotifier
+from server import build_app, supervisor_call
+from settings import NotificationsConfig, SettingsFile, load_config
 
 logger = logging.getLogger(__name__)
 
 PORT = int(os.getenv("PORT", "8080"))
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _routine_notifier(config: NotificationsConfig) -> TelegramNotifier | None:
+    if not config.enabled:
+        return None
+    notifier = TelegramNotifier(
+        config,
+        token=os.environ.get("TELEGRAM_BOT_TOKEN", ""),
+        chat_id=os.environ.get("TELEGRAM_CHAT_ID", ""),
+    )
+    return notifier if notifier.enabled else None
 
 
 def main() -> None:
@@ -26,7 +48,24 @@ def main() -> None:
     # Initialize environment and logging only when actually running the server.
     load_dotenv()
     setup_logging()
-    app = create_app()
+    os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    external_url = os.environ.get("OMNIDECK_EXTERNAL_URL") or None
+    config = load_config()
+    app = build_app(
+        config,
+        providers=ProviderRegistry(
+            SettingsFile(Path(config.settings.home_dir)),
+            sockets_dir=Path(config.integrations.sockets_dir), use_fake=_env_flag("MOCK_LLM"),
+        ),
+        integrations=IntegrationService(Path(config.integrations.app_sock_path)),
+        supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),
+        integration_catalog=enabled_integrations(
+            test_integrations=_env_flag("OMNIDECK_ENABLE_TEST_INTEGRATIONS"), external_url=external_url,
+        ),
+        external_url=external_url,
+        ollama_host=os.environ.get("OLLAMA_HOST", "").strip() or None,
+        routine_notifier=_routine_notifier(config.routines.notifications),
+    )
 
     async def _shutdown_executor(_app: aiohttp.web.Application) -> None:  # pragma: no cover
         import asyncio
@@ -34,7 +73,7 @@ def main() -> None:
         loop = asyncio.get_running_loop()
         try:
             await asyncio.wait_for(loop.shutdown_default_executor(), timeout=5.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # Some thread (e.g. a Docker exec stream) is stuck on blocking I/O.
             # Python's _python_exit atexit handler would join it indefinitely, so
             # force-quit now to avoid requiring multiple Ctrl+C presses.
@@ -43,7 +82,7 @@ def main() -> None:
 
     app.on_cleanup.append(_shutdown_executor)
     logger.info("Starting server on port %s", PORT)
-    from server._access_log import SafeAccessLogger
+    from server import SafeAccessLogger
     aiohttp.web.run_app(app, port=PORT, access_log_class=SafeAccessLogger)
 
 

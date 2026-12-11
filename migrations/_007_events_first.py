@@ -25,7 +25,7 @@ import shutil
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -133,14 +133,14 @@ def _parse_iso(ts: str) -> datetime:
         stripped = _TZ_SUFFIX_RE.sub("", ts)
         dt = datetime.fromisoformat(stripped)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
 def _fmt_iso(dt: datetime) -> str:
     """Render *dt* as ISO-8601, always with a timezone marker."""
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.isoformat()
 
 
@@ -159,7 +159,7 @@ def _norm_ts(ts: str | None) -> str:
     an unparseable empty string.
     """
     if not ts:
-        return _fmt_iso(datetime.fromtimestamp(0, tz=timezone.utc))
+        return _fmt_iso(datetime.fromtimestamp(0, tz=UTC))
     return _fmt_iso(_parse_iso(ts))
 
 
@@ -212,7 +212,7 @@ def parse_augmented_user_content(content: str) -> tuple[str, list[dict[str, str]
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _load_json(path: Path) -> Any | None:
+def _load_json(path: Path) -> object:
     if not path.exists():
         return None
     try:
@@ -222,11 +222,15 @@ def _load_json(path: Path) -> Any | None:
         return None
 
 
+def _objects(data: object) -> list[dict[str, Any]]:
+    return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
+
+
 def _file_mtime_iso(path: Path) -> str:
     """Return ISO-format UTC mtime of *path*, or 'now' if it doesn't exist."""
     if not path.exists():
-        return datetime.now(timezone.utc).isoformat()
-    return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).isoformat()
 
 
 def _load_summary_records(summaries_dir: Path) -> list[dict[str, Any]]:
@@ -235,7 +239,7 @@ def _load_summary_records(summaries_dir: Path) -> list[dict[str, Any]]:
     records = []
     for p in summaries_dir.glob("*.json"):
         rec = _load_json(p)
-        if rec is not None:
+        if isinstance(rec, dict):
             records.append(rec)
     records.sort(key=lambda r: r.get("created_at", ""))
     return records
@@ -249,7 +253,7 @@ def _load_sub_agent_histories(sub_agents_dir: Path) -> dict[str, list[dict[str, 
     for p in sub_agents_dir.glob("*.json"):
         msgs = _load_json(p)
         if isinstance(msgs, list):
-            out[p.stem] = msgs
+            out[p.stem] = _objects(msgs)
     return out
 
 
@@ -271,7 +275,7 @@ def reconstruct_full_history(
             Used in phase 2 to compute covers_start_id/end_id.
     """
     msgs = list(current_msgs)
-    msg_to_record_id: dict[int, str | None] = {i: None for i in range(len(msgs))}
+    msg_to_record_id: dict[int, str | None] = dict.fromkeys(range(len(msgs)))
 
     # Build a quick lookup of records by their summary_text for marker matching.
     records_by_text = {r.get("summary_text", ""): r for r in records}
@@ -419,13 +423,14 @@ def synthesize_agent_events(
         seq += 1
         return event
 
-    def open_turn(record_id: str | None) -> None:
+    def open_turn(record_id: str | None) -> datetime:
         nonlocal turn_idx, seq, current_anchor, current_agent_id, current_agent_name
         turn_idx += 1
         seq = 0
         if turn_idx < len(turn_anchors):
             anchor_event = turn_anchors[turn_idx]
-            current_anchor = _parse_iso(anchor_event["timestamp"])
+            anchor = _parse_iso(anchor_event["timestamp"])
+            current_anchor = anchor
             current_agent_id = anchor_event.get("agent_id") or fallback_agent_id
             current_agent_name = anchor_event.get("agent_name") or fallback_agent_name
             emit(
@@ -454,9 +459,8 @@ def synthesize_agent_events(
                 f"Turn {turn_idx} has no matching agent_started in events.json; "
                 f"using synthesized timestamp."
             )
-            if current_anchor is None:
-                current_anchor = datetime.fromtimestamp(0, tz=timezone.utc)
-            current_anchor = current_anchor + timedelta(seconds=1)
+            anchor = (current_anchor or datetime.fromtimestamp(0, tz=UTC)) + timedelta(seconds=1)
+            current_anchor = anchor
             # Inherit name + parent from the last real anchor; mint a unique id.
             template = turn_anchors[-1] if turn_anchors else None
             parent_aid = template.get("parent_agent_id") if template else None
@@ -468,7 +472,7 @@ def synthesize_agent_events(
                 Event(
                     id=_new_event_id(),
                     type="agent_started",
-                    timestamp=_fmt_iso(current_anchor),
+                    timestamp=_fmt_iso(anchor),
                     conversation_id=conversation_id,
                     agent_id=current_agent_id,
                     payload={
@@ -480,6 +484,7 @@ def synthesize_agent_events(
                 ),
                 record_id,
             )
+        return anchor
 
     def close_turn(record_id: str | None) -> None:
         nonlocal current_anchor
@@ -523,7 +528,7 @@ def synthesize_agent_events(
                 Event(
                     id=_new_event_id(),
                     type="user_message",
-                    timestamp=_offset_ts(current_anchor or datetime.fromtimestamp(0, tz=timezone.utc), seq),
+                    timestamp=_offset_ts(current_anchor or datetime.fromtimestamp(0, tz=UTC), seq),
                     conversation_id=conversation_id,
                     agent_id=current_agent_id,
                     payload={"content": content, "attachments": attachments},
@@ -533,7 +538,7 @@ def synthesize_agent_events(
 
         elif role == "assistant":
             if current_anchor is None:
-                open_turn(record_id)
+                current_anchor = open_turn(record_id)
             content = m.get("content") or ""
             if content.startswith(_SUMMARY_PREFIX):
                 warnings.append(
@@ -549,7 +554,7 @@ def synthesize_agent_events(
                 if isinstance(args, str):
                     try:
                         args = json.loads(args)
-                    except Exception:
+                    except (ValueError, TypeError):
                         args = {"_raw": args}
                 tool_calls_out.append({
                     "id": tc.get("id"),   # preserve None faithfully
@@ -789,8 +794,8 @@ def migrate_conversation(
         result.warnings.append(f"{out_path.name} already exists; skipping migration.")
         return result
 
-    history = _load_json(conv_dir / "history.json") or []
-    events_old = _load_json(conv_dir / "events.json") or []
+    history = _objects(_load_json(conv_dir / "history.json"))
+    events_old = _objects(_load_json(conv_dir / "events.json"))
     records = _load_summary_records(conv_dir / "summaries")
     sub_agents = _load_sub_agent_histories(conv_dir / "sub_agents")
 
@@ -979,19 +984,21 @@ def _infer_sub_agent_id(stem: str, events_old: list[dict[str, Any]]) -> str | No
         return None
     # Prefer one whose agent_id contains the suffix.
     for e in candidates:
-        if suffix.lower() in (e.get("agent_id") or "").lower():
-            return e["agent_id"]
+        agent_id = e.get("agent_id")
+        if isinstance(agent_id, str) and suffix.lower() in agent_id.lower():
+            return agent_id
     # Fallback: first one with that name.
-    return candidates[0]["agent_id"]
+    fallback = candidates[0].get("agent_id")
+    return fallback if isinstance(fallback, str) else None
 
 
-def _backup_archive(state_dir: Path) -> Callable[[Path, Path], None]:
+def _backup_archive(state_dir: Path) -> Callable[[Path], Callable[[Path], None]]:
     """Archive callback that places each legacy file under
     ``{state_dir}/.backups/007_events_first/`` preserving its path
     relative to ``state_dir``.
     """
-    from migrations._backup import _BACKUPS_DIR
-    backups_root = state_dir / _BACKUPS_DIR / "007_events_first"
+    from migrations._backup import BACKUPS_DIR
+    backups_root = state_dir / BACKUPS_DIR / "007_events_first"
 
     def _archive(conv_dir: Path) -> Callable[[Path], None]:
         rel = conv_dir.relative_to(state_dir)
@@ -1007,8 +1014,7 @@ def _backup_archive(state_dir: Path) -> Callable[[Path, Path], None]:
                 p.rename(target)
         return _move
 
-    # Type-erased wrapper so callers don't have to know the inner shape.
-    return _archive  # type: ignore[return-value]
+    return _archive
 
 
 def migrate(state_dir: Path) -> None:

@@ -1,637 +1,411 @@
-"""Tests for server._conversation_routes update handler (rename / pin)."""
+"""Conversation session routes: resume, rename, pin, folders, archive, delete and titles."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from multidict import CIMultiDict
 
-import conversations._store as _store
-from agent_runtime import RunSnapshot
-from conversations import ConversationResumeState, ConversationStore, load_events_jsonl
+from conversations import ConversationFiles
 from goals import GoalStore
-from conversations._folders import create_folder, list_folders
-from conversations._store import (
-    conversation_exists,
-    list_archived_conversations,
-    load_conversation_metadata,
-    save_conversation_title,
+
+from tests.held_provider import HeldProvider
+from tests.unit.server.conversation_providers import (
+    TITLE_PROVIDER, TitleModel, model_providers, next_record, remaining_records, send_chat,
+    use_test_agent,
 )
-from server._agent_runtime import AGENT_RUNTIME_KEY
-from server._goals import GOAL_STORE_KEY
-from server._conversation_routes import (
-    archive_conversation_handler,
-    create_folder_handler,
-    delete_conversation_handler,
-    delete_folder_handler,
-    generate_title_handler,
-    list_archived_handler,
-    list_folders_handler,
-    resume_conversation_handler,
-    unarchive_conversation_handler,
-    update_conversation_handler,
-    update_folder_handler,
-)
+from tests.unit.server.support import ActivityStream
+
+pytestmark = pytest.mark.unit
+
+SESSIONS = "/api/conversations/sessions"
+FOLDERS = "/api/conversations/folders"
 
 
-@pytest.fixture()
-def _conv_dir(tmp_path: Path, monkeypatch) -> Path:
-    """Point the conversation store and folder registry at a temp directory."""
-    conv_dir = tmp_path / "conversations"
-    monkeypatch.setattr(
-        "conversations._store._get_conversations_dir",
-        lambda: conv_dir,
-    )
-    monkeypatch.setattr(
-        "conversations._folders._folders_path",
-        lambda: conv_dir / "_folders.json",
-    )
-    return conv_dir
-
-
-def _make_request(
-    conversation_id: str,
-    json_body,
-    *,
-    active_run_manager: MagicMock | None = None,
-) -> MagicMock:
-    """Build a minimal aiohttp.web.Request-ish double."""
-    req = MagicMock()
-    req.match_info = {"conversation_id": conversation_id}
-    req.headers = CIMultiDict()
-    req.json = AsyncMock(return_value=json_body)
-    manager = active_run_manager or MagicMock()
-    if active_run_manager is None:
-        manager.active_for_conversation.return_value = None
-    manager.conversations = ConversationStore()
-    req.app = {
-        AGENT_RUNTIME_KEY: manager,
-        GOAL_STORE_KEY: GoalStore(_store._get_conversations_dir()),
-    }
-    return req
-
-
-def _make_folder_request(folder_id: str, json_body) -> MagicMock:
-    """Build a request double whose match_info carries a folder_id."""
-    req = MagicMock()
-    req.match_info = {"folder_id": folder_id}
-    req.json = AsyncMock(return_value=json_body)
-    return req
-
-
-def _seed(conv_id: str) -> None:
+def _seed(files: ConversationFiles, conv_id: str) -> None:
     """Create a minimal event log so the conversation exists on disk."""
-    d = _store._get_conversations_dir() / conv_id
+    d = files.root / conv_id
     d.mkdir(parents=True, exist_ok=True)
-    (d / "events.jsonl").write_text(
-        json.dumps(
-            {
-                "id": f"evt_{conv_id}",
-                "type": "agent_started",
-                "timestamp": "2026-01-01T00:00:00",
-                "conversation_id": conv_id,
-                "agent_id": "root.test.1",
-                "agent_name": "TEST",
-                "parent_agent_id": None,
-            }
-        )
-        + "\n"
-    )
+    (d / "events.jsonl").write_text(json.dumps({
+        "id": f"evt_{conv_id}",
+        "type": "agent_started",
+        "timestamp": "2026-01-01T00:00:00",
+        "conversation_id": conv_id,
+        "agent_id": "root.test.1",
+        "agent_name": "TEST",
+        "parent_agent_id": None,
+    }) + "\n")
 
 
-@pytest.mark.unit
-async def test_resume_route_returns_workspace_sidecars(monkeypatch) -> None:
-    """The HTTP payload includes the explicit browser and terminal restores."""
-    resume = AsyncMock(
-        return_value=ConversationResumeState(
-            events=[{"id": "event-1", "type": "agent_started"}],
-            browser_tabs=[{"tab_id": 1, "agent_id": "root-1"}],
-            terminal={"root-1": [{"cmd_id": "command-1"}]},
-            preview_state={"active_tab": "browser"},
-            profile_id="general",
-        )
-    )
-    monkeypatch.setattr(
-        "conversations.ConversationStore.load_conversation_resume_state",
-        resume,
-    )
-    monkeypatch.setattr("server._conversation_routes.conversation_exists", lambda _id: True)
+@pytest.fixture
+def model():
+    return HeldProvider()
 
-    response = await resume_conversation_handler(_make_request("conversation-1", None))
-    body = json.loads(response.body)
 
+@pytest.fixture
+def title():
+    return TitleModel()
+
+
+@pytest.fixture
+def start_app(start_server, settings, profiles, model, title):
+    """Start the app with the test agent and a title model. Goals saved before this call are loaded."""
+    use_test_agent(settings, profiles, title_provider=TITLE_PROVIDER, title_model="small")
+
+    async def start():
+        return await start_server(providers=model_providers(model, title))
+
+    return start
+
+
+@pytest.fixture
+async def client(start_app):
+    return await start_app()
+
+
+async def _hold_run(client, model: HeldProvider, conversation_id: str):
+    """Start a chat whose model call stays open, and return its event stream."""
+    run = await send_chat(client, conversation_id)
+    await model.waiting(conversation_id)
+    return run
+
+
+async def _goal(client, conversation_id: str) -> dict | None:
+    response = await client.get(f"{SESSIONS}/{conversation_id}/goal")
+    assert response.status == 200
+    return (await response.json())["goal"]
+
+
+
+async def test_resume_route_returns_workspace_sidecars(client, conversation_files) -> None:
+    _seed(conversation_files, "conversation-1")
+    tab = {
+        "tab_id": "1", "url": "https://example.com/", "title": "Example", "screenshot": "aW1n",
+        "agent_id": "root-1", "timestamp": "2026-12-06T12:00:00+00:00",
+    }
+    command = {
+        "cmd_id": "command-1", "cmd": "ls", "status": "completed", "stdout": "", "stderr": None,
+        "exit_code": 0, "agent_id": "root-1", "timestamp": "2026-12-06T12:00:00+00:00",
+    }
+    conversation_files.save_browser_tabs("conversation-1", {"1": tab})
+    conversation_files.save_terminal("conversation-1", {"root-1": [command]})
+    conversation_files.save_preview_state("conversation-1", {"active_tab": "browser"})
+    conversation_files.save_conversation_profile("conversation-1", "general")
+    body = await (await client.post(f"{SESSIONS}/conversation-1/resume")).json()
     assert "messages" not in body
-    assert body["events"] == [{"id": "event-1", "type": "agent_started"}]
-    assert body["browser_tabs"] == [{"tab_id": 1, "agent_id": "root-1"}]
-    assert body["terminal"] == {"root-1": [{"cmd_id": "command-1"}]}
+    assert [event["id"] for event in body["events"]] == ["evt_conversation-1"]
+    assert body["browser_tabs"] == [tab]
+    assert body["terminal"] == {"root-1": [command]}
+    assert body["preview_state"] == {"active_tab": "browser"}
+    assert body["profile_id"] == "general"
     assert body["active_run"] is None
-    resume.assert_awaited_once_with("conversation-1")
 
 
-@pytest.mark.unit
-async def test_resume_route_returns_404_for_unknown_conversation(monkeypatch) -> None:
-    """A missing conversation without an active run cannot be resumed."""
-    resume = AsyncMock()
-    monkeypatch.setattr(
-        "conversations.ConversationStore.load_conversation_resume_state",
-        resume,
-    )
-    monkeypatch.setattr("server._conversation_routes.conversation_exists", lambda _id: False)
-
-    response = await resume_conversation_handler(_make_request("missing", None))
-
-    assert response.status == 404
-    resume.assert_not_awaited()
+async def test_resume_route_returns_404_for_unknown_conversation(client, conversation_files) -> None:
+    assert (await client.post(f"{SESSIONS}/missing/resume")).status == 404
+    assert not (conversation_files.root / "missing").exists()
 
 
-@pytest.mark.unit
-async def test_resume_route_returns_active_run_at_persisted_cursor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_resume_route_returns_active_run_at_persisted_cursor(client, model) -> None:
     """The cursor identifies the newest snapshot event from the active run."""
-    resume = AsyncMock(
-        return_value=ConversationResumeState(
-            events=[
-                {"id": "old-event", "type": "iteration", "timestamp": "2026-01-01T00:00:00+00:00"},
-                {"id": "run-started", "type": "agent_started", "timestamp": "2026-01-01T00:00:01+00:00"},
-                {"id": "run-user", "type": "user_message", "timestamp": "2026-01-01T00:00:02+00:00"},
-            ],
-            browser_tabs=[],
-            terminal={},
-            preview_state={},
-            profile_id="general",
-        )
-    )
-    monkeypatch.setattr(
-        "conversations.ConversationStore.load_conversation_resume_state",
-        resume,
-    )
-    manager = MagicMock()
-    handle = manager.active_for_conversation.return_value
-    handle.run_id = "run-1"
-    handle.snapshot.return_value = RunSnapshot(
-        status="running",
-        run_id="run-1",
-        conversation_id="conversation-1",
-        last_seq=8,
-    )
-    handle.sequence_for_event.side_effect = lambda event_id: {
-        "run-user": 3,
-        "run-started": 1,
-    }.get(event_id)
-
-    response = await resume_conversation_handler(
-        _make_request(
-            "conversation-1",
-            None,
-            active_run_manager=manager,
-        )
-    )
-    body = json.loads(response.body)
-
+    model.release("conversation-1")
+    await remaining_records(await send_chat(client, "conversation-1", "first"))
+    model.hold("conversation-1")
+    run = await _hold_run(client, model, "conversation-1")
+    started, user = await next_record(run), await next_record(run)
+    assert user["payload"]["type"] == "user_message"
+    queued = await client.post("/api/chat", json={
+        "message": "also this", "conversation_id": "conversation-1", "profile_id": "test",
+    })
+    assert queued.status == 202
+    body = await (await client.post(f"{SESSIONS}/conversation-1/resume")).json()
     assert body["active_run"] == {
-        "run_id": "run-1",
-        "status": "running",
-        "last_seq": 8,
-        "resume_after_seq": 3,
+        "run_id": started["run_id"], "status": "running", "last_seq": user["seq"] + 1, "resume_after_seq": user["seq"],
     }
-    resume.assert_awaited_once_with("conversation-1")
 
 
-@pytest.mark.unit
-async def test_resume_route_returns_active_run_before_first_persisted_event(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_resume_route_returns_active_run_before_first_persisted_event(client, model, conversation_files) -> None:
+    """An active run with nothing on disk yet is discoverable with a cursor of zero."""
+    run = await _hold_run(client, model, "conversation-new")
+    started = await next_record(run)
+    (conversation_files.root / "conversation-new" / "events.jsonl").unlink()
+    response = await client.post(f"{SESSIONS}/conversation-new/resume")
+    assert response.status == 200
+    active = (await response.json())["active_run"]
+    assert active["run_id"] == started["run_id"]
+    assert active["resume_after_seq"] == 0
+
+
+
+async def _patch(client, conversation_id: str, body):
+    return await client.patch(f"{SESSIONS}/{conversation_id}", json=body)
+
+
+async def test_rename(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", {"title": "Renamed"})).status == 204
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "Renamed"
+
+
+async def test_rename_trims_and_caps_length(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    await _patch(client, "c1", {"title": "   " + "x" * 80 + "   "})
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "x" * 50
+
+
+async def test_blank_title_is_persisted(client, conversation_files) -> None:
+    """A blank title is stored; the UI renders the first-message fallback."""
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", {"title": "   "})).status == 204
+    assert conversation_files.load_conversation_metadata("c1")["title"] == ""
+
+
+async def test_pin(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", {"pinned": True})).status == 204
+    assert conversation_files.load_conversation_metadata("c1")["pinned"] is True
+
+
+async def test_rename_and_pin_together(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    await _patch(client, "c1", {"title": "Both", "pinned": True})
+    meta = conversation_files.load_conversation_metadata("c1")
+    assert meta["title"] == "Both"
+    assert meta["pinned"] is True
+
+
+async def test_missing_conversation_404(client, conversation_files) -> None:
+    assert (await _patch(client, "ghost", {"title": "x"})).status == 404
+    assert conversation_files.load_conversation_metadata("ghost") == {}
+
+
+@pytest.mark.parametrize("body", [["not", "a", "dict"], {"pinned": "yes"}, {"title": 123}])
+async def test_invalid_update_body_400(client, body, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", body)).status == 400
+
+
+
+async def test_create_folder(client, conversation_files) -> None:
+    resp = await client.post(FOLDERS, json={"name": "Work"})
+    assert resp.status == 201
+    body = await resp.json()
+    assert body["name"] == "Work"
+    assert body["id"]
+    assert [f.name for f in conversation_files.list_folders()] == ["Work"]
+
+
+async def test_create_folder_blank_name_400(client) -> None:
+    assert (await client.post(FOLDERS, json={"name": "  "})).status == 400
+
+
+async def test_list_folders(client, conversation_files) -> None:
+    conversation_files.create_folder("Work")
+    conversation_files.create_folder("Play")
+    resp = await client.get(FOLDERS)
+    assert resp.status == 200
+    assert [f["name"] for f in await resp.json()] == ["Work", "Play"]
+
+
+async def test_update_folder_renames(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Draft")
+    resp = await client.patch(f"{FOLDERS}/{folder.id}", json={"name": "Final"})
+    assert resp.status == 200
+    assert (await resp.json())["name"] == "Final"
+
+
+async def test_update_folder_missing_404(client) -> None:
+    assert (await client.patch(f"{FOLDERS}/nope", json={"name": "x"})).status == 404
+
+
+async def test_update_folder_sets_icon(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Work")
+    resp = await client.patch(f"{FOLDERS}/{folder.id}", json={"icon": "bi-briefcase"})
+    assert resp.status == 200
+    assert (await resp.json())["icon"] == "bi-briefcase"
+
+
+async def test_update_folder_bad_icon_400(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Work")
+    assert (await client.patch(f"{FOLDERS}/{folder.id}", json={"icon": "bi-x' onload=alert(1)"})).status == 400
+
+
+async def test_delete_folder_unfiles_members(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Work")
+    _seed(conversation_files, "c1")
+    conversation_files.save_conversation_folder("c1", folder.id)
+    assert (await client.delete(f"{FOLDERS}/{folder.id}")).status == 204
+    assert conversation_files.list_folders() == []
+    assert conversation_files.load_conversation_metadata("c1")["folder_id"] is None
+
+
+async def test_delete_folder_missing_404(client) -> None:
+    assert (await client.delete(f"{FOLDERS}/nope")).status == 404
+
+
+async def test_patch_conversation_files_into_folder(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Work")
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", {"folder_id": folder.id})).status == 204
+    assert conversation_files.load_conversation_metadata("c1")["folder_id"] == folder.id
+
+
+async def test_patch_conversation_unknown_folder_400(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    assert (await _patch(client, "c1", {"folder_id": "ghost"})).status == 400
+    assert "folder_id" not in conversation_files.load_conversation_metadata("c1")
+
+
+async def test_patch_conversation_clears_folder(client, conversation_files) -> None:
+    folder = conversation_files.create_folder("Work")
+    _seed(conversation_files, "c1")
+    conversation_files.save_conversation_folder("c1", folder.id)
+    assert (await _patch(client, "c1", {"folder_id": None})).status == 204
+    assert conversation_files.load_conversation_metadata("c1")["folder_id"] is None
+
+
+
+async def test_archive_moves_conversation_and_releases_live_resources(client, model, conversation_files) -> None:
+    model.release("c1")
+    await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
+    assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
+    assert conversation_files.conversation_exists("c1") is False
+    assert [s.conversation_id for s in conversation_files.list_archived_conversations()] == ["c1"]
+    await remaining_records(await send_chat(client, "c1", "hello"))
+    assert "Plan the reunion" not in json.dumps(model.requests[-1])
+
+
+async def test_archive_missing_404(client) -> None:
+    assert (await client.post(f"{SESSIONS}/ghost/archive")).status == 404
+
+
+@pytest.mark.parametrize("method,path,verb", [
+    ("post", "/c1/archive", "archiving"), ("delete", "/c1", "deleting"),
+])
+async def test_archive_or_delete_while_running_409(client, model, method, path, verb, conversation_files) -> None:
+    """Storage cannot move while its run is still writing."""
+    await _hold_run(client, model, "c1")
+    resp = await getattr(client, method)(SESSIONS + path)
+    assert resp.status == 409
+    assert await resp.json() == {"error": f"This conversation is still running. Stop it before {verb}."}
+    assert conversation_files.conversation_exists("c1") is True
+    assert conversation_files.list_archived_conversations() == []
+
+
+async def test_unarchive_restores_conversation(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    await client.post(f"{SESSIONS}/c1/archive")
+    assert (await client.post(f"{SESSIONS}/c1/unarchive")).status == 204
+    assert conversation_files.conversation_exists("c1") is True
+    assert conversation_files.list_archived_conversations() == []
+
+
+async def test_unarchive_missing_404(client) -> None:
+    assert (await client.post(f"{SESSIONS}/ghost/unarchive")).status == 404
+
+
+async def test_list_archived(client, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    await client.post(f"{SESSIONS}/c1/archive")
+    resp = await client.get("/api/conversations/archived")
+    assert resp.status == 200
+    assert [row["conversation_id"] for row in await resp.json()] == ["c1"]
+
+
+async def test_delete_releases_live_conversation_resources(client, model, conversation_files) -> None:
+    model.release("c1")
+    await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
+    assert (await client.delete(f"{SESSIONS}/c1")).status == 204
+    assert conversation_files.conversation_exists("c1") is False
+    await remaining_records(await send_chat(client, "c1", "hello"))
+    assert "Plan the reunion" not in json.dumps(model.requests[-1])
+
+
+@pytest.mark.parametrize("method,path", [("delete", "/c1"), ("post", "/c1/archive")])
+async def test_delete_and_archive_with_a_goal_run_return_409_with_the_goal_sentence(
+    start_app, model, method, path, conversation_files,
 ) -> None:
-    """A just-reserved run is discoverable with a cursor of zero."""
-    resume = AsyncMock(
-        return_value=ConversationResumeState(
-            events=[],
-            browser_tabs=[],
-            terminal={},
-            preview_state={},
-            profile_id=None,
-        )
-    )
-    monkeypatch.setattr(
-        "conversations.ConversationStore.load_conversation_resume_state",
-        resume,
-    )
-    manager = MagicMock()
-    handle = manager.active_for_conversation.return_value
-    handle.run_id = "run-new"
-    handle.snapshot.return_value = RunSnapshot(
-        status="running",
-        run_id="run-new",
-        conversation_id="conversation-new",
-        last_seq=0,
-    )
-
-    response = await resume_conversation_handler(
-        _make_request(
-            "conversation-new",
-            None,
-            active_run_manager=manager,
-        )
-    )
-    body = json.loads(response.body)
-
-    assert body["active_run"]["run_id"] == "run-new"
-    assert body["active_run"]["resume_after_seq"] == 0
-
-
-@pytest.mark.unit
-class TestUpdateConversation:
-    """PATCH /api/conversations/sessions/{id}."""
-
-    async def test_rename(self, _conv_dir: Path) -> None:
-        """A title in the body is persisted to metadata."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", {"title": "Renamed"}))
-        assert resp.status == 204
-        assert load_conversation_metadata("c1")["title"] == "Renamed"
-
-    async def test_rename_trims_and_caps_length(self, _conv_dir: Path) -> None:
-        """Titles are stripped and capped at the 50-char limit."""
-        _seed("c1")
-        await update_conversation_handler(
-            _make_request("c1", {"title": "   " + "x" * 80 + "   "}),
-        )
-        assert load_conversation_metadata("c1")["title"] == "x" * 50
-
-    async def test_blank_title_is_persisted(self, _conv_dir: Path) -> None:
-        """A blank title is stored (the UI renders the first-message fallback)."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", {"title": "   "}))
-        assert resp.status == 204
-        assert load_conversation_metadata("c1")["title"] == ""
-
-    async def test_pin(self, _conv_dir: Path) -> None:
-        """A pinned flag in the body is persisted to metadata."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", {"pinned": True}))
-        assert resp.status == 204
-        assert load_conversation_metadata("c1")["pinned"] is True
-
-    async def test_rename_and_pin_together(self, _conv_dir: Path) -> None:
-        """Title and pin can be set in a single request."""
-        _seed("c1")
-        await update_conversation_handler(
-            _make_request("c1", {"title": "Both", "pinned": True}),
-        )
-        meta = load_conversation_metadata("c1")
-        assert meta["title"] == "Both"
-        assert meta["pinned"] is True
-
-    async def test_missing_conversation_404(self, _conv_dir: Path) -> None:
-        """Updating an unknown conversation is a 404 and writes nothing."""
-        resp = await update_conversation_handler(_make_request("ghost", {"title": "x"}))
-        assert resp.status == 404
-        assert load_conversation_metadata("ghost") == {}
-
-    async def test_non_dict_body_400(self, _conv_dir: Path) -> None:
-        """A non-object JSON body is rejected."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", ["not", "a", "dict"]))
-        assert resp.status == 400
-
-    async def test_invalid_pinned_type_400(self, _conv_dir: Path) -> None:
-        """A non-boolean pinned value is rejected."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", {"pinned": "yes"}))
-        assert resp.status == 400
-
-    async def test_invalid_title_type_400(self, _conv_dir: Path) -> None:
-        """A non-string title value is rejected."""
-        _seed("c1")
-        resp = await update_conversation_handler(_make_request("c1", {"title": 123}))
-        assert resp.status == 400
-
-
-@pytest.mark.unit
-class TestFolderRoutes:
-    """Folder CRUD endpoints and folder_id on the conversation PATCH."""
-
-    async def test_create_folder(self, _conv_dir: Path) -> None:
-        """Creating a folder returns 201 with the created folder."""
-        resp = await create_folder_handler(_make_folder_request("", {"name": "Work"}))
-        assert resp.status == 201
-        body = json.loads(resp.body)
-        assert body["name"] == "Work"
-        assert body["id"]
-        assert [f.name for f in list_folders()] == ["Work"]
-
-    async def test_create_folder_blank_name_400(self, _conv_dir: Path) -> None:
-        """A blank folder name is rejected."""
-        resp = await create_folder_handler(_make_folder_request("", {"name": "  "}))
-        assert resp.status == 400
-
-    async def test_list_folders(self, _conv_dir: Path) -> None:
-        """The listing returns created folders."""
-        create_folder("Work")
-        create_folder("Play")
-        resp = await list_folders_handler(_make_folder_request("", None))
-        assert resp.status == 200
-        assert [f["name"] for f in json.loads(resp.body)] == ["Work", "Play"]
-
-    async def test_update_folder_renames(self, _conv_dir: Path) -> None:
-        """Renaming a folder persists the new name."""
-        folder = create_folder("Draft")
-        resp = await update_folder_handler(
-            _make_folder_request(folder.id, {"name": "Final"}),
-        )
-        assert resp.status == 200
-        assert json.loads(resp.body)["name"] == "Final"
-
-    async def test_update_folder_missing_404(self, _conv_dir: Path) -> None:
-        """Updating an unknown folder is a 404."""
-        resp = await update_folder_handler(_make_folder_request("nope", {"name": "x"}))
-        assert resp.status == 404
-
-    async def test_update_folder_sets_icon(self, _conv_dir: Path) -> None:
-        """A valid bootstrap icon class is persisted."""
-        folder = create_folder("Work")
-        resp = await update_folder_handler(
-            _make_folder_request(folder.id, {"icon": "bi-briefcase"}),
-        )
-        assert resp.status == 200
-        assert json.loads(resp.body)["icon"] == "bi-briefcase"
-
-    async def test_update_folder_bad_icon_400(self, _conv_dir: Path) -> None:
-        """A value that isn't a bootstrap icon class is rejected."""
-        folder = create_folder("Work")
-        resp = await update_folder_handler(
-            _make_folder_request(folder.id, {"icon": "bi-x' onload=alert(1)"}),
-        )
-        assert resp.status == 400
-
-    async def test_delete_folder_unfiles_members(self, _conv_dir: Path) -> None:
-        """Deleting a folder removes it and clears it from member conversations."""
-        folder = create_folder("Work")
-        _seed("c1")
-        _store.save_conversation_folder("c1", folder.id)
-
-        resp = await delete_folder_handler(_make_folder_request(folder.id, None))
-        assert resp.status == 204
-        assert list_folders() == []
-        assert load_conversation_metadata("c1")["folder_id"] is None
-
-    async def test_delete_folder_missing_404(self, _conv_dir: Path) -> None:
-        """Deleting an unknown folder is a 404."""
-        resp = await delete_folder_handler(_make_folder_request("nope", None))
-        assert resp.status == 404
-
-    async def test_patch_conversation_files_into_folder(self, _conv_dir: Path) -> None:
-        """Filing a conversation via its PATCH endpoint sets its folder_id."""
-        folder = create_folder("Work")
-        _seed("c1")
-        resp = await update_conversation_handler(
-            _make_request("c1", {"folder_id": folder.id}),
-        )
-        assert resp.status == 204
-        assert load_conversation_metadata("c1")["folder_id"] == folder.id
-
-    async def test_patch_conversation_unknown_folder_400(self, _conv_dir: Path) -> None:
-        """An unknown folder_id is rejected and nothing is written."""
-        _seed("c1")
-        resp = await update_conversation_handler(
-            _make_request("c1", {"folder_id": "ghost"}),
-        )
-        assert resp.status == 400
-        assert "folder_id" not in load_conversation_metadata("c1")
-
-    async def test_patch_conversation_clears_folder(self, _conv_dir: Path) -> None:
-        """A null folder_id removes the conversation from its folder."""
-        folder = create_folder("Work")
-        _seed("c1")
-        _store.save_conversation_folder("c1", folder.id)
-        resp = await update_conversation_handler(
-            _make_request("c1", {"folder_id": None}),
-        )
-        assert resp.status == 204
-        assert load_conversation_metadata("c1")["folder_id"] is None
-
-
-@pytest.mark.unit
-class TestArchiveRoutes:
-    """POST archive/unarchive and GET archived listing."""
-
-    async def test_archive_moves_conversation(self, _conv_dir: Path, monkeypatch) -> None:
-        """Archiving succeeds and the conversation leaves the active store."""
-        evict = AsyncMock()
-        monkeypatch.setattr("conversations.ConversationStore.evict_conversation", evict)
-        _seed("c1")
-        resp = await archive_conversation_handler(_make_request("c1", None))
-        assert resp.status == 204
-        assert conversation_exists("c1") is False
-        assert [s.conversation_id for s in list_archived_conversations()] == ["c1"]
-        evict.assert_awaited_once_with("c1")
-
-    async def test_archive_missing_404(self, _conv_dir: Path) -> None:
-        """Archiving an unknown conversation is a 404."""
-        resp = await archive_conversation_handler(_make_request("ghost", None))
-        assert resp.status == 404
-
-    async def test_archive_active_conversation_409(self, _conv_dir: Path) -> None:
-        """Archiving cannot move storage while its run is still writing."""
-        _seed("c1")
-        manager = MagicMock()
-        manager.active_for_conversation.return_value = object()
-
-        resp = await archive_conversation_handler(
-            _make_request("c1", None, active_run_manager=manager),
-        )
-
-        assert resp.status == 409
-        assert json.loads(resp.body) == {
-            "error": "This conversation is still running. Stop it before archiving.",
-        }
-        assert conversation_exists("c1") is True
-        assert list_archived_conversations() == []
-
-    async def test_unarchive_restores_conversation(self, _conv_dir: Path) -> None:
-        """Restoring brings the conversation back into the active store."""
-        _seed("c1")
-        await archive_conversation_handler(_make_request("c1", None))
-        resp = await unarchive_conversation_handler(_make_request("c1", None))
-        assert resp.status == 204
-        assert conversation_exists("c1") is True
-        assert list_archived_conversations() == []
-
-    async def test_unarchive_missing_404(self, _conv_dir: Path) -> None:
-        """Restoring an unknown archived conversation is a 404."""
-        resp = await unarchive_conversation_handler(_make_request("ghost", None))
-        assert resp.status == 404
-
-    async def test_list_archived(self, _conv_dir: Path) -> None:
-        """The archived listing returns summaries of archived conversations."""
-        _seed("c1")
-        await archive_conversation_handler(_make_request("c1", None))
-        resp = await list_archived_handler(_make_request("", None))
-        assert resp.status == 200
-        data = json.loads(resp.body)
-        assert [row["conversation_id"] for row in data] == ["c1"]
-
-
-@pytest.mark.unit
-async def test_delete_active_conversation_409(_conv_dir: Path) -> None:
-    """Deleting cannot remove storage while its run is still writing."""
-    _seed("c1")
-    manager = MagicMock()
-    manager.active_for_conversation.return_value = object()
-
-    resp = await delete_conversation_handler(
-        _make_request("c1", None, active_run_manager=manager),
-    )
-
+    _seed(conversation_files, "c1")
+    GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    client = await start_app()
+    await _hold_run(client, model, "c1")
+    resp = await getattr(client, method)(SESSIONS + path)
     assert resp.status == 409
-    assert json.loads(resp.body) == {
-        "error": "This conversation is still running. Stop it before deleting.",
-    }
-    assert conversation_exists("c1") is True
+    assert await resp.json() == {"error": "This chat's goal is working. Pause the goal first, then try again."}
+    assert conversation_files.conversation_exists("c1") is True
 
 
-@pytest.mark.unit
-async def test_delete_evicts_live_conversation_resources(_conv_dir: Path, monkeypatch) -> None:
-    """Deleting persisted history also releases cached runtime resources."""
-    evict = AsyncMock()
-    monkeypatch.setattr("conversations.ConversationStore.evict_conversation", evict)
-    _seed("c1")
+async def test_delete_of_a_goal_chat_leaves_no_goal_file_and_clears_memory(
+    start_app, settings, conversation_files,
+) -> None:
+    _seed(conversation_files, "c1")
+    GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    settings.save({"goals_enabled": True})
+    client = await start_app()
+    assert (await _goal(client, "c1")) is not None
+    assert (await client.delete(f"{SESSIONS}/c1")).status == 204
+    assert (await _goal(client, "c1")) is None
+    stream = await ActivityStream.open(client)
+    await stream.next(skip=("conversation_resync",))
+    assert await stream.next(skip=("conversation_resync",)) == {"type": "goal_snapshot", "goals": []}
+    assert not (conversation_files.root / "c1").exists()
+    assert GoalStore(conversation_files.root).latest_goals() == []
 
-    response = await delete_conversation_handler(_make_request("c1", None))
 
-    assert response.status == 204
-    assert conversation_exists("c1") is False
-    evict.assert_awaited_once_with("c1")
+async def test_archive_then_restore_leaves_the_goal_paused_and_open(start_app, settings, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    goal = GoalStore(conversation_files.root).create("c1", "Plan the reunion")
+    settings.save({"goals_enabled": True})
+    client = await start_app()
+    assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
+    assert (await _goal(client, "c1")) is None
+    assert (await client.post(f"{SESSIONS}/c1/unarchive")).status == 204
+    restored = await _goal(client, "c1")
+    assert restored is not None and restored["id"] == goal.id and restored["paused"] is True
+    assert restored["next"]["kind"] == "wake"
 
 
-@pytest.mark.unit
-class TestGenerateTitle:
-    """POST /api/conversations/sessions/{id}/title."""
-
-    async def test_generates_and_saves(self, _conv_dir: Path, monkeypatch) -> None:
-        """The first message is turned into a title, persisted, and returned."""
-        gen = AsyncMock(return_value="A Snappy Title")
-        monkeypatch.setattr(
-            "server._conversation_routes.generate_conversation_title",
-            gen,
-        )
-        resp = await generate_title_handler(
-            _make_request("c1", {"first_message": "how do I flush the muxer"}),
-        )
-        assert resp.status == 200
-        assert json.loads(resp.body)["title"] == "A Snappy Title"
-        assert load_conversation_metadata("c1")["title"] == "A Snappy Title"
-        gen.assert_awaited_once_with("how do I flush the muxer")
-
-    async def test_idempotent_keeps_existing_title(self, _conv_dir: Path, monkeypatch) -> None:
-        """An existing title (e.g. a manual rename) is returned, not regenerated."""
-        save_conversation_title("c1", "User Named This")
-        gen = AsyncMock(return_value="Generated Instead")
-        monkeypatch.setattr(
-            "server._conversation_routes.generate_conversation_title",
-            gen,
-        )
-        resp = await generate_title_handler(
-            _make_request("c1", {"first_message": "hello"}),
-        )
-        assert resp.status == 200
-        assert json.loads(resp.body)["title"] == "User Named This"
-        assert load_conversation_metadata("c1")["title"] == "User Named This"
-        gen.assert_not_awaited()
-
-    async def test_blank_first_message_400(self, _conv_dir: Path, monkeypatch) -> None:
-        """A blank first message is rejected and no generation runs."""
-        gen = AsyncMock(return_value="x")
-        monkeypatch.setattr(
-            "server._conversation_routes.generate_conversation_title",
-            gen,
-        )
-        resp = await generate_title_handler(_make_request("c1", {"first_message": "   "}))
-        assert resp.status == 400
-        gen.assert_not_awaited()
-
-    async def test_missing_first_message_400(self, _conv_dir: Path) -> None:
-        """A body without first_message is rejected."""
-        resp = await generate_title_handler(_make_request("c1", {}))
-        assert resp.status == 400
-
-    async def test_non_dict_body_400(self, _conv_dir: Path) -> None:
-        """A non-object JSON body is rejected."""
-        resp = await generate_title_handler(_make_request("c1", ["nope"]))
-        assert resp.status == 400
-
-    async def test_generation_failure_502_writes_nothing(self, _conv_dir: Path, monkeypatch) -> None:
-        """If generation raises, the endpoint reports 502 and saves no title."""
-        gen = AsyncMock(side_effect=RuntimeError("model unavailable"))
-        monkeypatch.setattr(
-            "server._conversation_routes.generate_conversation_title",
-            gen,
-        )
-        resp = await generate_title_handler(
-            _make_request("c1", {"first_message": "hello"}),
-        )
-        assert resp.status == 502
-        assert load_conversation_metadata("c1") == {}
+async def test_archived_chat_error_says_restore_first(client, settings, conversation_files) -> None:
+    _seed(conversation_files, "c1")
+    settings.save({"goals_enabled": True})
+    assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
+    resp = await client.post(f"{SESSIONS}/c1/goal", json={"objective": "Plan", "profile_id": "test"})
+    assert resp.status == 400
+    assert await resp.json() == {"error": "This conversation is archived. Restore it first."}
 
 
 
-
-@pytest.mark.unit
-@pytest.mark.parametrize("handler", [delete_conversation_handler, archive_conversation_handler])
-async def test_delete_and_archive_with_a_goal_run_return_409_with_the_goal_sentence(_conv_dir: Path, handler) -> None:
-    _seed("c1")
-    manager = MagicMock()
-    manager.active_for_conversation.return_value = object()
-    request = _make_request("c1", None, active_run_manager=manager)
-    request.app[GOAL_STORE_KEY].create("c1", "Plan the reunion")
-    resp = await handler(request)
-    assert resp.status == 409
-    assert json.loads(resp.body) == {"error": "This chat's goal is working. Pause the goal first, then try again."}
-    assert conversation_exists("c1") is True
+async def _generate(client, body):
+    return await client.post(f"{SESSIONS}/c1/title", json=body)
 
 
-@pytest.mark.unit
-async def test_delete_of_a_goal_chat_writes_no_goal_file_and_clears_memory(_conv_dir: Path) -> None:
-    _seed("c1")
-    request = _make_request("c1", None)
-    store = request.app[GOAL_STORE_KEY]
-    goal = store.create("c1", "Plan the reunion")
-    saved = (_conv_dir / "c1" / "goals" / goal.id / "goal.json").read_text()
-    original = _store.delete_conversation
-
-    def checked_delete(conversation_id: str) -> bool:
-        assert (_conv_dir / "c1" / "goals" / goal.id / "goal.json").read_text() == saved
-        return original(conversation_id)
-
-    with patch("server._conversation_routes.delete_conversation", checked_delete):
-        resp = await delete_conversation_handler(request)
-    assert resp.status == 204
-    assert store.current("c1") is None and store.due() == [] and store.latest_goals() == []
-    assert not (_conv_dir / "c1").exists()
+async def test_title_is_generated_saved_and_returned(client, title, conversation_files) -> None:
+    resp = await _generate(client, {"first_message": "how do I flush the muxer"})
+    assert resp.status == 200
+    assert (await resp.json())["title"] == "A Snappy Title"
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "A Snappy Title"
+    assert len(title.requests) == 1
+    assert "how do I flush the muxer" in title.requests[0][-1]["content"]
 
 
-@pytest.mark.unit
-async def test_archive_then_restore_leaves_the_goal_paused_and_open(_conv_dir: Path) -> None:
-    _seed("c1")
-    request = _make_request("c1", None)
-    store = request.app[GOAL_STORE_KEY]
-    goal = store.create("c1", "Plan the reunion")
-    assert (await archive_conversation_handler(request)).status == 204
-    assert store.current("c1") is None
-    assert (await unarchive_conversation_handler(request)).status == 204
-    restored = store.current("c1")
-    assert restored is not None and restored.id == goal.id and restored.paused
-    assert store.due() == []
+async def test_existing_title_is_returned_not_regenerated(client, title, conversation_files) -> None:
+    conversation_files.save_conversation_title("c1", "User Named This")
+    resp = await _generate(client, {"first_message": "hello"})
+    assert resp.status == 200
+    assert (await resp.json())["title"] == "User Named This"
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "User Named This"
+    assert title.requests == []
 
 
-@pytest.mark.unit
-def test_archived_chat_error_says_restore_first(_conv_dir: Path) -> None:
-    from conversations import archive_conversation, ensure_conversation
+@pytest.mark.parametrize("body", [{"first_message": "   "}, {}, ["nope"]])
+async def test_title_needs_a_first_message_400(client, title, body) -> None:
+    assert (await _generate(client, body)).status == 400
+    assert title.requests == []
 
-    _seed("c1")
-    archive_conversation("c1")
-    with pytest.raises(ValueError, match="This conversation is archived. Restore it first."):
-        ensure_conversation("c1", title="Plan", profile_id="assistant")
+
+async def test_title_model_failure_falls_back_to_the_first_message(client, title, conversation_files) -> None:
+    title.error = RuntimeError("model unavailable")
+    resp = await _generate(client, {"first_message": "  how do I\n flush the muxer  "})
+    assert resp.status == 200
+    assert (await resp.json())["title"] == "how do I flush the muxer"
+    assert conversation_files.load_conversation_metadata("c1")["title"] == "how do I flush the muxer"

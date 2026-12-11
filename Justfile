@@ -9,8 +9,8 @@
 #   - `just restart-app` / `just rebuild-ui` sync the latest source and
 #     bounce the relevant bit. No bind mount on /opt/omnideck — the
 #     container can't write into your repo.
-#   - `just e2e` spawns a throwaway container on :9090 with ephemeral state,
-#     syncs source, builds UI, runs playwright, tears down.
+#   - `just e2e` runs playwright across throwaway containers with ephemeral
+#     state, one per test worker, then tears them down.
 
 set dotenv-load
 
@@ -180,20 +180,6 @@ logs:
 unit:
     PYTHONPATH=. uv run pytest tests/unit/
 
-# Run browser-tools tests (real headed Chrome against local fixture pages)
-test-browser-tools *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if command -v xvfb-run >/dev/null 2>&1; then
-        # Keep headed test windows isolated from the developer's desktop.
-        PYTHONPATH=. xvfb-run -a uv run pytest tests/browser_tools/ -n 4 {{args}}
-    elif [[ -n "${DISPLAY:-}" ]]; then
-        PYTHONPATH=. uv run pytest tests/browser_tools/ -n 4 {{args}}
-    else
-        echo "A display or xvfb-run is required for headed browser-tool tests." >&2
-        exit 1
-    fi
-
 # Run tests matching a specific file or path
 test-file file:
     PYTHONPATH=. uv run pytest {{file}}
@@ -289,7 +275,7 @@ manual-test:
     "$engine" logs -f "$name"
 
 
-# Run Playwright e2e in a throwaway container with fresh state + latest source
+# Run Playwright e2e in parallel, one throwaway container per test worker
 e2e *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -307,67 +293,94 @@ e2e *args:
     else
         just _build-image "$image"
     fi
-    name="${E2E_CONTAINER:-omnideck_e2e}"
-    port="${E2E_PORT:-9090}"
-    state=$(mktemp -d)
-    mkdir -p "$state/home" "$state/state"
+
+    targets="{{args}}"
+    files=$(PYTHONPATH=. uv run pytest ${targets:-tests/e2e/} --collect-only -q 2>/dev/null \
+        | grep -oE '^tests/[^:]+' | sort -u | wc -l || true)
+    workers=$(nproc)
+    [ "$workers" -le 8 ] || workers=8
+    [ "$files" -ge "$workers" ] || workers=$files
+    [ "$workers" -ge 1 ] || workers=1
+
+    names=(); urls=(); states=()
     cleanup() {
         # Chown state files to host uid so we can rm -rf them.
         # Container writes them as omnideck (uid 1000) or root.
-        "$engine" exec -u 0 "$name" chown -R "$(id -u):$(id -g)" \
-            /home/omnideck /var/lib/omnideck 2>/dev/null || true
-        "$engine" stop "$name" 2>/dev/null || true
-        rm -rf "$state" 2>/dev/null || true
+        for i in "${!names[@]}"; do
+            (
+                "$engine" exec -u 0 "${names[$i]}" chown -R "$(id -u):$(id -g)" \
+                    /home/omnideck /var/lib/omnideck 2>/dev/null || true
+                "$engine" stop "${names[$i]}" >/dev/null 2>&1 || true
+                rm -rf "${states[$i]}" 2>/dev/null || true
+            ) &
+        done
+        wait
     }
     trap cleanup EXIT
 
-    "$engine" rm -f "$name" 2>/dev/null || true
     env_args=(); [ -f .env ] && env_args=(--env-file .env)
 
     # DISPLAY=:$port — derive from port so multiple containers (dev, manual-test,
     # e2e) sharing the host network namespace can't collide on X abstract sockets.
     # ENABLE_DESKTOP=false (explicit) skips xfce + VNC + noVNC so ports 5900/6080
     # stay free for a concurrently-running dev container.
-    # PORT=$port picks a non-8080 app port so the two aiohttp servers coexist.
     # MOCK_LLM=1 swaps in the in-process FakeProvider so the suite runs
     # without a real LLM backend (no Ollama, no GPU). Tests drive agent behaviour
     # via the directive protocol the fake understands.
     # --network=host is kept for the browser-tool test (Chrome under the container).
-    "$engine" run -d --rm --name "$name" \
-        --shm-size=256m --network=host \
-        -e PORT=$port \
-        -e DISPLAY=:$port \
-        -e ENABLE_DESKTOP=false \
-        -e MOCK_LLM=1 \
-        -e OMNIDECK_ENABLE_TEST_INTEGRATIONS=1 \
-        -e OMNIDECK_EXTERNAL_URL="http://localhost:$port" \
-        "${env_args[@]}" \
-        -v "$state/home:/home/omnideck:rw,z" \
-        -v "$state/state:/var/lib/omnideck:rw,z" \
-        "$image"
-
-    # Wait for the app to come up on the e2e port
-    ready=false
-    for i in $(seq 1 30); do
-        if curl -s "http://localhost:$port/api/settings" >/dev/null 2>&1; then
-            ready=true; break
+    port=9099
+    while [ "${#names[@]}" -lt "$workers" ]; do
+        port=$((port + 1))
+        if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then continue; fi
+        name="omnideck_e2e_$port"
+        state=$(mktemp -d)
+        mkdir -p "$state/home" "$state/state"
+        if ! output=$("$engine" run -d --rm --name "$name" \
+            --shm-size=256m --network=host \
+            -e PORT=$port \
+            -e DISPLAY=:$port \
+            -e ENABLE_DESKTOP=false \
+            -e MOCK_LLM=1 \
+            -e OMNIDECK_ENABLE_TEST_INTEGRATIONS=1 \
+            -e OMNIDECK_EXTERNAL_URL="http://localhost:$port" \
+            "${env_args[@]}" \
+            -v "$state/home:/home/omnideck:rw,z" \
+            -v "$state/state:/var/lib/omnideck:rw,z" \
+            "$image" 2>&1); then
+            rm -rf "$state"
+            if "$engine" container inspect "$name" >/dev/null 2>&1; then continue; fi
+            echo "❌ Could not start $name: $output"
+            exit 1
         fi
-        sleep 2
+        names+=("$name"); urls+=("http://localhost:$port"); states+=("$state")
     done
-    if [ "$ready" = false ]; then
-        echo "❌ App didn't start on :$port"
-        "$engine" logs "$name" 2>&1 | tail -30
-        exit 1
-    fi
-    curl -fsS -X PUT "http://localhost:$port/api/settings" \
-        -H "Content-Type: application/json" \
-        -H "X-Requested-With: XMLHttpRequest" \
-        -d '{"custom_tools_enabled":true}' >/dev/null
+    echo "🧪 Running ${files} test files on ${workers} containers: ${names[*]}"
 
-    targets="{{args}}"
-    OMNIDECK_URL="http://localhost:$port" OMNIDECK_CONTAINER="$name" \
+    for i in "${!names[@]}"; do
+        url="${urls[$i]}"
+        ready=false
+        for _ in $(seq 1 60); do
+            if curl -s "$url/api/settings" >/dev/null 2>&1; then
+                ready=true; break
+            fi
+            sleep 1
+        done
+        if [ "$ready" = false ]; then
+            echo "❌ App didn't start at $url"
+            "$engine" logs "${names[$i]}" 2>&1 | tail -30
+            exit 1
+        fi
+        curl -fsS -X PUT "$url/api/settings" \
+            -H "Content-Type: application/json" \
+            -H "X-Requested-With: XMLHttpRequest" \
+            -d '{"custom_tools_enabled":true}' >/dev/null
+    done
+
+    [ "$workers" -gt 1 ] && dist=(-n "$workers" --dist loadfile) || dist=(-n 0)
+    OMNIDECK_URL=$(IFS=,; echo "${urls[*]}") \
+        OMNIDECK_CONTAINER=$(IFS=,; echo "${names[*]}") \
         OMNIDECK_CONTAINER_ENGINE="$engine" PYTHONPATH=. \
-        uv run pytest ${targets:-tests/e2e/}
+        uv run pytest "${dist[@]}" ${targets:-tests/e2e/}
 
 
 # =============================================================================
@@ -379,6 +392,11 @@ lint:
     uv run --extra dev ruff check .
     npm --prefix {{UI_DIR}} run lint
 
+# Enforce the package structure rules: import-linter contracts in .importlinter and tests/architecture/
+architecture:
+    uv run --extra dev lint-imports
+    uv run --extra test pytest -p no:warnings -q tests/architecture/
+
 # Type check Python and the typed React event boundary
 typecheck:
     uv run --extra dev mypy .
@@ -386,7 +404,7 @@ typecheck:
 
 # Verify every registered agent tool has schema-ready Google documentation
 tool-docs:
-    uv run --extra test pytest -p no:warnings tests/unit/agent_core/skills/test_tool_categories.py::test_agent_tools_have_schema_ready_google_docstrings
+    uv run --extra test pytest -p no:warnings tests/unit/tool_catalog/test_tool_categories.py::test_agent_tools_have_schema_ready_google_docstrings
 
 # Verify the shared release-note contract and any outstanding fragments
 release-note-policy:
@@ -407,7 +425,7 @@ format-check:
     uv run --extra dev ruff format --check .
 
 # Fast, non-mutating agent quality gate
-check: lint typecheck tool-docs release-note-policy workflow-policy
+check: lint architecture typecheck tool-docs release-note-policy workflow-policy
 
 # CI-style: check + unit tests
 ci: check unit

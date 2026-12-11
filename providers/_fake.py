@@ -1,9 +1,9 @@
 """Deterministic in-process LLM provider for tests.
 
-This provider lets the whole app run without any real LLM backend. It is
-selected by ``get_provider`` when the ``MOCK_LLM`` environment
-variable is set, so both ``/api/models`` and the chat tool-loop are served
-from canned, deterministic behaviour.
+This provider lets the whole app run without any real LLM backend. Tests
+pass it in directly. ``ProviderRegistry(use_fake=True)`` answers every
+provider name with it, so both ``/api/models`` and the chat tool-loop are
+served from canned, deterministic behaviour.
 
 Rather than guess intent from natural language, the fake reads an explicit
 **directive protocol** embedded in the user message. A prompt is a sequence
@@ -56,19 +56,11 @@ import hashlib
 import json
 import re
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import dataclass
 from typing import Any
 
-from agent_core.context import APP_TEXT_PREFIX
-from agent_core.providers import (
-    ChatDelta,
-    ChatMessage,
-    ChatResponse,
-    LLMConfig,
-    ModelInfo,
-    ProviderError,
-    ToolCall,
-    ToolCallFunction,
-)
+from events import APP_TEXT_PREFIX
+from llm import ChatDelta, ChatMessage, ChatResponse, LLMConfig, ModelInfo, ProviderError, ToolCall, ToolCallFunction
 
 # Models advertised by list_models(). Names are chosen so the setup wizard
 # and provider tests, which match on fragments like "kimi-k2.5" and
@@ -217,10 +209,17 @@ def _tool_call(name: str, arguments: dict[str, Any]) -> ToolCall:
 
 
 class FakeProvider:
-    """A scripted provider that drives the agent loop from a directive protocol."""
+    """A scripted provider that drives the agent loop from a directive protocol.
+
+    Args:
+        default_profile: Names the profile a spawn directive uses when it names none.
+    """
+
+    def __init__(self, default_profile: Callable[[], str] = lambda: "omnideck") -> None:
+        self._default_profile = default_profile
 
     @classmethod
-    def from_config(cls, llm_config: LLMConfig) -> "FakeProvider":
+    def from_config(cls, llm_config: LLMConfig) -> FakeProvider:
         return cls()
 
     async def chat(
@@ -233,17 +232,17 @@ class FakeProvider:
         think: bool = False,
     ) -> ChatResponse:
         """Return the planned response (used by vision/summarizer call sites)."""
-        kind, payload = _plan(messages, tools)
-        if kind == "response":
-            return payload
-        if kind == "provider_error":
-            raise ProviderError(payload[1], retryable=False)
-        if kind == "tools":
+        plan = _plan(messages, tools, self._default_profile)
+        if isinstance(plan, _Scripted):
+            return plan.response
+        if isinstance(plan, _ProviderFailure):
+            raise ProviderError(plan.message, retryable=False)
+        if isinstance(plan, _Calls):
             return ChatResponse(
-                message=ChatMessage(content=None, tool_calls=payload),
+                message=ChatMessage(content=None, tool_calls=plan.calls),
                 done_reason="tool_calls",
             )
-        return ChatResponse(message=ChatMessage(content=payload), done_reason="stop")
+        return ChatResponse(message=ChatMessage(content=plan.text), done_reason="stop")
 
     async def chat_stream(
         self,
@@ -255,32 +254,33 @@ class FakeProvider:
         think: bool = False,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream content deltas (text replies) then a final ChatResponse."""
-        kind, payload = _plan(messages, tools)
-        if kind == "response":
+        plan = _plan(messages, tools, self._default_profile)
+        if isinstance(plan, _Scripted):
             # Scripted model output still goes through the production loop's
             # delta, iteration, tool dispatch, and lifecycle publishers.
-            for field in ("thinking", "content"):
-                for chunk in _chunks(getattr(payload.message, field) or ""):
-                    if chunk:
-                        yield ChatDelta(**{field: chunk})
-            yield payload
+            for chunk in _chunks(plan.response.message.thinking or ""):
+                if chunk:
+                    yield ChatDelta(thinking=chunk)
+            for chunk in _chunks(plan.response.message.content or ""):
+                if chunk:
+                    yield ChatDelta(content=chunk)
+            yield plan.response
             return
-        if kind == "provider_error":
-            where, message = payload
-            if where == "mid":
+        if isinstance(plan, _ProviderFailure):
+            if plan.where == "mid":
                 # Stream a little before failing, so the UI has a partial
                 # in-flight iteration when the provider error lands.
                 for chunk in _chunks("Working on it…"):
                     yield ChatDelta(content=chunk)
-            raise ProviderError(message, retryable=False)
-        if kind == "tools":
+            raise ProviderError(plan.message, retryable=False)
+        if isinstance(plan, _Calls):
             yield ChatResponse(
-                message=ChatMessage(content=None, tool_calls=payload),
+                message=ChatMessage(content=None, tool_calls=plan.calls),
                 done_reason="tool_calls",
             )
             return
 
-        text: str = payload
+        text = plan.text
         slow = bool(_SLOW_RE.search(_latest_task(messages)))
         for chunk in _chunks(text):
             if slow:
@@ -359,6 +359,7 @@ def _tool_call_from_directive(arg: str, body: str) -> ToolCall:
 
 def _build_rounds(
     directives: list[tuple[str, str, str]],
+    default_profile: Callable[[], str],
 ) -> tuple[list[list[ToolCall]], list[str], tuple[str, str] | None, tuple[int, str] | None]:
     """Group (kind, arg, body) directives into ordered rounds of tool calls,
     plus SAY text and the control directives.
@@ -388,7 +389,7 @@ def _build_rounds(
                 "spawn_agent",
                 {
                     "instructions": body.strip(),
-                    "profile": spawn_profile.strip() or _default_profile_id(),
+                    "profile": spawn_profile.strip() or default_profile(),
                     "agent_name": spawn_name.strip() or "SUBAGENT",
                 },
             )
@@ -421,38 +422,57 @@ def _build_rounds(
     return rounds, say_parts, provider_fail, fail_after
 
 
+@dataclass(frozen=True)
+class _Calls:
+    calls: list[ToolCall]
+
+
+@dataclass(frozen=True)
+class _Text:
+    text: str
+
+
+@dataclass(frozen=True)
+class _Scripted:
+    response: ChatResponse
+
+
+@dataclass(frozen=True)
+class _ProviderFailure:
+    where: str
+    message: str
+
+
 def _plan(
     messages: list[dict[str, Any]],
     tools: list[Callable[..., Any]] | None,
-) -> tuple[str, Any]:
-    """Plan the next step. Returns ("tools", [ToolCall]) or ("final", text)."""
+    default_profile: Callable[[], str],
+) -> _Calls | _Text | _Scripted | _ProviderFailure:
+    """Plan the next step."""
     found = _instruction(messages)
     if found is None:
         if "read_goal" in {getattr(t, "__name__", "") for t in (tools or [])}:
-            return "tools", [_tool_call("read_goal", {})]
+            return _Calls([_tool_call("read_goal", {})])
         found = ("", len(messages) - 1)
     task, start = found
     directives = _iter_directives(task)
 
     # No protocol in the prompt: echo it back verbatim.
     if not directives:
-        return "final", task or "OK"
+        return _Text(task or "OK")
 
     for kind, _arg, body in directives:
         if kind == "MODEL":
-            return "response", _model_response(body, messages, tools, start)
+            return _Scripted(_model_response(body, messages, tools, start))
 
-    rounds, say_parts, provider_fail, fail_after = _build_rounds(directives)
+    rounds, say_parts, provider_fail, fail_after = _build_rounds(directives, default_profile)
 
     # PROVIDERFAIL makes the provider itself raise (a real ProviderError, e.g. a
     # 429) — surfaced before, or partway through, the stream by the caller.
     if provider_fail is not None:
-        return "provider_error", provider_fail
+        return _ProviderFailure(*provider_fail)
 
     completed = _completed_step_count(messages, start)
-    # FAIL makes the agent raise once it has completed the tool steps that
-    # precede it, driving a genuine error status through the real agent loop
-    # (the caller propagates the failed result so agent_span records an error).
     if fail_after is not None and completed >= fail_after[0]:
         raise RuntimeError(fail_after[1])
 
@@ -466,11 +486,11 @@ def _plan(
             for call in round_calls:
                 skill = _REQUIRED_SKILL.get(call.function.name)
                 if skill and call.function.name not in available:
-                    return "tools", [_tool_call("load_skill", {"name": skill})]
-            return "tools", round_calls[completed - seen:]
+                    return _Calls([_tool_call("load_skill", {"name": skill})])
+            return _Calls(round_calls[completed - seen:])
         seen += len(round_calls)
 
-    return "final", "\n".join(say_parts) if say_parts else "done"
+    return _Text("\n".join(say_parts) if say_parts else "done")
 
 
 def _model_response(
@@ -510,10 +530,3 @@ def _model_response(
     for call_index, call in enumerate(message.tool_calls or []):
         call.id = f"{prefix}{index}_call_{call_index}"
     return ChatResponse(message=message, done_reason="tool_calls" if message.tool_calls else "stop")
-
-
-def _default_profile_id() -> str:
-    """Resolve a real, enabled profile id for spawn_agent (lazy import)."""
-    from agents import get_default_profile
-
-    return get_default_profile().id

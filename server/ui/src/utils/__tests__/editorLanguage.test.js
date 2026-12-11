@@ -5,8 +5,6 @@ import { editorIndentExtension } from '../editorLanguage.js';
 
 const RECIPE = 'build:\n\tgcc -o app main.c';
 
-// Run an editing command with the cursor at the end of the document and
-// return the resulting text.
 function run(filename, command) {
     const extension = editorIndentExtension({ filename });
     let state = EditorState.create({
@@ -30,7 +28,6 @@ describe('editorIndentExtension', () => {
     it('leaves other files on the editor default', () => {
         expect(editorIndentExtension({ filename: 'app.py' })).toBeNull();
         expect(editorIndentExtension({})).toBeNull();
-        // Without the Makefile rule the new line is indented with spaces, not a tab.
         expect(run('notes.txt', insertNewlineAndIndent)).toMatch(/\n {2,}$/);
     });
 });

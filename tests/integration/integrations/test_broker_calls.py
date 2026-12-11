@@ -1,0 +1,251 @@
+"""End-to-end tests for ``IntegrationService.invoke``.
+
+Same integration shape as ``tests/integration/supervisor/test_supervisor.py``:
+real ``Supervisor`` in-process, real ``email_broker`` subprocess, real
+``FakeEmail``. The difference is the exerciser — these tests drive the full
+stack through ``IntegrationService.invoke`` instead of hand-rolled UDS frames.
+This verifies the local transport stack, not live iCloud/Gmail compatibility.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from integration_catalog import CatalogEntry
+from tests.catalog_entries import OPERATIONS_BY_GROUP
+from integrations import IntegrationNotConnected, IntegrationPermissionDenied, IntegrationService
+from tests.integration.integrations.fixtures._catalog import make_fake_email_catalog
+from tests.integration.integrations.fixtures.fake_email import FakeEmail
+from tests.local_supervisor import LocalSupervisor
+
+pytestmark = pytest.mark.usefixtures("trust_fake_email")
+
+
+def _test_catalog(fake: FakeEmail) -> dict[str, CatalogEntry]:
+    return make_fake_email_catalog(fake)
+
+
+async def _rpc_add(
+    app_sock_path: Path,
+    *,
+    user_suffix: str,
+    label: str,
+    fake: FakeEmail,
+    operation_grants: list[str] | None = None,
+    password_override: str | None = None,
+) -> dict[str, Any]:
+    """Admin-path ``add`` via the supervisor's ``app.sock``.
+
+    Not a broker_client concern — the app server will expose this as an HTTP
+    route, but this test needs a registered integration before it can exercise
+    ``call()``. Minimal hand-rolled UDS call.
+    """
+    reader, writer = await asyncio.open_unix_connection(str(app_sock_path))
+    try:
+        frame = {
+            "id": 1,
+            "verb": "add",
+            "args": {
+                "slug": "icloud",
+                "user_suffix": user_suffix,
+                "label": label,
+                "auth_blob": {
+                    "email": fake.user,
+                    "password": password_override if password_override is not None else fake.password,
+                },
+                "operation_grants": operation_grants if operation_grants is not None else sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"]),
+            },
+        }
+        body = json.dumps(frame).encode("utf-8")
+        writer.write(len(body).to_bytes(4, "big") + body)
+        await writer.drain()
+        length = int.from_bytes(await reader.readexactly(4), "big")
+        return json.loads(await reader.readexactly(length))
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_call_list_mailboxes_against_real_broker(tmp_path: Path) -> None:
+    """Happy path: invoke -> supervisor.resolve -> email.mailboxes.list
+    -> the seeded ``fake_email`` mailboxes come back through the response."""
+    fake = FakeEmail()
+    await fake.start()
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
+    await sup.start()
+    try:
+        add_resp = await _rpc_add(
+            sup.app_sock_path, user_suffix="personal", label="iCloud test", fake=fake,
+        )
+        assert add_resp["result"]["id"] == "icloud_personal"
+
+        result = await IntegrationService(sup.app_sock_path).invoke(
+            "icloud_personal",
+            "email.mailboxes.list",
+            {},
+        )
+    finally:
+        await sup.stop()
+        await fake.stop()
+
+    names = sorted(m["name"] for m in result["mailboxes"])
+    assert names == ["INBOX", "Sent", "Trash"]
+
+
+@pytest.mark.asyncio
+async def test_call_raises_not_connected_for_unknown_integration(tmp_path: Path) -> None:
+    """A resolve-NOT_FOUND from the supervisor becomes ``IntegrationNotConnected``."""
+    sup = LocalSupervisor(tmp_path, {})
+    await sup.start()
+    try:
+        with pytest.raises(IntegrationNotConnected, match="never_added"):
+            await IntegrationService(sup.app_sock_path).invoke(
+                "never_added",
+                "email.mailboxes.list",
+                {},
+            )
+    finally:
+        await sup.stop()
+
+
+@pytest.mark.asyncio
+async def test_call_raises_permission_denied_when_access_insufficient(
+    tmp_path: Path,
+) -> None:
+    """Read-only email permissions cause the broker to reject write-classified
+    verbs with PERMISSION_DENIED, which ``call()`` maps to
+    ``IntegrationPermissionDenied``."""
+    fake = FakeEmail()
+    await fake.start()
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
+    await sup.start()
+    try:
+        await _rpc_add(
+            sup.app_sock_path,
+            user_suffix="personal",
+            label="iCloud test",
+            fake=fake,
+            operation_grants=sorted(OPERATIONS_BY_GROUP["email"] - {"email.messages.send", "email.messages.move"}),
+        )
+
+        # send_message requires email:rw. With email:r, the broker refuses
+        # locally (per its dispatcher's permission gate). Placeholder args —
+        # the gate fires before the broker looks at the args at all.
+        with pytest.raises(
+            IntegrationPermissionDenied,
+            match="email.messages.send",
+        ):
+            await IntegrationService(sup.app_sock_path).invoke(
+                "icloud_personal",
+                "email.messages.send",
+                {"to": "nobody@example.com", "subject": "x", "body_text": "x"},
+            )
+    finally:
+        await sup.stop()
+        await fake.stop()
+
+
+@pytest.mark.asyncio
+async def test_call_send_message_lands_in_outbox_through_real_broker(
+    tmp_path: Path,
+) -> None:
+    """End-to-end send: invoke → supervisor.resolve → broker.send_message
+    → SMTP AUTH + DATA against the fake → the message shows up in the outbox.
+
+    Proves the full vertical: the SMTP client wired into a real broker
+    subprocess actually sends. If this works against the fake with real TCP
+    and a real Python subprocess, it'll work against iCloud / Gmail.
+    """
+    fake = FakeEmail()
+    await fake.start()
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
+    await sup.start()
+    try:
+        await _rpc_add(
+            sup.app_sock_path,
+            user_suffix="personal",
+            label="iCloud test",
+            fake=fake,
+            operation_grants=sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"]),
+        )
+
+        result = await IntegrationService(sup.app_sock_path).invoke(
+            "icloud_personal",
+            "email.messages.send",
+            {
+                "to": ["alice@example.com"],
+                "subject": "hi",
+                "body": "this is the body",
+            },
+        )
+    finally:
+        await sup.stop()
+        await fake.stop()
+
+    assert result["sent"] is True
+    assert result["message_id"]
+    assert len(fake.outbox) == 1
+    captured = fake.outbox[0]
+    assert captured.rcpt_to == ["alice@example.com"]
+    assert b"Subject: hi" in captured.raw
+    assert b"this is the body" in captured.raw
+
+
+@pytest.mark.asyncio
+async def test_call_move_messages_relocates_through_real_broker(
+    tmp_path: Path,
+) -> None:
+    """End-to-end move: invoke → broker → UID MOVE on the fake's
+    IMAP server → the source mailbox loses the messages and the destination
+    gains them.
+
+    Same vertical-slice rationale as the send test — exercises the full
+    stack including the broker's mode-aware SELECT switching for write
+    verbs and the bulk-uid path.
+    """
+    fake = FakeEmail()
+    await fake.start()
+    uids = [
+        fake.add_message(
+            "INBOX",
+            from_="alice@example.com",
+            to=fake.user,
+            subject=f"archive me {i}",
+            body="bye",
+        )
+        for i in range(3)
+    ]
+
+    sup = LocalSupervisor(tmp_path, _test_catalog(fake))
+    await sup.start()
+    try:
+        await _rpc_add(
+            sup.app_sock_path,
+            user_suffix="personal",
+            label="iCloud test",
+            fake=fake,
+            operation_grants=sorted(OPERATIONS_BY_GROUP["email"] | OPERATIONS_BY_GROUP["calendar"]),
+        )
+
+        result = await IntegrationService(sup.app_sock_path).invoke(
+            "icloud_personal",
+            "email.messages.move",
+            {
+                "folder": "INBOX",
+                "uids": [str(u) for u in uids],
+                "dest_folder": "Trash",
+            },
+        )
+    finally:
+        await sup.stop()
+        await fake.stop()
+
+    assert result == {"moved": True}
+    assert fake.mailboxes["INBOX"].messages == []
+    assert len(fake.mailboxes["Trash"].messages) == 3

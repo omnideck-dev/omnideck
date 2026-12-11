@@ -5,10 +5,10 @@ from playwright.sync_api import Page, expect
 from tests.e2e.pages import ChatView, Sidebar
 
 
-def _sidebar_order(page: Page, selector: str) -> list[str]:
-    """Return the DOM order for one reorderable sidebar group."""
-    page.locator(selector).first.wait_for()
-    return page.locator(selector).evaluate_all("""rows => rows.map((row) => row.getAttribute('data-reorder-id'))""")
+def _expect_sidebar_order(page: Page, selector: str, ids: list[str]) -> None:
+    rows = page.locator(selector)
+    for index, reorder_id in enumerate(ids):
+        expect(rows.nth(index)).to_have_attribute("data-reorder-id", reorder_id)
 
 
 def _drag_below(page: Page, source_testid: str, target_testid: str) -> None:
@@ -42,12 +42,10 @@ def test_sidebar_collapses_and_expands(page: Page):
     assert not sidebar.is_collapsed()
 
     sidebar.toggle.click()
-    page.wait_for_timeout(250)
-    assert sidebar.is_collapsed()
+    expect(sidebar.root).to_have_attribute("data-collapsed", "true")
 
     sidebar.toggle.click()
-    page.wait_for_timeout(250)
-    assert not sidebar.is_collapsed()
+    expect(sidebar.root).to_have_attribute("data-collapsed", "false")
 
 
 def test_collapsed_state_persists_across_reload(page: Page):
@@ -89,12 +87,12 @@ def test_destination_order_supports_drag_keyboard_context_menu_and_persistence(
     page.reload()
 
     selector = "[data-testid^='sidebar-nav-']"
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "agents",
         "routines",
         "artifacts",
-    ]
+    ])
 
     # Movement below the four-pixel drag threshold remains a normal click.
     routines = page.get_by_test_id("sidebar-nav-routines")
@@ -113,46 +111,46 @@ def test_destination_order_supports_drag_keyboard_context_menu_and_persistence(
     expect(page.get_by_test_id("routines-view")).to_be_visible()
 
     _drag_below(page, "sidebar-nav-agents", "sidebar-nav-artifacts")
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "routines",
         "artifacts",
         "agents",
-    ]
+    ])
     expect(page.get_by_test_id("routines-view")).to_be_visible()
 
     page.reload()
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "routines",
         "artifacts",
         "agents",
-    ]
+    ])
 
     page.get_by_test_id("sidebar-nav-agents").click(button="right")
     page.get_by_test_id("sidebar-reorder-move-up").click()
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "routines",
         "agents",
         "artifacts",
-    ]
+    ])
 
     agents = page.get_by_test_id("sidebar-nav-agents")
     agents.focus()
     agents.press("Alt+ArrowUp")
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "agents",
         "routines",
         "artifacts",
-    ]
+    ])
 
     sidebar.set_collapsed(True)
     _drag_below(page, "sidebar-nav-agents", "sidebar-nav-routines")
-    assert _sidebar_order(page, selector)[:4] == [
+    _expect_sidebar_order(page, selector, [
         "browser",
         "routines",
         "agents",
         "artifacts",
-    ]
+    ])

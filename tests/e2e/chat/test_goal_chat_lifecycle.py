@@ -3,7 +3,8 @@
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e._protocol import bash, say
+from tests.e2e._helpers import HeldCommand
+from tests.e2e._protocol import say
 from tests.e2e.pages.goals_view import goal_conversation, read_goal
 
 
@@ -16,13 +17,15 @@ def goal_ui(page: Page):
 def test_delete_of_a_working_goal_chat_asks_to_pause_first(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.composer.fill(read_goal() + bash('sleep 8') + say('Checked every venue.'))
+    held = HeldCommand()
+    view.composer.fill(read_goal() + held.directive() + say('Checked every venue.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible(timeout=8000)
     refused = page.request.delete(f'/api/conversations/sessions/{view.conversation_id}')
     assert refused.status == 409
     assert refused.json()['error'] == "This chat's goal is working. Pause the goal first, then try again."
     assert page.request.post(view.base + '/pause', data={}).ok
+    held.release()
     view.wait(lambda g: g['claim'] is None)
     assert view.delete_chat().ok
     assert page.request.get(view.base).json()['goal'] is None

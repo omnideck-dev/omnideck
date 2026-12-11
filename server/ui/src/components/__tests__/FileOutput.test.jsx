@@ -5,7 +5,6 @@ import FileOutput from '../FileOutput.jsx';
 
 afterEach(() => vi.restoreAllMocks());
 
-// The source icon's path starts with a code-bracket stroke; the generic file icon's does not.
 const SOURCE_ICON_PATH = 'M4 5l-3 3';
 
 function iconPath(filename) {

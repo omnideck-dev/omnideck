@@ -12,9 +12,9 @@ from tests.e2e._protocol import send_file, write_file
 from tests.e2e.pages import ChatView
 
 
-_TXT = "/home/computron/hello.txt"
-_MD = "/home/computron/hello.md"
-_HTML = "/home/computron/hello.html"
+_TXT = "/home/omnideck/hello.txt"
+_MD = "/home/omnideck/hello.md"
+_HTML = "/home/omnideck/hello.html"
 
 
 @pytest.fixture(scope="module")

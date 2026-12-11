@@ -1,0 +1,53 @@
+"""Base class for API-key-based LLM providers (OpenAI, Anthropic, etc.)."""
+
+from collections.abc import AsyncGenerator, Callable
+from typing import Any
+
+from ._models import ChatDelta, ChatResponse, LLMConfig, ModelInfo
+
+
+class BaseAPIProvider:
+    """Shared base for providers that authenticate via API key.
+
+    Subclass this for providers like OpenAI or Anthropic. Override
+    ``chat()`` and ``list_models()`` when implementing the provider.
+    """
+
+    def __init__(self, base_url: str | None = None) -> None:
+        self._base_url = base_url
+
+    @classmethod
+    def from_config(cls, llm_config: LLMConfig) -> "BaseAPIProvider":
+        """Construct from a direct-provider config (no API key — that path is brokered)."""
+        return cls(base_url=llm_config.base_url)
+
+    async def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+    ) -> ChatResponse:
+        raise NotImplementedError(f"{type(self).__name__} is not yet implemented")
+
+    async def chat_stream(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Callable[..., Any]] | None = None,
+        options: dict[str, Any] | None = None,
+        think: bool = False,
+    ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
+        """Default fallback: call chat() and yield the complete response."""
+        yield await self.chat(
+            model=model, messages=messages, tools=tools, options=options, think=think,
+        )
+
+    async def list_models(self) -> list[ModelInfo]:
+        raise NotImplementedError(f"{type(self).__name__} is not yet implemented")
+
+    def invalidate_model_cache(self) -> None:
+        """Clear the model cache. Subclasses that cache should override this."""

@@ -1,0 +1,205 @@
+import contextlib
+import copy
+import json
+import logging
+import os
+import re
+import tempfile
+import urllib.parse
+from pathlib import Path
+from typing import Any, Protocol
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+logger = logging.getLogger(__name__)
+
+_SETTINGS_FILE = "settings.json"
+
+_DEFAULTS: dict[str, Any] = {
+    "setup_complete": False,
+    "default_agent": "omnideck",
+    # Direct-connect providers: {name: {"base_url": "..."}}. Brokered
+    # providers (with API keys) live in the integrations vault, not here.
+    "direct_providers": {},
+    "vision_provider": "",
+    "vision_model": "",
+    "vision_think": False,
+    "vision_options": {
+        "num_ctx": 60000,
+        "num_predict": 512,
+        "temperature": 0.3,
+        "top_k": 20,
+    },
+    "compaction_provider": "",
+    "compaction_model": "",
+    "compaction_options": {
+        "num_ctx": 32768,
+        "num_predict": 8192,
+        "temperature": 0.3,
+        "top_k": 20,
+    },
+    "title_provider": "",
+    "title_model": "",
+    "custom_apps_enabled": False,
+    "custom_tools_enabled": False,
+    "goals_enabled": False,
+    # Custom App shown as Home; None keeps Chat as Home.
+    "home_app_slug": None,
+    # Install updates without being asked. Only the desktop application acts on
+    # these two — it reads them while Omnideck is running, applies an update the
+    # next time Omnideck is opened, and never during a session. Running Omnideck
+    # from the command line ignores both: there is no installer to act on them,
+    # and updating is done by the command line tool instead.
+    "software_updates_automatic": True,
+    # Say something when a newer version appears. Turning this off does not stop
+    # updates; it moves them somewhere quieter, where the settings page is the
+    # only place they are mentioned.
+    "software_updates_notify": True,
+}
+
+_APP_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62})$")
+
+# Metadata service IPs that must never be reachable via user-supplied URLs.
+_BLOCKED_HOSTS = {"169.254.169.254", "fd00:ec2::254", "metadata.google.internal"}
+
+
+def validate_base_url(v: str) -> str:
+    """Reject base URLs that aren't http/https or that target a blocked host."""
+    parsed = urllib.parse.urlparse(v)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("base_url must use http or https scheme")
+    if parsed.hostname in _BLOCKED_HOSTS:
+        raise ValueError("base_url targets a blocked endpoint")
+    return v
+
+
+class SettingsUpdate(BaseModel):
+    """Allowed fields for a settings PUT request.
+
+    Using ``extra="forbid"`` ensures unknown keys are rejected before
+    they can be persisted to settings.json.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    setup_complete: bool | None = None
+    default_agent: str | None = None
+    direct_providers: dict[str, dict[str, Any]] | None = None
+    vision_provider: str | None = None
+    vision_model: str | None = None
+    vision_think: bool | None = None
+    vision_options: dict[str, Any] | None = None
+    compaction_provider: str | None = None
+    compaction_model: str | None = None
+    compaction_options: dict[str, Any] | None = None
+    title_provider: str | None = None
+    title_model: str | None = None
+    custom_apps_enabled: bool | None = None
+    custom_tools_enabled: bool | None = None
+    goals_enabled: bool | None = None
+    home_app_slug: str | None = None
+    software_updates_automatic: bool | None = None
+    software_updates_notify: bool | None = None
+
+    @field_validator("home_app_slug")
+    @classmethod
+    def _validate_home_app_slug(cls, value: str | None) -> str | None:
+        if value is not None and not _APP_SLUG.fullmatch(value):
+            raise ValueError("home_app_slug must be a lowercase app slug")
+        return value
+
+    @field_validator("direct_providers")
+    @classmethod
+    def _validate_direct_providers(
+        cls, v: dict[str, dict[str, Any]] | None,
+    ) -> dict[str, dict[str, Any]] | None:
+        if not v:
+            return v
+        for name, entry in v.items():
+            base_url = entry.get("base_url")
+            if not base_url:
+                raise ValueError(f"direct provider {name!r} has no base_url")
+            validate_base_url(base_url)
+        return v
+
+
+class SettingsReader(Protocol):
+    """Read-only access to the user's settings."""
+
+    def load(self) -> dict[str, Any]: ...
+
+
+class SettingsFile:
+    """The user's settings.json inside one home folder."""
+
+    def __init__(self, home_dir: Path | str) -> None:
+        self._path = Path(home_dir) / _SETTINGS_FILE
+        self._cache: tuple[tuple[int, int], dict[str, Any]] | None = None
+
+    def load(self) -> dict[str, Any]:
+        """Return the settings dict.
+
+        If settings.json exists, it's returned verbatim — keys absent from the
+        file stay absent (no re-merge with defaults). That's deliberate: the
+        file is the source of truth, and missing-key gaps on old installs are
+        closed by migrations, not by silently overlaying current defaults.
+
+        Before the file has ever been written (a brand-new install, pre-wizard)
+        this returns a copy of the defaults.
+        """
+        try:
+            stat = self._path.stat()
+        except FileNotFoundError:
+            return copy.deepcopy(_DEFAULTS)
+        key = (stat.st_mtime_ns, stat.st_size)
+        if self._cache is not None and self._cache[0] == key:
+            return copy.deepcopy(self._cache[1])
+        try:
+            data = json.loads(self._path.read_text())
+        except (OSError, ValueError):
+            logger.warning("Failed to read settings file, using defaults")
+            return copy.deepcopy(_DEFAULTS)
+        self._cache = (key, data)
+        return copy.deepcopy(data)
+
+    def save(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Merge ``data`` into the current settings and write atomically to disk.
+
+        The first write produces the defaults merged with ``data``, so the file
+        is created already containing every default key. Later writes read the
+        now-complete file and merge in ``data``, so it stays complete.
+        """
+        current = self.load()
+        current.update(data)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(dir=self._path.parent, prefix=".settings_tmp_")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(json.dumps(current, indent=2))
+            os.replace(tmp_path, self._path)
+            self._cache = None
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
+            raise
+        return current
+
+    def custom_apps_enabled(self) -> bool:
+        """Return whether the user has enabled the experimental Custom Apps feature."""
+        return self.load().get("custom_apps_enabled", False) is True
+
+    def custom_tools_enabled(self) -> bool:
+        """Return whether the user has enabled the experimental Custom Tools feature."""
+        return self.load().get("custom_tools_enabled", False) is True
+
+    def goals_enabled(self) -> bool:
+        """Return whether the user has enabled experimental chat goals."""
+        return self.load().get("goals_enabled", False) is True
+
+
+__all__ = [
+    "SettingsFile",
+    "SettingsReader",
+    "SettingsUpdate",
+    "validate_base_url",
+]

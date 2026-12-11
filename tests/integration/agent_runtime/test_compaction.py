@@ -4,22 +4,17 @@ import json
 
 import pytest
 
-from conversations import load_events_jsonl
 
 from ._support import assert_lifecycle, call, reply
 
 
 @pytest.mark.parametrize("child", [False, True], ids=["root", "child"])
-async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, monkeypatch, child):
+async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, child):
     h = harness
-
-    async def unload(_model):
-        pass  # External Ollama process boundary only.
 
     async def lookup(value: str) -> str:
         return f"finding:{value}"
 
-    monkeypatch.setattr("agent_runtime._compaction._unload_model", unload)
     h.skill("lookup", lookup)
     h.profile(skills=["lookup"], context_window=1000, compaction_threshold=0.01)
     h.provider.plan("leaf", *[
@@ -51,7 +46,7 @@ async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, monkeypa
             assert message["tool_call_id"] in pending
             pending.remove(message["tool_call_id"])
     assert not pending
-    persisted = load_events_jsonl("contract")
+    persisted = h.files.load_events("contract")
     assert {e["id"] for e in persisted if e["type"] == "compaction"} == {e.id for e in compacted}
     if child:
         root_last = next(r for r in reversed(h.provider.requests) if r["model"] == "root")

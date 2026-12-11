@@ -1,0 +1,238 @@
+"""Tool categories — the assignable unit a skill grants.
+
+A tool category groups related tools under a stable id; a skill grants tool
+categories, never individual tools. ``ToolCatalog.categories()`` returns every category
+with the tools it currently grants — feature-gated static categories carry a
+fixed tool set, integration-backed categories take their tools and connection
+state from the integrations subsystem. Callers work only with the returned
+``ToolCategory`` objects.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from browser import Browser
+from events import Publish
+from integration_catalog import operation_descriptors
+from integrations import ConnectionSnapshot
+from providers import VisionModel
+from settings import BrowserToolsConfig
+from tools import (
+    BrowserTools,
+    CustomToolRegistry,
+    CustomTools,
+    Desktop,
+    MemoryStore,
+    Scratchpad,
+    VirtualComputer,
+    apply_text_patch,
+    connection_tools,
+    datetime_tool,
+    grep,
+    install_packages,
+    list_dir,
+    make_fetch_url_tool,
+    read_file,
+    replace_in_file,
+    write_file,
+)
+
+
+@dataclass(frozen=True)
+class ToolCategory:
+    """A tool category and the tools it currently grants.
+
+    Attributes:
+        id: Stable identifier referenced by skill records.
+        label: Human-readable name for the UI.
+        description: One-line summary for the UI.
+        tools: The tool callables this category currently grants — empty for an
+            integration-backed category with nothing connected.
+        connected: Whether the backing integration is connected — None for a
+            static category, which has no connection concept.
+    """
+
+    id: str
+    label: str
+    description: str
+    tools: list[Callable[..., Any]]
+    connected: bool | None = None
+    connection_id: str | None = None
+    operations: tuple[dict[str, Any], ...] = ()
+
+
+class ToolCatalog:
+    """Builds every agent tool once and groups the tools into categories.
+
+    Args:
+        container_home: The virtual computer's home folder.
+        current_browser: Returns the browser of the agent the current tool call belongs to.
+        browser_config: The browser tools' scroll limits.
+        fetch_dir: Where the fetch tool saves fetched pages and files.
+        conversations_dir: The folder holding every conversation's folder.
+        conversation_id: Returns the id of the conversation the current tool call belongs to.
+        publish: Sends the tools' events to the user.
+        vision: The vision model the image and page inspection tools ask.
+        memory: Where the memory tools keep memories.
+        custom_tools: Where the custom tool tools save custom tools.
+        planning_tools: The routine planning tools.
+        custom_tools_enabled: Whether the user turned on Custom Tools.
+        desktop: The desktop the Desktop Control tools drive, or None when that category is not offered.
+        invoke: Runs one operation on a connected integration.
+    """
+
+    def __init__(
+        self,
+        *,
+        container_home: Path,
+        current_browser: Callable[[], Awaitable[Browser]],
+        browser_config: BrowserToolsConfig,
+        fetch_dir: Path,
+        conversations_dir: Path,
+        conversation_id: Callable[[], str | None],
+        publish: Publish,
+        vision: VisionModel,
+        memory: MemoryStore,
+        custom_tools: CustomToolRegistry,
+        planning_tools: list[Callable[..., Any]],
+        custom_tools_enabled: Callable[[], bool],
+        desktop: Desktop | None,
+        invoke: Callable[..., Any],
+    ) -> None:
+        self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
+        self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
+        self._fetch_url = make_fetch_url_tool(fetch_dir)
+        self._browser = BrowserTools(
+            current_browser=current_browser, publish=publish, vision=vision, home_dir=container_home,
+            config=browser_config,
+        )
+        self._memory = memory
+        self._custom_tools = CustomTools(custom_tools, publish=publish)
+        self._custom_tools_enabled = custom_tools_enabled
+        self._desktop = desktop
+        self._invoke = invoke
+        self._planning_tools = planning_tools
+
+    @property
+    def base_tools(self) -> list[Callable[..., Any]]:
+        """The tools every agent gets whatever its profile grants."""
+        return [
+            self._scratchpad.save_to_scratchpad,
+            self._scratchpad.recall_from_scratchpad,
+            self._computer.send_file,
+            self._computer.play_audio,
+            self._computer.describe_image,
+            datetime_tool,
+        ]
+
+    async def categories(self, connections: ConnectionSnapshot = ()) -> dict[str, ToolCategory]:
+        """Every tool category keyed by id, each with the tools it currently grants.
+
+        The Custom Tools category follows the current setting; integration
+        categories use only the supplied snapshot. This method never performs discovery I/O.
+
+        Args:
+            connections: The integration connections a run may use.
+        """
+        categories = dict(_static_tool_categories(self._computer, self._browser, self._memory, self._fetch_url))
+        categories["planning"] = ToolCategory(
+            "planning",
+            "Routine Planning",
+            "Break work into tracked routines and tasks.",
+            self._planning_tools,
+        )
+        if self._desktop is not None:
+            categories["desktop"] = _desktop_category(self._desktop)
+        if self._custom_tools_enabled():
+            categories["custom_tools"] = _custom_tools_category(self._custom_tools)
+
+        for connection in connections:
+            if connection.kind != "integration":
+                continue
+            cid = f"integration:{connection.id}"
+            operations = operation_descriptors(connection.operation_grants)
+            operations.extend(
+                {"id": op.id, "title": op.title, "description": op.description}
+                for op in connection.discovered_operations
+                if op.id in connection.operation_grants and op.unavailable_reason is None
+            )
+            categories[cid] = ToolCategory(
+                cid,
+                connection.label or connection.slug,
+                f"Tools from {connection.label or connection.slug}.",
+                connection_tools(connection, invoke=self._invoke),
+                connected=connection.state == "running",
+                connection_id=connection.id,
+                operations=tuple(operations),
+            )
+        return categories
+
+
+def _static_tool_categories(
+    computer: VirtualComputer, browser: BrowserTools, memory: MemoryStore, fetch_url: Callable[[str], Awaitable[str]],
+) -> dict[str, ToolCategory]:
+    """The categories whose tools never change while the app runs."""
+    categories: dict[str, ToolCategory] = {
+        "coding": ToolCategory(
+            "coding",
+            "Coding & Files",
+            "Read, edit, and run code on the virtual computer.",
+            [read_file, grep, list_dir, write_file, apply_text_patch, replace_in_file, computer.run_bash_cmd, install_packages],
+        ),
+        "browser": ToolCategory(
+            "browser",
+            "Web Browsing",
+            "Drive a live browser — navigate, read, click, fill forms.",
+            browser.tools,
+        ),
+        "webfetch": ToolCategory(
+            "webfetch",
+            "Web Fetch",
+            "Fetch a page as clean text — no browser needed.",
+            [fetch_url],
+        ),
+        "memory": ToolCategory(
+            "memory",
+            "Memory",
+            "Persist and recall facts across conversations.",
+            [memory.remember, memory.forget, memory.load_memory],
+        ),
+    }
+    return categories
+
+
+def _desktop_category(desktop: Desktop) -> ToolCategory:
+    """The Desktop Control category."""
+    return ToolCategory(
+        "desktop",
+        "Desktop Control",
+        "Control a GUI desktop — mouse, keyboard, screen reading.",
+        [
+            desktop.read_screen,
+            desktop.describe_screen,
+            desktop.mouse_click,
+            desktop.mouse_double_click,
+            desktop.mouse_drag,
+            desktop.keyboard_type,
+            desktop.keyboard_press,
+            desktop.scroll,
+            desktop.desktop_shell,
+        ],
+    )
+
+
+def _custom_tools_category(custom_tools: CustomTools) -> ToolCategory:
+    """The settings-backed Custom Tools category."""
+    return ToolCategory(
+        "custom_tools",
+        "Custom Tools",
+        "The agent can create, look up, and run reusable tools.",
+        [custom_tools.create_custom_tool, custom_tools.lookup_custom_tools, custom_tools.run_custom_tool],
+    )
+
+
+__all__ = ["ToolCatalog", "ToolCategory"]

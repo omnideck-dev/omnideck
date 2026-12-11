@@ -39,11 +39,6 @@ const LANG_TO_EXTENSION = {
     go: () => go(),
 };
 
-/**
- * Resolve the indentation extension for a file, or null to use the editor default.
- * Makefile recipe lines must start with a tab, so a Makefile indents with tabs;
- * otherwise Enter and Tab would insert spaces and break the file.
- */
 export function editorIndentExtension({ filename } = {}) {
     return isMakefile(filename) ? indentUnit.of('\t') : null;
 }

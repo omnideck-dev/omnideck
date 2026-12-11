@@ -9,7 +9,7 @@ from playwright.sync_api import Page, expect
 from tests.e2e._protocol import bash, call_tool
 from tests.e2e.pages import ChatView
 
-_AUDIO_PATH = "/home/computron/e2e-audio.wav"
+_AUDIO_PATH = "/home/omnideck/e2e-audio.wav"
 _CREATE_AUDIO = (
     'python3 -c "import wave; '
     f"w=wave.open('{_AUDIO_PATH}','wb'); "

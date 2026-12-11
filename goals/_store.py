@@ -2,26 +2,44 @@
 
 from __future__ import annotations
 
-import builtins
 import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
-from typing import ClassVar
+from typing import Any
 
 from pydantic import ValidationError
 
-from ._models import (
-    AcceptedGoalAnswer, CompleteChoice, ContinueChoice, Goal, GoalAnswer, GoalAnswerSubmission, GoalCancelled,
-    GoalChoice, GoalClaim, GoalDone, GoalError, GoalHistoryEntry, GoalQuestion, GoalQuestionChange, GoalStep,
-    GoalStepChange, GoalWait, GoalWake, HistoryActor, ScheduleChoice, apply_step_changes, has_open_step, local_time,
-    utc_now, utc_timestamp,
-)
-
 from ._files import GoalFiles
+from ._models import (
+    AcceptedGoalAnswer,
+    CompleteChoice,
+    ContinueChoice,
+    Goal,
+    GoalAnswer,
+    GoalAnswerSubmission,
+    GoalCancelled,
+    GoalChoice,
+    GoalClaim,
+    GoalDone,
+    GoalError,
+    GoalHistoryEntry,
+    GoalQuestion,
+    GoalQuestionChange,
+    GoalStep,
+    GoalStepChange,
+    GoalWait,
+    GoalWake,
+    HistoryActor,
+    ScheduleChoice,
+    apply_step_changes,
+    has_open_step,
+    local_time,
+    utc_timestamp,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,24 +79,19 @@ class _Memory:
 class GoalStore:
     """Persist goals as readable files inside their chats' folders.
 
-    Active chats' goals are also kept in memory, shared by every store on the
-    same folder: unfinished goals, which chat each goal belongs to, and each
-    chat's newest goal. The scheduler and live updates read memory, not files.
+    Active chats' goals are also kept in memory: unfinished goals, which chat
+    each goal belongs to, and each chat's newest goal. The scheduler and live
+    updates read memory, not files.
     """
 
-    _locks: ClassVar[dict[Path, RLock]] = {}
-    _memories: ClassVar[dict[Path, _Memory]] = {}
-    _locks_guard: ClassVar[RLock] = RLock()
-
     def __init__(self, base_dir: Path) -> None:
-        self._observers: list[Callable[[Goal, builtins.list[GoalHistoryEntry]], None]] = []
-        self._base = base_dir.resolve()
-        with self._locks_guard:
-            self._lock = self._locks.setdefault(self._base, RLock())
+        self._observers: list[Callable[[Goal, list[GoalHistoryEntry]], None]] = []
+        self._lock = RLock()
+        self._memory_cache: _Memory | None = None
         with self._lock:
-            self._files = GoalFiles(self._base)
+            self._files = GoalFiles(base_dir.resolve())
 
-    def subscribe(self, observer: Callable[[Goal, builtins.list[GoalHistoryEntry]], None]) -> Callable[[], None]:
+    def subscribe(self, observer: Callable[[Goal, list[GoalHistoryEntry]], None]) -> Callable[[], None]:
         """Observe committed changes and return a subscription cleanup."""
         self._observers.append(observer)
         return lambda: self._observers.remove(observer)
@@ -86,16 +99,19 @@ class GoalStore:
     def load(self) -> None:
         """Read every active chat's goals once to fill memory."""
         with self._lock:
-            memory = _Memory()
-            for goal in self._files.active():
-                self._index(memory, goal)
-            self._memories[self._base] = memory
+            self._memory_cache = self._read_memory()
+
+    def _read_memory(self) -> _Memory:
+        memory = _Memory()
+        for goal in self._files.active():
+            self._index(memory, goal)
+        return memory
 
     def _memory(self) -> _Memory:
         with self._lock:
-            if self._base not in self._memories:
-                self.load()
-            return self._memories[self._base]
+            if self._memory_cache is None:
+                self._memory_cache = self._read_memory()
+            return self._memory_cache
 
     def _open(self) -> dict[str, Goal]:
         return self._memory().open
@@ -121,7 +137,10 @@ class GoalStore:
             memory.open.pop(goal_id, None)
         memory.latest.pop(conversation_id, None)
 
-    def _notify(self, goal: Goal, entries: builtins.list[GoalHistoryEntry]) -> None:
+    def _now(self) -> str:
+        return datetime.now(UTC).isoformat()
+
+    def _notify(self, goal: Goal, entries: list[GoalHistoryEntry]) -> None:
         for observer in tuple(self._observers):
             try:
                 observer(goal, entries)
@@ -138,7 +157,7 @@ class GoalStore:
 
     def _save_metadata(self, goal: Goal) -> Goal:
         """Save run bookkeeping; observers see it with no history entries."""
-        goal.updated_at = utc_now()
+        goal.updated_at = self._now()
         saved = self._files.save_metadata(goal)
         self._remember(saved)
         self._notify(saved, [])
@@ -151,25 +170,16 @@ class GoalStore:
             conversation_id = self._memory().chats.get(goal_id)
             return self._files.get(conversation_id, goal_id) if conversation_id is not None else None
 
-    def list(self) -> builtins.list[Goal]:
-        with self._lock:
-            return self._files.all_goals()
-
-    def read_history(self, goal_id: str, query: str = "", before: int | None = None) -> dict:
+    def read_history(self, goal_id: str, query: str = "", before: int | None = None) -> dict[str, Any]:
         with self._lock:
             return self._files.read_history(self._require(goal_id), query.strip(), before)
 
-    def question(self, goal_id: str, question_id: str) -> GoalQuestion | None:
-        with self._lock:
-            goal = self._require(goal_id)
-            return next((question for question in goal.questions if question.id == question_id), None)
-
-    def history(self, conversation_id: str) -> builtins.list[Goal]:
+    def history(self, conversation_id: str) -> list[Goal]:
         """A chat's goals, newest first, read from that chat's folder only."""
         with self._lock:
             return self._files.chat_goals(conversation_id)
 
-    def latest_goals(self) -> builtins.list[Goal]:
+    def latest_goals(self) -> list[Goal]:
         """The newest goal of each active chat, from memory."""
         with self._lock:
             return [goal.model_copy(deep=True) for goal in self._memory().latest.values()]
@@ -186,7 +196,11 @@ class GoalStore:
         with self._lock:
             if self.current(conversation_id.strip()) is not None:
                 raise GoalConflictError("This conversation already has an unfinished goal")
-            goal = Goal(conversation_id=conversation_id, objective=objective)
+            now = self._now()
+            goal = Goal(
+                conversation_id=conversation_id, objective=objective, next=GoalWake(at=now),
+                created_at=now, updated_at=now,
+            )
             return self._write(goal, actor="user")
 
     def _require(self, goal_id: str) -> Goal:
@@ -211,14 +225,14 @@ class GoalStore:
             held = goal.claim.id if goal.claim is not None and actor == "system" else None
             change(goal)
             goal.revision += 1
-            goal.updated_at = utc_now()
+            goal.updated_at = self._now()
             tag = claim_id if claim_id is not None else held
             return self._write(goal, actor=actor, claim_id=tag, reason=reason, noted=noted)
 
     def update(
         self, goal_id: str, expected_revision: int, *, claim_id: str | None = None, actor: HistoryActor = "user",
-        objective: str | None = None, plan: builtins.list[GoalStep] | None = None,
-        step_changes: builtins.list[GoalStepChange] | None = None, summary: str | None = None,
+        objective: str | None = None, plan: list[GoalStep] | None = None,
+        step_changes: list[GoalStepChange] | None = None, summary: str | None = None,
     ) -> Goal:
         if objective is None and plan is None and step_changes is None and summary is None:
             raise ValueError("Change the plan, the summary, or both")
@@ -272,9 +286,9 @@ class GoalStore:
             if goal.claim is not None:
                 raise GoalStateError("The goal is already running")
             if goal.next.kind == "wake":
-                goal.next = GoalWake(id=goal.next.id, at=utc_now(), reason="run_now")
+                goal.next = GoalWake(id=goal.next.id, at=self._now(), reason="run_now")
             elif goal.next.kind == "error":
-                goal.next = GoalWake(at=utc_now(), reason="retry")
+                goal.next = GoalWake(at=self._now(), reason="retry")
             else:
                 raise GoalStateError("This goal is waiting for you. Send a message instead.")
         return self._mutate(goal_id, change, actor="user")
@@ -305,12 +319,13 @@ class GoalStore:
     def choose(self, goal_id: str, choice: GoalChoice, *, claim_id: str, expected_revision: int) -> Goal:
         """Save the agent's next action and its note for the user."""
         picked = choice.root
-        at = utc_now()
+        at = self._now()
         if isinstance(picked, ScheduleChoice):
             at = utc_timestamp(picked.at)
-            if datetime.fromisoformat(at) <= datetime.now(timezone.utc):
+            now = datetime.now(UTC)
+            if datetime.fromisoformat(at) <= now:
                 raise ValueError(
-                    f"The time must be in the future. It is now {local_time(datetime.now(timezone.utc))}. "
+                    f"The time must be in the future. It is now {local_time(now)}. "
                     "Use continue to run again right away."
                 )
 
@@ -337,7 +352,7 @@ class GoalStore:
         )
 
     def update_questions(
-        self, goal_id: str, changes: builtins.list[GoalQuestionChange], expected_revision: int, *, claim_id: str,
+        self, goal_id: str, changes: list[GoalQuestionChange], expected_revision: int, *, claim_id: str,
     ) -> Goal:
         if not changes:
             raise ValueError("Send at least one question change")
@@ -350,17 +365,22 @@ class GoalStore:
                 if previous is None:
                     if item.question is None:
                         raise ValueError(f"New question '{item.id}' needs its text")
+                    if not item.label:
+                        raise ValueError(f"New question '{item.id}' needs a short label for its tab")
                     goal.questions.append(GoalQuestion(
-                        id=item.id, question=item.question, status=item.status or "open", choices=item.choices or [],
+                        id=item.id, question=item.question, label=item.label or "", status=item.status or "open",
+                        choices=item.choices or [], updated_at=self._now(),
                     ))
                     continue
-                given = item.model_dump(exclude_unset=True, exclude={"id"})
+                if item.label is not None:
+                    previous.label = item.label
+                given = item.model_dump(exclude_unset=True, exclude={"id", "label"})
                 given = {name: value for name, value in given.items() if value is not None}
                 if any(getattr(previous, name) != value for name, value in given.items()):
                     for name, value in given.items():
                         setattr(previous, name, value)
                     previous.revision += 1
-                    previous.updated_at = utc_now()
+                    previous.updated_at = self._now()
                 previous.reviewed_answer_count = len(previous.answers)
             if goal.next.kind == "wait":
                 open_ids = {question.id for question in goal.questions if question.status == "open"}
@@ -368,7 +388,7 @@ class GoalStore:
 
         return self._mutate(goal_id, change, actor="agent", expected_revision=expected_revision, claim_id=claim_id)
 
-    def check_answers(self, conversation_id: str, submission: GoalAnswerSubmission) -> builtins.list[AcceptedGoalAnswer]:
+    def check_answers(self, conversation_id: str, submission: GoalAnswerSubmission) -> list[AcceptedGoalAnswer]:
         """Check replies before sending them, without saving anything.
 
         Every question must be open and at the version the user saw. An answer
@@ -381,7 +401,7 @@ class GoalStore:
             raise GoalConflictError("These answers were already sent.")
         return accepted
 
-    def save_answers(self, conversation_id: str, submission: GoalAnswerSubmission) -> builtins.list[AcceptedGoalAnswer]:
+    def save_answers(self, conversation_id: str, submission: GoalAnswerSubmission) -> list[AcceptedGoalAnswer]:
         """Save checked replies without deciding whether they answer a question.
 
         The same checks run again because a question can change while the
@@ -396,17 +416,17 @@ class GoalStore:
             def change(item: Goal) -> None:
                 for answer in accepted:
                     question = next(question for question in item.questions if question.id == answer.question_id)
-                    question.answers.append(GoalAnswer(**answer.model_dump(exclude={"question"})))
+                    question.answers.append(GoalAnswer(**answer.model_dump(exclude={"question"}), created_at=self._now()))
             self._mutate(submission.goal_id, change, actor="user")
             return accepted
 
-    def _accept(self, conversation_id: str, submission: GoalAnswerSubmission) -> builtins.list[AcceptedGoalAnswer]:
+    def _accept(self, conversation_id: str, submission: GoalAnswerSubmission) -> list[AcceptedGoalAnswer]:
         goal = self._require(submission.goal_id)
         if goal.conversation_id != conversation_id:
             raise GoalConflictError("These questions belong to another conversation")
         if len({answer.question_id for answer in submission.answers}) != len(submission.answers):
             raise ValueError("Submit one answer per question")
-        accepted: builtins.list[AcceptedGoalAnswer] = []
+        accepted: list[AcceptedGoalAnswer] = []
         for answer in submission.answers:
             question = next((item for item in goal.questions if item.id == answer.question_id), None)
             if question is None or question.status != "open" or question.revision != answer.question_revision:
@@ -417,29 +437,20 @@ class GoalStore:
             accepted.append(AcceptedGoalAnswer(**answer.model_dump(), question=question.question))
         return accepted
 
-    def due(self, now: datetime | str | None = None) -> builtins.list[Goal]:
-        """Unpaused, unclaimed wakes whose time has come."""
-        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else utc_now())
-        with self._lock:
-            return [goal.model_copy(deep=True) for goal in self._open().values()
-                    if goal.next.kind == "wake" and not goal.paused and goal.claim is None
-                    and datetime.fromisoformat(goal.next.at) <= timestamp]
-
-    def wakes(self) -> builtins.list[Goal]:
+    def wakes(self) -> list[Goal]:
         """Every unpaused, unclaimed goal with a planned wake, due or not."""
         with self._lock:
             return [goal.model_copy(deep=True) for goal in self._open().values()
                     if goal.next.kind == "wake" and not goal.paused and goal.claim is None]
 
-    def claim(self, goal_id: str, wake_id: str, claim_id: str, now: datetime | str | None = None) -> Goal | None:
+    def claim(self, goal_id: str, wake_id: str, claim_id: str, now: datetime) -> Goal | None:
         """Take a due wake for a scheduled run. The wake stays in place while it runs."""
         if not claim_id:
             raise ValueError("Claim ID is required")
-        timestamp = datetime.fromisoformat(utc_timestamp(now) if now is not None else utc_now())
         with self._lock:
             goal = self.get(goal_id)
             if (goal is None or goal.paused or goal.claim is not None or goal.next.kind != "wake"
-                    or goal.next.id != wake_id or datetime.fromisoformat(goal.next.at) > timestamp):
+                    or goal.next.id != wake_id or datetime.fromisoformat(goal.next.at) > now):
                 return None
             goal.claim = GoalClaim(id=claim_id, wake_id=wake_id)
             return self._save_metadata(goal)
@@ -479,7 +490,7 @@ class GoalStore:
         if claim is not None and claim.wake_id is not None and goal.next.kind == "wake" and goal.next.id == claim.wake_id:
             goal.next = GoalWake(id=goal.next.id, at=goal.next.at, reason="interrupted")
 
-    def interrupt(self, goal_id: str) -> Goal | None:
+    def _interrupt(self, goal_id: str) -> Goal | None:
         """End a goal's run without a result, as a restart does."""
         with self._lock:
             goal = self.get(goal_id)
@@ -491,12 +502,12 @@ class GoalStore:
                 return self._save_metadata(goal)
             return self._mutate(goal_id, self._interrupt_claim, actor="system")
 
-    def recover_claims(self) -> builtins.list[Goal]:
+    def recover_claims(self) -> list[Goal]:
         """Release every claim, as after a restart; a held wake runs again, marked interrupted."""
         recovered = []
         with self._lock:
             for goal_id in [goal.id for goal in self._open().values() if goal.claim is not None]:
-                goal = self.interrupt(goal_id)
+                goal = self._interrupt(goal_id)
                 if goal is not None:
                     recovered.append(goal)
         return recovered

@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from migrations._009_terminal_sidecar import migrate
+from tests.unit.migrations.support import run_migration
+
+
+def migrate(state_dir):
+    run_migration("009_terminal_sidecar", state_dir)
 
 
 def _write_log(conv_dir: Path, events: list[dict]) -> None:

@@ -8,17 +8,17 @@ from collections.abc import Callable
 
 from aiohttp import web
 
-from conversations import conversations_dir
-from goals import Goal, GoalAnswerRecorder, GoalRunExtension, GoalStore, GoalWorkSource, stop_goal_runs
+from goals import Goal, GoalAnswerRecorder, GoalControls, GoalStore, GoalWorkSource
 from scheduling import Scheduler
-from settings import goals_enabled
 from server._activity_messages import ActivityMessage, GoalChangedMessage, GoalSnapshotMessage
 from server._agent_runtime import AGENT_RUNTIME_KEY
 from server._run_activity import ACTIVITY_FEEDS_KEY
+from server._stores import CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
 
 logger = logging.getLogger(__name__)
 
 GOAL_STORE_KEY: web.AppKey[GoalStore] = web.AppKey("goal_store", GoalStore)
+GOAL_CONTROLS_KEY: web.AppKey[GoalControls] = web.AppKey("goal_controls", GoalControls)
 
 
 class GoalActivityFeed:
@@ -58,17 +58,16 @@ class GoalActivityFeed:
 GOAL_FEED_KEY: web.AppKey[GoalActivityFeed] = web.AppKey("goal_feed", GoalActivityFeed)
 
 
-def create_goal_store(app: web.Application) -> GoalRunExtension:
-    """Create the goal store and return the run extension the agent runtime needs."""
-    store = GoalStore(conversations_dir())
-    app[GOAL_STORE_KEY] = store
-    return GoalRunExtension(store, enabled=goals_enabled)
-
-
 def setup_goals(app: web.Application, scheduler: Scheduler) -> None:
     """Connect goals to the scheduler, the agent runtime's events and the activity stream."""
     store = app[GOAL_STORE_KEY]
     runtime = app[AGENT_RUNTIME_KEY]
+    settings = app[SETTINGS_KEY]
+    goals_enabled = settings.goals_enabled
+    app[GOAL_CONTROLS_KEY] = GoalControls(
+        store, runtime, app[CONVERSATION_FILES_KEY], app[PROFILES_KEY],
+        default_agent=lambda: settings.load()["default_agent"],
+    )
     scheduler.register(GoalWorkSource(store, runtime, enabled=goals_enabled, on_change=scheduler.wake))
     runtime.observe_events(GoalAnswerRecorder(store, goals_enabled).handle_event)
     feed = GoalActivityFeed(store, goals_enabled)
@@ -86,7 +85,7 @@ async def start_goals(app: web.Application) -> None:
 
 def disable_goals(app: web.Application) -> None:
     """Stop goal runs when the experiment is turned off, leaving every goal as it was."""
-    stop_goal_runs(app[GOAL_STORE_KEY], app[AGENT_RUNTIME_KEY])
+    app[GOAL_CONTROLS_KEY].stop_runs()
 
 
 def enable_goals(app: web.Application) -> None:

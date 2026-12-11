@@ -1,11 +1,13 @@
 """User controls: pause, resume, run now, retry, cancel and reopen."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from goals import GoalConflictError, GoalStateError, GoalStore
 
 from tests.unit.goals.support import (
-    chat_turn, choose, claim_wake, completed, create, failed, future, scheduled, waiting, with_plan,
+    chat_turn, choose, claim_wake, completed, create, due_goals, failed, future, scheduled, waiting, with_plan,
 )
 
 
@@ -21,8 +23,8 @@ def test_pause_and_resume_keep_future_wake(store):
     resumed = store.resume(goal.id)
     assert not resumed.paused
     assert resumed.next == goal.next
-    assert store.due() == []
-    assert [item.id for item in store.due(future(days=2))] == [goal.id]
+    assert due_goals(store) == []
+    assert [item.id for item in due_goals(store, future(days=2))] == [goal.id]
 
 
 def test_pause_and_resume_keep_wait(store):
@@ -45,7 +47,7 @@ def test_resume_does_not_queue_a_wake(store):
     goal = waiting(store, create(store))
     store.pause(goal.id)
     store.resume(goal.id)
-    assert store.due() == []
+    assert due_goals(store) == []
     assert store.wakes() == []
 
 
@@ -56,9 +58,9 @@ def test_pause_during_wake_run_marks_wake_interrupted(store):
     assert paused.claim is None
     assert paused.next.id == goal.next.id and paused.next.at == goal.next.at
     assert paused.next.reason == "interrupted"
-    assert store.due() == []
+    assert due_goals(store) == []
     store.resume(goal.id)
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
 
 
 def test_pause_during_chat_turn_keeps_next(store):
@@ -83,9 +85,9 @@ def test_late_write_from_run_ended_by_pause_is_refused(store):
 def test_due_skips_paused_goals(store):
     goal = create(store)
     store.pause(goal.id)
-    assert store.due() == []
+    assert due_goals(store) == []
     assert store.wakes() == []
-    assert store.claim(goal.id, goal.next.id, "claim") is None
+    assert store.claim(goal.id, goal.next.id, "claim", datetime.now(timezone.utc)) is None
 
 
 def test_chat_turn_on_paused_goal_can_schedule(store):
@@ -97,9 +99,9 @@ def test_chat_turn_on_paused_goal_can_schedule(store):
     finished = store.finish_run(goal.id, "turn", "run-1", "success")
     assert finished.paused
     assert finished.next.kind == "wake" and finished.next.reason == "planned"
-    assert store.due(future(days=4)) == []
+    assert due_goals(store, future(days=4)) == []
     store.resume(goal.id)
-    assert [item.id for item in store.due(future(days=4))] == [goal.id]
+    assert [item.id for item in due_goals(store, future(days=4))] == [goal.id]
 
 
 def test_pause_twice_and_resume_unpaused_are_refused(store):
@@ -117,7 +119,7 @@ def test_run_moves_future_wake_to_now(store):
     assert ran.next.id == goal.next.id
     assert ran.next.reason == "run_now"
     assert ran.revision == goal.revision + 1
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
     entry = store.read_history(goal.id)["entries"][0]
     assert entry["summary"] == "Started a run now." and entry["actor"] == "user"
 
@@ -126,7 +128,7 @@ def test_run_from_error_sets_retry_wake(store):
     goal = failed(store, create(store))
     ran = store.run(goal.id)
     assert ran.next.kind == "wake" and ran.next.reason == "retry"
-    assert [item.id for item in store.due()] == [goal.id]
+    assert [item.id for item in due_goals(store)] == [goal.id]
     assert store.read_history(goal.id)["entries"][0]["summary"] == "Retried the goal."
 
 
@@ -176,7 +178,7 @@ def test_reopen_waits_with_no_questions_and_keeps_plan_and_history(store):
     assert reopened.history_count == done.history_count + 1
     assert store.read_history(goal.id)["entries"][0]["summary"] == "Reopened the goal."
     assert store.current("chat").id == goal.id
-    assert store.due() == []
+    assert due_goals(store) == []
 
 
 def test_reopen_refused_when_not_ended(store):

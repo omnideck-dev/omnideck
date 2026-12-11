@@ -1,10 +1,52 @@
+import asyncio
 import json
 from urllib.parse import urlparse
 
 from aiohttp import web
 
-from browser.core.browser import Browser
-from browser.profile_store import BrowserProfileStore
+from browser import BrowserHost
+from browser import BrowserProfileStore
+from settings import BrowserToolsConfig
+
+
+class _Session:
+    """A browser that closes its own host when it closes."""
+
+    def __init__(self, host, browser):
+        self.host = host
+        self.browser = browser
+
+    def __getattr__(self, name):
+        return getattr(self.browser, name)
+
+    async def close(self):
+        try:
+            await self.browser.close()
+        finally:
+            await self.host.close()
+
+
+async def _start(*, config, headless, storage_state=None):
+    host = await BrowserHost.start(config=config, headless=headless)
+    return _Session(host, await host.create_session(storage_state=storage_state))
+
+
+async def _open(browser, url):
+    tab = await browser.new_tab()
+    result = await browser.navigate(url, tab=tab)
+    return tab, result.navigation_response
+
+
+async def _wait_for(tab, expression):
+    for _ in range(200):
+        if await tab.evaluate(expression):
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"Timed out waiting for {expression}")
+
+
+_READY = "document.body.dataset.ready === 'true'"
+_REPORTED = "document.body.textContent.startsWith('{')"
 
 _SEED_PAGE = """<!doctype html>
 <html><body>seed<script>
@@ -59,26 +101,25 @@ async def test_explicit_snapshot_survives_chromium_restart_and_ignores_unsaved_c
     store = BrowserProfileStore(tmp_path / "profiles")
     store.ensure_default()
 
-    browser = await Browser.start(headless=True)
-    page = await browser._context.new_page()
-    await page.goto(f"{base}/seed?value=alpha")
-    await page.wait_for_selector('body[data-ready="true"]')
+    browser = await _start(config=BrowserToolsConfig(), headless=True)
+    page, _ = await _open(browser, f"{base}/seed?value=alpha")
+    await _wait_for(page, _READY)
     store.save_state("default", await browser.capture_storage_state())
 
     # Change every storage surface but do not explicitly save again.
-    await page.goto(f"{base}/seed?value=beta")
-    await page.wait_for_selector('body[data-ready="true"]')
+    await browser.navigate(f"{base}/seed?value=beta", tab=page)
+    await _wait_for(page, _READY)
     await browser.close()
 
-    restored = await Browser.start(
+    restored = await _start(
+        config=BrowserToolsConfig(),
         storage_state=store.load_state("default"),
         headless=True,
     )
-    restored_page = await restored._context.new_page()
-    response = await restored_page.goto(f"{base}/report")
+    restored_page, response = await _open(restored, f"{base}/report")
     assert response is not None
-    await restored_page.wait_for_function("document.body.textContent.startsWith('{')")
-    browser_values = json.loads(await restored_page.text_content("body"))
+    await _wait_for(restored_page, _REPORTED)
+    browser_values = json.loads(await restored_page.evaluate("document.body.textContent"))
     seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
 
     assert browser_values == {"local": "alpha", "indexed": "alpha"}
@@ -113,10 +154,9 @@ async def test_saved_profiles_restore_into_isolated_browser_contexts(
 
     profile_ids = {}
     for value in ("alpha", "beta"):
-        source = await Browser.start(headless=True)
-        page = await source._context.new_page()
-        await page.goto(f"{base}/seed?value={value}")
-        await page.wait_for_selector('body[data-ready="true"]')
+        source = await _start(config=BrowserToolsConfig(), headless=True)
+        page, _ = await _open(source, f"{base}/seed?value={value}")
+        await _wait_for(page, _READY)
         profile = store.create(
             name=value.title(),
             icon="bi-globe2",
@@ -126,7 +166,8 @@ async def test_saved_profiles_restore_into_isolated_browser_contexts(
         await source.close()
 
     restored = {
-        value: await Browser.start(
+        value: await _start(
+        config=BrowserToolsConfig(),
             storage_state=store.load_state(profile_id),
             headless=True,
         )
@@ -134,11 +175,10 @@ async def test_saved_profiles_restore_into_isolated_browser_contexts(
     }
     try:
         for value, browser in restored.items():
-            page = await browser._context.new_page()
-            response = await page.goto(f"{base}/report")
+            page, response = await _open(browser, f"{base}/report")
             assert response is not None
-            await page.wait_for_function("document.body.textContent.startsWith('{')")
-            browser_values = json.loads(await page.text_content("body"))
+            await _wait_for(page, _REPORTED)
+            browser_values = json.loads(await page.evaluate("document.body.textContent"))
             seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
 
             assert browser_values == {"local": value, "indexed": value}
@@ -167,11 +207,11 @@ async def test_removing_one_domain_and_clearing_state_survive_chromium_restart(
     kept_domain = urlparse(named_base).hostname
     assert removed_domain and kept_domain and removed_domain != kept_domain
 
-    source = await Browser.start(headless=True)
-    page = await source._context.new_page()
+    source = await _start(config=BrowserToolsConfig(), headless=True)
+    page = await source.new_tab()
     for base, value in ((numeric_base, "remove"), (named_base, "keep")):
-        await page.goto(f"{base}/seed?value={value}")
-        await page.wait_for_selector('body[data-ready="true"]')
+        await source.navigate(f"{base}/seed?value={value}", tab=page)
+        await _wait_for(page, _READY)
 
     store = BrowserProfileStore(tmp_path / "profiles")
     profile = store.create(
@@ -182,7 +222,7 @@ async def test_removing_one_domain_and_clearing_state_survive_chromium_restart(
     await source.close()
 
     store.remove_domains(profile.id, [removed_domain])
-    restored = await Browser.start(storage_state=store.load_state(profile.id), headless=True)
+    restored = await _start(config=BrowserToolsConfig(), storage_state=store.load_state(profile.id), headless=True)
     remaining = await restored.capture_storage_state()
     await restored.close()
 
@@ -190,12 +230,12 @@ async def test_removing_one_domain_and_clearing_state_survive_chromium_restart(
     assert {urlparse(origin["origin"]).hostname for origin in remaining["origins"]} == {kept_domain}
 
     store.clear_state(profile.id)
-    empty = await Browser.start(storage_state=store.load_state(profile.id), headless=True)
+    empty = await _start(config=BrowserToolsConfig(), storage_state=store.load_state(profile.id), headless=True)
     assert await empty.capture_storage_state() == {"cookies": [], "origins": []}
     await empty.close()
 
 
-async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server, tmp_path):
+async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server):
     async def report(request):
         response = web.Response(text="<html><body>restored</body></html>", content_type="text/html")
         response.headers["X-Seen-Cookies"] = json.dumps(dict(request.cookies))
@@ -251,26 +291,20 @@ async def test_invalid_indexeddb_keys_do_not_block_profile_login(aiohttp_server,
             }
         ],
     }
-    path = tmp_path / "storage_state.json"
     original = json.dumps(state)
-    path.write_text(original)
-
-    # Exercise both direct snapshots and storage-state filenames.
-    for source in (state, str(path)):
-        browser = await Browser.start(storage_state=source, headless=True)
-        try:
-            page = await browser._context.new_page()
-            response = await page.goto(f"{base}/report")
-            seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
-            assert seen_cookies["session"] == "signed-in"
-            assert await page.evaluate("localStorage.getItem('profile-value')") == "saved"
-            assert "session=" not in await page.evaluate("document.cookie")
-            restored = await browser.capture_storage_state()
-            database = restored["origins"][0]["indexedDB"][0]
-            assert database["stores"][0]["records"] == [{"value": {"id": "good", "payload": "retained"}}]
-        finally:
-            await browser.close()
-    assert path.read_text() == original
+    browser = await _start(config=BrowserToolsConfig(), storage_state=state, headless=True)
+    try:
+        page, response = await _open(browser, f"{base}/report")
+        seen_cookies = json.loads((await response.all_headers())["x-seen-cookies"])
+        assert seen_cookies["session"] == "signed-in"
+        assert await page.evaluate("localStorage.getItem('profile-value')") == "saved"
+        assert "session=" not in await page.evaluate("document.cookie")
+        restored = await browser.capture_storage_state()
+        database = restored["origins"][0]["indexedDB"][0]
+        assert database["stores"][0]["records"] == [{"value": {"id": "good", "payload": "retained"}}]
+    finally:
+        await browser.close()
+    assert json.dumps(state) == original
     assert len(state["origins"][0]["indexedDB"][0]["stores"][0]["records"]) == 2
 
 
@@ -280,17 +314,21 @@ async def test_binary_indexeddb_keys_and_values_survive_profile_export(aiohttp_s
         response.headers["X-Seen-Cookies"] = json.dumps(dict(request.cookies))
         return response
 
+    async def seed(_request):
+        response = web.Response(text="<html><body>binary profile</body></html>", content_type="text/html")
+        response.set_cookie("session", "saved", httponly=True)
+        return response
+
     app = web.Application()
     app.router.add_get("/", report)
+    app.router.add_get("/seed", seed)
     server = await aiohttp_server(app)
     base = str(server.make_url("/"))
     store = BrowserProfileStore(tmp_path / "profiles")
 
-    source = await Browser.start(headless=True)
+    source = await _start(config=BrowserToolsConfig(), headless=True)
     try:
-        page = await source._context.new_page()
-        await page.goto(base)
-        await source._context.add_cookies([{"name": "session", "value": "saved", "url": base, "httpOnly": True}])
+        page, _ = await _open(source, f"{base}seed")
         await page.evaluate("""async () => {
             localStorage.setItem('profile-value', 'saved');
             const db = await new Promise((resolve, reject) => {
@@ -323,10 +361,9 @@ async def test_binary_indexeddb_keys_and_values_survive_profile_export(aiohttp_s
         await source.close()
 
     # Reopen from the saved JSON after stopping the original Chromium process.
-    restored = await Browser.start(storage_state=store.load_state(profile.id), headless=True)
+    restored = await _start(config=BrowserToolsConfig(), storage_state=store.load_state(profile.id), headless=True)
     try:
-        page = await restored._context.new_page()
-        response = await page.goto(base)
+        page, response = await _open(restored, base)
         assert json.loads((await response.all_headers())["x-seen-cookies"])["session"] == "saved"
         assert await page.evaluate("localStorage.getItem('profile-value')") == "saved"
         actual = await page.evaluate("""async () => {

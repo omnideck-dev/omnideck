@@ -6,7 +6,6 @@ import { ThemeProvider } from '../../contexts/Theme.jsx';
 
 const ITEM = { filename: 'notes.txt', content_type: 'text/plain', content: btoa('hello') };
 
-// The source icon's path starts with a code-bracket stroke; the generic file icon's does not.
 const SOURCE_ICON_PATH = 'M4 5l-3 3';
 
 function toolbarIconPath(filename) {

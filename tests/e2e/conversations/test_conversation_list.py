@@ -122,7 +122,6 @@ def test_multiple_conversations_listed_in_recency_order(page: Page):
             {"role": "user", "content": f"msg {i}"},
             {"role": "assistant", "content": f"reply {i}"},
         ], title=title)
-        time.sleep(0.2)
 
     try:
         ChatView(page).goto()
@@ -150,8 +149,6 @@ def test_switch_between_conversations(page: Page):
         {"role": "user", "content": f"ALPHA_MARKER_{nonce}"},
         {"role": "assistant", "content": "I see alpha."},
     ], title=f"Alpha Conv {nonce}")
-
-    time.sleep(0.2)
 
     create_conversation(newer_id, [
         {"role": "user", "content": f"BETA_MARKER_{nonce}"},
@@ -197,8 +194,6 @@ def test_delete_conversation(page: Page):
         {"role": "assistant", "content": "Noted."},
     ], title=keep_title)
 
-    time.sleep(0.2)
-
     create_conversation(delete_id, [
         {"role": "user", "content": "I will be deleted"},
         {"role": "assistant", "content": "Goodbye."},
@@ -214,7 +209,6 @@ def test_delete_conversation(page: Page):
 
         # Delete one of them by id, not by position.
         recent.item_by_id(delete_id).delete()
-        page.wait_for_timeout(1000)
 
         expect(page.get_by_text(delete_title)).not_to_be_visible()
         expect(page.get_by_text(keep_title)).to_be_visible()

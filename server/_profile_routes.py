@@ -4,27 +4,22 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 
 from aiohttp import web
 
-from agents._agent_profiles import (
-    AgentProfile,
-    delete_agent_profile,
-    duplicate_agent_profile,
-    get_agent_profile,
-    list_agent_profiles,
-    save_agent_profile,
-)
-from browser.profile_store import EMPTY_BROWSER_PROFILE_ID
-from browser.profile_store import BrowserProfileStore
+from agents import AgentProfile
+from browser import EMPTY_BROWSER_PROFILE_ID, BrowserProfileStore
+from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._browser_runtime import BROWSER_RUNTIME_KEY
 from server._integration_selections import save_selection_record
-from skills._policy import strip_reserved_skills, grants_restricted_tool_category
+from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY, SETTINGS_KEY
+from skills import grants_restricted_tool_category, strip_reserved_skills
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_browser_settings(body: dict, profiles: BrowserProfileStore) -> None:
+def _normalize_browser_settings(body: dict[str, Any], profiles: BrowserProfileStore) -> None:
     body["skills"] = strip_reserved_skills(body.get("skills", []))
     if grants_restricted_tool_category(body.get("tool_categories", [])):
         raise ValueError("Browser access is configured on the agent")
@@ -41,14 +36,14 @@ async def handle_list_profiles(request: web.Request) -> web.Response:
     profile management UI).
     """
     include_disabled = request.query.get("include_disabled", "").lower() == "true"
-    profiles = list_agent_profiles(include_disabled=include_disabled)
+    profiles = request.app[PROFILES_KEY].list(include_disabled=include_disabled)
     return web.json_response([p.model_dump() for p in profiles])
 
 
 async def handle_get_profile(request: web.Request) -> web.Response:
     """Return a single agent profile by ID."""
     profile_id = request.match_info["id"]
-    profile = get_agent_profile(profile_id)
+    profile = request.app[PROFILES_KEY].get(profile_id)
     if profile is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
     return web.json_response(profile.model_dump())
@@ -63,11 +58,9 @@ async def handle_create_profile(request: web.Request) -> web.Response:
     try:
         _normalize_browser_settings(body, request.app[BROWSER_RUNTIME_KEY].profiles)
         profile = AgentProfile.model_validate(body)
-        saved = await save_selection_record(request, profile, save_agent_profile)
+        saved = await save_selection_record(request, profile, request.app[PROFILES_KEY].save)
         return web.json_response(saved.model_dump(), status=201)
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to create profile: %s", exc)
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -80,7 +73,7 @@ async def handle_update_profile(request: web.Request) -> web.Response:
     no fallback. The caller must change the default first.
     """
     profile_id = request.match_info["id"]
-    existing = get_agent_profile(profile_id)
+    existing = request.app[PROFILES_KEY].get(profile_id)
     if existing is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
     try:
@@ -90,9 +83,7 @@ async def handle_update_profile(request: web.Request) -> web.Response:
 
     # Block disabling the currently-set default agent.
     if body.get("enabled") is False:
-        from settings import load_settings
-
-        default_id = load_settings().get("default_agent")
+        default_id = request.app[SETTINGS_KEY].load().get("default_agent")
         if default_id == profile_id:
             return web.json_response(
                 {
@@ -109,11 +100,9 @@ async def handle_update_profile(request: web.Request) -> web.Response:
         body["id"] = profile_id
         _normalize_browser_settings(body, request.app[BROWSER_RUNTIME_KEY].profiles)
         profile = AgentProfile.model_validate(body)
-        saved = await save_selection_record(request, profile, save_agent_profile)
+        saved = await save_selection_record(request, profile, request.app[PROFILES_KEY].save)
         return web.json_response(saved.model_dump())
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to update profile '%s': %s", profile_id, exc)
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -121,12 +110,12 @@ async def handle_update_profile(request: web.Request) -> web.Response:
 async def handle_delete_profile(request: web.Request) -> web.Response:
     """Delete an agent profile. Returns 409 if tasks reference it."""
     profile_id = request.match_info["id"]
-    profile = get_agent_profile(profile_id)
+    profile = request.app[PROFILES_KEY].get(profile_id)
     if profile is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
 
     # Check for task usage
-    usage = _get_profile_usage(profile_id)
+    usage = _get_profile_usage(request, profile_id)
     if usage:
         logger.warning(
             "Refused delete of profile '%s': in use by %d task(s)",
@@ -142,7 +131,7 @@ async def handle_delete_profile(request: web.Request) -> web.Response:
         )
 
     try:
-        delete_agent_profile(profile_id)
+        request.app[PROFILES_KEY].delete(profile_id)
         return web.Response(status=204)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
@@ -153,11 +142,11 @@ async def handle_duplicate_profile(request: web.Request) -> web.Response:
     profile_id = request.match_info["id"]
     try:
         body = await request.json()
-    except Exception:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         body = {}
     new_name = body.get("name")
     try:
-        clone = duplicate_agent_profile(profile_id, new_name)
+        clone = request.app[PROFILES_KEY].duplicate(profile_id, new_name)
         return web.json_response(clone.model_dump(), status=201)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=404)
@@ -166,21 +155,16 @@ async def handle_duplicate_profile(request: web.Request) -> web.Response:
 async def handle_profile_usage(request: web.Request) -> web.Response:
     """Return routines/tasks that reference this profile."""
     profile_id = request.match_info["id"]
-    if get_agent_profile(profile_id) is None:
+    if request.app[PROFILES_KEY].get(profile_id) is None:
         return web.json_response({"error": f"Profile '{profile_id}' not found"}, status=404)
-    usage = _get_profile_usage(profile_id)
+    usage = _get_profile_usage(request, profile_id)
     return web.json_response({"usage": usage})
 
 
-def _get_profile_usage(profile_id: str) -> list[dict]:
+def _get_profile_usage(request: web.Request, profile_id: str) -> list[dict[str, Any]]:
     """Find routines/tasks referencing a profile."""
-    try:
-        from tasks import get_store
-
-        store = get_store()
-    except RuntimeError:
-        return []
-    usage: list[dict] = []
+    store = request.app[ROUTINE_STORE_KEY]
+    usage: list[dict[str, Any]] = []
     for routine in store.list_routines():
         tasks = store.list_tasks(routine.id)
         for task in tasks:
@@ -196,12 +180,10 @@ def _get_profile_usage(profile_id: str) -> list[dict]:
     return usage
 
 
-async def handle_list_agents(_request: web.Request) -> web.Response:
+async def handle_list_agents(request: web.Request) -> web.Response:
     """Return agent profile IDs and the default agent."""
-    from settings import load_settings
-
-    profiles = list_agent_profiles()
-    default_agent = load_settings().get("default_agent", "omnideck")
+    profiles = request.app[PROFILES_KEY].list()
+    default_agent = request.app[SETTINGS_KEY].load().get("default_agent", "omnideck")
     return web.json_response(
         {
             "agents": [p.id for p in profiles],
@@ -210,8 +192,9 @@ async def handle_list_agents(_request: web.Request) -> web.Response:
     )
 
 
-def register_profile_routes(app: web.Application) -> None:
+def register_profile_routes(app: web.Application, *, supervisor: SupervisorCall) -> None:
     """Register all profile API routes."""
+    app[SUPERVISOR_CALL_KEY] = supervisor
     app.router.add_route("GET", "/api/agents", handle_list_agents)
     app.router.add_route("GET", "/api/profiles", handle_list_profiles)
     app.router.add_route("POST", "/api/profiles", handle_create_profile)

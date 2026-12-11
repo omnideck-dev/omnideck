@@ -2,6 +2,7 @@
 
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, say, spawn
 from tests.e2e._runtime import delete_conversation, resume
 from tests.e2e.pages import ChatView, NetworkView
@@ -12,8 +13,9 @@ def test_nudge_sends_correct_agent_id(page: Page):
     page.on("request", lambda request: captured.update(request.post_data_json)
             if request.method == "POST" and request.url.endswith("/api/chat") else None)
     chat = ChatView(page).goto().new_conversation()
+    held = HeldCommand()
     try:
-        chat.send(spawn(bash("sleep 8") + say("obsolete answer"), name="research_agent") + say("parent done"))
+        chat.send(spawn(held.directive() + say("obsolete answer"), name="research_agent") + say("parent done"))
         network = NetworkView(page)
         expect(network.indicator).to_be_visible(timeout=10_000)
         network.open()
@@ -26,6 +28,7 @@ def test_nudge_sends_correct_agent_id(page: Page):
         assert response.status == 200, response.text()
         assert response.request.post_data_json["agent_id"] == activity.agent_id
         assert response.request.post_data_json["message"] == "hey focus on the API"
+        held.release()
         expect(page.locator("[role='region'][aria-label='Notifications']")).not_to_contain_text("sent")
         expect(activity.root).to_contain_text("hey focus on the API", timeout=15_000)
         network.back_to_chat()
@@ -36,6 +39,7 @@ def test_nudge_sends_correct_agent_id(page: Page):
         assert any(e["type"] == "iteration" and e["agent_id"] == activity.agent_id
                    and e["content"] == "hey focus on the API" for e in events)
     finally:
+        held.release()
         if captured:
             delete_conversation(captured["conversation_id"])
 

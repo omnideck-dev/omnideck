@@ -16,6 +16,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, fail, say, spawn
 from tests.e2e.pages import ChatView, NetworkView
 
@@ -63,10 +64,9 @@ def test_running_agent_shows_running_dot(page: Page):
     when we inspect the card; after it finishes the dot transitions.
     """
     chat = ChatView(page).goto().new_conversation()
-    # Slow command keeps the sub-agent running long enough to observe.
-    chat.send(spawn(bash("sleep 8"), name="working_agent"))
+    held = HeldCommand()
+    chat.send(spawn(held.directive(), name="working_agent"))
 
-    # Don't wait_streaming yet — observe the running state mid-sleep.
     network = NetworkView(page)
     expect(network.indicator).to_be_visible(timeout=30_000)
     network.open()
@@ -76,9 +76,6 @@ def test_running_agent_shows_running_dot(page: Page):
     dot = working_card.status_dot
     dot_class = dot.get_attribute("class") or ""
     assert "running" in dot_class, f"Expected 'running' in class, got: {dot_class}"
+    held.release()
 
-    # The sub-agent keeps running after the root turn's Stop button hides, so
-    # wait on the dot itself rather than the chat stream (wait_streaming tracks
-    # the root turn and would return before the sub finishes). The sleep is 8s;
-    # give headroom for it to finish and the 'complete' transition to render.
     expect(dot).to_have_class(re.compile(r"complete"), timeout=15_000)

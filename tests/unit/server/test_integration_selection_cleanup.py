@@ -1,111 +1,140 @@
 """Deletion and stale-editor saves use real stores with a controlled supervisor."""
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+import os
+from pathlib import Path
 
 import pytest
-from aiohttp import web
 
-from agents._agent_profiles import AgentProfile, get_agent_profile, save_agent_profile
-from brokering.supervisor_client import SupervisorError
-from server._integration_cache import INTEGRATION_CACHE_KEY
-from server._integration_selections import SELECTION_MUTATION_LOCK, save_selection_record
-from server._integrations_routes import handle_remove_integration
-from skills._store import SkillRecord, get_skill_record, save_skill_record
+from agents import AgentProfile, AgentProfileStore
+from integrations import SupervisorError
+from skills import SkillRecord, SkillStore
+
+from tests.unit.server.support import FakeIntegrationService, FakeSupervisor
+
+pytestmark = pytest.mark.unit
+
+CATEGORIES = ["memory", "integration:deleted", "integration:kept"]
+
+
+class CountingService(FakeIntegrationService):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+        self.listed = asyncio.Event()
+
+    async def list_connections(self) -> list[dict]:
+        self.calls += 1
+        self.listed.set()
+        return []
+
+
+@pytest.fixture(autouse=True)
+def records(profiles, skills):
+    for enabled in (True, False):
+        profiles.save(AgentProfile(id=str(enabled), name=f"Agent {enabled}", enabled=enabled,
+                                        skills=["skill"], system_prompt="Keep instructions", tool_categories=CATEGORIES))
+    skills.save(SkillRecord(id="skill", name="Skill", prompt="Keep skill instructions", tool_categories=CATEGORIES))
 
 
 @pytest.fixture
-def records(tmp_path, monkeypatch):
-    monkeypatch.setattr("agents._agent_profiles._profiles_dir", lambda: tmp_path / "profiles")
-    monkeypatch.setattr("skills._store._skills_dir", lambda: tmp_path / "skills")
-    categories = ["memory", "integration:deleted", "integration:kept"]
-    for enabled in (True, False):
-        save_agent_profile(AgentProfile(id=str(enabled), name=f"Agent {enabled}", enabled=enabled,
-                                       skills=["skill"], system_prompt="Keep instructions", tool_categories=categories))
-    save_skill_record(SkillRecord(id="skill", name="Skill", prompt="Keep skill instructions", tool_categories=categories))
-    request = MagicMock()
-    request.match_info = {"id": "deleted"}
-    request.app = {
-        SELECTION_MUTATION_LOCK: asyncio.Lock(),
-        INTEGRATION_CACHE_KEY: MagicMock(refresh=AsyncMock(return_value=True)),
-    }
-    return request
+def server(start_server):
+    async def start(supervisor):
+        service = CountingService()
+        client = await start_server(supervisor=supervisor, integrations=service)
+        await asyncio.wait_for(service.listed.wait(), 2)
+        return client, service
+    return start
 
 
 @pytest.mark.parametrize("absent", [False, True])
-async def test_delete_cleans_profiles_including_disabled_and_skills(records, monkeypatch, absent):
-    rpc = AsyncMock(side_effect=SupervisorError("NOT_FOUND", "Absent") if absent else None)
-    monkeypatch.setattr("server._integrations_routes._supervisor_call", rpc)
-    before = [get_agent_profile(str(enabled)).model_dump() for enabled in (True, False)]
-    skill_before = get_skill_record("skill").model_dump()
-    assert (await handle_remove_integration(records)).status == 204
+async def test_delete_cleans_profiles_including_disabled_and_skills(server, absent, profiles, skills):
+    client, service = await server(FakeSupervisor(remove=SupervisorError("NOT_FOUND", "Absent") if absent else {}))
+    before = [profiles.get(str(enabled)).model_dump() for enabled in (True, False)]
+    skill_before = skills.get("skill").model_dump()
+    assert (await client.delete("/api/integrations/deleted")).status == 204
     for original in before:
         original["tool_categories"] = ["memory", "integration:kept"]
-        assert get_agent_profile(original["id"]).model_dump() == original
+        assert profiles.get(original["id"]).model_dump() == original
     skill_before["tool_categories"] = ["memory", "integration:kept"]
-    assert get_skill_record("skill").model_dump() == skill_before
+    assert skills.get("skill").model_dump() == skill_before
+    assert service.calls == 2
 
 
 @pytest.mark.parametrize("error", [OSError("Offline"), SupervisorError("PERMISSION_DENIED", "Denied")])
-async def test_failed_delete_preserves_all_assignments(records, monkeypatch, error):
-    monkeypatch.setattr("server._integrations_routes._supervisor_call", AsyncMock(side_effect=error))
-    assert (await handle_remove_integration(records)).status in (403, 503)
-    for record in (get_agent_profile("True"), get_agent_profile("False"), get_skill_record("skill")):
+async def test_failed_delete_preserves_all_assignments(server, error, profiles, skills):
+    client, service = await server(FakeSupervisor(remove=error))
+    assert (await client.delete("/api/integrations/deleted")).status in (403, 503)
+    for record in (profiles.get("True"), profiles.get("False"), skills.get("skill")):
         assert "integration:deleted" in record.tool_categories
-    records.app[INTEGRATION_CACHE_KEY].refresh.assert_not_awaited()
+    assert service.calls == 1
 
 
-async def test_partial_cleanup_can_be_retried_after_connection_is_gone(records, monkeypatch):
-    monkeypatch.setattr("server._integrations_routes._supervisor_call", AsyncMock(side_effect=[
-        {}, SupervisorError("NOT_FOUND", "Absent"),
-    ]))
-    with monkeypatch.context() as failing:
-        failing.setattr("server._integration_selections.save_skill_record", MagicMock(side_effect=OSError("Disk full")))
-        assert (await handle_remove_integration(records)).status == 503
-    assert "integration:deleted" not in get_agent_profile("True").tool_categories
-    assert "integration:deleted" in get_skill_record("skill").tool_categories
-    assert (await handle_remove_integration(records)).status == 204
-    assert "integration:deleted" not in get_skill_record("skill").tool_categories
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a read-only file")
+async def test_partial_cleanup_can_be_retried_after_connection_is_gone(server, tmp_path: Path, profiles, skills):
+    answers = iter([{}, SupervisorError("NOT_FOUND", "Absent")])
+
+    def remove(_args):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    client, _service = await server(FakeSupervisor(remove=remove))
+    skill_file = tmp_path / "skills" / "skill.json"
+    skill_file.chmod(0o444)
+    try:
+        assert (await client.delete("/api/integrations/deleted")).status == 503
+    finally:
+        skill_file.chmod(0o644)
+    assert "integration:deleted" not in profiles.get("True").tool_categories
+    assert "integration:deleted" in skills.get("skill").tool_categories
+    assert (await client.delete("/api/integrations/deleted")).status == 204
+    assert "integration:deleted" not in skills.get("skill").tool_categories
+
+
+def _stale_save(client, profiles: AgentProfileStore, skills: SkillStore, kind: str):
+    if kind == "agent":
+        return client.put("/api/profiles/True", json=profiles.get("True").model_dump())
+    return client.put("/api/skills/skill", json=skills.get("skill").model_dump())
+
+
+def _saved(profiles: AgentProfileStore, skills: SkillStore, kind: str):
+    return profiles.get("True") if kind == "agent" else skills.get("skill")
 
 
 @pytest.mark.parametrize("kind", ["agent", "skill"])
-async def test_stale_save_strips_deleted_connection_but_keeps_stopped_connection(records, monkeypatch, kind):
-    monkeypatch.setattr("server._integration_selections.supervisor_call", AsyncMock(return_value={
-        "connections": [{"id": "kept", "state": "stopped"}],
-    }))
-    record, save = ((get_agent_profile("True"), save_agent_profile) if kind == "agent"
-                    else (get_skill_record("skill"), save_skill_record))
-    saved = await save_selection_record(records, record, save)
-    assert saved.tool_categories == ["memory", "integration:kept"]
+async def test_stale_save_strips_deleted_connection_but_keeps_stopped_connection(server, kind, profiles, skills):
+    client, _service = await server(FakeSupervisor(list={"connections": [{"id": "kept", "state": "stopped"}]}))
+    assert (await _stale_save(client, profiles, skills, kind)).status == 200
+    assert _saved(profiles, skills, kind).tool_categories == ["memory", "integration:kept"]
 
 
 @pytest.mark.parametrize("result", [OSError("Offline"), {}, {"connections": None}, {"connections": [{}]}])
-async def test_unavailable_or_invalid_authoritative_list_never_erases_selections(records, monkeypatch, result):
-    rpc = AsyncMock(side_effect=result) if isinstance(result, Exception) else AsyncMock(return_value=result)
-    monkeypatch.setattr("server._integration_selections.supervisor_call", rpc)
-    with pytest.raises(web.HTTPServiceUnavailable):
-        await save_selection_record(records, get_skill_record("skill"), save_skill_record)
-    assert get_skill_record("skill").tool_categories == ["memory", "integration:deleted", "integration:kept"]
+async def test_unavailable_or_invalid_authoritative_list_never_erases_selections(server, result, profiles, skills):
+    client, _service = await server(FakeSupervisor(list=result))
+    assert (await _stale_save(client, profiles, skills, "skill")).status == 503
+    assert skills.get("skill").tool_categories == CATEGORIES
 
 
-async def test_save_waits_for_delete_cleanup_then_cannot_restore_connection(records, monkeypatch):
+async def test_save_waits_for_delete_cleanup_then_cannot_restore_connection(server, profiles):
     deleting, finish_delete = asyncio.Event(), asyncio.Event()
-    stale = get_agent_profile("True")
 
-    async def remove(*_args):
+    async def remove(_args):
         deleting.set()
         await finish_delete.wait()
         return {}
 
-    monkeypatch.setattr("server._integrations_routes._supervisor_call", remove)
-    list_connections = AsyncMock(return_value={"connections": [{"id": "kept"}]})
-    monkeypatch.setattr("server._integration_selections.supervisor_call", list_connections)
-    deletion = asyncio.create_task(handle_remove_integration(records))
+    supervisor = FakeSupervisor(remove=remove, list={"connections": [{"id": "kept"}]})
+    client, _service = await server(supervisor)
+    stale = profiles.get("True").model_dump()
+    deletion = asyncio.create_task(client.delete("/api/integrations/deleted"))
     await deleting.wait()
-    saving = asyncio.create_task(save_selection_record(records, stale, save_agent_profile))
-    await asyncio.sleep(0)
-    list_connections.assert_not_awaited()
+    saving = asyncio.create_task(client.put("/api/profiles/True", json=stale))
+    await asyncio.sleep(0.05)
+    assert [verb for verb, _args in supervisor.calls] == ["remove"]
     finish_delete.set()
     response, saved = await asyncio.gather(deletion, saving)
     assert response.status == 204
-    assert saved.tool_categories == ["memory", "integration:kept"]
+    assert saved.status == 200
+    assert profiles.get("True").tool_categories == ["memory", "integration:kept"]

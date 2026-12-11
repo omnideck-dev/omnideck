@@ -1,0 +1,23 @@
+# This file holds the project's rules for tests.
+# Agents must not edit it without asking the user first.
+# AGENTS.md has the details, under "Rule files".
+
+extend = "../ruff.toml"
+
+[lint]
+select = [
+    "E9",
+    "F63",
+    "F7",
+    "F82",
+    "B",
+    "G",
+    "LOG",
+    "SLF001",
+    "PGH003",
+    "PGH004",
+]
+ignore = [
+    "B904",
+    "B905",
+]

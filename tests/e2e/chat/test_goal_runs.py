@@ -1,8 +1,11 @@
 """Goal runs, errors, stop, pause, run now and reopen through real runs of the fake model."""
 
+from datetime import datetime, timezone
+
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, provider_fail, say, slow
 from tests.e2e._runtime import agent_profile
 from tests.e2e.pages.goals_view import (
@@ -19,7 +22,7 @@ def goal_ui(page: Page):
 def test_unrelated_message_keeps_goal_waiting(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    view.send(read_goal() + update_questions({'id': 'day', 'question': 'Which day works for you?'})
+    view.send(read_goal() + update_questions({'id': 'day', 'label': 'Day', 'question': 'Which day works for you?'})
               + choose('wait_for_input', 'I need the day first.', question_ids=['day']), 'Which day works for you?')
     expect(view.header).to_contain_text('1 question for you')
     waiting = view.current()
@@ -96,18 +99,18 @@ def test_stop_keeps_goal_schedule(goal_ui):
 def test_answer_still_sends_when_agent_lists_the_same_question_again(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
-    question = {'id': 'day', 'question': 'Which day works for you?', 'choices': ['Saturday', 'Sunday']}
+    question = {'id': 'day', 'label': 'Day', 'question': 'Which day works for you?', 'choices': ['Saturday', 'Sunday']}
     view.send(read_goal() + update_questions(question)
               + choose('wait_for_input', 'I need the day first.', question_ids=['day']), 'Which day works?')
     expect(view.questions).to_be_visible()
     asked = view.current()['questions'][0]
-    view.composer.fill('Saturday morning')
+    view.answer.fill('Saturday morning')
     view.background(read_goal() + update_questions(question) + say('Still checking the venues.'))
     expect(page.get_by_test_id('message-assistant').filter(has_text='Still checking the venues.')).to_be_visible(timeout=10000)
     relisted = view.current()['questions'][0]
     assert relisted['revision'] == asked['revision']
     expect(view.questions).to_be_visible()
-    expect(view.composer).to_have_value('Saturday morning')
+    expect(view.answer).to_have_value('Saturday morning')
     expect(page.get_by_text('The question changed.', exact=False)).to_have_count(0)
     page.get_by_role('button', name='Send answer', exact=True).click()
     expect(page.get_by_test_id('message-user').last).to_contain_text('Which day works for you?')
@@ -208,6 +211,45 @@ def test_reopen_done_goal_sends_text_and_runs_again(goal_ui):
     expect(view.header).to_contain_text('Waiting for you')
 
 
+def test_reopen_with_a_deleted_agent_shows_the_error_and_keeps_the_goal_done(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    with agent_profile() as writer:
+        page.reload()
+        page.get_by_role('combobox', name='Agent profile').click()
+        page.get_by_role('option', name=writer['name'], exact=True).click()
+        view.assign('Arrange a community picnic')
+        view.send(read_goal() + work_on('Book the pavilion', 'pavilion')
+                  + choose('complete', 'Booked the pavilion.', outcome='Riverside Park pavilion booked for Saturday.'),
+                  'The picnic is arranged.')
+        done = view.wait(lambda g: g['next']['kind'] == 'done')
+        assert view.root_profiles()[-1] == writer['name']
+        view.open()
+        deleted = page.request.delete(f'/api/profiles/{writer["id"]}')
+        assert deleted.ok, deleted.text()
+    events = view.events()
+
+    view.details.get_by_role('button', name='Reopen…', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Reopen goal', exact=True)
+    request = 'Also book a band for the picnic.'
+    dialog.get_by_role('textbox').fill(request)
+    with page.expect_response(lambda response: response.url.endswith('/goal/reopen')) as refused:
+        dialog.get_by_role('button', name='Reopen and run', exact=True).click()
+    message = f"Agent profile '{writer['id']}' not found"
+    assert refused.value.status == 400
+    assert refused.value.json()['error'] == message
+    expect(dialog).to_contain_text('Could not reopen the goal')
+    expect(dialog).to_contain_text(message)
+    expect(dialog.get_by_role('textbox')).to_have_value(request)
+    expect(view.header).to_contain_text('Done')
+    assert view.current() == done
+    assert view.active_run() is None
+    assert view.events() == events
+
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    view.chat()
+    expect(page.get_by_test_id('message-user').filter(has_text=request)).to_have_count(0)
+
+
 def test_goal_run_uses_the_agent_last_sent_in_the_chat(goal_ui):
     view, page = goal_ui, goal_ui.page
     view.assign()
@@ -257,11 +299,15 @@ def test_wake_due_during_a_chat_turn_runs_after_it(goal_ui):
     view.assign()
     view.send(read_goal() + work_on(say('Checked the calendar on schedule.'))
               + choose('schedule', 'Checking soon.', at=future(4 / 60)), 'I will check in a moment.')
-    view.composer.fill(bash('sleep 8') + say('Finished the long reply.'))
+    due = datetime.fromisoformat(view.current()['next']['at'])
+    held = HeldCommand()
+    view.composer.fill(held.directive() + say('Finished the long reply.'))
     page.get_by_role('button', name='Send message', exact=True).click()
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible(timeout=8000)
-    page.wait_for_timeout(5000)
+    held.wait_started()
+    page.wait_for_timeout(max(0, (due - datetime.now(timezone.utc)).total_seconds() + 1.5) * 1000)
     assert view.transitions().count('run') == 1
+    held.release()
     expect(page.get_by_test_id('message-assistant').filter(has_text='Finished the long reply.')).to_be_visible(timeout=20000)
     expect(page.get_by_test_id('message-assistant').filter(has_text='Checked the calendar on schedule.')).to_be_visible(timeout=20000)
     view.idle()
@@ -270,3 +316,21 @@ def test_wake_due_during_a_chat_turn_runs_after_it(goal_ui):
                    if e['type'] == 'iteration' and 'Finished the long reply.' in (e.get('content') or ''))
     wakes = [index for index, e in enumerate(events) if e['type'] == 'goal' and e['data']['kind'] == 'wakeup']
     assert len(wakes) == 2 and wakes[-1] > finished
+
+
+def test_goal_run_that_starts_before_the_reply_ends_in_the_page_is_shown(goal_ui):
+    view, page = goal_ui, goal_ui.page
+    view.assign()
+
+    def hold_reply_until_goal_run_ends(route):
+        reply = route.fetch()
+        view.until(lambda: view.transitions().count('run') == 2)
+        view.idle()
+        route.fulfill(response=reply)
+
+    page.route('**/api/chat', hold_reply_until_goal_run_ends, times=1)
+    view.composer.fill(read_goal() + work_on(say('Goal run reply.')) + choose('continue', 'Running the step next.')
+                       + say('Starting the next step.'))
+    page.get_by_role('button', name='Send message', exact=True).click()
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Starting the next step.')).to_be_visible(timeout=30000)
+    expect(page.get_by_test_id('message-assistant').filter(has_text='Goal run reply.')).to_be_visible(timeout=15000)

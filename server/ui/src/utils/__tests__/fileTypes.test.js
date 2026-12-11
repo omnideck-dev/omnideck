@@ -103,8 +103,6 @@ describe('isSourceFile', () => {
     );
 
     it('gives every file the preview treats as code the source icon too', () => {
-        // The icon and the preview decision share one extension list, so a file that
-        // opens in the editor by extension never shows the generic icon.
         const codeNames = ['a.js', 'a.py', 'a.json', 'a.md', 'a.sql', 'a.env', 'a.eslintrc', 'a.cfg'];
         for (const name of codeNames) {
             expect(canPreviewFile(OCTET_STREAM, name)).toBe(true);

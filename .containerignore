@@ -15,7 +15,6 @@ server/ui/dist/
 # Docs, mockups, and other non-runtime assets
 image.png
 mockups/
-plans/
 docs/
 .github/
 .vscode/
