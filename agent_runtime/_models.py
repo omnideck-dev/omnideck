@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
-from agent_core.turn import ExecutionResult
-from agent_core.providers import TokenUsage
-from agent_core.events import FileOutputPayload
 
-from agent_core.events import AgentEvent, GoalQuestionContext
+from agent_core import ExecutionResult
+from events import AgentEvent, FileOutputPayload, GoalQuestionContext
+from tool_schemas import Skill
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,25 +72,11 @@ class SequencedEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class RunSnapshot:
-    """Read-only view of an active agent run."""
-
-    run_id: str
-    conversation_id: str
-    last_seq: int
-    status: str
-
-
-@dataclass(frozen=True, slots=True)
 class RunResult:
-    """Root completion plus artifacts and usage aggregated across its execution tree."""
+    """Root completion plus the artifacts of its execution tree."""
 
-    run_id: str
-    conversation_id: str
     root: ExecutionResult
-    usage: TokenUsage
     artifacts: tuple[FileOutputPayload, ...]
-    executions: tuple[tuple[str, ExecutionResult], ...]
 
     @property
     def status(self) -> str:
@@ -105,4 +90,20 @@ class RunResult:
         self.root.raise_for_status()
 
 
-__all__ = ["AgentRunRequest", "QueuedMessage", "RunAttachment", "RunPolicy", "RunResult", "RunSnapshot", "SequencedEvent"]
+@dataclass(frozen=True, slots=True)
+class RunAdditions:
+    """What an extension adds to one root run.
+
+    Attributes:
+        skills: Granted to the root agent for this run only.
+        opening_events: Published in order inside the run, before its first
+            message.
+    """
+
+    skills: tuple[Skill, ...] = ()
+    opening_events: tuple[AgentEvent, ...] = ()
+
+
+__all__ = [
+    "AgentRunRequest", "QueuedMessage", "RunAdditions", "RunAttachment", "RunPolicy", "RunResult", "SequencedEvent",
+]

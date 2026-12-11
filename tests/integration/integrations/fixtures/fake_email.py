@@ -8,10 +8,11 @@ Supports the subset of IMAP / SMTP the email broker actually uses:
 
 - IMAP (RFC 3501 subset): CAPABILITY, LOGIN, LOGOUT, LIST, SELECT, SEARCH ALL,
   UID FETCH, UID STORE (FLAGS), UID MOVE.
-- SMTP (RFC 5321 subset): EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA, QUIT.
+- SMTP (RFC 5321 subset): EHLO, STARTTLS, AUTH PLAIN, MAIL FROM, RCPT TO, DATA, QUIT.
 
-All plaintext — no TLS. Brokers under test connect with plain ``imaplib.IMAP4``
-and plain ``smtplib.SMTP`` when ``IMAP_TLS=false`` / ``SMTP_STARTTLS=false``.
+IMAP uses TLS from the first byte and SMTP requires STARTTLS before AUTH. Both
+present a throwaway certificate for 127.0.0.1. Point ``SSL_CERT_FILE`` at
+``certificate_file()`` so the broker trusts it.
 
 Configurable behaviors (each a simple attribute on the instance):
 
@@ -25,16 +26,70 @@ Configurable behaviors (each a simple attribute on the instance):
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import email
+import functools
+import ipaddress
 import logging
 import re
+import shutil
+import ssl
+import tempfile
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from email.message import Message
+from pathlib import Path
 from typing import Any
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
 logger = logging.getLogger(__name__)
+
+
+@functools.cache
+def _certificate_files() -> tuple[Path, Path]:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "fake email")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(key.public_key()), critical=False)
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    folder = Path(tempfile.mkdtemp(prefix="fake-email-tls-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    certificate_path = folder / "certificate.pem"
+    key_path = folder / "key.pem"
+    certificate_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
+    ))
+    return certificate_path, key_path
+
+
+def certificate_file() -> Path:
+    return _certificate_files()[0]
+
+
+@functools.cache
+def _server_context() -> ssl.SSLContext:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*_certificate_files())
+    return context
 
 
 @dataclass
@@ -100,6 +155,7 @@ class FakeEmail:
             "Trash": _Mailbox("Trash"),
         }
         self.outbox: list[_Smtp] = []
+        self.logins: list[str] = []
 
         # Configurable failure modes (tests set these before running)
         self.reject_next_n_imap_logins: int = 0
@@ -162,7 +218,7 @@ class FakeEmail:
     # ----- lifecycle -----
 
     async def start(self) -> None:
-        self._imap_server = await asyncio.start_server(self._handle_imap, self.imap_host, 0)
+        self._imap_server = await asyncio.start_server(self._handle_imap, self.imap_host, 0, ssl=_server_context())
         sockets = self._imap_server.sockets or ()
         if sockets:
             self.imap_port = sockets[0].getsockname()[1]
@@ -227,6 +283,7 @@ class FakeEmail:
                     writer.write(f"{tag} OK CAPABILITY completed\r\n".encode())
 
                 elif cmd_upper == "LOGIN":
+                    self.logins.append("imap")
                     if self.reject_next_n_imap_logins > 0:
                         self.reject_next_n_imap_logins -= 1
                         writer.write(f"{tag} NO LOGIN rejected\r\n".encode())
@@ -494,6 +551,7 @@ class FakeEmail:
     ) -> None:
         self._active_writers.add(writer)
         state: dict[str, Any] = {
+            "tls": False,
             "authenticated": False,
             "mail_from": None,
             "rcpt_to": [],
@@ -511,14 +569,25 @@ class FakeEmail:
 
                 if upper.startswith("EHLO") or upper.startswith("HELO"):
                     writer.write(b"250-fake.local\r\n")
+                    writer.write(b"250-STARTTLS\r\n")
                     writer.write(b"250-AUTH PLAIN LOGIN\r\n")
                     writer.write(b"250 HELP\r\n")
+
+                elif upper == "STARTTLS":
+                    writer.write(b"220 2.0.0 Ready to start TLS\r\n")
+                    await writer.drain()
+                    await writer.start_tls(_server_context())
+                    state["tls"] = True
+                    continue
 
                 elif upper.startswith("AUTH PLAIN"):
                     # AUTH PLAIN <b64 \0user\0pass>
                     _, _, payload = cmd_line.partition(" ")
                     _, _, b64 = payload.partition(" ")
-                    if self.reject_next_n_smtp_auths > 0:
+                    self.logins.append("smtp")
+                    if not state["tls"]:
+                        writer.write(b"530 5.7.0 Must issue a STARTTLS command first\r\n")
+                    elif self.reject_next_n_smtp_auths > 0:
                         self.reject_next_n_smtp_auths -= 1
                         writer.write(b"535 5.7.8 Authentication failed\r\n")
                     elif _verify_auth_plain(b64, self.user, self.password):

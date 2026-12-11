@@ -1,0 +1,163 @@
+"""Pydantic models and type definitions for virtual computer file system operations.
+
+Separated from the monolithic file_system module to keep responsibilities focused.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+__all__ = [
+    "ApplyPatchResult",
+    "DirEntry",
+    "DirectoryReadResult",
+    "GrepMatch",
+    "GrepResult",
+    "ReadFileError",
+    "ReadTextResult",
+    "ReplaceInFileResult",
+    "WriteFileResult",
+]
+
+
+class WriteFileResult(BaseModel):
+    """Result model for file write and append operations.
+
+    Attributes:
+        success: Whether the operation completed successfully.
+        file_path: Path to the file that was written.
+        error: Error message if the operation failed, None otherwise.
+    """
+
+    success: bool
+    file_path: str
+    error: str | None = None
+
+
+class ReadFileError(Exception):
+    """Custom exception for errors during file reading operations."""
+
+
+class DirEntry(BaseModel):
+    """Represents a single directory entry.
+
+    Attributes:
+        name: Name of the file or directory.
+        is_file: Whether this entry is a file.
+        is_dir: Whether this entry is a directory.
+    """
+
+    name: str
+    is_file: bool
+    is_dir: bool
+
+
+class DirectoryReadResult(BaseModel):
+    """Result model for reading directory contents.
+
+    Attributes:
+        type: Always "directory".
+        name: Name of the directory that was read.
+        entries: List of directory entries contained within.
+    """
+
+    type: Literal["directory"] = Field(default="directory", frozen=True)
+    name: str
+    entries: list[DirEntry]
+
+
+class ApplyPatchResult(BaseModel):
+    """Result model for applying text patches to files.
+
+    Attributes:
+        success: Whether the patch was applied successfully.
+        file_path: Path to the file that was patched.
+        error: Error message if the operation failed, None otherwise.
+    """
+
+    success: bool
+    file_path: str
+    error: str | None = None
+
+
+# --- New results for read/search/edit ops -------------------------------------------------------
+
+
+class ReadTextResult(BaseModel):
+    """Result model for reading text from files with optional line range selection.
+
+    Attributes:
+        success: Whether the read operation was successful.
+        file_path: Path to the file relative to the virtual computer home directory.
+        content: File content or selected range as a UTF-8 string, None on failure.
+        start: Inclusive start line number (1-based) if range was specified.
+        end: Inclusive end line number (1-based) if range was specified.
+        total_lines: Total number of lines in the file when available.
+        truncated: True when content was capped at the default line limit.
+        error: Error message if the operation failed, None otherwise.
+    """
+
+    success: bool
+    file_path: str
+    content: str | None
+    start: int | None = None
+    end: int | None = None
+    total_lines: int | None = None
+    truncated: bool = False
+    error: str | None = None
+
+
+class GrepMatch(BaseModel):
+    """Represents a single match found during grep search.
+
+    Attributes:
+        file_path: Path to the file containing the match.
+        line_number: Line number where the match was found (1-based).
+        line: Matching line, or a bounded excerpt when search limits apply.
+        context_before: Lines immediately before the match (when context requested).
+        context_after: Lines immediately after the match (when context requested).
+    """
+
+    file_path: str
+    line_number: int
+    line: str
+    context_before: list[str] | None = None
+    context_after: list[str] | None = None
+
+
+class GrepResult(BaseModel):
+    """Result model for grep search operations across multiple files.
+
+    Attributes:
+        success: Whether the grep search completed successfully.
+        matches: List of matches found during the search.
+        truncated: Whether results were truncated due to limits.
+        searched_files: Number of files searched.
+        notice: Explanation and retry guidance when search is incomplete.
+        error: Error message if the operation failed, None otherwise.
+    """
+
+    success: bool
+    matches: list[GrepMatch]
+    truncated: bool = False
+    searched_files: int = 0
+    error: str | None = None
+    notice: str | None = None
+
+
+class ReplaceInFileResult(BaseModel):
+    """Result model for text replacement operations in files.
+
+    Attributes:
+        success: Whether the replace operation was successful.
+        file_path: Path to the file where replacements were made.
+        replacements: Number of replacements that were performed.
+        error: Error message if the operation failed, None otherwise.
+    """
+
+    success: bool
+    file_path: str
+    replacements: int
+    error: str | None = None

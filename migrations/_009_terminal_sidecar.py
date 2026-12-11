@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from migrations._backup import backup_file
 from migrations._terminal_collapse import merge_terminal_transcripts
@@ -29,7 +30,7 @@ def _collapse_log(state_dir: Path, log_path: Path) -> int:
     """Rewrite one events.jsonl without terminal_output lines. Returns the
     count of lines removed (0 = file untouched)."""
     kept: list[str] = []
-    terminal_events: list[dict] = []
+    terminal_events: list[dict[str, Any]] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue

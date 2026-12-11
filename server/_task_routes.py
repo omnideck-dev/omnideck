@@ -3,30 +3,26 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
 from aiohttp import web
 
-from scheduling._timing import next_cron_fire
-from tasks import RoutineService, TaskStore, get_store
-from tasks._models import Routine, Run
+from routines import Routine, RoutineService, RoutineStore, Run, next_cron_fire
 from server._scheduling import SCHEDULER_KEY
+from server._stores import PROFILES_KEY, ROUTINE_STORE_KEY
 
 logger = logging.getLogger(__name__)
 
 ROUTINE_SERVICE_KEY = web.AppKey("routine_service", RoutineService)
 
 
-def _profile_names() -> dict[str, str]:
+def _profile_names(request: web.Request) -> dict[str, str]:
     """Build a mapping of profile ID → display name."""
-    try:
-        from agents._agent_profiles import list_agent_profiles
-        return {p.id: p.name for p in list_agent_profiles()}
-    except Exception:
-        return {}
+    return {p.id: p.name for p in request.app[PROFILES_KEY].list()}
 
 
-def _enrich_task(task_data: dict, names: dict[str, str]) -> dict:
+def _enrich_task(task_data: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
     """Add agent_profile_name to a serialized task dict."""
     pid = task_data.get("agent_profile")
     if pid:
@@ -35,9 +31,8 @@ def _enrich_task(task_data: dict, names: dict[str, str]) -> dict:
 
 
 def _serialize_run(
-    store: TaskStore,
+    store: RoutineStore,
     run: Run,
-    profile_name_map: dict[str, str] | None = None,
 ) -> dict[str, object]:
     """Serialize a run with its task_results for JSON responses."""
     results = store.get_task_results(run.id)
@@ -45,15 +40,10 @@ def _serialize_run(
 
 
 def _serialize_routine(routine: Routine) -> dict[str, object]:
-    """Serialize a routine with the time its schedule fires next.
-
-    ``next_run_at`` is null for routines that will not run on a schedule:
-    paused ones, one-shot ones, and ones whose cron is not valid.
-    """
     data: dict[str, object] = dict(routine.model_dump())
     next_fire = None
     if routine.cron and routine.status == "active":
-        next_fire = next_cron_fire(routine.cron, routine.timezone, now=datetime.now(timezone.utc))
+        next_fire = next_cron_fire(routine.cron, routine.timezone, now=datetime.now(UTC))
     data["next_run_at"] = next_fire.isoformat() if next_fire else None
     return data
 
@@ -61,7 +51,7 @@ def _serialize_routine(routine: Routine) -> dict[str, object]:
 async def handle_list_routines(request: web.Request) -> web.Response:
     """List routines, optionally filtered by status."""
     status = request.query.get("status")
-    store = get_store()
+    store = request.app[ROUTINE_STORE_KEY]
     routines = store.list_routines(status=status)
     result = []
     for g in routines:
@@ -77,13 +67,13 @@ async def handle_list_routines(request: web.Request) -> web.Response:
 async def handle_get_routine(request: web.Request) -> web.Response:
     """Get full routine detail including tasks and runs with task_results."""
     routine_id = request.match_info["routine_id"]
-    store = get_store()
+    store = request.app[ROUTINE_STORE_KEY]
     routine = store.get_routine(routine_id)
     if not routine:
         return web.json_response({"error": "Not found"}, status=404)
     tasks = store.list_tasks(routine_id)
     runs = store.get_routine_runs(routine_id)
-    names = _profile_names()
+    names = _profile_names(request)
     return web.json_response({
         "routine": _serialize_routine(routine),
         "tasks": [_enrich_task(t.model_dump(), names) for t in tasks],
@@ -101,17 +91,16 @@ async def handle_delete_routine(request: web.Request) -> web.Response:
 async def handle_pause_routine(request: web.Request) -> web.Response:
     """Pause a routine — its tasks won't be picked up by the runner."""
     routine_id = request.match_info["routine_id"]
-    get_store().set_routine_status(routine_id, "paused")
+    request.app[ROUTINE_STORE_KEY].set_routine_status(routine_id, "paused")
     return web.json_response({"status": "paused"})
 
 
 async def handle_resume_routine(request: web.Request) -> web.Response:
     """Resume a paused routine."""
     routine_id = request.match_info["routine_id"]
-    store = get_store()
+    store = request.app[ROUTINE_STORE_KEY]
     store.set_routine_status(routine_id, "active")
     routine = store.get_routine(routine_id)
-    # The next run is included so it can be shown as soon as the routine resumes.
     next_run_at = _serialize_routine(routine)["next_run_at"] if routine else None
     return web.json_response({"status": "active", "next_run_at": next_run_at})
 
@@ -119,7 +108,7 @@ async def handle_resume_routine(request: web.Request) -> web.Response:
 async def handle_trigger_routine(request: web.Request) -> web.Response:
     """Manually trigger a run for any routine (one-shot or recurring)."""
     routine_id = request.match_info["routine_id"]
-    store = get_store()
+    store = request.app[ROUTINE_STORE_KEY]
     routine = store.get_routine(routine_id)
     if not routine:
         return web.json_response({"error": "Not found"}, status=404)
@@ -131,7 +120,7 @@ async def handle_trigger_routine(request: web.Request) -> web.Response:
 async def handle_list_runs(request: web.Request) -> web.Response:
     """List runs for a routine with their task_results."""
     routine_id = request.match_info["routine_id"]
-    store = get_store()
+    store = request.app[ROUTINE_STORE_KEY]
     runs = store.get_routine_runs(routine_id)
     return web.json_response({"runs": [_serialize_run(store, r) for r in runs]})
 

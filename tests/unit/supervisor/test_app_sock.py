@@ -1,0 +1,94 @@
+"""The supervisor socket rejects malformed requests before any broker or vault work."""
+
+from dataclasses import replace
+
+import pytest
+
+from integrations import SupervisorError, call_supervisor
+from tests.catalog_entries import EVERY_INTEGRATION
+from tests.local_supervisor import LocalSupervisor
+
+TEST = EVERY_INTEGRATION["test"]
+CATALOG = {
+    "test": TEST,
+    "mcp": EVERY_INTEGRATION["mcp"],
+    "missing": replace(TEST, slug="missing", driver=replace(TEST.driver, command=("omnideck-command-that-does-not-exist",))),
+}
+
+
+@pytest.fixture
+async def supervisor(tmp_path):
+    sup = LocalSupervisor(tmp_path, CATALOG)
+    await sup.start()
+    try:
+        yield sup
+    finally:
+        await sup.stop()
+
+
+async def rejected(sup, verb, **args):
+    with pytest.raises(SupervisorError) as caught:
+        await call_supervisor(verb, args, app_sock_path=sup.app_sock_path)
+    return caught.value
+
+
+def vault_is_empty(sup):
+    return not [path for path in sup.vault_dir.rglob("*") if path.is_file() and path.name != ".master-key"]
+
+
+@pytest.mark.parametrize("verb", ["add", "update"])
+@pytest.mark.parametrize("legacy", [{"permissions": {"email": "rw"}}, {"write_allowed": True}])
+async def test_old_policy_requests_require_refresh(supervisor, verb, legacy):
+    error = await rejected(supervisor, verb, id="test_example", slug="test", label="x", auth_blob={}, **legacy)
+    assert error.code == "BAD_REQUEST"
+    assert "Refresh the app, then try again" in error.message
+    assert vault_is_empty(supervisor)
+
+
+@pytest.mark.parametrize("verb", ["add", "reconnect"])
+@pytest.mark.parametrize("auth_blob", [
+    None, [], {"token": None}, {"token": {"secret": "hidden-secret"}}, {"scopes": ["hidden-secret", 42]},
+])
+async def test_invalid_authentication_is_rejected(supervisor, verb, auth_blob):
+    error = await rejected(supervisor, verb, id="test", slug="test", label="x", auth_blob=auth_blob)
+    assert error.code == "BAD_REQUEST"
+    assert "hidden-secret" not in error.message
+    assert vault_is_empty(supervisor)
+
+
+@pytest.mark.parametrize("verb", ["add", "reconnect"])
+@pytest.mark.parametrize("payload", [
+    {"auth_blob": {"discovered_operations": "[]"}},
+    {"auth_blob": {}, "discovered_operations": [{"id": "invalid"}]},
+])
+async def test_invalid_or_legacy_tool_catalog_is_rejected(supervisor, verb, payload):
+    error = await rejected(supervisor, verb, id="mcp_work", slug="mcp", label="Work", **payload)
+    assert error.code == "BAD_REQUEST"
+    assert vault_is_empty(supervisor)
+
+
+@pytest.mark.parametrize("args", [
+    {"user_suffix": 42},
+    {"user_suffix": ""},
+    {"operation_grants": "test.value.get"},
+    {"operation_grants": [1]},
+    {"label": None},
+])
+async def test_add_rejects_malformed_fields(supervisor, args):
+    request = {"slug": "test", "user_suffix": "alice", "label": "x", "auth_blob": {}, "operation_grants": [], **args}
+    assert (await rejected(supervisor, "add", **request)).code == "BAD_REQUEST"
+    assert vault_is_empty(supervisor)
+
+
+async def test_unknown_verb_and_list_kind_are_rejected(supervisor):
+    assert (await rejected(supervisor, "explode")).code == "BAD_REQUEST"
+    assert (await rejected(supervisor, "list", kind="other")).code == "BAD_REQUEST"
+
+
+async def test_broker_start_failure_is_reported_and_rolled_back(supervisor):
+    error = await rejected(supervisor, "add", slug="missing", label="x", auth_blob={"token": "secret"}, operation_grants=[])
+    assert error.code == "UPSTREAM"
+    assert "secret" not in error.message
+    assert vault_is_empty(supervisor)
+    listed = await call_supervisor("list", {}, app_sock_path=supervisor.app_sock_path)
+    assert listed["connections"] == []

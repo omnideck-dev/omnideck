@@ -43,8 +43,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from browser.core.browser import Browser
-from browser.core.tab import Tab
+from browser import Browser, Tab
 from server._browser_runtime import BROWSER_RUNTIME_KEY
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -148,8 +147,10 @@ _SELECTION_JS = """() => {
 }"""
 
 
-def _as_float(value: Any, default: float = 0.0) -> float:
+def _as_float(value: object, default: float = 0.0) -> float:
     """Coerce one decoded JSON field to a finite float."""
+    if not isinstance(value, int | float | str):
+        return default
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -159,7 +160,7 @@ def _as_float(value: Any, default: float = 0.0) -> float:
     return number if math.isfinite(number) else default
 
 
-def _as_int(value: Any, default: int = 0) -> int:
+def _as_int(value: object, default: int = 0) -> int:
     """Coerce one decoded JSON field to an int."""
     try:
         return int(_as_float(value, default))
@@ -440,7 +441,7 @@ class _ControlSession:
             )
             try:
                 await self._ws.send_bytes(header + data)
-            except Exception:  # noqa: BLE001 - socket closed mid-frame
+            except Exception:
                 logger.debug("Dropped screencast frame", exc_info=True)
                 return
             # Ack without waiting for its reply. Capture is gated on Chromium
@@ -492,7 +493,7 @@ class _ControlSession:
                     continue
                 try:
                     await _dispatch_input(cdp, event)
-                except Exception:  # noqa: BLE001 - a bad primitive must not kill the pump
+                except Exception:
                     logger.debug("Dropped input primitive", exc_info=True)
                     continue
                 if event.type == "mousemove":
@@ -841,7 +842,7 @@ async def browser_control_handler(request: Request) -> web.StreamResponse:
                     # Input (including paste) goes through the pump so it stays
                     # ordered against keystrokes without blocking this loop.
                     session.enqueue_input(InputEvent.from_message(event))
-    except Exception:  # noqa: BLE001 - never crash the server on a bad client
+    except Exception:
         logger.warning("Browser control session error", exc_info=True)
     return ws
 

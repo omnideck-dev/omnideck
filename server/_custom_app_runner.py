@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from custom_apps import _get_action_name
+from custom_apps import get_action_name
 
 _ACTION_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
@@ -48,7 +48,7 @@ def _load_actions(app_root: Path) -> dict[str, Any]:
     # Scan the loaded module and build the frontend-callable registry.
     actions: dict[str, Any] = {}
     for value in vars(module).values():
-        name = _get_action_name(value)
+        name = get_action_name(value)
         if name is None:
             continue
         if not _ACTION_NAME.fullmatch(name):
@@ -60,7 +60,7 @@ def _load_actions(app_root: Path) -> dict[str, Any]:
     return actions
 
 
-async def _invoke(app_root: Path, action_name: str, args: dict[str, Any]) -> Any:
+async def _invoke(app_root: Path, action_name: str, args: dict[str, Any]) -> object:
     actions = _load_actions(app_root)
     action = actions.get(action_name)
     if action is None or not _ACTION_NAME.fullmatch(action_name):
@@ -114,7 +114,7 @@ def main() -> None:
         _emit({"ok": True, "result": result})
     except ActionError as exc:
         _emit({"ok": False, "error": {"code": exc.code, "message": str(exc)}})
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _emit({
             "ok": False,
             "error": {"code": "ACTION_FAILED", "message": f"{type(exc).__name__}: {exc}"},

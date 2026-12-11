@@ -73,7 +73,6 @@ export default function useRoutines(panelOpen) {
 
     const resumeRoutine = useCallback(async (routineId) => {
         const res = await fetch(`/api/routines/${routineId}/resume`, { method: 'POST' });
-        // A paused routine has no next run, so take the new one from the reply.
         const { next_run_at: nextRunAt = null } = await res.json().catch(() => ({}));
         setRoutines(prev => prev.map(g => g.id === routineId
             ? { ...g, status: 'active', next_run_at: nextRunAt }

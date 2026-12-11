@@ -32,8 +32,6 @@ test('never leaks raw cron: empty is a dash, unparseable is "Custom schedule"', 
 });
 
 test('formats a scheduled instant in the given timezone', () => {
-    // Match the parts, not the exact string: spacing and layout depend on the
-    // runtime's locale data.
     const utc = formatScheduledTime('2027-01-01T00:00:00Z', 'UTC');
     expect(utc).toMatch(/2027/);
     expect(utc).toMatch(/(12|00):00/);

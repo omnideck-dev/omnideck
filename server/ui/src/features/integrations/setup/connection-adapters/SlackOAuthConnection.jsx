@@ -13,7 +13,7 @@ export default function SlackOAuthConnection({
     entry, existingConnection = null, onBack, onExit = onBack,
     onBusyChange, onConnectedId, onPendingOAuthChange,
 }) {
-    const { settings, error: settingsError } = useMCPConnectionSettings(existingConnection?.id);
+    const { settings, error: settingsError } = useMCPConnectionSettings(entry.id, existingConnection?.id);
     const [label, setLabel] = useState(existingConnection?.label || entry.title);
     // Null means untouched: late settings must never overwrite a user's edit.
     const [editedClientId, setClientId] = useState(null);
@@ -34,7 +34,7 @@ export default function SlackOAuthConnection({
             <Button variant="ghost" onClick={onBack} disabled={starting}>Back</Button>
             <Button variant="filled" onClick={authorize} disabled={!valid || starting} loading={starting}>Connect</Button>
         </>}>
-        {settings?.slack_manifest && <SlackSetupInstructions manifest={settings.slack_manifest} />}
+        {settings?.manifest && <SlackSetupInstructions manifest={settings.manifest} />}
         <ConnectionField label="Connection name">
             <input className={styles.input} value={label} onChange={event => setLabel(event.target.value)} disabled={!!existingConnection || starting} />
         </ConnectionField>

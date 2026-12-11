@@ -23,7 +23,7 @@ def _create_with_attachment(conv_id, *, user_text, filename, file_contents):
 
 def _cleanup(conv_id, filename):
     delete_conversation(conv_id)
-    container_exec(f"from pathlib import Path\nPath('/home/computron/uploads/' + {filename!r}).unlink(missing_ok=True)")
+    container_exec(f"from pathlib import Path\nPath('/home/omnideck/uploads/' + {filename!r}).unlink(missing_ok=True)")
 
 
 @pytest.mark.e2e
@@ -48,6 +48,6 @@ def test_resume_user_bubble_shows_raw_text_not_attachment_block(page: Page):
         expect(user_msg).to_contain_text(user_text)
         # The LLM-facing augmentation block is NOT in the chat view.
         expect(user_msg).not_to_contain_text("Attached files written to virtual computer")
-        expect(user_msg).not_to_contain_text("/home/computron/uploads/")
+        expect(user_msg).not_to_contain_text("/home/omnideck/uploads/")
     finally:
         _cleanup(conv_id, filename)

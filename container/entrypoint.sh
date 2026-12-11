@@ -121,12 +121,9 @@ fi
 # restart. Both are owned by `broker` so the agent (running as `omnideck`)
 # can't read decrypted credentials. `omnideck` is in the `broker` group, so
 # the runtime dir is traversable and app.sock is connectable.
-#
-# Modes here MUST stay in sync with brokering/_perms.py — that module is
-# the canonical reference and the in-process chmod calls reference it.
 mkdir -p /run/cvault
 chown broker:broker /run/cvault
-chmod 0750 /run/cvault                # RUNTIME_DIR_MODE
+chmod 0750 /run/cvault
 
 # ── Long-lived services ──────────────────────────────────────────────────────
 # Two execution models:
@@ -143,7 +140,7 @@ if [ "${DEV_MODE:-false}" = "true" ]; then
 
     (while true; do
         echo "Starting integrations supervisor..."
-        gosu broker python3.12 -m brokering.supervisor || true
+        gosu broker python3.12 -m supervisor || true
         sleep 1
     done) &
 
@@ -158,7 +155,7 @@ else
     trap 'kill -TERM "$SUPERVISOR_PID" "$APP_PID" 2>/dev/null || true; wait' EXIT
 
     echo "Starting integrations supervisor..."
-    gosu broker python3.12 -m brokering.supervisor &
+    gosu broker python3.12 -m supervisor &
     SUPERVISOR_PID=$!
 
     echo "Starting app server..."

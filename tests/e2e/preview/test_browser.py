@@ -2,7 +2,7 @@
 
 Asks the agent to navigate to example.com and asserts the browser
 preview tab renders — proving Chrome successfully launched under the
-computron user (regression guard for the entrypoint chown bug). The
+omnideck user (regression guard for the entrypoint chown bug). The
 assistant's reply text is intentionally not checked; this is an infra
 test, not a model-quality test.
 """

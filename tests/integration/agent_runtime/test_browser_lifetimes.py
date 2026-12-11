@@ -9,14 +9,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent_core.turn import get_execution_context
-from agent_runtime import AgentRunRequest, AgentRunner, AgentRuntime
-from browser.profile_store import BrowserProfileStore
-from browser.runtime import BrowserRuntime, get_browser
-from browser.session_pool import BrowserSessionPool
-from providers._fake import FakeProvider
-from tasks import TaskExecutor
+from agent_core import get_execution_context
+from agent_runtime import AgentRunRequest, AgentRuntime
+from conversations import ConversationStore
+from browser import BrowserProfileStore, BrowserRuntime, BrowserSessionPool
+from routines import TaskExecutor
+from tests.no_integrations import no_integrations
 from tests.e2e._protocol import call_tool, fail, say, spawn
+
+from ._support import fake_provider
 
 
 class BrowserSession:
@@ -50,36 +51,47 @@ class BrowserHost:
 
 @pytest.fixture
 async def browsers(harness, monkeypatch, tmp_path):
-    provider = FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
+    harness.provider = fake_provider()
     created = []
 
-    def create(*, supplied_runner=False):
+    def create():
         host = BrowserHost()
-        pool = BrowserSessionPool()
-        pool._host = host
+
+        async def start_host():
+            return host
+
+        pool = BrowserSessionPool(start_host=start_host)
         browser = BrowserRuntime(BrowserProfileStore(tmp_path / "profiles"), pool)
-        runtime = (
-            AgentRuntime(AgentRunner(browser_runtime=browser), shutdown_timeout=0.01)
-            if supplied_runner else AgentRuntime(browser_runtime=browser, shutdown_timeout=0.01)
+        runtime = AgentRuntime(
+            factory=harness.factory, settings=harness.settings,
+            conversations=ConversationStore(harness.files), artifacts=harness.artifacts, browser_runtime=browser,
+            integration_cache=no_integrations(), container_home=harness.home, max_parallel_tools=1,
+            spill_dir=harness.home,
         )
         result = SimpleNamespace(runtime=runtime, browser=browser, host=host, seen=[], entered=asyncio.Event())
         created.append(result)
         return result
 
+    async def current_session():
+        for item in created:
+            try:
+                return item, await item.browser.current_browser()
+            except RuntimeError:
+                continue
+        raise AssertionError("No runtime bound this execution")
+
     async def touch_browser() -> str:
         """Open the execution's browser and record which runtime supplied it."""
-        session = await get_browser()
-        context = get_execution_context()
-        owner = next(item for item in created if session in item.host.sessions)
-        owner.seen.append((context, session))
+        owner, session = await current_session()
+        assert session in owner.host.sessions
+        owner.seen.append((get_execution_context(), session))
         return "browser opened"
 
     async def hold_browser() -> str:
         """Open a browser and keep the execution active until cancelled."""
         await touch_browser()
-        session = await get_browser()
-        next(item for item in created if session in item.host.sessions).entered.set()
+        owner, _session = await current_session()
+        owner.entered.set()
         await asyncio.Event().wait()
         return "unreachable"
 
@@ -99,6 +111,14 @@ def request(message, conversation="browser-lifetime"):
     return AgentRunRequest(conversation_id=conversation, profile_id="root", attachments=None, message=message)
 
 
+async def assert_browsers_released(item, conversation_id):
+    assert await item.browser.get_conversation_binding(conversation_id) is None
+    assert await item.browser.get_conversation_browser(conversation_id) is None
+    for context, _session in item.seen:
+        if context.parent is not None:
+            assert await item.browser.sessions.get(context.execution_id) is None
+
+
 async def test_headless_runtime_keeps_root_browser_between_turns_and_closes_descendants(browsers):
     item = browsers()
     prompt = call_tool("touch_browser") + spawn(
@@ -110,20 +130,17 @@ async def test_headless_runtime_keeps_root_browser_between_turns_and_closes_desc
     root, child, leaf = [session for _, session in item.seen]
     assert not root.closed and child.closed and leaf.closed
     assert len({id(session) for session in (root, child, leaf)}) == 3
-    first_scope = first._session.conversation
     second = await item.runtime.start(request(call_tool("touch_browser") + say("next turn")))
     assert (await second.wait()).status == "success"
-    assert second._session.conversation is first_scope
     assert item.seen[-1][1] is root
     assert len(item.host.sessions) == 3
     await item.runtime.conversations.evict_conversation(first.conversation_id)
     assert [session.close_calls for session in item.host.sessions] == [1, 1, 1]
-    assert item.browser._agent_bindings == {} and item.browser._resource_owners == {}
+    await assert_browsers_released(item, first.conversation_id)
 
 
-@pytest.mark.parametrize("supplied_runner", [False, True])
-async def test_independent_runtimes_with_same_conversation_id_do_not_share_browsers(browsers, supplied_runner):
-    left, right = browsers(supplied_runner=supplied_runner), browsers(supplied_runner=supplied_runner)
+async def test_independent_runtimes_with_same_conversation_id_do_not_share_browsers(browsers):
+    left, right = browsers(), browsers()
     for item in (left, right):
         handle = await item.runtime.start(request(call_tool("touch_browser") + say("opened")))
         assert (await handle.wait()).status == "success"
@@ -144,11 +161,11 @@ async def test_routine_closes_root_and_child_browsers_before_returning(harness, 
     body = call_tool("hold_browser" if outcome == "cancel" else "touch_browser")
     body += fail("child failed") if outcome == "error" else say("child done")
     prompt = call_tool("touch_browser") + spawn(body, profile="child") + say("routine done")
-    routine = harness.store.create_routine("browser lifetime", auto_run=False)
-    task = harness.store.create_task(routine.id, "browse", prompt, agent_profile="root")
+    routine = harness.store.create_routine("browser lifetime")
+    task = harness.store.create_tasks(routine.id, [{"description": "browse", "instruction": prompt, "agent_profile": "root"}])[0]
     workflow = harness.store.queue_run(routine.id)
     result = harness.store.get_task_results(workflow.id)[0]
-    owner = asyncio.create_task(TaskExecutor(harness.store, item.runtime).run(result, task))
+    owner = asyncio.create_task(TaskExecutor(harness.store, item.runtime, harness.profiles).run(result, task))
     try:
         if outcome == "cancel":
             await asyncio.wait_for(item.entered.wait(), 5)
@@ -159,9 +176,9 @@ async def test_routine_closes_root_and_child_browsers_before_returning(harness, 
             await asyncio.wait_for(owner, 5)
         assert len(item.host.sessions) == 2
         assert all(session.closed and session.close_calls == 1 for session in item.host.sessions)
-        assert not item.runtime.conversations._conversations
-        assert not item.runtime.conversations._leases
-        assert not item.browser._resource_owners and not item.browser._agent_bindings
+        conversation_id = harness.store.get_task_results(workflow.id)[0].conversation_id
+        assert await item.runtime.conversations.evict_conversation(conversation_id) is False
+        await assert_browsers_released(item, conversation_id)
     finally:
         if not owner.done():
             owner.cancel()
@@ -173,17 +190,25 @@ async def test_child_completion_waits_for_browser_cleanup(browsers):
     handle = await item.runtime.start(request(spawn(call_tool("hold_browser"), profile="child") + say("done")))
     await asyncio.wait_for(item.entered.wait(), 5)
     child_context, child_browser = item.seen[0]
+    records = []
+
+    async def follow():
+        async for record in handle.events():
+            records.append(record)
+
+    follower = asyncio.create_task(follow())
     child_browser.allow_close.clear()
     handle.cancel()
     try:
         await asyncio.wait_for(child_browser.closing.wait(), 5)
         assert item.runtime.get(handle.run_id) is not None
         assert not any(record.event.payload.type == "agent_completed" and
-                       record.event.agent_id == child_context.execution_id for record in handle._session.records)
-        assert not any(record.event.payload.type == "turn_end" for record in handle._session.records)
+                       record.event.agent_id == child_context.execution_id for record in records)
+        assert not any(record.event.payload.type == "turn_end" for record in records)
     finally:
         child_browser.allow_close.set()
         result = await asyncio.wait_for(handle.wait(), 5)
+        await asyncio.wait_for(follower, 5)
     assert result.status == "stopped" and child_browser.close_calls == 1
 
 
@@ -199,53 +224,10 @@ async def test_failed_child_browser_preparation_releases_binding(browsers, monke
     monkeypatch.setattr(item.browser.sessions, "prepare", prepare)
     handle = await item.runtime.start(request(spawn(say("child"), profile="child") + say("parent recovered")))
     assert (await handle.wait()).output == "parent recovered"
-    assert set(item.browser._agent_bindings) == {"conversation:browser-lifetime"}
-    assert set(item.browser._resource_owners) == {"conversation:browser-lifetime"}
-    children = [result for _, result in (await handle.wait()).executions if result.status == "error"]
-    assert len(children) == 1 and children[0].error == "browser preparation failed"
-
-
-async def test_http_application_uses_its_own_browser_service_and_closes_it_after_runs(harness, monkeypatch):
-    from server.aiohttp_app import create_app
-    from server._agent_runtime import AGENT_RUNTIME_KEY
-    from server._browser_runtime import BROWSER_RUNTIME_KEY
-
-    provider = FakeProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _: provider)
-    apps = [create_app(), create_app()]
-    hosts = []
-    for app in apps:
-        host = BrowserHost()
-        app[BROWSER_RUNTIME_KEY].sessions._host = host
-        hosts.append(host)
-    entered = asyncio.Event()
-
-    async def hold_application_browser() -> str:
-        """Open the application's browser until runtime shutdown cancels the tool."""
-        await get_browser()
-        entered.set()
-        await asyncio.Event().wait()
-        return "unreachable"
-
-    harness.skill("app-browser", hold_application_browser)
-    harness.profile("root", skills=["app-browser"], browser_profile_id="empty")
-    runtime = apps[0][AGENT_RUNTIME_KEY]
-    runtime._shutdown_timeout = 0.01
-    try:
-        handle = await runtime.start(request(call_tool("hold_application_browser")))
-        await asyncio.wait_for(entered.wait(), 5)
-        assert runtime._runner.browser_runtime is apps[0][BROWSER_RUNTIME_KEY]
-        assert apps[0][BROWSER_RUNTIME_KEY] is not apps[1][BROWSER_RUNTIME_KEY]
-        assert apps[0][AGENT_RUNTIME_KEY].conversations is not apps[1][AGENT_RUNTIME_KEY].conversations
-        await asyncio.wait_for(runtime.close(), 5)
-        assert (await handle.wait()).status == "stopped"
-        assert hosts[0].sessions[0].closed and hosts[0].closed
-        assert not hosts[1].closed
-        with pytest.raises(RuntimeError, match="outside a prepared agent execution"):
-            await get_browser()
-    finally:
-        for app in apps:
-            await app[AGENT_RUNTIME_KEY].close()
+    assert await item.browser.get_conversation_binding("browser-lifetime") is not None
+    events = [record.event.payload async for record in handle.events()]
+    assert [event.status for event in events if event.type == "agent_completed"] == ["error", "success"]
+    assert any(event.type == "tool_result" and "browser preparation failed" in event.content for event in events)
 
 
 async def test_forced_shutdown_waits_for_browser_cleanup_already_in_progress(browsers, monkeypatch):
@@ -269,7 +251,7 @@ async def test_forced_shutdown_waits_for_browser_cleanup_already_in_progress(bro
         # browser cleanup is already suspended, rather than while a tool runs.
         await asyncio.sleep(0.05)
         assert not shutdown.done()
-        assert not handle._session.completed
+        assert item.runtime.get(handle.run_id) is not None
         assert not session.closed
     finally:
         session.allow_close.set()

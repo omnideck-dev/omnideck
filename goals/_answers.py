@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 
-from agent_core.events import AgentEvent, GoalQuestionContext, UserMessagePayload
+from events import AgentEvent, GoalQuestionContext, UserMessagePayload
 
 from ._models import AcceptedGoalAnswer, GoalAnswerInput, GoalAnswerSubmission
 from ._store import GoalStore
@@ -29,9 +29,9 @@ def answer_message(
 class GoalAnswerRecorder:
     """Save answers on the goal once the agent receives the message carrying them."""
 
-    def __init__(self, store: GoalStore, enabled: Callable[[], bool] | None = None) -> None:
+    def __init__(self, store: GoalStore, enabled: Callable[[], bool]) -> None:
         self._store = store
-        self._enabled = enabled if enabled is not None else lambda: True
+        self._enabled = enabled
 
     def handle_event(self, conversation_id: str, event: AgentEvent) -> None:
         """Save any goal answers in a published user message. Logs a refused save."""
@@ -46,5 +46,5 @@ class GoalAnswerRecorder:
         for goal_id, answers in by_goal.items():
             try:
                 self._store.save_answers(conversation_id, GoalAnswerSubmission(goal_id=goal_id, answers=answers))
-            except Exception as exc:
+            except (OSError, ValueError) as exc:
                 logger.warning("Goal answers for goal %s were not saved: %s", goal_id, exc)

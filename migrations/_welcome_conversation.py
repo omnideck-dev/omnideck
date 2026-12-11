@@ -32,24 +32,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from artifacts import record_artifact
-from config import load_config
-from conversations import _store as _conv_store
-from conversations import (
-    save_conversation_pinned,
-    save_conversation_profile,
-    save_conversation_title,
-    save_preview_state,
-)
-from migrations._welcome_constants import (
-    WELCOME_CONVERSATION_ID,
-    WELCOME_DASHBOARD_FILENAME,
-)
-from agent_core.events import (
+from artifacts import ArtifactStore
+from conversations import ConversationFiles
+from events import (
     AgentCompletedPayload,
     AgentEvent,
-    AgentEventPayload,
     AgentStartedPayload,
+    EventPayload,
     FileOutputPayload,
     IterationPayload,
     IterationToolCall,
@@ -57,7 +46,11 @@ from agent_core.events import (
     ToolResultPayload,
     UserMessagePayload,
 )
-from settings import load_settings
+from migrations._welcome_constants import (
+    WELCOME_CONVERSATION_ID,
+    WELCOME_DASHBOARD_FILENAME,
+)
+from settings import SettingsReader
 
 logger = logging.getLogger(__name__)
 
@@ -142,12 +135,6 @@ _FINAL_MESSAGE = (
 )
 
 
-def _virtual_computer_home() -> Path:
-    """Return the virtual computer home directory from config."""
-    cfg = load_config()
-    return Path(cfg.virtual_computer.home_dir)
-
-
 def _copy_artifacts(home: Path) -> dict[str, Path]:
     """Copy the bundled artifact templates into the virtual computer home.
 
@@ -170,7 +157,7 @@ def _copy_artifacts(home: Path) -> dict[str, Path]:
 
 
 # A pending event: its payload plus the attribution the flat dict needs.
-_Spec = tuple[AgentEventPayload, str, str, str, int]
+_Spec = tuple[EventPayload, str, str, str, int]
 
 
 def _build_events(
@@ -193,10 +180,10 @@ def _build_events(
 
     specs: list[_Spec] = []
 
-    def root(payload: AgentEventPayload, eid: str) -> None:
+    def root(payload: EventPayload, eid: str) -> None:
         specs.append((payload, eid, _ROOT_AGENT_ID, _ROOT_AGENT_NAME, 0))
 
-    def child(payload: AgentEventPayload, eid: str) -> None:
+    def child(payload: EventPayload, eid: str) -> None:
         specs.append((payload, eid, _SUBAGENT_ID, _SUBAGENT_NAME, 1))
 
     # -- Agent starts; user asks for a tour --------------------------------
@@ -361,16 +348,16 @@ def _build_events(
     return events
 
 
-def _write_events_jsonl(conversation_id: str, events: list[dict[str, Any]]) -> None:
+def _write_events_jsonl(files: ConversationFiles, conversation_id: str, events: list[dict[str, Any]]) -> None:
     """Write the event list as a newline-delimited JSON file."""
-    conv_dir = _conv_store._get_conversations_dir() / conversation_id
+    conv_dir = files.conversation_dir(conversation_id)
     conv_dir.mkdir(parents=True, exist_ok=True)
     path = conv_dir / "events.jsonl"
     lines = [json.dumps(e, default=str) for e in events]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _record_artifacts(conversation_id: str, artifact_paths: dict[str, Path]) -> None:
+def _record_artifacts(store: ArtifactStore, conversation_id: str, artifact_paths: dict[str, Path]) -> None:
     """Index the generated files into the artifacts hub.
 
     A live ``send_file`` records the file via an event observer; the seeder
@@ -386,7 +373,7 @@ def _record_artifacts(conversation_id: str, artifact_paths: dict[str, Path]) -> 
     ]
     for path, filename, content_type in files:
         try:
-            record_artifact(
+            store.record(
                 conversation_id=conversation_id,
                 path=str(path),
                 filename=filename,
@@ -398,7 +385,9 @@ def _record_artifacts(conversation_id: str, artifact_paths: dict[str, Path]) -> 
             logger.exception("Failed to index welcome artifact %s", filename)
 
 
-def seed_welcome_conversation() -> str | None:
+def seed_welcome_conversation(
+    files: ConversationFiles, artifacts: ArtifactStore, settings: SettingsReader,
+) -> str | None:
     """Create the welcome conversation on a fresh install.
 
     Copies the artifact templates into the virtual computer home, indexes
@@ -411,22 +400,20 @@ def seed_welcome_conversation() -> str | None:
     Returns the conversation id if seeded, or None if it already exists —
     the existence check just avoids clobbering an already-seeded conversation.
     """
-    conv_dir = _conv_store._get_conversations_dir() / WELCOME_CONVERSATION_ID
-    if (conv_dir / "events.jsonl").exists():
+    if files.conversation_exists(WELCOME_CONVERSATION_ID):
         logger.info("Welcome conversation already exists — skipping seed")
         return None
 
-    home = _virtual_computer_home()
-    artifact_paths = _copy_artifacts(home)
+    artifact_paths = _copy_artifacts(artifacts.files_root)
     events = _build_events(WELCOME_CONVERSATION_ID, artifact_paths)
 
     # Use the default agent from settings (set by the setup wizard just
     # before this seed runs) so the profile matches what the user chose.
-    default_agent = load_settings().get("default_agent") or "omnideck"
-    save_conversation_title(WELCOME_CONVERSATION_ID, WELCOME_TITLE)
-    save_conversation_pinned(WELCOME_CONVERSATION_ID, True)
-    save_conversation_profile(WELCOME_CONVERSATION_ID, default_agent)
-    save_preview_state(WELCOME_CONVERSATION_ID, {
+    default_agent = settings.load().get("default_agent") or "omnideck"
+    files.save_conversation_title(WELCOME_CONVERSATION_ID, WELCOME_TITLE)
+    files.save_conversation_pinned(WELCOME_CONVERSATION_ID, True)
+    files.save_conversation_profile(WELCOME_CONVERSATION_ID, default_agent)
+    files.save_preview_state(WELCOME_CONVERSATION_ID, {
         "open_files": [
             str(artifact_paths["page"]),
             str(artifact_paths["checklist"]),
@@ -437,10 +424,10 @@ def seed_welcome_conversation() -> str | None:
         "desktop_visible": False,
         "generation_visible": False,
     })
-    _record_artifacts(WELCOME_CONVERSATION_ID, artifact_paths)
+    _record_artifacts(artifacts, WELCOME_CONVERSATION_ID, artifact_paths)
 
     # events.jsonl last — the commit point that makes the conversation real.
-    _write_events_jsonl(WELCOME_CONVERSATION_ID, events)
+    _write_events_jsonl(files, WELCOME_CONVERSATION_ID, events)
 
     logger.info("Seeded welcome conversation '%s'", WELCOME_CONVERSATION_ID)
     return WELCOME_CONVERSATION_ID

@@ -1,19 +1,14 @@
-"""Tests for provider API route helpers."""
+"""The providers API: direct providers in settings, brokered ones in the supervisor."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
-
 import pytest
 
-from server._provider_routes import (
-    _brokered_provider_connections,
-    _sanitize,
-    handle_add_provider,
-    handle_list_providers,
-    handle_update_provider,
-)
+from llm import ModelInfo
+
+from tests.unit.server.support import FakeSupervisor, StubProviders
+
+pytestmark = pytest.mark.unit
 
 # A wrong URL that lands on a reverse proxy returns an HTML error page; the
 # client hands the whole page back as the error string.
@@ -25,131 +20,88 @@ _NGINX_404 = (
 )
 
 
-@pytest.mark.unit
-def test_sanitize_collapses_html_page_and_keeps_status() -> None:
-    out = _sanitize(_NGINX_404)
+class Provider:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
 
-    assert "<" not in out
-    assert "nginx" not in out
-    assert out == "The server returned an unexpected response (HTTP 404)."
-
-
-@pytest.mark.unit
-def test_sanitize_collapses_html_without_status_code() -> None:
-    out = _sanitize("<html><body>Bad Gateway</body></html>")
-
-    assert out == "The server returned an unexpected response."
+    async def list_models(self):
+        if self.error is not None:
+            raise self.error
+        return [ModelInfo(name="gpt-test")]
 
 
-@pytest.mark.unit
-def test_sanitize_passes_through_plain_messages() -> None:
-    msg = "Connection refused"
-
-    assert _sanitize(msg) == msg
-
-
-@pytest.mark.unit
-def test_sanitize_still_scrubs_credentials() -> None:
-    out = _sanitize("auth failed for sk-abcdef0123456789 using Bearer sometoken")
-
-    assert "sk-abcdef0123456789" not in out
-    assert "sk-***" in out
-    assert "Bearer ***" in out
+async def _probe_message(start_server, error: str) -> str:
+    """The message a failed probe of a newly added direct provider reports."""
+    client = await start_server(providers=StubProviders(lambda _name: Provider(RuntimeError(error))))
+    response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
+    assert response.status == 503
+    return (await response.json())["message"]
 
 
-@pytest.mark.asyncio
-async def test_provider_domain_list_uses_kind_discriminator(monkeypatch) -> None:
-    async def _call(verb, args):
-        assert verb == "list"
-        assert args == {"kind": "model_provider"}
-        return {"connections": [{"id": "llm_openai", "kind": "model_provider"}]}
-
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _call)
-    assert await _brokered_provider_connections() == [
-        {"id": "llm_openai", "kind": "model_provider"},
-    ]
+async def test_html_error_page_collapses_to_one_line_with_its_status(start_server) -> None:
+    message = await _probe_message(start_server, _NGINX_404)
+    assert message == "The server returned an unexpected response (HTTP 404)."
 
 
-@pytest.mark.asyncio
-async def test_brokered_provider_add_has_no_integration_permissions(monkeypatch) -> None:
-    captured = {}
+async def test_html_error_page_without_status_collapses(start_server) -> None:
+    message = await _probe_message(start_server, "<html><body>Bad Gateway</body></html>")
+    assert message == "The server returned an unexpected response."
 
-    async def _supervisor(verb, args):
-        captured.update(args)
-        return {"id": "llm_openai", "kind": "model_provider"}
 
-    class _Provider:
-        async def list_models(self):
-            return [SimpleNamespace(model_dump=lambda: {"id": "gpt-test"})]
+async def test_plain_error_message_passes_through(start_server) -> None:
+    assert await _probe_message(start_server, "Connection refused") == "Connection refused"
 
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _supervisor)
-    monkeypatch.setattr("server._provider_routes.get_provider", lambda _name: _Provider())
-    monkeypatch.setattr("server._provider_routes.reset_provider", lambda _name: None)
-    request = MagicMock()
-    request.json = AsyncMock(return_value={"name": "openai", "api_key": "sk-test"})
 
-    response = await handle_add_provider(request)
+async def test_error_message_credentials_are_scrubbed(start_server) -> None:
+    message = await _probe_message(start_server, "auth failed for sk-abcdef0123456789 using Bearer sometoken")
+    assert "sk-abcdef0123456789" not in message
+    assert "sk-***" in message
+    assert "Bearer ***" in message
+
+
+async def test_provider_list_reads_only_the_model_provider_domain(start_server) -> None:
+    supervisor = FakeSupervisor(list={"connections": [
+        {"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider", "state": "running"},
+    ]})
+    client = await start_server(supervisor=supervisor)
+    body = await (await client.get("/api/providers")).json()
+    assert supervisor.calls == [("list", {"kind": "model_provider"})]
+    assert [(p["name"], p["kind"]) for p in body["providers"]] == [("openai", "brokered")]
+    assert body["brokered_available"] is True
+
+
+async def test_brokered_provider_add_has_no_integration_permissions(start_server) -> None:
+    supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"})
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: Provider()))
+    response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
     assert response.status == 201
-    assert captured["kind"] == "model_provider"
-    assert "permissions" not in captured
-    assert "operation_grants" not in captured
+    (verb, args), = supervisor.calls
+    assert verb == "add"
+    assert args["kind"] == "model_provider"
+    assert "permissions" not in args
+    assert "operation_grants" not in args
 
 
-@pytest.mark.asyncio
-async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(monkeypatch) -> None:
-    async def _unavailable():
-        raise FileNotFoundError("supervisor down")
+async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server, settings) -> None:
+    settings.save({"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}})
+    client = await start_server()
+    response = await client.get("/api/providers")
+    body = await response.json()
+    assert response.status == 200
+    assert [p["name"] for p in body["providers"]] == ["ollama"]
+    assert body["brokered_available"] is False
 
-    monkeypatch.setattr("server._provider_routes._brokered_provider_connections", _unavailable)
-    monkeypatch.setattr(
-        "server._provider_routes.load_settings",
-        lambda: {"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}},
+
+async def test_brokered_provider_update_uses_transactional_reconnect(start_server) -> None:
+    supervisor = FakeSupervisor(
+        list={"connections": [{"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider"}]},
+        reconnect={"id": "llm_openai", "kind": "model_provider"},
     )
-
-    response = await handle_list_providers(MagicMock())
-    body = response.body.decode()
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: Provider()))
+    response = await client.patch("/api/providers/openai", json={"api_key": "sk-new"})
     assert response.status == 200
-    assert '"name": "ollama"' in body
-    assert '"brokered_available": false' in body
-
-
-@pytest.mark.asyncio
-async def test_brokered_provider_update_uses_transactional_reconnect(monkeypatch) -> None:
-    calls = []
-
-    async def _supervisor(verb, args):
-        calls.append((verb, args))
-        if verb == "list":
-            return {
-                "connections": [{
-                    "id": "llm_openai",
-                    "slug": "llm_openai",
-                    "kind": "model_provider",
-                }],
-            }
-        assert verb == "reconnect"
-        return {"id": "llm_openai", "kind": "model_provider"}
-
-    class _Provider:
-        async def list_models(self):
-            return [SimpleNamespace(model_dump=lambda: {"id": "gpt-test"})]
-
-    monkeypatch.setattr("server._provider_routes._supervisor_call", _supervisor)
-    monkeypatch.setattr("server._provider_routes.load_settings", lambda: {})
-    monkeypatch.setattr("server._provider_routes.get_provider", lambda _name: _Provider())
-    monkeypatch.setattr("server._provider_routes.reset_provider", lambda _name: None)
-    request = MagicMock()
-    request.match_info = {"name": "openai"}
-    request.json = AsyncMock(return_value={"api_key": "sk-new"})
-
-    response = await handle_update_provider(request)
-    assert response.status == 200
-    assert calls[-1] == (
+    assert supervisor.calls[-1] == (
         "reconnect",
-        {
-            "id": "llm_openai",
-            "kind": "model_provider",
-            "auth_blob": {"api_key": "sk-new"},
-        },
+        {"id": "llm_openai", "kind": "model_provider", "auth_blob": {"api_key": "sk-new"}},
     )
-    assert all(verb != "remove" for verb, _args in calls)
+    assert all(verb != "remove" for verb, _args in supervisor.calls)

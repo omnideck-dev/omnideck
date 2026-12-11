@@ -3,23 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import defaultdict, deque
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agent_runtime import AgentRuntime, AgentRunRequest
-from agents import AgentProfile
-from agents._agent_profiles import save_agent_profile
-from agent_core.events import AgentEvent, get_current_agent_id
-from agent_core.providers import ChatDelta, ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
-from skills._store import SkillRecord, save_skill_record
-from skills._tool_categories import ToolCategory
-from agent_core.turn import get_conversation_id
-from agent_core.turn._models import _current_execution
-from conversations import ensure_conversation
+from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
+from agents import AgentProfile, AgentProfileStore
+from artifacts import ArtifactStore
+from llm import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction
+from agent_runtime import current_conversation_id
+from agent_core import get_execution_context
+from settings import SettingsFile
+from skills import SkillRecord, SkillStore
+from tool_catalog import ToolCategory
+from tools import MemoryStore
+from conversations import ConversationFiles
 from goals import GoalStore
-from tasks._file_store import FileTaskStore
+from providers import FakeProvider
+from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
+from server import build_app
+from routines import RoutineStore
 
 
 def reply(content="done", *, calls=()):
@@ -31,7 +36,6 @@ def reply(content="done", *, calls=()):
 
 
 def call(tool_name, **arguments):
-    # IDs intentionally omitted: the production loop must create/pair them.
     return ToolCall(function=ToolCallFunction(name=tool_name, arguments=arguments))
 
 
@@ -44,14 +48,13 @@ class ScriptedProvider:
         self.scripts[model].extend(steps)
 
     def take(self, kwargs):
-        execution = _current_execution.get()
+        execution = get_execution_context()
         request = {
-            "run_id": execution.run_id if execution is not None else None,
-            "parent_execution_id": execution.parent_execution_id if execution is not None else None,
-            **deepcopy(kwargs),
+            "parent_execution_id": execution.parent.execution_id if execution is not None and execution.parent is not None else None,
+            **deepcopy({key: value for key, value in kwargs.items() if key != "tools"}),
             "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
-            "agent_id": get_current_agent_id(),
-            "conversation_id": get_conversation_id(),
+            "agent_id": execution.execution_id if execution is not None else None,
+            "conversation_id": current_conversation_id(),
         }
         self.requests.append(request)
         if not self.scripts[kwargs["model"]]:
@@ -78,22 +81,65 @@ class ScriptedProvider:
         return step
 
 
+def fake_provider():
+    """A fresh FakeProvider that follows the e2e instruction protocol."""
+    return FakeProvider()
+
+
+class HarnessProviders:
+    """Hand the harness's current provider to every provider name the app asks for."""
+
+    def __init__(self, harness):
+        self._harness = harness
+
+    def get(self, _provider_name):
+        return self._harness.provider
+
+    def reset(self, _provider_name=None):
+        pass
+
+
+class WrappedProvider:
+    """Observe a provider's calls without changing what it returns."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    async def chat_stream(self, **kwargs):
+        async for chunk in self.inner.chat_stream(**kwargs):
+            yield chunk
+
+    async def chat(self, **kwargs):
+        return await self.inner.chat(**kwargs)
+
+
 @dataclass
 class Harness:
     manager: AgentRuntime
-    provider: ScriptedProvider
+    provider: object
     home: Path
-    store: FileTaskStore
+    store: RoutineStore
     config: object
     goals: GoalStore
+    factory: AgentFactory
+    settings: SettingsFile
+    profiles: AgentProfileStore
+    skills: SkillStore
+    files: ConversationFiles
+    artifacts: ArtifactStore
+    memory: MemoryStore
     categories: dict = field(default_factory=dict)
     browser_calls: list = field(default_factory=list)
     exited_agents: list = field(default_factory=list)
     exited_conversations: list = field(default_factory=list)
+    conversation_cleanups: list = field(default_factory=list)
 
     def goal(self, conversation_id: str, objective: str, profile_id: str = "leaf"):
         """Start a goal in a new chat the way the goal dialog does."""
-        ensure_conversation(conversation_id, title=objective, profile_id=profile_id)
+        self.files.ensure_conversation(conversation_id, title=objective, profile_id=profile_id)
         return self.goals.create(conversation_id, objective)
 
     def profile(self, identifier="leaf", **options):
@@ -104,13 +150,13 @@ class Harness:
             context_window=100_000, max_iterations=10,
         )
         values.update(options)
-        return save_agent_profile(AgentProfile(**values))
+        return self.profiles.save(AgentProfile(**values))
 
     def skill(self, identifier, *tools):
         self.categories[identifier] = ToolCategory(
             identifier, identifier, "Contract fixture tools", list(tools),
         )
-        return save_skill_record(SkillRecord(
+        return self.skills.save(SkillRecord(
             id=identifier, name=identifier, prompt=f"guidance:{identifier}",
             tool_categories=[identifier],
         ))
@@ -127,9 +173,31 @@ class Harness:
         records = await collect(stream)
         assert all(record.run_id == info.run_id for record in records)
         matching = [r for r in self.provider.requests if r["conversation_id"] == info.conversation_id]
-        assert matching[-1]["run_id"] == info.run_id
+        assert matching
         assert [r.seq for r in records] == list(range(1, len(records) + 1))
         return [r.event for r in records]
+
+
+def app_for(h):
+    """The real application with its state in the harness folders and the harness provider for every model."""
+    config = h.config.model_copy(update={
+        "routines": h.config.routines.model_copy(update={"routines_dir": str(h.home.parent / "routines")}),
+    })
+    return build_app(
+        config, providers=HarnessProviders(h), integrations=FakeIntegrationService(),
+        supervisor=supervisor_not_running, integration_catalog={}, external_url=None,
+        ollama_host=None, routine_notifier=None,
+    )
+
+
+async def chat(client, **request):
+    """Send one chat message and read every record of the run it starts."""
+    response = await client.post("/api/chat", json={"conversation_id": "contract", "profile_id": "leaf", **request})
+    assert response.status == 200, await response.text()
+    return [json.loads(line) for line in (await asyncio.wait_for(response.text(), 5)).splitlines()]
+
+
+SAME_ORIGIN = {"X-Requested-With": "XMLHttpRequest"}
 
 
 async def collect(stream):

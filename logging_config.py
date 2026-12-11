@@ -27,9 +27,9 @@ def setup_logging() -> None:
     # Default 'tools' namespace to WARNING so normal runs are not overly verbose.
     # Individual tools can raise their own logger levels when deeper diagnostics are needed.
     logging.getLogger("tools").setLevel(logging.WARNING)
-    logging.getLogger("tools.virtual_computer").setLevel(logging.INFO)
-    logging.getLogger("tools.browser").setLevel(logging.DEBUG)
-    logging.getLogger("tools.desktop").setLevel(logging.DEBUG)
+    logging.getLogger("tools._virtual_computer").setLevel(logging.INFO)
+    logging.getLogger("tools._browser").setLevel(logging.DEBUG)
+    logging.getLogger("tools._desktop").setLevel(logging.DEBUG)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("openai").setLevel(logging.WARNING)

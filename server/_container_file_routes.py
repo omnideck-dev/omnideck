@@ -12,9 +12,9 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.web import Request, Response, StreamResponse
 
-from config import load_config
-
 logger = logging.getLogger(__name__)
+
+CONTAINER_HOME_KEY: web.AppKey[Path] = web.AppKey("container_home", Path)
 
 
 def _host_path_in_home(request: Request) -> Path | None:
@@ -23,7 +23,7 @@ def _host_path_in_home(request: Request) -> Path | None:
     Returns the resolved path, or None if it escapes the home directory.
     """
     path = request.match_info.get("path", "")
-    host_home = Path(load_config().virtual_computer.home_dir).resolve()
+    host_home = request.app[CONTAINER_HOME_KEY].resolve()
     host_path = (host_home / path).resolve()
     if not host_path.is_relative_to(host_home):
         return None
@@ -59,7 +59,7 @@ async def container_file_write_handler(request: Request) -> Response:
     return web.json_response({"ok": True})
 
 
-def register_container_file_routes(app: web.Application) -> None:
+def register_container_file_routes(app: web.Application, *, home: Path) -> None:
     """Register the container-home file read/write routes.
 
     Files are served under the configured home prefix. A legacy prefix alias
@@ -70,8 +70,8 @@ def register_container_file_routes(app: web.Application) -> None:
     GET returns the file; HEAD lets the preview poll Last-Modified/ETag without
     transferring the body; PUT saves edits from the source editor back to disk.
     """
-    home_prefix = load_config().virtual_computer.home_dir
-    for prefix in (home_prefix, "/home/computron"):
+    app[CONTAINER_HOME_KEY] = home
+    for prefix in (str(home), "/home/computron"):
         app.router.add_route("GET", f"{prefix}/{{path:.*}}", container_file_handler)
         app.router.add_route("HEAD", f"{prefix}/{{path:.*}}", container_file_handler)
         app.router.add_route("PUT", f"{prefix}/{{path:.*}}", container_file_write_handler)

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Annotated
+from typing import Annotated, Any
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from agents import get_agent_profile, list_agent_profiles, save_agent_profile
 from browser import BrowserProfile, summarize_browser_sites
 from server._browser_runtime import BROWSER_RUNTIME_KEY
+from server._stores import PROFILES_KEY
 
 
 class _RequestModel(BaseModel):
@@ -45,7 +45,7 @@ class RemoveBrowserProfileSitesRequest(_RequestModel):
     )
 
 
-async def _json(request: web.Request) -> dict:
+async def _json(request: web.Request) -> dict[str, Any]:
     try:
         value = await request.json()
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -150,7 +150,7 @@ async def handle_update_browser_profile(request: web.Request) -> web.Response:
 async def handle_delete_browser_profile(request: web.Request) -> web.Response:
     profile_id = request.match_info["id"]
     agent_profiles = await asyncio.to_thread(
-        list_agent_profiles,
+        request.app[PROFILES_KEY].list,
         include_disabled=True,
     )
     runtime = request.app[BROWSER_RUNTIME_KEY]
@@ -257,12 +257,12 @@ async def handle_save_takeover(request: web.Request) -> web.Response:
     assigned = False
     if body.assign_to_agent:
         agent_profile = await asyncio.to_thread(
-            get_agent_profile,
+            request.app[PROFILES_KEY].get,
             binding.agent_profile_id,
         )
         if agent_profile is not None:
             await asyncio.to_thread(
-                save_agent_profile,
+                request.app[PROFILES_KEY].save,
                 agent_profile.model_copy(update={"browser_profile_id": profile.id}),
             )
             await runtime.assign_profile_to_live_conversation(
@@ -284,7 +284,7 @@ async def handle_preview_takeover(request: web.Request) -> web.Response:
         return web.json_response({"error": "No active Browser assignment"}, status=409)
     storage_state = await browser.capture_storage_state()
     agent_profile = await asyncio.to_thread(
-        get_agent_profile,
+        request.app[PROFILES_KEY].get,
         binding.agent_profile_id,
     )
     sites = summarize_browser_sites(storage_state)

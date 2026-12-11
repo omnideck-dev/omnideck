@@ -12,7 +12,7 @@ export default function MCPOAuthConnection({
     entry, existingConnection = null, onBack, onExit = onBack,
     onBusyChange, onConnectedId, onPendingOAuthChange,
 }) {
-    const { settings, error: settingsError } = useMCPConnectionSettings(existingConnection?.id);
+    const { settings, error: settingsError } = useMCPConnectionSettings(entry.id, existingConnection?.id);
     const redirectUri = settings?.redirect_uri || '';
     const [form, setForm] = useState({
         label: existingConnection?.label || entry.title,

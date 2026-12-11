@@ -8,16 +8,18 @@ import logging
 from aiohttp import web
 from pydantic import ValidationError
 
-from providers import reset_provider
 from server._goals import disable_goals, enable_goals
-from settings import SettingsUpdate, load_settings, save_settings
+from server._provider_lookup import PROVIDERS_KEY
+from server._setup import mark_ready
+from server._stores import SETTINGS_KEY
+from settings import SettingsUpdate
 
 logger = logging.getLogger(__name__)
 
 
-async def handle_get_settings(_request: web.Request) -> web.Response:
+async def handle_get_settings(request: web.Request) -> web.Response:
     """Return all application settings."""
-    return web.json_response(load_settings())
+    return web.json_response(request.app[SETTINGS_KEY].load())
 
 
 async def handle_update_settings(request: web.Request) -> web.Response:
@@ -36,8 +38,9 @@ async def handle_update_settings(request: web.Request) -> web.Response:
         logger.warning("Invalid settings update: %s", exc)
         return web.json_response({"error": "Unknown or invalid settings field"}, status=400)
 
-    was_complete = load_settings().get("setup_complete", False)
-    saved = save_settings(update.model_dump(exclude_unset=True))
+    settings = request.app[SETTINGS_KEY]
+    was_complete = settings.load().get("setup_complete", False)
+    saved = settings.save(update.model_dump(exclude_unset=True))
     if "goals_enabled" in update.model_fields_set:
         if saved.get("goals_enabled") is True:
             enable_goals(request.app)
@@ -47,11 +50,10 @@ async def handle_update_settings(request: web.Request) -> web.Response:
     # If a direct provider's connection details changed, drop the cached
     # provider instances so the next request re-creates them.
     if "direct_providers" in update.model_fields_set:
-        reset_provider()
+        request.app[PROVIDERS_KEY].reset()
 
     if not was_complete and saved.get("setup_complete"):
-        from setup import mark_ready
-        mark_ready(request.app)
+        mark_ready(request.app, settings)
 
     return web.json_response(saved)
 

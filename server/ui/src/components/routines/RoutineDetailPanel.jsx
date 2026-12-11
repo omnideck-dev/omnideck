@@ -50,7 +50,6 @@ export default function RoutineDetailPanel({
     }
 
     const isPaused = routine.status === 'paused';
-    // The server works out the next fire time from the full cron and timezone.
     const nextRun = routine.next_run_at;
 
     const handleRunNow = () => onTriggerRoutine(routine.id);

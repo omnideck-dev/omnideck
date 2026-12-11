@@ -26,10 +26,13 @@ def test_routine(page: Page):
             page.request.delete(f"/api/routines/{g['id']}", fail_on_status_code=False)
 
     routine_id = container_exec(
-        "from tasks import get_store\n"
-        "s = get_store()\n"
-        f"g = s.create_routine({ROUTINE_DESCRIPTION!r}, auto_run=False)\n"
-        "s.create_task(g.id, 'lifecycle task', 'noop')\n"
+        "from pathlib import Path\n"
+        "from routines import RoutineStore\n"
+        "from settings import load_config\n"
+        "c = load_config()\n"
+        "s = RoutineStore(Path(c.routines.routines_dir or Path(c.settings.home_dir) / 'routines'), default_timezone='UTC', delete_history=lambda _cid: None)\n"
+        f"g = s.create_routine({ROUTINE_DESCRIPTION!r})\n"
+        "s.create_tasks(g.id, [{'description': 'lifecycle task', 'instruction': 'noop'}])\n"
         "print(g.id)\n"
     )
     yield routine_id
@@ -67,7 +70,7 @@ def test_delete_routine(page: Page, test_routine):
 
     routines.delete_button().click()
     routines.confirm_button().click()
-    page.wait_for_timeout(500)
+    expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_have_count(0)
 
     resp = page.request.get("/api/routines")
     all_routines = resp.json().get("routines", [])
@@ -80,7 +83,7 @@ def test_delete_routine_inline_from_list(page: Page, test_routine):
     expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_be_visible(timeout=5000)
 
     routines.delete_from_list(ROUTINE_DESCRIPTION)
-    page.wait_for_timeout(500)
+    expect(page.get_by_text(ROUTINE_DESCRIPTION, exact=True)).to_have_count(0)
 
     resp = page.request.get("/api/routines")
     all_routines = resp.json().get("routines", [])

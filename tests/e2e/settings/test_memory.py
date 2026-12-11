@@ -17,7 +17,7 @@ def _seed_memories(entries: dict) -> None:
     })
     script = textwrap.dedent(f"""
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         path = Path(load_config().settings.home_dir) / 'memory.json'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text({payload!r}, encoding='utf-8')
@@ -29,7 +29,7 @@ def _read_memories() -> dict:
     """Read memory.json from inside the container."""
     script = textwrap.dedent("""
         from pathlib import Path
-        from config import load_config
+        from settings import load_config
         path = Path(load_config().settings.home_dir) / 'memory.json'
         if path.exists():
             print(path.read_text(encoding='utf-8'))

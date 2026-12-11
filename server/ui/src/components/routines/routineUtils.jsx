@@ -76,9 +76,6 @@ export function formatTimeUntil(timestamp) {
     return `in ${diffDay}d`;
 }
 
-// Format a scheduled instant as an absolute date and time in the given IANA
-// timezone, e.g. "Jan 1, 2027, 12:00 AM UTC" in an English locale. The browser's
-// locale sets the layout, and an unknown zone falls back to the browser's own.
 export function formatScheduledTime(timestamp, timeZone) {
     if (!timestamp) return '';
     const date = new Date(timestamp);

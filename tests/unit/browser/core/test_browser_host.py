@@ -2,8 +2,9 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-from browser.core.host import BrowserHost
+from browser import BrowserHost
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
+from settings import BrowserToolsConfig
 
 
 class _Context(EventEmitterStub):
@@ -13,6 +14,7 @@ class _Context(EventEmitterStub):
         self.set_extra_http_headers = AsyncMock()
         self.add_init_script = AsyncMock()
         self.close = AsyncMock()
+        self.storage_state = AsyncMock(return_value={"cookies": [], "origins": []})
 
 
 def _host(context: _Context) -> tuple[BrowserHost, MagicMock, MagicMock]:
@@ -24,16 +26,10 @@ def _host(context: _Context) -> tuple[BrowserHost, MagicMock, MagicMock]:
     host = BrowserHost(
         pw=playwright,
         browser=browser,
-        locale="en-US",
-        timezone_id="America/Chicago",
-        accept_downloads=True,
         downloads_dir="/tmp/downloads",
-        geolocation=None,
-        permissions=[],
-        proxy=None,
-        headers={"Accept-Language": "en-US,en;q=0.9"},
         ua_string=None,
         ua_metadata=None,
+        config=BrowserToolsConfig(),
     )
     return host, playwright, browser
 
@@ -45,7 +41,7 @@ async def test_host_creates_isolated_session_from_supplied_state() -> None:
 
     session = await host.create_session(storage_state=state)
 
-    assert session._context is context
+    assert await session.capture_storage_state() == context.storage_state.return_value
     browser.new_context.assert_awaited_once_with(
         no_viewport=True,
         locale="en-US",
@@ -54,6 +50,7 @@ async def test_host_creates_isolated_session_from_supplied_state() -> None:
         geolocation=None,
         permissions=[],
         java_script_enabled=True,
+        user_agent=None,
         storage_state=state,
     )
 

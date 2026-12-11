@@ -5,24 +5,29 @@ from copy import deepcopy
 
 import pytest
 
-from agent_core import AgentExecutor, ExecutionContext
-from agent_core.agent import Agent
-from agent_core.agent_capabilities import AgentCapabilities, get_active_agent_capabilities
-from agent_core.control import ExecutionControl, _current_control
-from agent_core.turn._models import _current_execution
-from agent_core.context import ConversationHistory
-from agent_core.events import AgentEvent, AgentStartedPayload, UserMessagePayload, publish_event
-from agent_core.hooks import LoadedSkillHook, NudgeHook
-from providers._fake import FakeProvider
-from agent_core.skills._registry import Skill
+from agent_core import AgentExecutor, ExecutionContext, get_execution_context
+from events import ExecutionControl
+from agent_core import Agent
+from agent_core import AgentCapabilities
+from conversations import ConversationHistory
+from events import AgentEvent, AgentStartedPayload, UserMessagePayload
+from tool_schemas import Skill
+from providers import FakeProvider
+from tests.no_skills import no_skills
 from tests.e2e._protocol import call_tool, say
 
 
-class RecordingProvider(FakeProvider):
-    """Record requests at the model boundary, retaining FakeProvider behavior."""
+def fake_provider():
+    """Return a fresh instance of the app's scripted fake provider."""
+    return FakeProvider()
+
+
+class RecordingProvider:
+    """Record requests at the model boundary, retaining the fake provider's behavior."""
 
     def __init__(self):
         self.requests = []
+        self._fake = fake_provider()
 
     async def chat_stream(self, **kwargs):
         self.requests.append(
@@ -31,34 +36,34 @@ class RecordingProvider(FakeProvider):
                 "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
             }
         )
-        async for chunk in super().chat_stream(**kwargs):
+        async for chunk in self._fake.chat_stream(**kwargs):
             yield chunk
 
 
 def prepare(prompt, capabilities=None, *, identity="standalone"):
-    agent = Agent(name=identity, description="", instruction="system", provider="fake", model="fake-model", options={})
-    capabilities = capabilities or AgentCapabilities([])
-    history = ConversationHistory(system_message=agent.instruction, conversation_id=identity, agent_id=identity)
+    agent = Agent(name=identity, instruction="system", provider="fake", model="fake-model", options={})
+    capabilities = capabilities or AgentCapabilities([], skill_resolver=no_skills)
+    history = ConversationHistory(conversation_id=identity, agent_id=identity)
+    history.set_system_message(agent.instruction)
     context = ExecutionContext(
         execution_id=identity,
-        run_id=identity,
+        agent_name=agent.name,
         conversation_id=identity,
         event_sink=history,
-        control=ExecutionControl(),
+        control=ExecutionControl(asyncio.Event()),
     )
     # A caller supplies accepted input and lifecycle; the executor owns only
     # model/tool iterations. These are input events, not fabricated responses.
-    with context.bind(agent.name, capabilities):
-        publish_event(
-            AgentEvent(
-                payload=AgentStartedPayload(
-                    type="agent_started",
-                    agent_id=identity,
-                    agent_name=identity,
-                )
+    context.publish(
+        AgentEvent(
+            payload=AgentStartedPayload(
+                type="agent_started",
+                agent_id=identity,
+                agent_name=identity,
             )
         )
-        publish_event(AgentEvent(payload=UserMessagePayload(type="user_message", content=prompt)))
+    )
+    context.publish(AgentEvent(payload=UserMessagePayload(type="user_message", content=prompt)))
     return dict(agent=agent, capabilities=capabilities, history=history, context=context)
 
 
@@ -72,27 +77,23 @@ async def test_standalone_executor_loads_tools_and_guidance_for_next_request():
 
     async def enable_skill() -> str:
         """Enable echo and its guidance for subsequent model calls."""
-        get_active_agent_capabilities().load(
+        capabilities.load(
             Skill(id="echo", name="Echo", description="Echo values", prompt="Echo guidance", tools=[echo])
         )
         return "enabled"
 
-    inputs = prepare(
-        call_tool("enable_skill") + call_tool("echo", value="verified") + say("done"), AgentCapabilities([enable_skill])
-    )
+    capabilities = AgentCapabilities([enable_skill], skill_resolver=no_skills)
+    inputs = prepare(call_tool("enable_skill") + call_tool("echo", value="verified") + say("done"), capabilities)
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[LoadedSkillHook()])
+    result = await AgentExecutor().execute(hooks=[], max_parallel_tools=1, **inputs, provider=provider)
 
     assert result.status == "success"
     assert result.output == "done"
-    assert result.finish_reason is not None
-    assert result.usage.prompt_tokens == 0  # FakeProvider reports no token usage.
     assert calls == ["verified"]
     assert "echo" not in provider.requests[0]["tools"]
     assert "echo" in provider.requests[1]["tools"]
     assert "Echo guidance" in provider.requests[1]["messages"][0]["content"]
     assert inputs["capabilities"].loaded_skill_ids == {"echo"}
-    assert get_active_agent_capabilities() is None
 
 
 async def test_same_executor_keeps_concurrent_capabilities_control_and_events_isolated():
@@ -106,14 +107,14 @@ async def test_same_executor_keeps_concurrent_capabilities_control_and_events_is
         await release.wait()
         return "released"
 
-    first = prepare(call_tool("pause") + say("first"), AgentCapabilities([pause]), identity="first")
+    first = prepare(call_tool("pause") + say("first"), AgentCapabilities([pause], skill_resolver=no_skills), identity="first")
     second = prepare(say("second"), identity="second")
     first_provider, second_provider = RecordingProvider(), RecordingProvider()
-    first_task = asyncio.create_task(executor.execute(**first, provider=first_provider))
+    first_task = asyncio.create_task(executor.execute(hooks=[], max_parallel_tools=1, **first, provider=first_provider))
     try:
         await asyncio.wait_for(reached.wait(), 5)
         first["context"].control.stop()
-        other = await executor.execute(**second, provider=second_provider)
+        other = await executor.execute(hooks=[], max_parallel_tools=1, **second, provider=second_provider)
     finally:
         release.set()
     stopped = await asyncio.wait_for(first_task, 5)
@@ -123,14 +124,13 @@ async def test_same_executor_keeps_concurrent_capabilities_control_and_events_is
     assert second_provider.requests[0]["tools"] == []
     assert all("first" not in str(m) for m in second_provider.requests[0]["messages"])
     assert not second["context"].control.stop_event.is_set()
-    assert get_active_agent_capabilities() is None
 
 
 async def test_nudge_uses_supplied_inbox_and_is_consumed_once():
     inputs = prepare(say("original"))
     inputs["context"].control.nudge(say("nudged"))
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider, hooks=[NudgeHook()])
+    result = await AgentExecutor().execute(hooks=[], max_parallel_tools=1, **inputs, provider=provider)
     assert result.status == "success" and result.output == "nudged"
     assert inputs["context"].control.drain_nudges() == []
     assert any("nudged" in m.get("content", "") for m in provider.requests[0]["messages"])
@@ -140,23 +140,22 @@ async def test_stop_before_execution_makes_no_provider_request():
     inputs = prepare(say("never"))
     inputs["context"].control.stop()
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider)
+    result = await AgentExecutor().execute(hooks=[], max_parallel_tools=1, **inputs, provider=provider)
     assert result.status == "stopped" and result.output is None
     assert provider.requests == []
-    assert result.usage.prompt_tokens == 0
 
 
 async def test_provider_failure_returns_partial_output_and_typed_error():
     inputs = prepare("<<PROVIDERFAIL mid>>quota exhausted<<END>>")
     provider = RecordingProvider()
-    result = await AgentExecutor().execute(**inputs, provider=provider)
+    result = await AgentExecutor().execute(hooks=[], max_parallel_tools=1, **inputs, provider=provider)
     assert result.status == "error"
     assert result.error and "quota exhausted" in result.error
     assert result.output
     assert any(m.get("role") == "assistant" and m.get("content") == result.output for m in inputs["history"].messages)
 
 
-async def test_cancellation_restores_scoped_capabilities():
+async def test_cancellation_restores_the_bound_execution():
     reached = asyncio.Event()
 
     async def pause() -> str:
@@ -165,19 +164,17 @@ async def test_cancellation_restores_scoped_capabilities():
         await asyncio.Event().wait()
         return "unreachable"
 
-    inputs = prepare(call_tool("pause"), AgentCapabilities([pause]))
+    inputs = prepare(call_tool("pause"), AgentCapabilities([pause], skill_resolver=no_skills))
 
     async def execute_and_verify_cleanup():
         try:
-            return await AgentExecutor().execute(**inputs, provider=FakeProvider())
+            return await AgentExecutor().execute(hooks=[], max_parallel_tools=1, **inputs, provider=fake_provider())
         finally:
-            assert get_active_agent_capabilities() is None
-            assert _current_control.get() is None
-            assert _current_execution.get() is None
+            assert get_execution_context() is None
 
     task = asyncio.create_task(execute_and_verify_cleanup())
     await asyncio.wait_for(reached.wait(), 5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert get_active_agent_capabilities() is None
+    assert get_execution_context() is None

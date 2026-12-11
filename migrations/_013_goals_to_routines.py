@@ -21,12 +21,14 @@ failure finishes the job.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -90,10 +92,9 @@ def _move_dir(old: Path, new: Path) -> bool:
         dest = new / child.name
         if not dest.exists():
             shutil.move(str(child), str(dest))
-    try:
+    # still holds entries that collided with new — leave them in place
+    with contextlib.suppress(OSError):
         old.rmdir()
-    except OSError:
-        pass  # still holds entries that collided with new — leave them in place
     return True
 
 
@@ -124,7 +125,7 @@ def _rewrite_record(obj: object) -> bool:
     return changed
 
 
-def _reprefix_conversation_id(obj: dict) -> bool:
+def _reprefix_conversation_id(obj: dict[str, Any]) -> bool:
     """Swap a ``goals/`` conversation-id prefix for ``routines/`` in place."""
     cid = obj.get("conversation_id")
     if isinstance(cid, str) and cid.startswith(_OLD_CONV_PREFIX):
@@ -194,7 +195,7 @@ def _rewrite_event_log(path: Path) -> bool:
 
 def _artifact_id(conversation_id: str, path: str) -> str:
     """Derive an artifact's index key the same way the artifacts store does."""
-    digest = hashlib.sha256(f"{conversation_id}\x00{path}".encode("utf-8"))
+    digest = hashlib.sha256(f"{conversation_id}\x00{path}".encode())
     return digest.hexdigest()
 
 
@@ -211,7 +212,7 @@ def _rewrite_artifacts_index(state_dir: Path) -> None:
     if not isinstance(artifacts, dict):
         return
 
-    rekeyed: dict[str, dict] = {}
+    rekeyed: dict[str, dict[str, Any]] = {}
     changed = False
     for art_id, entry in artifacts.items():
         cid = entry.get("conversation_id") if isinstance(entry, dict) else None

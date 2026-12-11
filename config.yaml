@@ -33,7 +33,6 @@ tools:
       animation_timeout_ms: 1000
 desktop:
   resolution: "1280x720"
-  websocket_port: 6080
 
 parallel:
   enabled: true

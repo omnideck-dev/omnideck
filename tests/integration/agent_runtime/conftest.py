@@ -7,80 +7,107 @@ legacy history/event compatibility fixture.
 
 from contextlib import asynccontextmanager
 
-import pytest
 import pytest_asyncio
 
-from agent_runtime import AgentRuntime, AgentRunner
+from agent_runtime import AgentFactory, AgentRuntime, current_conversation_id, publish_current
+from agents import AgentProfileStore
+from artifacts import ArtifactStore
+from settings import BrowserToolsConfig, SettingsFile
+from conversations import ConversationFiles, ConversationStore
 from goals import GoalRunExtension, GoalStore
-from config import load_config
-from agent_core.events import get_current_agent_id
-from agent_core.turn import get_conversation_id
-from tasks._file_store import FileTaskStore
+from providers import VisionModel
+from routines import RoutineStore, make_routine_tools
+from skills import SkillStore
+from tool_catalog import ToolCatalog
+from tools import CustomToolRegistry, MemoryStore
+
+from tests.no_integrations import no_integrations
+from tests.unit.server.support import FakeIntegrationService, app_config
 
 from ._support import Harness, ScriptedProvider
 
 
+
+async def _no_browser():
+    raise AssertionError("The harness browser tools are never called")
+
 @pytest_asyncio.fixture
-async def harness(tmp_path, monkeypatch):
-    config = load_config().model_copy(deep=True)
-    config.settings.home_dir = str(tmp_path / "state")
-    config.virtual_computer.home_dir = str(tmp_path / "home")
-    config.parallel.enabled = False
+async def harness(request, tmp_path):
+    """The harness runs one tool at a time unless a test parametrizes it with a parallel tool limit."""
+    async with _open_harness(tmp_path, max_parallel_tools=getattr(request, "param", 1)) as h:
+        yield h
+
+
+@asynccontextmanager
+async def _open_harness(tmp_path, *, max_parallel_tools):
+    state = tmp_path / "state"
     home = tmp_path / "home"
     home.mkdir()
-
-    # Patch imported config bindings at the infrastructure edges; resolution,
-    # parsing, skill composition, and all disk serialization still run.
-    for target in (
-        "agents._agent_profiles.load_config",
-        "skills._store.load_config",
-        "tools.memory.memory.load_config",
-        "tools.virtual_computer.receive_file.load_config",
-        "tools.scratchpad.scratchpad.load_config",
-        "artifacts._store.load_config",
-        "server.aiohttp_app.load_config",
-    ):
-        monkeypatch.setattr(target, lambda: config)
-    monkeypatch.setattr("conversations._store._get_conversations_dir", lambda: tmp_path / "conversations")
-    monkeypatch.setattr("agent_runtime._runner.load_config", lambda: config)
-
-    provider = ScriptedProvider()
-    monkeypatch.setattr("agent_runtime._factory.get_provider", lambda _name: provider)
-    monkeypatch.setattr("agent_runtime._compaction.get_provider", lambda _name: provider)
-    # Compaction settings are application configuration, not the strategy.
-    monkeypatch.setattr("agent_runtime._compaction.load_settings", lambda: {
+    settings = SettingsFile(state)
+    settings.save({
         "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
     })
+    profiles = AgentProfileStore(state / "agent_profiles")
+    skills = SkillStore(state / "skills")
+    files = ConversationFiles(state / "conversations")
+    artifacts = ArtifactStore(state / "artifacts", home)
 
-    goals = GoalStore(tmp_path / "conversations")
-    manager = AgentRuntime(shutdown_timeout=0.1, extensions=[GoalRunExtension(goals, enabled=lambda: True)])
-    h = Harness(manager, provider, home, FileTaskStore(tmp_path / "routines"), config, goals)
+    provider = ScriptedProvider()
+    categories_by_id = {}
 
     async def categories(*_args):
-        return h.categories
+        return categories_by_id
 
-    monkeypatch.setattr("skills._resolve.tool_categories", categories)
-    monkeypatch.setattr("agent_runtime._factory.tool_categories", categories)
-    monkeypatch.setattr("tools.browser.capability.tool_categories", categories)
+    routines = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=files.delete_conversation)
+    memory = MemoryStore(state / "memory.json")
+    catalog = ToolCatalog(
+        container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: h.provider),
+        memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), planning_tools=make_routine_tools(routines, profiles),
+        custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
+    )
+    factory = AgentFactory(
+        profiles=profiles, skills=skills, tool_categories=categories, base_tools=catalog.base_tools,
+        memory=memory, get_provider=lambda _name: h.provider,
+    )
+    goals = GoalStore(files.root)
 
     class BrowserService:
         def __init__(self):
             self.conversations = set()
 
         @asynccontextmanager
-        async def execution(self, *, execution, execution_resources, conversation_resources, **kwargs):
+        async def execution(
+            self, *, conversation_id, execution_id, parent_execution_id, execution_resources, conversation_resources,
+            **kwargs,
+        ):
             h.browser_calls.append({
-                **kwargs, "agent_id": get_current_agent_id(),
-                "conversation_id": get_conversation_id(),
+                **kwargs, "agent_id": execution_id,
+                "conversation_id": current_conversation_id(),
             })
-            execution_resources.callback(h.exited_agents.append, execution.execution_id)
-            if execution.conversation_id not in self.conversations:
-                self.conversations.add(execution.conversation_id)
-                conversation_resources.callback(self.conversations.discard, execution.conversation_id)
-                conversation_resources.callback(h.exited_conversations.append, execution.conversation_id)
+            execution_resources.callback(h.exited_agents.append, execution_id)
+            if conversation_id not in self.conversations:
+                self.conversations.add(conversation_id)
+                conversation_resources.callback(self.conversations.discard, conversation_id)
+                conversation_resources.callback(h.exited_conversations.append, conversation_id)
+                for cleanup in h.conversation_cleanups:
+                    conversation_resources.push_async_callback(cleanup, conversation_id)
             yield
 
-    manager._runner = AgentRunner(browser_runtime=BrowserService())
+        async def close(self):
+            pass
+
+    browser = BrowserService()
+    manager = AgentRuntime(
+        factory=factory, settings=settings,
+        conversations=ConversationStore(files), artifacts=artifacts, browser_runtime=browser,
+        integration_cache=no_integrations(), container_home=home, max_parallel_tools=max_parallel_tools,
+        spill_dir=state, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
+    )
+    h = Harness(
+        manager, provider, home,
+        routines,
+        app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, memory, categories_by_id,
+    )
     try:
         yield h
     finally:

@@ -9,6 +9,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._activity_relay import activity_relay
 from tests.e2e._api import ApiClient
+from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import bash, fail, say, slow
 from tests.e2e.pages import ChatView, RecentConversations
 from tests.e2e.pages.desktop_layout import DesktopLayout
@@ -155,14 +156,16 @@ def test_fresh_browser_load_discovers_running_chat(page: Page):
 @pytest.mark.parametrize('outcome', ['stopped', 'error'])
 def test_background_stop_and_failure_both_show_finished_dot(page: Page, outcome: str):
     chat = ChatView(page).goto().new_conversation()
+    held = HeldCommand()
     if outcome == 'stopped':
         cid = _start(page, chat, 'STOP-BACKGROUND')
     else:
         with page.expect_request(lambda req: req.method == 'POST' and req.url.endswith('/api/chat')) as started:
-            chat.send(bash('sleep 3') + fail('Background test failure'))
+            chat.send(held.directive() + fail('Background test failure'))
         cid = started.value.post_data_json['conversation_id']
         expect(_indicator(page, cid)).to_have_attribute('data-status', 'running')
     chat.new_conversation()
+    held.release()
     if outcome == 'stopped':
         response = page.request.post(f'/api/chat/stop?conversation_id={cid}')
         assert response.ok

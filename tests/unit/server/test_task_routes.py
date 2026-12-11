@@ -1,62 +1,84 @@
 """Routine routes that reach the shared scheduler."""
 
-from datetime import datetime, timezone
-from unittest.mock import MagicMock
+import asyncio
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from aiohttp import web
 
-from server._scheduling import SCHEDULER_KEY
-from server._task_routes import register_task_routes
-from tasks._file_store import FileTaskStore
+from tests.unit.server.support import app_config
 
-HEADERS = {"X-Requested-With": "XMLHttpRequest"}
+pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-async def routes(tmp_path, monkeypatch, aiohttp_client):
-    store = FileTaskStore(tmp_path / "routines")
-    monkeypatch.setattr("server._task_routes.get_store", lambda: store)
-    scheduler = MagicMock()
-    scheduler.running = True
-    source = MagicMock()
-    source.enabled = True
-    source.status = {"paused": False, "active_tasks": 1, "max_concurrent": 4, "running_routine_ids": ["r"]}
-    app = web.Application()
-    app[SCHEDULER_KEY] = scheduler
-    app["routine_work_source"] = source
-    register_task_routes(app)
-    client = await aiohttp_client(app, headers=HEADERS)
-    return client, store, scheduler, source
+def config(tmp_path, vc_dir):
+    return app_config(tmp_path, vc_dir, scheduling={"poll_interval": 60, "shutdown_timeout": 0})
 
 
-async def test_run_now_wakes_the_scheduler(routes):
-    client, store, scheduler, _source = routes
-    routine = store.create_routine("Morning digest", auto_run=False)
+async def _runner_status(client) -> dict:
+    return await (await client.get("/api/runner/status")).json()
+
+
+async def _wait_until_running(client) -> None:
+    async with asyncio.timeout(2):
+        while not (await _runner_status(client))["running"]:
+            await asyncio.sleep(0.01)
+
+
+async def _started_run(client, routine_id: str) -> dict:
+    async with asyncio.timeout(2):
+        while True:
+            runs = (await (await client.get(f"/api/routines/{routine_id}/runs")).json())["runs"]
+            if runs and runs[0]["started_at"] is not None:
+                return runs[0]
+            await asyncio.sleep(0.01)
+
+
+async def test_run_now_wakes_the_scheduler(start_server, settings, routine_store):
+    """A manual trigger starts the run long before the next minute-long poll."""
+    settings.save({"setup_complete": True})
+    client = await start_server()
+    await _wait_until_running(client)
+    routine = routine_store.create_routine("Morning digest")
+    routine_store.create_tasks(routine.id, [{"description": "Digest", "instruction": "Summarize the news"}])
     response = await client.post(f"/api/routines/{routine.id}/trigger")
     assert response.status == 201
-    scheduler.wake.assert_called_once_with()
+    run = await _started_run(client, routine.id)
+    assert run["id"] == (await response.json())["run_id"]
+    assert [run.id for run in routine_store.get_routine_runs(routine.id)] == [run["id"]]
 
 
-@pytest.mark.parametrize("scheduler_running,source_enabled,expected", [
-    (True, True, True), (False, True, False), (True, False, False),
+async def test_routes_read_the_app_routine_store(start_server, routine_store):
+    client = await start_server()
+    routine = routine_store.create_routine("Morning digest")
+    body = await (await client.get("/api/routines")).json()
+    assert [item["id"] for item in body["routines"]] == [routine.id]
+
+
+@pytest.mark.parametrize("setup_complete,paused,expected", [
+    (True, False, True), (False, False, False), (True, True, False),
 ])
-async def test_runner_status_is_running_only_when_scheduler_and_source_are(
-    routes, scheduler_running, source_enabled, expected,
+async def test_runner_status_is_running_only_when_scheduler_runs_and_routines_are_not_paused(
+    start_server, settings, setup_complete, paused, expected,
 ):
-    client, _store, scheduler, source = routes
-    scheduler.running = scheduler_running
-    source.enabled = source_enabled
-    body = await (await client.get("/api/runner/status")).json()
+    """The scheduler starts only after setup completes."""
+    settings.save({"setup_complete": setup_complete})
+    client = await start_server()
+    if setup_complete:
+        await _wait_until_running(client)
+    if paused:
+        assert (await client.post("/api/runner/pause")).status == 200
+    body = await _runner_status(client)
     assert body["running"] is expected
-    assert body["max_concurrent"] == 4 and body["active_tasks"] == 1
+    assert body["paused"] is paused
+    assert body["max_concurrent"] == 4 and body["active_tasks"] == 0
 
 
-async def test_listed_routines_carry_the_next_scheduled_run(routes):
-    client, store, _scheduler, _source = routes
-    store.create_routine("New year greeting", cron="0 0 1 1 *", timezone="UTC")
-    store.create_routine("One-off", auto_run=False)
+async def test_listed_routines_carry_the_next_scheduled_run(start_server, routine_store):
+    client = await start_server()
+    routine_store.create_routine("New year greeting", cron="0 0 1 1 *", timezone="UTC")
+    routine_store.create_routine("One-off")
 
     body = await (await client.get("/api/routines")).json()
     by_description = {r["description"]: r for r in body["routines"]}
@@ -64,13 +86,13 @@ async def test_listed_routines_carry_the_next_scheduled_run(routes):
     next_run = datetime.fromisoformat(by_description["New year greeting"]["next_run_at"])
     assert next_run.tzinfo is not None
     assert (next_run.month, next_run.day, next_run.hour, next_run.minute) == (1, 1, 0, 0)
-    assert next_run > datetime.now(timezone.utc)
+    assert next_run > datetime.now(UTC)
     assert by_description["One-off"]["next_run_at"] is None
 
 
-async def test_routine_detail_carries_the_next_scheduled_run_in_its_timezone(routes):
-    client, store, _scheduler, _source = routes
-    routine = store.create_routine("Morning digest", cron="0 9 * * *", timezone="America/Chicago")
+async def test_routine_detail_carries_the_next_scheduled_run_in_its_timezone(start_server, routine_store):
+    client = await start_server()
+    routine = routine_store.create_routine("Morning digest", cron="0 9 * * *", timezone="America/Chicago")
 
     body = await (await client.get(f"/api/routines/{routine.id}")).json()
 
@@ -78,11 +100,11 @@ async def test_routine_detail_carries_the_next_scheduled_run_in_its_timezone(rou
     assert next_run.astimezone(ZoneInfo("America/Chicago")).hour == 9
 
 
-async def test_paused_and_invalid_schedules_have_no_next_run(routes):
-    client, store, _scheduler, _source = routes
-    paused = store.create_routine("Paused digest", cron="0 9 * * *")
-    store.set_routine_status(paused.id, "paused")
-    broken = store.create_routine("Broken schedule", cron="not a cron")
+async def test_paused_and_invalid_schedules_have_no_next_run(start_server, routine_store):
+    client = await start_server()
+    paused = routine_store.create_routine("Paused digest", cron="0 9 * * *")
+    routine_store.set_routine_status(paused.id, "paused")
+    broken = routine_store.create_routine("Broken schedule", cron="not a cron")
 
     paused_body = await (await client.get(f"/api/routines/{paused.id}")).json()
     broken_body = await (await client.get(f"/api/routines/{broken.id}")).json()
@@ -91,10 +113,10 @@ async def test_paused_and_invalid_schedules_have_no_next_run(routes):
     assert broken_body["routine"]["next_run_at"] is None
 
 
-async def test_a_schedule_that_can_never_fire_does_not_break_the_routine_list(routes):
-    client, store, _scheduler, _source = routes
-    store.create_routine("Morning digest", cron="0 9 * * *")
-    store.create_routine("February 31st", cron="0 0 31 2 *")
+async def test_a_schedule_that_can_never_fire_does_not_break_the_routine_list(start_server, routine_store):
+    client = await start_server()
+    routine_store.create_routine("Morning digest", cron="0 9 * * *")
+    routine_store.create_routine("February 31st", cron="0 0 31 2 *")
 
     response = await client.get("/api/routines")
 
@@ -104,24 +126,24 @@ async def test_a_schedule_that_can_never_fire_does_not_break_the_routine_list(ro
     assert by_description["February 31st"]["next_run_at"] is None
 
 
-async def test_resume_replies_with_the_next_scheduled_run(routes):
-    client, store, _scheduler, _source = routes
-    routine = store.create_routine("New year greeting", cron="0 0 1 1 *", timezone="UTC")
-    store.set_routine_status(routine.id, "paused")
+async def test_resume_replies_with_the_next_scheduled_run(start_server, routine_store):
+    client = await start_server()
+    routine = routine_store.create_routine("New year greeting", cron="0 0 1 1 *", timezone="UTC")
+    routine_store.set_routine_status(routine.id, "paused")
 
     body = await (await client.post(f"/api/routines/{routine.id}/resume")).json()
 
     assert body["status"] == "active"
     next_run = datetime.fromisoformat(body["next_run_at"])
     assert (next_run.month, next_run.day) == (1, 1)
-    assert next_run > datetime.now(timezone.utc)
+    assert next_run > datetime.now(UTC)
 
 
 @pytest.mark.parametrize("cron", [None, "not a cron"])
-async def test_resume_without_a_usable_schedule_replies_with_no_next_run(routes, cron):
-    client, store, _scheduler, _source = routes
-    routine = store.create_routine("Unscheduled", cron=cron, auto_run=False)
-    store.set_routine_status(routine.id, "paused")
+async def test_resume_without_a_usable_schedule_replies_with_no_next_run(start_server, routine_store, cron):
+    client = await start_server()
+    routine = routine_store.create_routine("Unscheduled", cron=cron)
+    routine_store.set_routine_status(routine.id, "paused")
 
     response = await client.post(f"/api/routines/{routine.id}/resume")
 

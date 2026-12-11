@@ -24,9 +24,7 @@ def preview_page(browser, browser_context_args):
     page = context.new_page()
     chat = ChatView(page).goto().new_conversation()
 
-    # send_file only accepts absolute paths under the home directory
-    # (/home/computron), so write there.
-    hello = "/home/computron/hello.txt"
+    hello = "/home/omnideck/hello.txt"
     chat.send(
         bash('echo "hello"')
         + write_file(hello, "hello")

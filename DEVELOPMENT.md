@@ -77,14 +77,16 @@ tests/
 
 ```sh
 just unit           # Unit tests
-just e2e            # E2E in a throwaway container on :9090
+just e2e            # E2E in parallel throwaway containers
 just integration    # Integration tests (needs OMNIDECK_URL)
 just test-file <p>  # Specific file
 just test-ui        # Vitest UI tests
 ```
 
-`just e2e` is self-contained: it builds a per-branch image, spawns a throwaway
-container on :9090, runs Playwright, and tears down. CI sets `E2E_SKIP_BUILD=1`
+`just e2e` is self-contained: it builds a per-branch image, starts one throwaway
+container per test worker, runs Playwright across them, and tears down. It uses
+one worker per CPU, at most 8, and never more workers than test files. Each
+container takes the next free port from 9100 up. CI sets `E2E_SKIP_BUILD=1`
 to run an image it already built and pulled by digest.
 
 ## Code Quality
@@ -109,16 +111,6 @@ by TypeScript.
 - Vite for bundling, Vitest for testing
 - CSS Modules (`*.module.css`)
 - Function components with hooks
-
-## Conventions
-
-See `CLAUDE.md` for the full coding conventions. Key points:
-
-- Python 3.12, `uv` for deps
-- `logger.info("message %s", var)` — no f-strings in logging
-- `__init__.py` is a facade — pure re-exports, no code
-- Eager imports by default; lazy only for heavy optional deps (playwright, torch)
-- Circular imports are a design bug — fix the graph, don't patch around it
 
 ## Container Build
 
@@ -147,7 +139,7 @@ Run `just` (no args) to see all available recipes. Key ones:
 | `just unit` | Run unit tests |
 | `just integration` | Run integration tests (needs a running container) |
 | `just test-file <path>` | Run tests for a specific file |
-| `just e2e` | Run e2e tests in a throwaway container on :9090 |
+| `just e2e` | Run e2e tests in parallel throwaway containers |
 | `just lint` | High-signal Python and React correctness lint |
 | `just typecheck` | Type check production Python and the typed React event boundary |
 | `just tool-docs` | Verify agent tool schema documentation |

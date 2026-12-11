@@ -1,0 +1,153 @@
+"""Top-level supervisor lifecycle: master key, registry, app.sock listener.
+
+The :class:`Supervisor` class is what tests instantiate and what ``__main__``
+will eventually wire up. It doesn't run a loop itself — the caller awaits
+``start()``, does its work (or blocks on ``serve_forever`` in production), then
+awaits ``stop()``.
+
+Broker lifecycle (spawn / watch / respawn / remove) lives in
+:class:`supervisor._manager.BrokerManager`. The supervisor
+orchestrates startup ordering — bind the listener AFTER reconciliation so
+clients never see a half-warmed registry — and delegates everything
+broker-shaped to the manager.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Collection, Mapping
+from pathlib import Path
+
+from broker_runtime import serve_rpc
+from integration_catalog import CatalogEntry, validate_catalog
+from supervisor._app_sock import AppSockHandler
+from supervisor._crypto import load_or_init_master_key
+from supervisor._manager import BrokerManager, ReconcileError
+from supervisor._registry import Registry
+from supervisor._store import list_connection_ids
+
+logger = logging.getLogger(__name__)
+
+
+class Supervisor:
+    """Owns the vault, the registry, the broker manager, and the ``app.sock`` listener."""
+
+    def __init__(
+        self,
+        *,
+        vault_dir: Path,
+        app_sock_path: Path,
+        sockets_dir: Path,
+        host_paths: dict[str, Path],
+        catalog: dict[str, CatalogEntry],
+    ) -> None:
+        self._vault_dir = vault_dir
+        self._app_sock_path = app_sock_path
+        self._sockets_dir = sockets_dir
+        self._host_paths = host_paths
+        self._catalog = catalog
+
+        self._master_key: bytes | None = None
+        self._registry: Registry | None = None
+        self._manager: BrokerManager | None = None
+        self._handler: AppSockHandler | None = None
+        self._server: asyncio.AbstractServer | None = None
+
+    async def start(self) -> None:
+        """Initialize vault, master key, manager; rehydrate brokers; bind ``app.sock``.
+
+        Reconciliation runs before the listener binds so the supervisor
+        doesn't serve ``list`` / ``resolve`` requests while brokers are
+        still mid-respawn — first reader sees a fully-warmed registry.
+        """
+        # Catalog/registry agreement is checked up front so a typo in a
+        # catalog entry's host_paths fails the boot rather than the first
+        # spawn for that slug.
+        validate_catalog(self._catalog)
+        _validate_host_path_bindings(self._catalog, self._host_paths)
+
+        self._vault_dir.mkdir(parents=True, exist_ok=True)
+        self._sockets_dir.mkdir(parents=True, exist_ok=True)
+
+        self._master_key = load_or_init_master_key(self._vault_dir)
+        # Container bootstrap completed schema upgrades before this service started.
+        self._registry = Registry()
+        self._manager = BrokerManager(
+            vault_dir=self._vault_dir,
+            sockets_dir=self._sockets_dir,
+            host_paths=self._host_paths,
+            master_key=self._master_key,
+            catalog=self._catalog,
+            registry=self._registry,
+        )
+
+        await self._reconcile_from_disk()
+
+        self._handler = AppSockHandler(
+            manager=self._manager,
+            registry=self._registry,
+        )
+        self._server = await serve_rpc(self._app_sock_path, self._handler.handle)
+        logger.info("supervisor listening at %s", self._app_sock_path)
+
+    async def _reconcile_from_disk(self) -> None:
+        """Re-spawn a broker for every integration persisted in the vault.
+
+        Spawns concurrently so a slow upstream login on one integration
+        doesn't delay others. Per-integration failures are logged and
+        isolated — a single broken connection shouldn't keep the supervisor
+        (or its siblings) from coming up. Connections whose broker cannot
+        start remain in the registry as degraded records for reconnect/remove.
+        """
+        manager = self._manager
+        if manager is None:
+            msg = "_reconcile_from_disk called before start()"
+            raise RuntimeError(msg)
+        connection_ids = list_connection_ids(self._vault_dir)
+        if not connection_ids:
+            return
+
+        logger.info("reconciling %d integration(s) from vault", len(connection_ids))
+        results = await asyncio.gather(
+            *(manager.reconcile_existing(iid) for iid in connection_ids),
+            return_exceptions=True,
+        )
+        for connection_id, result in zip(connection_ids, results, strict=True):
+            if isinstance(result, ReconcileError):
+                logger.warning("reconcile failed for %s: %s", connection_id, result)
+            elif isinstance(result, BaseException):
+                logger.error(
+                    "reconcile errored unexpectedly for %s",
+                    connection_id, exc_info=result,
+                )
+
+    async def stop(self) -> None:
+        """Shut down every broker, close the listener.
+
+        Best-effort: the manager cancels watchers and SIGTERMs every broker
+        (with SIGKILL fallback after a grace window). The app.sock listener
+        closes last so callers that still have in-flight ``add`` / ``remove``
+        calls get their responses before we tear down.
+        """
+        if self._manager is not None:
+            await self._manager.stop_all()
+
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+
+        logger.info("supervisor shut down")
+
+
+def _validate_host_path_bindings(
+    catalog: Mapping[str, CatalogEntry],
+    host_paths: Collection[str],
+) -> None:
+    """Fail fast if a driver references an unknown shared-directory role."""
+    for slug, entry in catalog.items():
+        for binding in entry.driver.host_paths:
+            if binding.role not in host_paths:
+                msg = f"catalog entry {slug!r} binds host-path role {binding.role!r} which is not in the registry"
+                raise ValueError(msg)
