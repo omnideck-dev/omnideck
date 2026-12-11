@@ -223,18 +223,16 @@ async def test_models_that_reject_sampling_never_receive_it(model: str) -> None:
         assert not {"temperature", "top_p", "top_k"} & request.keys()
 
 
-async def test_older_models_drop_temperature_and_top_k_while_thinking() -> None:
-    options = {"temperature": 0.3, "top_p": 0.97, "top_k": 20}
+async def test_older_models_drop_sampling_while_thinking() -> None:
+    options = {"temperature": 0.3, "top_p": 0.9, "top_k": 20}
 
-    thinking = await _request("claude-opus-4-5", options, True)
-    plain = await _request("claude-opus-4-5", options, False)
+    thinking = await _request("claude-sonnet-4-6", options, True)
+    plain = await _request("claude-sonnet-4-6", options, False)
 
-    assert "temperature" not in thinking
-    assert "top_k" not in thinking
-    assert thinking["top_p"] == 0.97
+    assert not {"temperature", "top_p", "top_k"} & thinking.keys()
     assert plain["temperature"] == 0.3
     assert plain["top_k"] == 20
-    assert plain["top_p"] == 0.97
+    assert plain["top_p"] == 0.9
 
 
 async def test_thinking_off_is_sent_to_claude_models_that_think_by_default() -> None:

@@ -147,7 +147,7 @@ describe('SpecializedModelOptions thinking controls', () => {
                     thinkingDefault: 'standard',
                     thinkingRequired: false,
                     thinkingWhenUnset: 'off',
-                    thinkingExcludedControls: ['temperature', 'top_k'],
+                    thinkingExcludedControls: ['temperature', 'top_k', 'top_p'],
                 }}
                 options={{}}
                 open

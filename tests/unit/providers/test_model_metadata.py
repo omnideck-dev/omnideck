@@ -264,7 +264,7 @@ def test_model_info_lists_fields_that_thinking_turns_off() -> None:
     gpt = build_model_info("custom-model", "openai_responses", {})
     local = build_model_info("qwen3:8b", "ollama", {})
 
-    assert claude.thinking_excluded_controls == ["temperature", "top_k"]
+    assert claude.thinking_excluded_controls == ["temperature", "top_k", "top_p"]
     assert gpt.thinking_excluded_controls == ["temperature", "top_p"]
     assert local.thinking_excluded_controls == []
 
@@ -314,7 +314,7 @@ _OLDER_CLAUDE = ModelInfo(
     name="claude-sonnet-4-5", request_format="anthropic_messages",
     supports_thinking=True,
     inference_controls=["temperature", "top_p", "top_k", "num_predict", "think", "thinking_budget"],
-    thinking_excluded_controls=["temperature", "top_k"],
+    thinking_excluded_controls=["temperature", "top_k", "top_p"],
     exclusive_controls=[["temperature", "top_p"]],
 )
 

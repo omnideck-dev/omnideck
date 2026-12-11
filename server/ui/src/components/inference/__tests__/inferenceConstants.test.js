@@ -160,14 +160,15 @@ describe('values the model refuses', () => {
         inference_controls: ['temperature', 'top_p', 'top_k', 'think', 'thinking_budget'],
         supports_thinking: true,
         thinking_control: 'thinking_budget',
-        thinking_excluded_controls: ['temperature', 'top_k'],
+        thinking_excluded_controls: ['temperature', 'top_k', 'top_p'],
         exclusive_controls: [['temperature', 'top_p']],
     });
 
     it('hides fields that thinking turns off only while thinking', () => {
         expect(isAvailable('temperature', olderClaude, false)).toBe(true);
         expect(isAvailable('temperature', olderClaude, true)).toBe(false);
-        expect(isAvailable('top_p', olderClaude, true)).toBe(true);
+        expect(isAvailable('top_p', olderClaude, false)).toBe(true);
+        expect(isAvailable('top_p', olderClaude, true)).toBe(false);
     });
 
     it('takes refusal rules only from the model details', () => {

@@ -481,7 +481,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
                     supports_thinking: true,
                     thinking_control: 'thinking_budget',
                     thinking_levels: ['minimal', 'standard', 'extended'],
-                    thinking_excluded_controls: ['temperature', 'top_k'],
+                    thinking_excluded_controls: ['temperature', 'top_k', 'top_p'],
                     exclusive_controls: [['temperature', 'top_p']],
                 }],
             }),
@@ -506,7 +506,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         await user.click(screen.getByRole('option', { name: 'Standard' }));
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-top_k')).not.toBeInTheDocument();
-        expect(screen.getByTestId('field-top_p')).toBeInTheDocument();
+        expect(screen.queryByTestId('field-top_p')).not.toBeInTheDocument();
     });
 
     it('offers only Off and On for an Ollama model without thinking levels', async () => {

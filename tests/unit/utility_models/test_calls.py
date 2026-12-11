@@ -95,7 +95,7 @@ async def test_thinking_drops_values_the_model_refuses_and_leaves_output_to_the_
         name="claude-sonnet-4-5", request_format="anthropic_messages",
         supports_thinking=True,
         inference_controls=["temperature", "top_k", "top_p", "num_predict", "think"],
-        thinking_excluded_controls=["temperature", "top_k"],
+        thinking_excluded_controls=["temperature", "top_k", "top_p"],
     ))
 
     call, _ = await _prepare(tmp_path, "vision", {
@@ -107,7 +107,7 @@ async def test_thinking_drops_values_the_model_refuses_and_leaves_output_to_the_
 
     assert call is not None
     assert call.think is True
-    assert call.options == {"top_p": 0.9}
+    assert call.options == {}
 
 
 async def test_compaction_thinks_at_the_chosen_level(tmp_path):

@@ -23,7 +23,7 @@ def test_anthropic_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).not_to_be_attached()
 
 
-def test_anthropic_thinking_clears_temperature_and_top_k(page, provider_profile, save_profile):
+def test_anthropic_thinking_clears_sampling(page, provider_profile, save_profile):
     """Choosing a thinking level hides and clears the values Claude refuses while thinking."""
     profile_id = provider_profile("test_prov_anth_think", "anthropic", temperature=0.5, top_k=40, top_p=0.9)
 
@@ -37,13 +37,13 @@ def test_anthropic_thinking_clears_temperature_and_top_k(page, provider_profile,
 
     expect(agents.builder.field("temperature")).not_to_be_attached()
     expect(agents.builder.field("top_k")).not_to_be_attached()
-    expect(agents.builder.field("top_p")).to_have_value("0.9")
+    expect(agents.builder.field("top_p")).not_to_be_attached()
     stored = save_profile(agents, profile_id)
     assert stored.get("think") is True
     assert stored.get("thinking_budget") == "standard"
     assert stored.get("temperature") is None
     assert stored.get("top_k") is None
-    assert stored.get("top_p") == 0.9
+    assert stored.get("top_p") is None
 
 
 def test_anthropic_thinking_level_offers_off_and_budgets(page, provider_profile):

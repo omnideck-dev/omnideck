@@ -82,7 +82,7 @@ OPTION_CONTROLS = {
 
 _THINKING_EXCLUDED_CONTROLS: dict[RequestFormat, tuple[str, ...]] = {
     "openai_responses": ("temperature", "top_p"),
-    "anthropic_messages": ("temperature", "top_k"),
+    "anthropic_messages": ("temperature", "top_k", "top_p"),
 }
 
 _UNSET_THINKING_OFF_FORMATS: frozenset[RequestFormat] = frozenset({"anthropic_messages", "ollama"})
