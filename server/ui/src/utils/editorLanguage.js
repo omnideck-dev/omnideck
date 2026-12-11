@@ -12,7 +12,9 @@ import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
 import { php } from '@codemirror/lang-php';
 import { go } from '@codemirror/lang-go';
+import { indentUnit } from '@codemirror/language';
 import { resolveLanguage } from './highlight.js';
+import { isMakefile } from './fileTypes.js';
 
 // Reuse the highlight.js language resolution (filename + content-type) and map
 // its language names onto CodeMirror language packages. Names without a bundled
@@ -36,6 +38,10 @@ const LANG_TO_EXTENSION = {
     php: () => php(),
     go: () => go(),
 };
+
+export function editorIndentExtension({ filename } = {}) {
+    return isMakefile(filename) ? indentUnit.of('\t') : null;
+}
 
 /**
  * Resolve the CodeMirror language extension for a file, or null for plain text.

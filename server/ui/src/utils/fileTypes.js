@@ -1,3 +1,51 @@
+const EXTENSIONLESS_TEXT_FILENAMES = new Set([
+    'makefile',
+    'gnumakefile',
+    'dockerfile',
+    'containerfile',
+    'justfile',
+    'procfile',
+    'gemfile',
+    'rakefile',
+    'vagrantfile',
+    'license',
+    'readme',
+]);
+
+const CODE_FILE_EXTENSION = new RegExp(
+    '\\.(js|jsx|ts|tsx|py|java|cpp|c|h|go|rs|rb|php|css|json|xml|yaml|yml|md|mdx|txt|csv|log|sh|bash'
+    + '|zsh|sql|toml|ini|cfg|env|dockerfile|makefile|gitignore|dockerignore|editorconfig|prettierrc|eslintrc)$',
+    'i',
+);
+
+const BUILD_FILE_SUFFIXES = 'dev|prod|production|staging|test|ci|build|base|release|local|debug|am|in';
+const SUFFIXED_TEXT_FILENAME = new RegExp(
+    `^(dockerfile|containerfile|makefile|gnumakefile)\\.(${BUILD_FILE_SUFFIXES})$`,
+);
+const MAKEFILE_NAME = new RegExp(`^(makefile|gnumakefile)(\\.(${BUILD_FILE_SUFFIXES}))?$`);
+
+function basenameOf(filename) {
+    return filename.split(/[\\/]/).pop().toLowerCase();
+}
+
+export function hasExtensionlessTextName(filename) {
+    if (!filename) return false;
+    const basename = basenameOf(filename);
+    return EXTENSIONLESS_TEXT_FILENAMES.has(basename) || SUFFIXED_TEXT_FILENAME.test(basename);
+}
+
+export function isMakefile(filename) {
+    if (!filename) return false;
+    const basename = basenameOf(filename);
+    return MAKEFILE_NAME.test(basename) || basename.endsWith('.makefile');
+}
+
+export function isSourceFile(contentType, filename) {
+    if (contentType?.startsWith('text/')) return true;
+    if (filename?.match(/\.html?$/i) || filename?.match(CODE_FILE_EXTENSION)) return true;
+    return hasExtensionlessTextName(filename);
+}
+
 /**
  * Checks if a file can be previewed in the preview panel.
  * If false, the file should be downloaded instead.
@@ -22,7 +70,9 @@ export function canPreviewFile(contentType, filename) {
 
     // Code/config files (may have application/* content types)
     if (contentType === 'application/json' || contentType === 'application/xml') return true;
-    if (filename?.match(/\.(js|jsx|ts|tsx|py|java|cpp|c|h|go|rs|rb|php|css|json|xml|yaml|yml|md|mdx|txt|csv|log|sh|bash|zsh|sql|toml|ini|cfg|env|dockerfile|makefile|gitignore|editorconfig|prettierrc|eslintrc)$/i)) return true;
+    if (filename?.match(CODE_FILE_EXTENSION)) return true;
+
+    if (hasExtensionlessTextName(filename)) return true;
 
     // Everything else: not previewable (download instead)
     return false;
