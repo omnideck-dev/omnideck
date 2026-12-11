@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ async def trash_drive_file(
     integration_id: str,
     file_id: str,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Move a Drive file to the trash.
 
@@ -46,7 +46,7 @@ async def trash_drive_file(
     return f"Moved '{name}' to trash (file ID: {file_id})."
 
 
-def build_trash_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_trash_drive_file_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

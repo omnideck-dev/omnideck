@@ -6,13 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._drive._format import format_size
 
 logger = logging.getLogger(__name__)
 
 
-async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: Callable[..., Any]) -> str:
+async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: InvokeOperation) -> str:
     """Get detailed metadata for one Google Drive file.
 
     Args:
@@ -52,7 +52,7 @@ async def get_drive_file_metadata(integration_id: str, file_id: str, *, invoke: 
 
 
 
-def build_get_drive_file_metadata_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_get_drive_file_metadata_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._list_events import format_event
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ async def search_events(
     days_back: int = 0,
     limit: int = 50,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Search one calendar for events matching free text.
 
@@ -70,7 +70,7 @@ async def search_events(
     return f"Matches for {query!r} on {label!r} ({len(lines)}):\n" + "\n".join(lines)
 
 
-def build_search_events_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_search_events_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(integration_id) for integration_id in ids)

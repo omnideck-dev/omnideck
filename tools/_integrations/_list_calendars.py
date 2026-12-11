@@ -6,12 +6,12 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
 
-async def list_calendars(integration_id: str, *, invoke: Callable[..., Any]) -> str:
+async def list_calendars(integration_id: str, *, invoke: InvokeOperation) -> str:
     """List the calendars (collections) available on a connected integration.
 
     Args:
@@ -43,7 +43,7 @@ async def list_calendars(integration_id: str, *, invoke: Callable[..., Any]) -> 
     return f"Calendars on {integration_id!r}:\n" + "\n".join(lines)
 
 
-def build_list_calendars_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_list_calendars_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

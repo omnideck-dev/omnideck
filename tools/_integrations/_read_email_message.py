@@ -6,14 +6,14 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._format import format_size
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
 
 
-async def read_email_message(integration_id: str, folder: str, uid: str, *, invoke: Callable[..., Any]) -> str:
+async def read_email_message(integration_id: str, folder: str, uid: str, *, invoke: InvokeOperation) -> str:
     """Fetch and format one message's envelope + readable body.
 
     Args:
@@ -64,7 +64,7 @@ async def read_email_message(integration_id: str, folder: str, uid: str, *, invo
     return head_block + "\n" + body
 
 
-def build_read_email_message_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_read_email_message_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

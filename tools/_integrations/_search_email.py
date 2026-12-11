@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected
+from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._format import format_envelope
 from tools._integrations._messages import auth_failed_message
 
@@ -19,7 +19,7 @@ async def search_email(
     folder: str = "INBOX",
     limit: int = 20,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Search one mailbox for messages whose headers or body contain ``query``.
 
@@ -57,7 +57,7 @@ async def search_email(
     return f"Matches for {query!r} in {folder!r} ({len(lines)}):\n" + "\n".join(lines)
 
 
-def build_search_email_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_search_email_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

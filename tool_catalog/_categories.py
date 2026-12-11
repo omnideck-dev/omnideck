@@ -18,7 +18,7 @@ from typing import Any
 from browser import Browser
 from events import Publish
 from integration_catalog import operation_descriptors
-from integrations import ConnectionSnapshot
+from integrations import ConnectionSnapshot, InvokeOperation
 from providers import VisionModel
 from settings import BrowserToolsConfig
 from tools import (
@@ -101,7 +101,7 @@ class ToolCatalog:
         planning_tools: list[Callable[..., Any]],
         custom_tools_enabled: Callable[[], bool],
         desktop: Desktop | None,
-        invoke: Callable[..., Any],
+        invoke: InvokeOperation,
     ) -> None:
         self._computer = VirtualComputer(container_home, publish=publish, vision=vision)
         self._scratchpad = Scratchpad(conversations_dir, conversation_id=conversation_id)
