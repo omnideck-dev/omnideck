@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -252,7 +253,7 @@ async def custom_app_web_handler(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(target, headers=headers)
 
 
-async def _invoke_custom_app_action(app: CustomApp, action: str, args: dict[str, Any]) -> Any:
+async def _invoke_custom_app_action(app: CustomApp, action: str, args: dict[str, Any]) -> object:
     """Invoke one action in a fresh isolated-mode Python subprocess."""
     if not _ACTION_NAME.fullmatch(action):
         raise CustomAppRuntimeError("ACTION_NOT_FOUND", "App action not found.", status=404)
@@ -279,17 +280,13 @@ async def _invoke_custom_app_action(app: CustomApp, action: str, args: dict[str,
             timeout=_RUNNER_TIMEOUT_SECONDS,
         )
     except TimeoutError as exc:
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         await process.wait()
         raise CustomAppRuntimeError("ACTION_TIMEOUT", "App action exceeded its time limit.", status=504) from exc
     except asyncio.CancelledError:
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         await process.wait()
         raise
 

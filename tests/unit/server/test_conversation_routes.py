@@ -79,15 +79,23 @@ async def _goal(client, conversation_id: str) -> dict | None:
 
 async def test_resume_route_returns_workspace_sidecars(client, conversation_files) -> None:
     _seed(conversation_files, "conversation-1")
-    conversation_files.save_browser_tabs("conversation-1", {"1": {"tab_id": 1, "agent_id": "root-1"}})
-    conversation_files.save_terminal("conversation-1", {"root-1": [{"cmd_id": "command-1"}]})
+    tab = {
+        "tab_id": "1", "url": "https://example.com/", "title": "Example", "screenshot": "aW1n",
+        "agent_id": "root-1", "timestamp": "2026-12-06T12:00:00+00:00",
+    }
+    command = {
+        "cmd_id": "command-1", "cmd": "ls", "status": "completed", "stdout": "", "stderr": None,
+        "exit_code": 0, "agent_id": "root-1", "timestamp": "2026-12-06T12:00:00+00:00",
+    }
+    conversation_files.save_browser_tabs("conversation-1", {"1": tab})
+    conversation_files.save_terminal("conversation-1", {"root-1": [command]})
     conversation_files.save_preview_state("conversation-1", {"active_tab": "browser"})
     conversation_files.save_conversation_profile("conversation-1", "general")
     body = await (await client.post(f"{SESSIONS}/conversation-1/resume")).json()
     assert "messages" not in body
     assert [event["id"] for event in body["events"]] == ["evt_conversation-1"]
-    assert body["browser_tabs"] == [{"tab_id": 1, "agent_id": "root-1"}]
-    assert body["terminal"] == {"root-1": [{"cmd_id": "command-1"}]}
+    assert body["browser_tabs"] == [tab]
+    assert body["terminal"] == {"root-1": [command]}
     assert body["preview_state"] == {"active_tab": "browser"}
     assert body["profile_id"] == "general"
     assert body["active_run"] is None

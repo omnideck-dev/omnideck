@@ -2,11 +2,19 @@
 
 Before you finish, run `just check` and the tests for what you changed. `just --list` shows every command.
 
+## Rule files
+
+`.importlinter`, `ruff.toml`, `tests/ruff.toml`, `mypy.ini` and `tests/architecture/` hold the rules that `just check` enforces.
+
+- Never edit them without asking the user first.
+- Never change a rule, an override or an ignore list to make a check pass.
+- When a check fails, fix the code. If you cannot, stop and ask the user.
+
 ## Packages
 
 `just check` enforces these.
 
-- A package imports only packages in lower rows of the layers list in `pyproject.toml`. Imports never form a loop.
+- A package imports only packages in lower rows of the layers list in `.importlinter`. Imports never form a loop.
 - A leading `_` means internal. On a file or folder, internal to its package. On a function, class or constant, internal to its file. On a method or attribute, internal to its class and subclasses.
 - Every Python file and folder inside a package starts with `_`. `__init__.py` and `__main__.py` are the exceptions.
 - Every package has `__all__` in `__init__.py`. It lists the public names. None of them starts with `_`.
@@ -57,6 +65,8 @@ class Browser:
 ## Code
 
 - When new code replaces old code, delete the old code in the same change.
+- Fix a type error by giving values their real types. Never add `# type: ignore` or `cast()`. Ruff and a check enforce this.
+- Never use `Any` as a whole parameter or return type. Use the library's real type, or `object` and an `isinstance` check. Ruff enforces this.
 - Log with `logger.info("saved %s", name)`, never an f-string. Ruff checks this.
 - Never add code comments, in Python or in the web UI. Delete a comment your change makes wrong.
 - Do not add docstrings that describe code.

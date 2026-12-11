@@ -15,6 +15,17 @@ import pytest
 from tests.e2e._api import ApiClient
 from tests.integration.mcp_protocol.fixtures import authorization_server
 
+
+def _use_worker_app() -> None:
+    if "PYTEST_XDIST_WORKER" not in os.environ:
+        return
+    worker = int(os.environ["PYTEST_XDIST_WORKER"].removeprefix("gw"))
+    for name in ("OMNIDECK_URL", "OMNIDECK_CONTAINER"):
+        if name in os.environ:
+            os.environ[name] = os.environ[name].split(",")[worker]
+
+
+_use_worker_app()
 BASE_URL = os.environ.get("OMNIDECK_URL", "http://localhost:8080")
 
 # Auto-completes the setup wizard before any test runs. Lives in a

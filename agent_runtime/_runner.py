@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from functools import partial
-from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,12 +14,10 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from agent_core import AgentExecutor, ContextManager, ExecutionContext, ExecutionResult, Hook, ToolLoopError
 from agents import AgentProfile
 from browser import BrowserRuntime
-from settings import SettingsReader
-from conversations import ConversationFiles
-from agent_core import AgentExecutor, ContextManager, Hook
-from conversations import ConversationHistory
+from conversations import ConversationFiles, ConversationHistory
 from events import (
     AgentCompletedPayload,
     AgentEvent,
@@ -30,7 +28,7 @@ from events import (
     UserAttachment,
     UserMessagePayload,
 )
-from agent_core import ExecutionContext, ExecutionResult, ToolLoopError
+from settings import SettingsReader
 from tools import receive_attachment
 
 from ._budget_guard import BudgetGuard

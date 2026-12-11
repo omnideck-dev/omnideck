@@ -1,0 +1,81 @@
+# This file holds the project's rules.
+# Agents must not edit it without asking the user first.
+# AGENTS.md has the details, under "Rule files".
+
+required-version = ">=0.17.6"
+target-version = "py312"
+line-length = 120
+extend-exclude = [
+    "desktop/tests",
+    "repls",
+]
+
+[lint]
+select = [
+    # Syntax and name errors that are very likely to break at runtime.
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "W",
+    "PLE",
+    # High-confidence correctness bugs (mutable defaults, loop captures, etc.).
+    "B",
+    "PLW",
+    "RUF",
+    "ASYNC",
+    # Errors that are caught and hidden.
+    "BLE",
+    # Logging.
+    "G",
+    "LOG",
+    # Package boundaries and banned calls.
+    "SLF001",
+    "TID251",
+    # Type checking escape hatches.
+    "ANN401",
+    "PGH003",
+    "PGH004",
+    # Unsafe calls, naive dates and leftover debugger calls.
+    "S102",
+    "S113",
+    "S301",
+    "S307",
+    "S501",
+    "S506",
+    "S602",
+    "S604",
+    "S605",
+    "S607",
+    "DTZ",
+    "T10",
+    # Import order and current Python syntax.
+    "I",
+    "UP",
+    # Simpler and faster forms of the same code.
+    "C4",
+    "FURB",
+    "PERF",
+    "PIE",
+    "RSE",
+    "SIM",
+]
+ignore = [
+    # These require contextual judgment and produce noise in this codebase.
+    "B904",
+    "B905",
+    "ASYNC109",
+    "PERF401",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[lint.per-file-ignores]
+"browser/_core/_host.py" = ["SLF001"]
+"{main.py,migrations/__main__.py}" = ["TID251"]
+"brokers/**" = ["ANN401"]
+
+[lint.flake8-tidy-imports.banned-api]
+"settings.load_config".msg = "Only an entrypoint loads the config. Take what you need as a required argument."
+"typing.cast".msg = "Give the value its real type instead of casting it."

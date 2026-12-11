@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -72,7 +72,7 @@ class AgentProfileStore:
                 data.pop("system", None)
                 profile = AgentProfile.model_validate(data)
                 profiles[profile.id] = profile
-            except Exception:
+            except (OSError, ValueError):
                 logger.warning("Failed to load agent profile %s", f.name)
         return profiles
 
@@ -124,7 +124,7 @@ class AgentProfileStore:
         """
         for profile in self._load_all().values():
             if not profile.model:
-                updates: dict = {"model": model, "provider": provider, "context_window": None}
+                updates: dict[str, Any] = {"model": model, "provider": provider, "context_window": None}
                 self._write(profile.model_copy(update=updates))
                 logger.info("Applied model '%s' to profile '%s'", model, profile.id)
 

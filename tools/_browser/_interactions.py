@@ -15,15 +15,15 @@ from weakref import WeakKeyDictionary
 
 from playwright.async_api import Error as PlaywrightError
 
-from browser import BrowserToolError
-from ._formatting import format_rendered_document
-from browser import ScrollOutcome
-from browser import Tab
-from tools._browser._tool_support import (
-    log_browser_panel,
-    format_action_result,
-)
+from browser import BrowserToolError, ScrollOutcome, Tab
 from tools._browser._events import BrowserEvents, emit_screenshot_after, set_result_tab
+from tools._browser._tool_support import (
+    format_action_result,
+    log_browser_panel,
+)
+
+from ._formatting import format_rendered_document
+
 
 # ---------------------------------------------------------------------------
 # Scroll budget tracking
@@ -300,7 +300,7 @@ class InteractionTools(BrowserEvents):
         Raises:
             BrowserToolError: If keys are invalid or key presses fail.
         """
-        if not isinstance(keys, list) or len(keys) == 0:
+        if not keys:
             raise BrowserToolError("keys must be a non-empty list of key names", tool="press_keys")
 
         browser, resolved_tab, document = await self.get_document("press_keys", tab=tab)
@@ -347,7 +347,7 @@ class InteractionTools(BrowserEvents):
         Raises:
             BrowserToolError: If direction is invalid or scroll budget exhausted.
         """
-        if not isinstance(direction, str) or not direction:
+        if not direction:
             raise BrowserToolError("direction must be a non-empty string", tool="scroll_page")
 
         browser, resolved_tab, document = await self.get_document("scroll_page", tab=tab)

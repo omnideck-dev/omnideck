@@ -11,7 +11,7 @@ import {
 } from '../navigation/desktopNavigationViews.js';
 
 /**
- * Persist the one-time layout shown immediately after setup.
+ * Replace any saved layout with the one-time layout shown immediately after setup.
  *
  * SetupGate calls this before Desktop mounts, which lets the ordinary restore
  * path load the seeded conversation and place its welcome dashboard. This is
@@ -19,20 +19,11 @@ import {
  * mechanism.
  */
 export function persistFirstRunDesktopLayout(welcome) {
-    if (
-        typeof localStorage === 'undefined'
-        || !welcome?.conversation_id
-        || !welcome?.artifact
-    ) {
-        return false;
-    }
+    if (typeof localStorage === 'undefined') return false;
 
     try {
-        // Setup normally finishes before Desktop has ever mounted. Still,
-        // never replace a snapshot if the browser already has one.
-        if (localStorage.getItem(DESKTOP_LAYOUT_STORAGE_KEY) !== null) {
-            return false;
-        }
+        localStorage.removeItem(DESKTOP_LAYOUT_STORAGE_KEY);
+        if (!welcome?.conversation_id || !welcome?.artifact) return false;
 
         const navigationTarget = {
             kind: 'chat',

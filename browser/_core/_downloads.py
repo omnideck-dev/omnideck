@@ -7,6 +7,7 @@ the file and report it to the agent.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import mimetypes
 import uuid
@@ -108,7 +109,7 @@ async def save_response_as_file(
         DownloadInfo with the saved file's metadata.
     """
     dl_path = Path(downloads_dir)
-    dl_path.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(dl_path.mkdir, parents=True, exist_ok=True)
 
     # Derive filename from URL or generate one
     url: str = getattr(response, "url", "")

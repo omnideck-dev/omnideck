@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from migrations._backup import backup_file
 
@@ -43,7 +44,7 @@ _AGENT_TO_PROFILE: dict[str, str] = {
 _STRIP_FIELDS = {"skills", "profile", "agent_config"}
 
 
-def _migrate_task(task: dict) -> bool:
+def _migrate_task(task: dict[str, Any]) -> bool:
     """Migrate a single task dict in place. Returns True if modified."""
     changed = False
 

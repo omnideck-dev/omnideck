@@ -8,11 +8,10 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+from agent_core import Agent, AgentCapabilities
 from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
-from agent_core import Agent
-from agent_core import AgentCapabilities
-from providers import ProviderClient, accepted_options, find_model, run_context_window
 from integrations import ConnectionSnapshot
+from providers import ProviderClient, accepted_options, find_model, run_context_window
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
 from tool_schemas import AgentCapability

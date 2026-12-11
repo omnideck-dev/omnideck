@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import logging
+import contextlib
 import json
+import logging
 from dataclasses import dataclass
+from typing import Any
 
 from integration_catalog import OperationGrants
 from integrations._service import IntegrationService
@@ -122,10 +124,8 @@ class IntegrationConnectionCache:
                     if not waiter.done():
                         waiter.set_result(self._available)
                 active_waiters = []
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._wake.wait(), _POLL_INTERVAL)
-                except TimeoutError:
-                    pass
         finally:
             for waiter in [*active_waiters, *self._waiters]:
                 if not waiter.done():
@@ -148,7 +148,7 @@ class IntegrationConnectionCache:
         self._loaded.set()
 
 
-def _project_connections(entries: list[dict]) -> ConnectionSnapshot:
+def _project_connections(entries: list[dict[str, Any]]) -> ConnectionSnapshot:
     result = []
     for entry in entries:
         connection_id, slug = entry.get("id"), entry.get("slug")

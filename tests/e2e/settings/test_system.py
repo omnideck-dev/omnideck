@@ -5,6 +5,12 @@ from playwright.sync_api import Page
 from tests.e2e.pages import SettingsPage
 
 
+def _settings_saved(page: Page):
+    return page.expect_response(
+        lambda response: response.request.method == "PUT" and response.url.endswith("/api/settings")
+    )
+
+
 def test_change_default_agent(page: Page):
     """Change the default agent and verify it persists."""
     settings = SettingsPage(page).goto_system()
@@ -16,16 +22,16 @@ def test_change_default_agent(page: Page):
 
     current = select.get_attribute("data-value")
     new_value = next(o.get_attribute("data-value") for o in options if o.get_attribute("data-value") != current)
-    page.locator(f'[role="option"][data-value="{new_value}"]').click()
-    page.wait_for_timeout(500)
+    with _settings_saved(page):
+        page.locator(f'[role="option"][data-value="{new_value}"]').click()
 
     server_settings = page.request.get("/api/settings").json()
     assert server_settings["default_agent"] == new_value
 
     # Restore
     select.click()
-    page.locator(f'[role="option"][data-value="{current}"]').click()
-    page.wait_for_timeout(500)
+    with _settings_saved(page):
+        page.locator(f'[role="option"][data-value="{current}"]').click()
 
 
 def test_change_vision_model(page: Page):
@@ -34,16 +40,16 @@ def test_change_vision_model(page: Page):
 
     picker = settings.system.vision_model_picker
     original = picker.selected_value()
-    new_model = picker.select_different(original)
-    page.wait_for_timeout(500)
+    with _settings_saved(page):
+        new_model = picker.select_different(original)
 
     server_settings = page.request.get("/api/settings").json()
     assert server_settings["vision_model"] == new_model
 
     # Restore
     if original:
-        picker.select(original)
-        page.wait_for_timeout(500)
+        with _settings_saved(page):
+            picker.select(original)
 
 
 def test_change_compaction_model(page: Page):
@@ -52,16 +58,16 @@ def test_change_compaction_model(page: Page):
 
     picker = settings.system.compaction_model_picker
     original = picker.selected_value()
-    new_model = picker.select_different(original)
-    page.wait_for_timeout(500)
+    with _settings_saved(page):
+        new_model = picker.select_different(original)
 
     server_settings = page.request.get("/api/settings").json()
     assert server_settings["compaction_model"] == new_model
 
     # Restore
     if original:
-        picker.select(original)
-        page.wait_for_timeout(500)
+        with _settings_saved(page):
+            picker.select(original)
 
 
 def test_change_title_model(page: Page):
@@ -70,16 +76,16 @@ def test_change_title_model(page: Page):
 
     picker = settings.system.title_model_picker
     original = picker.selected_value()
-    new_model = picker.select_different(original)
-    page.wait_for_timeout(500)
+    with _settings_saved(page):
+        new_model = picker.select_different(original)
 
     server_settings = page.request.get("/api/settings").json()
     assert server_settings["title_model"] == new_model
 
     # Restore
     if original:
-        picker.select(original)
-        page.wait_for_timeout(500)
+        with _settings_saved(page):
+            picker.select(original)
 
 
 def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: Page):
@@ -179,15 +185,15 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     level = page.get_by_role("combobox", name="Vision thinking level")
     level.click()
-    page.locator('[role="option"][data-value="on"]').click()
-    page.wait_for_timeout(300)
+    with _settings_saved(page):
+        page.locator('[role="option"][data-value="on"]').click()
 
     # Change every option.
     for key, value in new_values.items():
         field = settings.system.vision_option(key)
-        field.fill(str(value))
+        with _settings_saved(page):
+            field.fill(str(value))
         field.blur()
-        page.wait_for_timeout(300)
 
     saved = page.request.get("/api/settings").json()
     assert saved["vision_think"] is True, "vision_think did not persist"
@@ -198,10 +204,10 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     # Restore.
     level.click()
-    page.locator('[role="option"][data-value="off"]').click()
-    page.wait_for_timeout(200)
-    for key, value in original_opts.items():
+    with _settings_saved(page):
+        page.locator('[role="option"][data-value="off"]').click()
+    for key in new_values.keys() & original_opts.keys():
         field = settings.system.vision_option(key)
-        field.fill(str(value))
+        with _settings_saved(page):
+            field.fill(str(original_opts[key]))
         field.blur()
-        page.wait_for_timeout(200)

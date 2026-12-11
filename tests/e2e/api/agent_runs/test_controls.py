@@ -5,7 +5,8 @@ import json
 import pytest
 
 from tests.e2e._api import ApiClient
-from tests.e2e._protocol import bash, say, slow, spawn
+from tests.e2e._helpers import HeldCommand
+from tests.e2e._protocol import say, slow, spawn
 from .test_contract import _conversation_id, _default_profile_id, _resume, _stop_and_delete_conversation
 
 
@@ -14,7 +15,8 @@ from .test_contract import _conversation_id, _default_profile_id, _resume, _stop
 def test_control_reaches_running_agent_and_is_persisted(api_client: ApiClient, action: str, child: bool) -> None:
     conversation = _conversation_id(f"{action}_{child}")
     profile = _default_profile_id(api_client)
-    body = (bash("sleep 2") + say("obsolete answer")) if action == "nudge" else (
+    held = HeldCommand()
+    body = (held.directive() + say("obsolete answer")) if action == "nudge" else (
         slow() + say("child partial " * 250 + "UNREACHED-TAIL")
     )
     message = spawn(body, profile=profile, name="CHILD") + say("parent done") if child else body
@@ -44,6 +46,7 @@ def test_control_reaches_running_agent_and_is_persisted(api_client: ApiClient, a
         else:
             control = api_client.post(f"/api/chat/stop?conversation_id={conversation}")
         assert control.status == 200, control.text
+        held.release()
         events.extend(json.loads(line) for line in response.read().decode().splitlines() if line.strip())
         assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
         assert sum(e["payload"]["type"] == "turn_end" for e in events) == 1
@@ -64,6 +67,7 @@ def test_control_reaches_running_agent_and_is_persisted(api_client: ApiClient, a
             assert "child partial" in iterations[-1]["content"]
             assert "UNREACHED-TAIL" not in iterations[-1]["content"]
     finally:
+        held.release()
         response.close()
         _stop_and_delete_conversation(api_client, conversation)
 
@@ -71,12 +75,13 @@ def test_control_reaches_running_agent_and_is_persisted(api_client: ApiClient, a
 def test_nudge_cannot_target_an_execution_in_another_conversation(api_client: ApiClient) -> None:
     conversations = [_conversation_id("nudge_owner"), _conversation_id("nudge_foreign")]
     streams = []
+    held = HeldCommand()
     try:
         agent_ids = []
         for conversation in conversations:
             response = api_client.open_stream("POST", "/api/chat", data={
                 "conversation_id": conversation, "profile_id": _default_profile_id(api_client),
-                "message": bash("sleep 5") + say("original answer"),
+                "message": held.directive() + say("original answer"),
             }, timeout=20)
             streams.append(response)
             assert response.status == 200
@@ -97,6 +102,7 @@ def test_nudge_cannot_target_an_execution_in_another_conversation(api_client: Ap
             "message": say("owner updated"),
         })
         assert accepted.status == 200, accepted.text
+        held.release()
         for response in streams:
             tail = [json.loads(line) for line in response.read().decode().splitlines() if line.strip()]
             assert tail[-1]["payload"]["type"] == "turn_end"
@@ -105,6 +111,7 @@ def test_nudge_cannot_target_an_execution_in_another_conversation(api_client: Ap
         assert [e["content"] for e in right if e["type"] == "iteration"][-1] == "original answer"
         assert not any(e.get("is_nudge") for e in right)
     finally:
+        held.release()
         for response in streams:
             response.close()
         for conversation in conversations:

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+
+from aiohttp import web
 
 from settings import SettingsReader
 
@@ -14,12 +15,10 @@ _SETUP_READY_KEY = "setup_ready"
 
 def is_ready(settings: SettingsReader) -> bool:
     """Return True if all setup prerequisites are satisfied."""
-    if not settings.load().get("setup_complete"):
-        return False
-    return True
+    return settings.load().get("setup_complete") is True
 
 
-def mark_ready(app: Any, settings: SettingsReader) -> None:
+def mark_ready(app: web.Application, settings: SettingsReader) -> None:
     """Signal that setup is complete, firing the setup-ready contributor event.
 
     Re-checks ``is_ready()`` before firing so that the event only

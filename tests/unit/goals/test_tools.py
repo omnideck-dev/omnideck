@@ -44,7 +44,7 @@ async def test_write_after_user_answer_is_refused(owned):
 
     store, goal, tools = owned
     await tools["read_goal"]()
-    await call(tools["update_goal_questions"], changes=[{"id": "day", "question": "Which Saturday?"}])
+    await call(tools["update_goal_questions"], changes=[{"id": "day", "label": "day", "question": "Which Saturday?"}])
     store.save_answers("chat", GoalAnswerSubmission(goal_id=goal.id, answers=[
         {"question_id": "day", "question_revision": 1, "answer": "June 14"},
     ]))
@@ -138,7 +138,7 @@ async def test_every_goal_tool_works_on_a_paused_goal(tmp_path):
     assert json.loads(await tools["read_goal"]())["paused"] is True
     assert "entries" in json.loads(await tools["read_goal_history"]())
     assert await tools["update_goal"](summary="Still planning.") == "Saved."
-    assert await call(tools["update_goal_questions"], changes=[{"id": "day", "question": "Which Saturday?"}]) == "Saved."
+    assert await call(tools["update_goal_questions"], changes=[{"id": "day", "label": "day", "question": "Which Saturday?"}]) == "Saved."
     result = json.loads(await tools["choose_next_action"](action="schedule", note="Check Friday.", at=future(3)))
     assert result["action"] == "schedule"
     saved = store.get(goal.id)

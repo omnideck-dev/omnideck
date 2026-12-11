@@ -11,8 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from broker_protocol import RpcError
-from integration_catalog import OperationGrants
-from integration_catalog import is_native_operation
+from integration_catalog import OperationGrants, is_native_operation
 
 OperationHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 

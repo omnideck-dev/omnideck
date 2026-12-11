@@ -46,7 +46,7 @@ OPEN_SHADOW_DOM_SCRIPT = r"""
 """
 
 
-def chrome_ua_metadata(version: str) -> tuple[str, dict]:
+def chrome_ua_metadata(version: str) -> tuple[str, dict[str, Any]]:
     """Build internally consistent Chrome UA and Client Hints metadata."""
     major = version.split(".")[0]
     ua_string = f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Safari/537.36"
@@ -75,7 +75,7 @@ def chrome_ua_metadata(version: str) -> tuple[str, dict]:
 async def apply_ua_override(
     context: BrowserContext,
     ua_string: str,
-    ua_metadata: dict,
+    ua_metadata: dict[str, Any],
 ) -> None:
     """Patch every page's UA and Client Hints through DevTools."""
 
@@ -86,7 +86,7 @@ async def apply_ua_override(
                 "Network.setUserAgentOverride",
                 {"userAgent": ua_string, "userAgentMetadata": ua_metadata},
             )
-        except Exception:  # noqa: BLE001 - CDP support is best-effort
+        except Exception:
             logger.warning("Failed to apply CDP UA override", exc_info=True)
 
     for page in context.pages:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import mimetypes
@@ -32,13 +33,7 @@ class PlayAudioTool:
         file_path = Path(path)
 
         try:
-            if not file_path.exists():
-                return {"status": "error", "message": "File not found: %s" % path}
-
-            if not file_path.is_file():
-                return {"status": "error", "message": "Path is not a file: %s" % path}
-
-            raw = file_path.read_bytes()
+            raw = await asyncio.to_thread(file_path.read_bytes)
 
             content_type, _ = mimetypes.guess_type(file_path.name)
             if content_type is None or not content_type.startswith("audio/"):
@@ -54,9 +49,13 @@ class PlayAudioTool:
             self._publish(AgentEvent(payload=payload))
             logger.info("Emitted audio_playback event for %s (%s, %d bytes)", file_path.name, content_type, len(raw))
 
-            return {"status": "ok", "message": "Playing '%s' (%d bytes)." % (file_path.name, len(raw))}
+            return {"status": "ok", "message": f"Playing '{file_path.name}' ({len(raw)} bytes)."}
+        except FileNotFoundError:
+            return {"status": "error", "message": f"File not found: {path}"}
+        except IsADirectoryError:
+            return {"status": "error", "message": f"Path is not a file: {path}"}
         except PermissionError:
-            return {"status": "error", "message": "Permission denied: %s" % path}
+            return {"status": "error", "message": f"Permission denied: {path}"}
         except OSError as exc:
             logger.exception("Failed to read audio file %s", path)
-            return {"status": "error", "message": "Failed to read file: %s" % exc}
+            return {"status": "error", "message": f"Failed to read file: {exc}"}

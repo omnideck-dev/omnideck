@@ -28,14 +28,14 @@ class GmailClient:
         self._creds = creds
         self._label_cache: dict[str, str] | None = None
 
-    def _service(self):  # noqa: ANN202
+    def _service(self):
         return build_service("gmail", "v1", self._creds)
 
     def list_labels(self) -> list[dict[str, Any]]:
         """List all labels visible to the user."""
         resp = self._service().users().labels().list(userId="me").execute()
         labels = resp.get("labels", [])
-        self._label_cache = {l["name"]: l["id"] for l in labels if "name" in l and "id" in l}
+        self._label_cache = {label["name"]: label["id"] for label in labels if "name" in label and "id" in label}
         return labels
 
     def _resolve_label_id(self, name: str) -> str:

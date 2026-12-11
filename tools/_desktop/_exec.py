@@ -40,11 +40,11 @@ class DesktopShell:
         Raises:
             DesktopExecError: If the command fails or times out.
         """
-        inner_cmd = "export DISPLAY=%s; %s" % (self._config.user_display, cmd)
+        inner_cmd = f"export DISPLAY={self._config.user_display}; {cmd}"
         if user == "root":
-            shell_cmd = "sudo -n bash -c %s" % shlex.quote(inner_cmd)
+            shell_cmd = f"sudo -n bash -c {shlex.quote(inner_cmd)}"
         else:
-            shell_cmd = "bash -c %s" % shlex.quote(inner_cmd)
+            shell_cmd = f"bash -c {shlex.quote(inner_cmd)}"
 
         try:
             proc = await asyncio.create_subprocess_shell(
@@ -59,11 +59,11 @@ class DesktopShell:
         except TimeoutError:
             logger.error("Desktop command timed out after %ss: %s", timeout, cmd)
             raise DesktopExecError(
-                "Desktop command timed out after %ss: %s" % (timeout, cmd),
+                f"Desktop command timed out after {timeout}s: {cmd}",
             )
         except Exception as exc:
             logger.exception("Desktop command failed: %s", cmd)
-            raise DesktopExecError("Desktop command failed: %s" % exc) from exc
+            raise DesktopExecError(f"Desktop command failed: {exc}") from exc
 
         output = (stdout or b"").decode("utf-8", errors="replace")
         if stderr:

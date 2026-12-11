@@ -27,7 +27,7 @@ class _Store(TypedDict, total=False):
     records: list[_Record]
 
 
-def _decode(value: Any, refs: dict[int, Any]) -> Any:
+def _decode(value: object, refs: dict[int, object]) -> object:
     # Only decode enough of Playwright's wire format to inspect primary keys.
     # Keep the original serialized records intact for restoration.
     if not isinstance(value, dict):
@@ -60,7 +60,7 @@ def _decode(value: Any, refs: dict[int, Any]) -> Any:
     return _INVALID_ENCODED_VALUE
 
 
-def _valid_key(value: Any, ancestors: frozenset[int] = frozenset()) -> bool:
+def _valid_key(value: object, ancestors: frozenset[int] = frozenset()) -> bool:
     if value is _VALID_ENCODED_KEY or isinstance(value, str):
         return True
     if isinstance(value, bool):
@@ -74,7 +74,7 @@ def _valid_key(value: Any, ancestors: frozenset[int] = frozenset()) -> bool:
     return False
 
 
-def _key_path(value: Any, path: str) -> Any:
+def _key_path(value: object, path: str) -> object:
     if path == "":
         return value
     for part in path.split("."):

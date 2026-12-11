@@ -58,8 +58,8 @@ def test_goal_question_carousel_submits_all_drafts_and_preserves_transcript(goal
     view, page = goal_ui, goal_ui.page
     view.assign('Find and book a dentist')
     view.send(read_goal() + update_questions(
-        {'id': 'insurance', 'question': 'Which insurance plan?', 'choices': ['Aetna Dental PPO']},
-        {'id': 'travel', 'question': 'How far can you travel?'},
+        {'id': 'insurance', 'label': 'Insurance', 'question': 'Which insurance plan?', 'choices': ['Aetna Dental PPO']},
+        {'id': 'travel', 'label': 'Travel', 'question': 'How far can you travel?'},
     ) + choose('wait_for_input', 'I need your insurance and travel limits.', question_ids=['insurance', 'travel']),
         'I have two questions.')
     expect(view.questions).to_be_visible(timeout=10000)
@@ -85,38 +85,39 @@ def test_goal_question_carousel_submits_all_drafts_and_preserves_transcript(goal
     expect(view.composer).to_have_value('A separate chat draft')
     page.get_by_role('button', name='Show goal questions').click()
     expect(view.questions).to_be_visible()
-    expect(view.composer).to_have_value('')
+    expect(view.answer).to_have_value('')
+    expect(view.composer).to_have_value('A separate chat draft')
 
     page.set_viewport_size({'width': 1280, 'height': 900})
     expect(view.questions).to_be_visible()
     box = view.questions.bounding_box()
     assert box and box['x'] >= 0 and box['x'] + box['width'] <= 1280
-    for name in ['Send answer', 'Skip for now']:
+    for name in ['Send answers', 'Next question']:
         control = page.get_by_role('button', name=name, exact=True).bounding_box()
         assert control and control['x'] >= 0 and control['x'] + control['width'] <= 1280
     expand = page.get_by_test_id('composer-expand-btn')
     if expand.is_visible():
         expand_box = expand.bounding_box()
-        skip_box = page.get_by_role('button', name='Skip for now').bounding_box()
-        assert expand_box['y'] >= skip_box['y'] + skip_box['height']
+        next_box = page.get_by_role('button', name='Next question').bounding_box()
+        assert expand_box['y'] >= next_box['y'] + next_box['height']
     page.screenshot(path=str(Path(output_path) / 'goal-questions-desktop.png'))
     with phone_app(page.context.browser, BASE_URL) as phone:
         phone.open_chat(view.conversation_id)
         questions = phone.page.get_by_label('Goal questions', exact=True)
         expect(questions).to_be_visible()
         for target in [questions, *(phone.page.get_by_role('button', name=name, exact=True)
-                                    for name in ['Send answer', 'Skip for now'])]:
+                                    for name in ['Send answers', 'Next question'])]:
             target_box = target.bounding_box()
             assert target_box and target_box['x'] >= 0 and target_box['x'] + target_box['width'] <= PHONE_SCREEN['width']
         phone.page.screenshot(path=str(Path(output_path) / 'goal-questions-phone.png'))
     page.get_by_role('button', name='Aetna Dental PPO', exact=True).click()
     expect(view.questions).to_contain_text('How far can you travel?')
-    expect(view.composer).to_have_value('')
-    view.composer.fill('Within 10 miles')
-    expect(view.questions.get_by_role('button', name='Question 2, answer drafted')).to_be_visible()
-    view.questions.get_by_role('button', name='Question 1, answer drafted').click()
+    expect(view.answer).to_have_value('')
+    view.answer.fill('Within 10 miles')
+    expect(view.questions.get_by_role('button', name='Travel, answer drafted')).to_be_visible()
+    view.questions.get_by_role('button', name='Insurance, answer drafted').click()
     expect(page.get_by_role('button', name='Aetna Dental PPO', exact=True)).to_have_attribute('aria-pressed', 'true')
-    expect(view.composer).to_have_value('')
+    expect(view.answer).to_have_value('')
     page.reload()
     expect(page.get_by_role('button', name='Aetna Dental PPO', exact=True)).to_have_attribute('aria-pressed', 'true')
     page.get_by_role('button', name='Send 2 answers').click()
@@ -169,7 +170,7 @@ def test_goal_history_loads_older_work_on_demand_and_keeps_current_state_small(g
     history_requests = []
     page.on('request', lambda request: history_requests.append(request.url) if '/goal/history?' in request.url else None)
     view.assign('Grow the neighborhood newsletter')
-    view.send(read_goal() + update_questions({'id': 'budget', 'question': 'What is the monthly budget?'})
+    view.send(read_goal() + update_questions({'id': 'budget', 'label': 'Budget', 'question': 'What is the monthly budget?'})
               + choose('wait_for_input', 'I need the budget first.', question_ids=['budget']), 'What is the budget?')
     for index in range(12):
         view.background(read_goal() + update_goal(summary=f'Campaign review {index}: checked signups')
@@ -214,13 +215,13 @@ def test_goal_layout_keeps_editor_actions_and_long_questions_within_viewport(goa
     plan = [{'id': f's{i}', 'title': f'{title} {i + 1}', 'status': 'done' if i < 5 else 'in_progress',
              'notes': 'Keep receipts, personal messages, and anything ambiguous in the inbox. ' * 4} for i in range(6)]
     view.send(read_goal() + update_goal(plan=plan) + update_questions(
-        {'id': 'spam', 'question': 'How should I handle promotional messages that might include a receipt or a personal update?', 'choices': [choice]},
-        {'id': 'next', 'question': 'How often should I check?'},
+        {'id': 'spam', 'label': 'Promotions', 'question': 'How should I handle promotional messages that might include a receipt or a personal update?', 'choices': [choice]},
+        {'id': 'next', 'label': 'Check often', 'question': 'How often should I check?'},
     ) + choose('wait_for_input', 'I need to know how to handle promotions.', question_ids=['spam']), 'I have a question.')
     expect(view.questions).to_be_visible()
     for width, height in [(1280, 900), (1024, 640)]:
         page.set_viewport_size({'width': width, 'height': height})
-        for name in [choice, 'Skip for now', 'Hide', 'Send answer']:
+        for name in [choice, 'Next question', 'Hide', 'Send answers']:
             box = page.get_by_role('button', name=name, exact=True).bounding_box()
             assert box and box['x'] >= 0 and box['x'] + box['width'] <= width, name
         header = page.get_by_test_id('chat-title-bar')
@@ -258,6 +259,30 @@ def test_goal_layout_keeps_editor_actions_and_long_questions_within_viewport(goa
     expect(page.get_by_role('region', name='Conversation details')).to_be_visible()
     expect(page.get_by_role('region', name='Conversation details')).to_contain_text('Agent: ')
     expect(page.get_by_role('button', name='Artifacts in this chat', exact=True)).to_be_visible()
+
+
+def height(locator) -> float:
+    return locator.evaluate('(e) => e.getBoundingClientRect().height')
+
+
+def test_goal_answer_field_grows_to_its_limit_then_scrolls(goal_ui) -> None:
+    view = goal_ui
+    view.assign('Plan the family picnic')
+    view.ask()
+    one_line = height(view.answer)
+    view.answer.press_sequentially('Saturday')
+    for line in ['after noon', 'near the lake', 'with shade']:
+        view.answer.press('Shift+Enter')
+        view.answer.press_sequentially(line)
+    grown = height(view.answer)
+    assert grown > one_line + 30, f'answer field did not grow: {one_line} -> {grown}'
+    assert view.answer.evaluate('(e) => getComputedStyle(e).overflowY') == 'hidden'
+    view.answer.fill('\n'.join(f'detail {i}' for i in range(20)))
+    assert height(view.answer) <= 121
+    assert view.answer.evaluate('(e) => getComputedStyle(e).overflowY') == 'auto'
+    assert height(view.composer) < grown
+    view.answer.fill('Saturday')
+    assert abs(height(view.answer) - one_line) <= 1
 
 
 def test_goal_tab_follows_selected_chat_restores_and_keeps_chat_draft(goal_ui, output_path: str) -> None:
@@ -346,8 +371,8 @@ def test_goal_headline_shows_each_status_with_long_plan_text(goal_ui, output_pat
     view.idle()
 
     view.send(read_goal() + update_questions(
-        {'id': 'q1', 'question': 'Which roles should I pursue?'},
-        {'id': 'q2', 'question': 'What is your preferred location?'},
+        {'id': 'q1', 'label': 'Roles', 'question': 'Which roles should I pursue?'},
+        {'id': 'q2', 'label': 'Location', 'question': 'What is your preferred location?'},
     ) + choose('wait_for_input', 'I need your role and location preferences.', question_ids=['q1', 'q2']), 'Two questions.')
     check('questions', '2 questions for you')
     page.set_viewport_size({'width': 1024, 'height': 720})

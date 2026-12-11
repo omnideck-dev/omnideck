@@ -7,7 +7,7 @@ should have persisted actually did.
 
 from playwright.sync_api import Page, expect
 
-from tests.e2e.pages import RecentConversations
+from tests.e2e.pages import DesktopLayout, RecentConversations
 
 
 def test_app_loads_after_setup(page: Page):
@@ -17,6 +17,22 @@ def test_app_loads_after_setup(page: Page):
     # so a plain text match would find it and fail here.
     expect(page.get_by_role("heading", name="Welcome to Omnideck")).not_to_be_visible()
     expect(page.locator("textarea")).to_be_visible()
+
+
+def test_setup_replaces_stale_saved_layout_with_welcome_layout(first_run_page: Page):
+    """A layout saved by an earlier install gives way to the welcome layout without a toast."""
+    desktop = DesktopLayout(first_run_page)
+    expect(desktop.tabs("right")).to_have_count(1)
+    expect(desktop.tabs("right").first).to_contain_text("welcome_dashboard.html")
+    expect(desktop.tabs("left")).to_have_count(1)
+    expect(desktop.tab("destination:settings")).to_have_count(0)
+    expect(first_run_page.get_by_test_id("message-assistant").first).to_be_visible()
+    expect(first_run_page.get_by_role("region", name="Notifications")).to_be_empty()
+    saved_chat_id = first_run_page.evaluate("""() => JSON.parse(
+        localStorage.getItem('omnideck_desktop_window_v1')
+    ).layout.views.find(view => view.type === 'conversation')
+        .identity.navigationTarget.conversationId""")
+    assert saved_chat_id == "welcome-to-omnideck"
 
 
 def test_welcome_conversation_seeded(page: Page):

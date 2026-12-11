@@ -114,7 +114,7 @@ def convert_metadata(raw: dict[str, Any]) -> dict[str, Any]:
     if version == 1:
         if type(write_allowed) is not bool:
             raise ValueError("invalid legacy write flag")
-        permissions = {group: "rw" if write_allowed else "r" for group in _SLUG_GROUPS[slug]}
+        permissions = dict.fromkeys(_SLUG_GROUPS[slug], "rw" if write_allowed else "r")
     if not isinstance(permissions, dict):
         raise ValueError("invalid legacy permissions")
     if any(not isinstance(key, str) or value not in ("off", "r", "rw")

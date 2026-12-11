@@ -42,7 +42,8 @@ async def read_email_message(integration_id: str, folder: str, uid: str, *, invo
 
     message = result.get("message", {})
     header = message.get("header", {})
-    body = message.get("body_text", "").strip()
+    body_text = message.get("body_text")
+    body = body_text.strip() if isinstance(body_text, str) else ""
     attachments = message.get("attachments", []) or []
     head_block = (
         f"From: {header.get('from_', '')}\n"

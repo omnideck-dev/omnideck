@@ -20,7 +20,7 @@ def test_new_profile_appears_in_chat_dropdown(page: Page):
     picker.items().first.click()
 
     agents.builder.save()
-    page.wait_for_timeout(500)
+    expect(page.get_by_role("button", name="Save", exact=True)).to_be_visible()
 
     # Leave the Agents view and check the chat panel's profile dropdown
     agents.close()

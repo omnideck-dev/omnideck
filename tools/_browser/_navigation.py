@@ -7,8 +7,8 @@ import logging
 from playwright.async_api import Error as PlaywrightError
 
 from browser import BrowserToolError
-from tools._browser._tool_support import format_action_result
 from tools._browser._events import BrowserEvents, emit_screenshot_after
+from tools._browser._tool_support import format_action_result
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ class NavigationTools(BrowserEvents):
             BrowserToolError: If the tab does not exist or cannot be closed.
         """
         try:
-            browser, resolved_tab = await self.get_tab("close_tab", tab=tab)
+            _, resolved_tab = await self.get_tab("close_tab", tab=tab)
             closed_id = resolved_tab.id
             await resolved_tab.close()
             # close_tab produces no screenshot, so emit the reduced open-tab set

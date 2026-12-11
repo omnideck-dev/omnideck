@@ -7,6 +7,10 @@ conftest.py or a registered plugin module.
 
 import os
 import subprocess
+import time
+from uuid import uuid4
+
+from tests.e2e._protocol import bash
 
 CONTAINER_NAME = os.environ.get("OMNIDECK_CONTAINER", "omnideck_e2e")
 CONTAINER_ENGINE = os.environ.get("OMNIDECK_CONTAINER_ENGINE", "docker")
@@ -64,3 +68,35 @@ def container_run_root(cmd: str) -> str:
         capture_output=True, text=True, check=True,
     )
     return result.stdout.strip()
+
+
+class HeldCommand:
+    def __init__(self) -> None:
+        self._marker = f"/home/omnideck/.e2e-held-{uuid4().hex}"
+
+    @property
+    def command(self) -> str:
+        return (
+            f"touch {self._marker}.started; "
+            f"for _ in $(seq 400); do [ -e {self._marker}.released ] && break; sleep 0.05; done"
+        )
+
+    def directive(self) -> str:
+        return bash(self.command)
+
+    def wait_started(self, timeout: float = 10) -> None:
+        deadline = time.monotonic() + timeout
+        while not self._exists(f"{self._marker}.started"):
+            assert time.monotonic() < deadline, "the held command never started"
+            time.sleep(0.025)
+
+    def release(self) -> None:
+        subprocess.run(
+            [CONTAINER_ENGINE, "exec", "-u", "omnideck", CONTAINER_NAME, "touch", f"{self._marker}.released"],
+            capture_output=True, text=True, check=True,
+        )
+
+    def _exists(self, path: str) -> bool:
+        return subprocess.run(
+            [CONTAINER_ENGINE, "exec", CONTAINER_NAME, "test", "-e", path], capture_output=True,
+        ).returncode == 0

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from tool_schemas import Skill
 from skills import SESSION_GOAL_SKILL_ID
+from tool_schemas import Skill
 
 from ._store import GoalStore
 from ._tools import GoalRevisionTracker, make_goal_tools
@@ -28,6 +28,7 @@ read_goal.
 
 Questions: ask with update_goal_questions as soon as something is missing. Then
 keep doing work that does not depend on the answer. Resolve answered questions.
+When a chat message answers an open question, resolve that question too.
 Withdraw ones that no longer apply.
 
 At the end of a run, call choose_next_action with a short note for the user

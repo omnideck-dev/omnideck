@@ -6,9 +6,9 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from tool_schemas import SchemaTool
 from integrations import IntegrationConnection
 from mcp_protocol import DiscoveredOperation
+from tool_schemas import SchemaTool
 
 
 def build_mcp_tool(
@@ -24,7 +24,7 @@ def build_mcp_tool(
     readable = re.sub(r"[^a-zA-Z0-9_-]", "_", operation.id[4:])[:42]
     name = f"mcp_{readable}_{suffix}"
 
-    async def call(arguments: dict[str, Any]) -> Any:
+    async def call(arguments: dict[str, Any]) -> object:
         return await invoke(connection.id, operation.id, arguments)
 
     return SchemaTool(

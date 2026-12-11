@@ -13,12 +13,12 @@ from ._network import TOOL_CALL_SECONDS, mcp_http_client, validated_address
 from ._oauth import OAuthStorage, PersistentOAuthProvider
 
 __all__ = [
+    "TOOL_CALL_SECONDS",
     "DiscoveredOperation",
     "MCPFailure",
     "MCPRequestError",
     "OAuthStorage",
     "PersistentOAuthProvider",
-    "TOOL_CALL_SECONDS",
     "connect",
     "discover",
     "is_operation_id",

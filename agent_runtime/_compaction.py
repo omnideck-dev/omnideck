@@ -6,19 +6,18 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 from rich.console import Console
-
-from providers import ProviderClient, ProviderError, accepted_options, planned_context_window
 from rich.panel import Panel
 from rich.text import Text
 
-from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
-from settings import SettingsReader
-from utility_models import UtilityCall, configured_model, prepare_utility_call
-
 from agent_core import ContextStats
 from conversations import ConversationHistory, pinned_message
+from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
+from providers import ProviderClient, ProviderError, accepted_options, planned_context_window
+from settings import SettingsReader
+from utility_models import UtilityCall, configured_model, prepare_utility_call
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -437,7 +436,7 @@ class LLMCompactionStrategy:
     async def _summarize(
         self,
         call: UtilityCall,
-        messages: list[dict],
+        messages: list[dict[str, Any]],
         prior_summary: str | None = None,
     ) -> tuple[str, str]:
         """Summarize messages, chunking if necessary.
@@ -578,7 +577,7 @@ def _log_compaction(
 
 
 def _count_kept_by_assistant_groups(
-    messages: list[dict],
+    messages: list[dict[str, Any]],
     keep_groups: int,
 ) -> int:
     """Count how many messages from the tail to keep based on assistant groups.
@@ -675,13 +674,10 @@ def _is_trivial_tool_result(content: str) -> bool:
     stripped = content.strip()
     if not stripped:
         return True
-    for pattern in _TRIVIAL_PATTERNS:
-        if stripped.startswith(pattern) and len(stripped) < 200:
-            return True
-    return False
+    return any(stripped.startswith(pattern) and len(stripped) < 200 for pattern in _TRIVIAL_PATTERNS)
 
 
-def _user_contents(events: list[dict]) -> list[str]:
+def _user_contents(events: list[dict[str, Any]]) -> list[str]:
     """What the user said in the current view: the pinned message, then the kept user messages."""
     pinned = pinned_message(events)
     latest = max((e for e in events if e["type"] == "compaction"), key=lambda c: c["timestamp"], default=None)
@@ -696,7 +692,7 @@ def _user_contents(events: list[dict]) -> list[str]:
     return [content for content in contents if content]
 
 
-def _extract_prior_summary(messages: list[dict]) -> str | None:
+def _extract_prior_summary(messages: list[dict[str, Any]]) -> str | None:
     """Find and return the most recent prior summary from old messages."""
     for msg in messages:
         content = msg.get("content") or ""
@@ -706,9 +702,9 @@ def _extract_prior_summary(messages: list[dict]) -> str | None:
 
 
 def _split_into_chunks(
-    messages: list[dict],
+    messages: list[dict[str, Any]],
     target_size: int = 10_000,
-) -> list[list[dict]]:
+) -> list[list[dict[str, Any]]]:
     """Split messages into chunks of approximately *target_size* characters.
 
     Keeps assistant + tool-call pairs together so a tool call and its
@@ -716,8 +712,8 @@ def _split_into_chunks(
     exceed *target_size* when a long run of tool calls/results would
     otherwise straddle a boundary.
     """
-    chunks: list[list[dict]] = []
-    current_chunk: list[dict] = []
+    chunks: list[list[dict[str, Any]]] = []
+    current_chunk: list[dict[str, Any]] = []
     current_size = 0
 
     for msg in messages:
@@ -727,14 +723,13 @@ def _split_into_chunks(
         # If adding this message would exceed the target and the chunk
         # already has content, start a new chunk — but never split a
         # tool-call / tool-result pair across chunks.
-        if current_size + msg_size > target_size and current_chunk:
-            # If the current message is a tool result and the last
-            # message in the chunk is an assistant with tool_calls,
-            # keep them together by deferring the split.
-            if not _would_split_tool_pair(current_chunk, msg):
-                chunks.append(current_chunk)
-                current_chunk = []
-                current_size = 0
+        # If the current message is a tool result and the last
+        # message in the chunk is an assistant with tool_calls,
+        # keep them together by deferring the split.
+        if current_size + msg_size > target_size and current_chunk and not _would_split_tool_pair(current_chunk, msg):
+            chunks.append(current_chunk)
+            current_chunk = []
+            current_size = 0
 
         current_chunk.append(msg)
         current_size += msg_size
@@ -746,8 +741,8 @@ def _split_into_chunks(
 
 
 def _would_split_tool_pair(
-    chunk: list[dict],
-    next_msg: dict,
+    chunk: list[dict[str, Any]],
+    next_msg: dict[str, Any],
 ) -> bool:
     """Return True if appending *next_msg* to *chunk* would separate a
     tool-call / tool-result pair across chunks.
@@ -771,7 +766,7 @@ def _would_split_tool_pair(
     )
 
 
-def _serialize_messages(messages: list[dict]) -> str:
+def _serialize_messages(messages: list[dict[str, Any]]) -> str:
     """Serialize a list of messages into readable text for summarization.
 
     Browser tool results that return page snapshots are deduplicated — only
@@ -850,7 +845,7 @@ def _serialize_messages(messages: list[dict]) -> str:
     return "\n\n".join(entries)
 
 
-def _dedup_page_snapshots(messages: list[dict]) -> None:
+def _dedup_page_snapshots(messages: list[dict[str, Any]]) -> None:
     """Replace earlier page snapshots for the same URL with a short note.
 
     Mutates *messages* in place. Only the last tool result containing a

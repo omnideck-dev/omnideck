@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
-from agent_core import ExecutionResult
-from events import FileOutputPayload
 
-from events import AgentEvent, GoalQuestionContext
+from agent_core import ExecutionResult
+from events import AgentEvent, FileOutputPayload, GoalQuestionContext
 from tool_schemas import Skill
 
 

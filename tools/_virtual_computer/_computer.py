@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from utility_models import VisionModel
 from events import Publish
 from tools._virtual_computer._describe_image import DescribeImageTool
 from tools._virtual_computer._file_output import SendFileTool
 from tools._virtual_computer._play_audio import PlayAudioTool
 from tools._virtual_computer._run_bash_cmd import RunBashCmdTool
+from utility_models import VisionModel
 
 
 class VirtualComputer(RunBashCmdTool, SendFileTool, PlayAudioTool, DescribeImageTool):

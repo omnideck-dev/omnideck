@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import mimetypes
@@ -42,7 +43,7 @@ async def update_drive_file(
     if file_path is not None:
         path = Path(file_path)
         try:
-            content = path.read_bytes()
+            content = await asyncio.to_thread(path.read_bytes)
         except OSError as exc:
             return f"Cannot read file {file_path!r}: {exc}"
         args["data_b64"] = base64.b64encode(content).decode("ascii")

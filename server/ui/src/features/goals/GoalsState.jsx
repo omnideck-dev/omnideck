@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { useAppEffectSubscription } from '../app/AppEffects.jsx';
 import { APP_EFFECT_TYPES } from '../app/appEffectTypes.js';
 import { isGoalOpen } from './goalStatus.js';
-import { DRAFT_PREFIX, draftKey } from './GoalQuestions.jsx';
+import { DRAFT_PREFIX, draftKey } from './useGoalQuestionDrafts.js';
 
 const GoalsContext = createContext(null);
 

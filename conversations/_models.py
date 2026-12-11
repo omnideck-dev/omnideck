@@ -2,17 +2,41 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from pydantic import BaseModel
+
+
+class BrowserTabSnapshot(TypedDict):
+    """One tab's latest snapshot as persisted in browser_tabs.json."""
+
+    tab_id: str
+    url: str
+    title: str
+    screenshot: str
+    agent_id: str | None
+    timestamp: str
+
+
+class TerminalEntry(TypedDict):
+    """One command's running/completed record as persisted in terminal.json."""
+
+    cmd_id: str
+    cmd: str
+    status: str
+    stdout: str | None
+    stderr: str | None
+    exit_code: int | None
+    agent_id: str
+    timestamp: str
 
 
 class ConversationResumeState(BaseModel):
     """Persisted conversation and workspace state used when resuming."""
 
     events: list[dict[str, Any]]
-    browser_tabs: list[dict[str, Any]]
-    terminal: dict[str, list[dict[str, Any]]]
+    browser_tabs: list[BrowserTabSnapshot]
+    terminal: dict[str, list[TerminalEntry]]
     preview_state: dict[str, Any]
     profile_id: str | None
 

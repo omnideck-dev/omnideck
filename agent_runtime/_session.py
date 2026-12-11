@@ -7,15 +7,20 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any
 from uuid import uuid4
-from integrations import ConnectionSnapshot
 
-from artifacts import ArtifactStore, ArtifactsIndexWriter
-from conversations import BrowserTabsWriter, ConversationScope, ConversationStore, EventsLogWriter, TerminalWriter
-from conversations import ConversationHistory
-from events import AgentEvent, ExecutionControl, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload
 from agent_core import ExecutionContext, ExecutionResult
-
 from agents import AgentProfile
+from artifacts import ArtifactsIndexWriter, ArtifactStore
+from conversations import (
+    BrowserTabsWriter,
+    ConversationHistory,
+    ConversationScope,
+    ConversationStore,
+    EventsLogWriter,
+    TerminalWriter,
+)
+from events import AgentEvent, ExecutionControl, GoalQuestionContext, NudgeQueuedPayload, NudgeRemovedPayload
+from integrations import ConnectionSnapshot
 
 from ._executions import RunExecutions
 from ._factory import profile_agent_name

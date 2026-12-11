@@ -147,10 +147,10 @@ OPERATIONS_BY_GROUP: dict[str, frozenset[str]] = {
 }
 
 __all__ = [
-    "IntegrationOperation",
     "NATIVE_OPERATIONS",
     "OPERATIONS_BY_GROUP",
     "OPERATIONS_BY_ID",
+    "IntegrationOperation",
     "OperationGrants",
     "is_native_operation",
     "operation_descriptors",

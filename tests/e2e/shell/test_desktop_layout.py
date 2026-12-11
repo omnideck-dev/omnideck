@@ -24,6 +24,27 @@ def _rect(locator):
     return box
 
 
+_SAVED_SPLIT_RATIO = """() => JSON.parse(
+    localStorage.getItem('omnideck_desktop_window_v1') || 'null'
+)?.layout?.splitRatio ?? null"""
+
+
+_SETTINGS_FLOATING_SAVED_ON_TOP = """() => {
+    const saved = JSON.parse(localStorage.getItem('omnideck_desktop_window_v1'));
+    const byId = Object.fromEntries(
+        saved.layout.floatingViews.map(view => [view.viewId, view]),
+    );
+    const settings = byId['destination:settings'];
+    const agents = byId['destination:agents'];
+    const element = document.querySelector('[data-view-id="destination:settings"]');
+    return Boolean(settings && agents)
+        && saved.layout.focusedFloatingViewId === 'destination:settings'
+        && settings.zIndex > agents.zIndex
+        && Math.abs(settings.x - parseFloat(element.style.left)) < 0.5
+        && Math.abs(settings.y - parseFloat(element.style.top)) < 0.5;
+}"""
+
+
 _SAVED_CHAT_ID = """() => {
     const saved = JSON.parse(localStorage.getItem('omnideck_desktop_window_v1'));
     return saved.layout.views.find(view => view.type === 'conversation')
@@ -224,6 +245,7 @@ def test_split_resize_tab_order_and_selection_persist_on_refresh(page: Page):
 
     handle_box = _rect(desktop.split_handle)
     before = desktop.root.get_attribute("style")
+    before_ratio = page.evaluate(_SAVED_SPLIT_RATIO)
     page.mouse.move(
         handle_box["x"] + handle_box["width"] / 2,
         handle_box["y"] + 100,
@@ -231,7 +253,10 @@ def test_split_resize_tab_order_and_selection_persist_on_refresh(page: Page):
     page.mouse.down()
     page.mouse.move(handle_box["x"] + 150, handle_box["y"] + 100, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(300)
+    page.wait_for_function(
+        f"before => ({_SAVED_SPLIT_RATIO})() !== before",
+        arg=before_ratio,
+    )
     resized = desktop.root.get_attribute("style")
     assert resized != before
     # Pin the persisted bytes as well as the restored UI. A later bootstrap
@@ -326,7 +351,13 @@ def test_tab_can_float_over_sidebar_resize_fullscreen_and_redock(page: Page):
         delta_x=80,
         delta_y=50,
     )
-    page.wait_for_timeout(300)
+    page.wait_for_function(
+        """([element, width, height]) => {
+            const box = element.getBoundingClientRect();
+            return box.width >= width + 50 && box.height >= height + 30;
+        }""",
+        arg=[view.element_handle(), moved["width"], moved["height"]],
+    )
     resized = _rect(view)
     assert resized["width"] >= moved["width"] + 50
     assert resized["height"] >= moved["height"] + 30
@@ -378,7 +409,7 @@ def test_floating_bounds_focus_and_stacking_persist_on_refresh(page: Page):
     settings_z = int(settings.evaluate("element => getComputedStyle(element).zIndex"))
     agents_z = int(agents.evaluate("element => getComputedStyle(element).zIndex"))
     assert settings_z > agents_z
-    page.wait_for_timeout(300)
+    page.wait_for_function(_SETTINGS_FLOATING_SAVED_ON_TOP)
 
     page.reload()
 

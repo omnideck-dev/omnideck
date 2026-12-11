@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +16,15 @@ logger = logging.getLogger(__name__)
 
 _TELEGRAM_MSG_LIMIT = 4096
 
+
+def _read_attachment(path: Path, max_size_mb: int) -> bytes | None:
+    if not path.is_file():
+        logger.warning("Attachment not found, skipping: %s", path)
+        return None
+    if path.stat().st_size > max_size_mb * 1024 * 1024:
+        logger.warning("Attachment too large (%d MB limit), skipping: %s", max_size_mb, path)
+        return None
+    return path.read_bytes()
 
 class TelegramNotifier:
     """Sends messages and file attachments to Telegram via the Bot API.
@@ -75,24 +85,15 @@ class TelegramNotifier:
                 )
 
     async def _send_document(self, path: Path) -> None:
-        max_bytes = self._config.max_attachment_size_mb * 1024 * 1024
-        if not path.is_file():
-            logger.warning("Attachment not found, skipping: %s", path)
-            return
-        if path.stat().st_size > max_bytes:
-            logger.warning(
-                "Attachment too large (%d MB limit), skipping: %s",
-                self._config.max_attachment_size_mb,
-                path,
-            )
+        content = await asyncio.to_thread(_read_attachment, path, self._config.max_attachment_size_mb)
+        if content is None:
             return
         async with httpx.AsyncClient(timeout=120) as client:
-            with open(path, "rb") as f:
-                resp = await client.post(
-                    f"{self._base_url}/sendDocument",
-                    data={"chat_id": self._chat_id},
-                    files={"document": (path.name, f)},
-                )
+            resp = await client.post(
+                f"{self._base_url}/sendDocument",
+                data={"chat_id": self._chat_id},
+                files={"document": (path.name, content)},
+            )
             if resp.status_code != 200:
                 logger.error(
                     "Telegram sendDocument failed (%d): %s",

@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from broker_runtime._control import PreparedBrokerSession
 
@@ -11,14 +11,14 @@ T = TypeVar("T")
 
 
 @dataclass(eq=False)
-class _Session(Generic[T]):
+class _Session[T]:
     value: T
     cleanup: AsyncExitStack
     users: int = 0
     retired: bool = False
 
 
-class BrokerSessionSlot(Generic[T]):
+class BrokerSessionSlot[T]:
     """Publish replacements immediately; retain old transports until calls finish.
 
     Factories own provider cleanup. Pending candidates belong to the control channel;

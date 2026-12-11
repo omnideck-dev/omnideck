@@ -1,11 +1,11 @@
 from ._config import (
+    AppConfig,
     BrowserHumanConfig,
     BrowserToolsConfig,
     BrowserWaitConfig,
     DesktopConfig,
     NotificationsConfig,
     RoutinesConfig,
-    AppConfig,
     load_config,
 )
 from ._settings import SettingsFile, SettingsReader, SettingsUpdate, validate_base_url

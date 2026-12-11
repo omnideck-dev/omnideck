@@ -30,10 +30,8 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+from broker_runtime import PROCESS_UMASK, SOCKET_MODE, BrokerSessionSlot, disable_core_dumps, run_with_control
 from brokers._common import capture_connection_fields, env_required
-from broker_runtime import run_with_control
-from broker_runtime import BrokerSessionSlot
-from broker_runtime import PROCESS_UMASK, SOCKET_MODE, disable_core_dumps
 
 os.umask(PROCESS_UMASK)
 disable_core_dumps()
@@ -174,8 +172,7 @@ async def _run() -> int:
 
     # Remove stale socket from a crashed or previous run. The supervisor
     # un-links sockets on clean shutdown; a SIGKILL leaves them behind.
-    if socket_path.exists() or socket_path.is_symlink():
-        socket_path.unlink()
+    await asyncio.to_thread(socket_path.unlink, missing_ok=True)
 
     app = web.Application(client_max_size=_NO_REQUEST_BODY_LIMIT)
     app.router.add_route("*", "/{path_info:.*}", proxy_handler)
@@ -187,7 +184,7 @@ async def _run() -> int:
     # chmod AFTER bind — aiohttp creates the socket with the process umask
     # (0o077) which blocks all group/other access. We need 0o660 so the
     # omnideck UID (in the broker group) can connect.
-    socket_path.chmod(SOCKET_MODE)
+    await asyncio.to_thread(socket_path.chmod, SOCKET_MODE)
 
     log.info("listening on %s (provider=%s)", socket_path, session_slot.current.provider)
 

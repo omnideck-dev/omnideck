@@ -5,12 +5,13 @@ events from before the container's current StartedAt, including automatic
 restarts. Only fixed status codes and migration identifiers cross this boundary.
 """
 
-from contextlib import contextmanager
-from contextvars import ContextVar
-from datetime import UTC, datetime
 import json
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import UTC, datetime
 
 PREFIX = "OMNIDECK_STARTUP "
 current_step: ContextVar[str] = ContextVar("migration_step", default="migration_history")
@@ -33,7 +34,7 @@ def _emit(status: str) -> None:
 
 
 @contextmanager
-def report_migrations():
+def report_migrations() -> Iterator[None]:
     """Report the migration barrier without serializing exception contents."""
     token = current_step.set("migration_history")
     _emit("starting")

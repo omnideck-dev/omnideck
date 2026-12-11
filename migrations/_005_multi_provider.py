@@ -95,7 +95,7 @@ def _migrate_settings(state_dir: Path) -> str | None:
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         logger.info("Migrated settings.json to per-use provider model")
 
-    return legacy_provider
+    return legacy_provider if isinstance(legacy_provider, str) else None
 
 
 def _migrate_profiles(state_dir: Path, default_provider: str) -> None:

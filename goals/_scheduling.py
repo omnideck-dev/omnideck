@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from agent_runtime import AgentRunRequest, AgentRuntime, AgentRuntimeClosedError, RunConflictError
 from scheduling import ScheduledWork
+
 from ._models import next_step
 from ._run import GoalRunTrigger
 from ._store import GoalStore
@@ -43,7 +44,7 @@ class GoalWorkSource:
             dispatch=partial(self._dispatch, goal.id, goal.next.id, now),
         ) for goal in self._store.wakes() if goal.next.kind == "wake"]
 
-    async def _dispatch(self, goal_id: str, wake_id: str, now: datetime) -> asyncio.Future | None:
+    async def _dispatch(self, goal_id: str, wake_id: str, now: datetime) -> asyncio.Future[object] | None:
         if not self.enabled:
             return None
         goal = self._store.get(goal_id)

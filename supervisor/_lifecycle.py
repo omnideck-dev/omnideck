@@ -117,7 +117,7 @@ class Supervisor:
             if isinstance(result, ReconcileError):
                 logger.warning("reconcile failed for %s: %s", connection_id, result)
             elif isinstance(result, BaseException):
-                logger.exception(
+                logger.error(
                     "reconcile errored unexpectedly for %s",
                     connection_id, exc_info=result,
                 )

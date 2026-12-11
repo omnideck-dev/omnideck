@@ -23,8 +23,8 @@ async def call_supervisor(
     args: dict[str, Any],
     *,
     app_sock_path: Path | str,
-) -> dict[str, Any]:
-    """Invoke ``verb`` on the supervisor and return the result dict.
+) -> object:
+    """Invoke ``verb`` on the supervisor and return its result.
 
     Args:
         verb: Supervisor verb (``add``, ``list``, ``resolve``, ``update``,

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from utility_models import VisionModel
+from events import Publish
 from settings import DesktopConfig
 from tools._desktop._tools import DesktopTools
-from events import Publish
+from utility_models import VisionModel
 
 
 class Desktop(DesktopTools):

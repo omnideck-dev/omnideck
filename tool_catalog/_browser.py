@@ -8,8 +8,8 @@ from functools import cache
 from importlib.resources import files
 from typing import Any
 
-from tool_schemas import AgentCapability
 from tool_catalog._categories import ToolCategory
+from tool_schemas import AgentCapability
 
 
 @cache

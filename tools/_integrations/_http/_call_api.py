@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import mimetypes
@@ -18,9 +19,9 @@ async def call_api(
     integration_id: str,
     method: str,
     path: str,
-    query: dict | None = None,
-    headers: dict | None = None,
-    body: dict | None = None,
+    query: dict[str, Any] | None = None,
+    headers: dict[str, Any] | None = None,
+    body: dict[str, Any] | None = None,
     file_path: str | None = None,
     *,
     invoke: Callable[..., Any],
@@ -57,7 +58,7 @@ async def call_api(
         rpc_args["body"] = body
     if file_path is not None:
         try:
-            file_bytes = Path(file_path).read_bytes()
+            file_bytes = await asyncio.to_thread(Path(file_path).read_bytes)
         except OSError as exc:
             return f"Cannot read file {file_path!r}: {exc}"
         rpc_args["body_b64"] = base64.b64encode(file_bytes).decode("ascii")
@@ -119,9 +120,9 @@ def build_call_api_tool(integration_ids: Iterable[str], invoke: Callable[..., An
         integration_id: str,
         method: str,
         path: str,
-        query: dict | None = None,
-        headers: dict | None = None,
-        body: dict | None = None,
+        query: dict[str, Any] | None = None,
+        headers: dict[str, Any] | None = None,
+        body: dict[str, Any] | None = None,
         file_path: str | None = None,
     ) -> str:
         return await call_api(

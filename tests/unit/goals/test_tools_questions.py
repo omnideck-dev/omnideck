@@ -23,7 +23,7 @@ async def change(tools, *changes):
 
 async def test_unchanged_question_keeps_version_and_answer_sends(owned):
     store, goal, tools = owned
-    day = {"id": "day", "question": "Which Saturday works?", "choices": ["June 14", "June 21"]}
+    day = {"id": "day", "label": "day", "question": "Which Saturday works?", "choices": ["June 14", "June 21"]}
     assert await change(tools, day) == "Saved."
     seen = store.get(goal.id).questions[0].revision
     assert await change(tools, day) == "Saved."
@@ -36,15 +36,15 @@ async def test_unchanged_question_keeps_version_and_answer_sends(owned):
 
 async def test_question_text_change_raises_version(owned):
     store, goal, tools = owned
-    await change(tools, {"id": "day", "question": "Which Saturday works?"})
-    await change(tools, {"id": "day", "question": "Which Saturday in June works?"})
+    await change(tools, {"id": "day", "label": "day", "question": "Which Saturday works?"})
+    await change(tools, {"id": "day", "label": "day", "question": "Which Saturday in June works?"})
     assert store.get(goal.id).questions[0].revision == 2
 
 
 async def test_question_status_change_keeps_text_and_choices(owned):
     store, goal, tools = owned
-    await change(tools, {"id": "day", "question": "Which Saturday works?", "choices": ["June 14", "June 21"]})
-    await change(tools, {"id": "budget", "question": "What is the budget?"})
+    await change(tools, {"id": "day", "label": "day", "question": "Which Saturday works?", "choices": ["June 14", "June 21"]})
+    await change(tools, {"id": "budget", "label": "budget", "question": "What is the budget?"})
     await change(tools, {"id": "day", "status": "resolved"})
     resolved = question(store, goal.id, "day")
     assert resolved.status == "resolved"
@@ -61,7 +61,7 @@ async def test_new_question_requires_text(owned):
 
 async def test_resolved_question_can_be_reopened_with_its_saved_text(owned):
     store, goal, tools = owned
-    await change(tools, {"id": "day", "question": "Which Saturday works?"})
+    await change(tools, {"id": "day", "label": "day", "question": "Which Saturday works?"})
     await change(tools, {"id": "day", "status": "withdrawn"})
     await change(tools, {"id": "day", "status": "open"})
     question = store.get(goal.id).questions[0]
@@ -70,7 +70,7 @@ async def test_resolved_question_can_be_reopened_with_its_saved_text(owned):
 
 async def test_listing_a_question_marks_its_answers_read(owned):
     store, goal, tools = owned
-    await change(tools, {"id": "day", "question": "Which Saturday works?"})
+    await change(tools, {"id": "day", "label": "day", "question": "Which Saturday works?"})
     store.save_answers("chat", GoalAnswerSubmission(goal_id=goal.id, answers=[
         {"question_id": "day", "question_revision": 1, "answer": "June 14"},
     ]))
@@ -85,6 +85,6 @@ async def test_listing_a_question_marks_its_answers_read(owned):
 async def test_question_change_errors_are_text(owned):
     store, goal, tools = owned
     assert await change(tools) == "Error: Send at least one question change."
-    duplicate = await change(tools, {"id": "day", "question": "A?"}, {"id": "day", "question": "B?"})
+    duplicate = await change(tools, {"id": "day", "label": "day", "question": "A?"}, {"id": "day", "label": "day", "question": "B?"})
     assert duplicate == "Error: Question IDs must be unique within an update."
     assert store.get(goal.id).revision == goal.revision

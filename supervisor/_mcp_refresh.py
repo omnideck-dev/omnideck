@@ -3,8 +3,8 @@
 import asyncio
 from collections.abc import Callable
 
-from supervisor._connection_data import BrokerConnectionData
 from mcp_protocol import OAuthStorage, PersistentOAuthProvider, mcp_http_client
+from supervisor._connection_data import BrokerConnectionData
 
 
 async def refresh_mcp_authorization(
@@ -27,7 +27,7 @@ async def refresh_mcp_authorization(
         storage.expires_at = 0
     endpoint = fields["endpoint"]
     provider = PersistentOAuthProvider(
-        server_url=endpoint, storage=storage, client_metadata=storage.client_info,
+        server_url=endpoint, storage=storage, client_metadata=storage.client_metadata(),
     )
     async with asyncio.timeout(30):
         async with mcp_http_client(auth=provider, endpoint=endpoint, background=True) as http:

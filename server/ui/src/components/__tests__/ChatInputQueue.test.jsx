@@ -89,11 +89,11 @@ it("takes a queued answer's question out of the card and keeps the other answera
     expect(screen.queryByText('Which day works?')).not.toBeInTheDocument();
     expect(screen.getByText('Which park?')).toBeVisible();
     expect(screen.getByText('Answers to 1 question')).toBeVisible();
-    await user.type(screen.getByRole('textbox'), 'Zilker');
+    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Zilker');
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeEnabled();
 });
 
-it('removes the card when every question is queued, so typing goes to the message box', async () => {
+it('removes the card when every question is queued', async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(<ChatInput onSend={onSend} onSendAnswers={vi.fn()} onStop={vi.fn()} isStreaming goal={goal} conversationId="chat"
@@ -110,7 +110,8 @@ it('puts returned answers back into the question card as drafts', async () => {
     expect(screen.queryByRole('region', { name: 'Goal questions' })).not.toBeInTheDocument();
     view.rerender(<ChatInput onSend={vi.fn()} onSendAnswers={vi.fn()} isStreaming={false} goal={goal} conversationId="chat"
         returned={[queued]} onReturnedConsumed={onReturnedConsumed} />);
-    expect(screen.getByRole('textbox')).toHaveValue('Tuesday');
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('Tuesday');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeEnabled();
     expect(onReturnedConsumed).toHaveBeenCalledWith(['n1']);
 });
@@ -129,20 +130,20 @@ it('shows only Stop while the agent works and the box is empty, and Send once it
     expect(screen.queryByRole('button', { name: 'Send message' })).not.toBeInTheDocument();
 });
 
-it('swaps Stop for Send answer when an answer is picked during a run', async () => {
+it('keeps Stop in the message box while an answer is ready in the card during a run', async () => {
     const user = userEvent.setup();
     const withChoices = { ...goal, questions: [{ ...question('day', 'Which day works?'), choices: ['Tuesday', 'Friday'] }] };
     render(<ChatInput onSend={vi.fn()} onSendAnswers={vi.fn()} onStop={vi.fn()} isStreaming goal={withChoices} conversationId="chat" />);
-    expect(screen.getByTestId('chat-stop-btn')).toBeVisible();
-    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Or type your own answer…');
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveAttribute('placeholder', 'Or type your own answer');
     await user.click(screen.getByRole('button', { name: 'Tuesday' }));
-    expect(screen.queryByTestId('chat-stop-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-stop-btn')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeEnabled();
 });
 
-it('sets the answer placeholder from the question', () => {
+it('keeps the message box for chat while a question shows', () => {
     render(<ChatInput onSend={vi.fn()} onSendAnswers={vi.fn()} goal={goal} conversationId="chat" />);
-    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Type your answer…');
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveAttribute('placeholder', 'Type your answer');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message Omnideck…');
 });
 
 it('sends a message while the agent works and keeps attaching off', async () => {

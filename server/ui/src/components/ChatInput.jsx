@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback, useId } from 'react';
+import React, { useRef, useState, useEffect, useId } from 'react';
 import styles from './ChatInput.module.css';
 import SendIcon from './icons/SendIcon.jsx';
 import StopIcon from './icons/StopIcon.jsx';
@@ -6,9 +6,9 @@ import OfflineNotice from './OfflineNotice.jsx';
 import ProfileSelector from './ProfileSelector.jsx';
 import AttachmentChip from './AttachmentChip.jsx';
 import ComposerAddMenu from './ComposerAddMenu.jsx';
-import Button from './primitives/Button.jsx';
 import SlashHint, { slashOptionId } from './SlashHint.jsx';
 import QueueStrip from './QueueStrip.jsx';
+import TextArea from './primitives/TextArea.jsx';
 import GoalQuestions from '../features/goals/GoalQuestions.jsx';
 import useGoalComposer from '../features/goals/useGoalComposer.js';
 import { loadChatDraft, saveChatDraft } from '../utils/chatDraftStorage.js';
@@ -29,11 +29,8 @@ function _base64Bytes(b64) {
 const NO_MESSAGES = [];
 
 function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_MESSAGES, onRemoveQueued, onReturnedConsumed, onStop, isStreaming, isOffline = false, stopRequested = false, attachment, draft, onDraftConsumed, selectedProfileId, onProfileChange, profileRefreshSignal, conversationId, onRequestGoal, goal, submitOnEnter = true }) {
-    const [chatMessage, setChatMessage] = useState(() => loadChatDraft(conversationId));
+    const [message, setMessage] = useState(() => loadChatDraft(conversationId));
     const goalComposer = useGoalComposer({ goal, conversationId, queue, onSendAnswers });
-    const answering = goalComposer.answering;
-    const message = answering ? goalComposer.text : chatMessage;
-    const setMessage = answering ? goalComposer.setText : setChatMessage;
     const [selectedProfile, setSelectedProfile] = useState(null);
     const [expanded, setExpanded] = useState(false);
     const [isGrown, setIsGrown] = useState(false);
@@ -51,14 +48,12 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     const profileName = selectedProfile?.name;
     const placeholder = stopRequested
         ? 'Stopping…'
-        : answering
-        ? goalComposer.placeholder
         : isStreaming
         ? 'Message the agent while it works…'
         : `Message ${profileName || 'Omnideck'}…`;
     const goalCommandLabel = goalOpen ? 'Open this chat\'s goal' : 'Start a goal for this chat';
     const slashCommands = [{ command: GOAL_COMMAND, description: goalCommandLabel }];
-    const showSlashHint = hasGoalCommand && !answering && !controlsDisabled && message.startsWith('/')
+    const showSlashHint = hasGoalCommand && !controlsDisabled && message.startsWith('/')
         && !/\s/.test(message) && GOAL_COMMAND.startsWith(message) && hintDismissed !== message;
     const activeSlash = Math.min(slashIndex, slashCommands.length - 1);
     const requestGoalCommand = (objective) => {
@@ -77,31 +72,6 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
         setMessage(`${command} `);
         textareaRef.current?.focus();
     };
-
-    const resizeInline = useCallback(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        if (expanded) {
-            // Expanded mode stretches the textarea to fill the chat area via
-            // flexbox — clear any height left from auto-sizing so it doesn't
-            // snap back to its content height.
-            el.style.height = '';
-            el.style.overflowY = 'auto';
-            return;
-        }
-        el.style.height = 'auto';
-        const h = Math.max(MIN_HEIGHT_PX, Math.min(el.scrollHeight, MAX_AUTO_HEIGHT_PX));
-        el.style.height = h + 'px';
-        el.style.overflowY = el.scrollHeight > MAX_AUTO_HEIGHT_PX ? 'auto' : 'hidden';
-        setIsGrown(h > MIN_HEIGHT_PX);
-    }, [expanded]);
-
-    // Re-size whenever message content changes. Also re-run when isGrown flips
-    // (toggling paddingRight for the corner button changes wrapping, hence
-    // scrollHeight) and when expanding/collapsing.
-    useEffect(() => {
-        resizeInline();
-    }, [message, isGrown, expanded, resizeInline]);
 
     // Focus the textarea (cursor at end) when expanding. The expanded composer's
     // fill offset is handled in CSS via --titlebar-height, no measurement needed.
@@ -134,8 +104,8 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     // (nothing anchors it across a reload), so this only survives a hard
     // refresh once the conversation has been sent at least once — by design.
     useEffect(() => {
-        saveChatDraft(conversationId, chatMessage);
-    }, [conversationId, chatMessage]);
+        saveChatDraft(conversationId, message);
+    }, [conversationId, message]);
 
     // Each entry: { base64, content_type, filename, preview } where preview is a
     // data URL for images, null for other file types.
@@ -163,11 +133,6 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     const handleSubmit = (e) => {
         e.preventDefault();
         if (stopRequested || isOffline) return;
-        if (answering) {
-            goalComposer.submit();
-            setExpanded(false);
-            return;
-        }
         if (!message.trim() && !attachments.length) return;
         if (isStreaming && attachments.length) return;
         const goalCommand = onRequestGoal && message.trim().match(/^\/goal(?:\s+([\s\S]*))?$/);
@@ -185,7 +150,7 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     useEffect(() => {
         if (!returned.length) return;
         const texts = goalComposer.takeReturned(returned);
-        if (texts.length) setChatMessage((current) => [current, ...texts].filter(Boolean).join('\n'));
+        if (texts.length) setMessage((current) => [current, ...texts].filter(Boolean).join('\n'));
         onReturnedConsumed?.(returned.map((item) => item.id));
     }, [returned]);
 
@@ -194,8 +159,7 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
         const item = queue.find((queued) => queued.id === id);
         const result = await onRemoveQueued?.(id);
         if (!item || !result?.ok) return;
-        goalComposer.hide();
-        setChatMessage((current) => [current, item.content].filter(Boolean).join('\n'));
+        setMessage((current) => [current, item.content].filter(Boolean).join('\n'));
         textareaRef.current?.focus();
     };
 
@@ -237,7 +201,6 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     const textareaProps = {
         value: message,
         'aria-label': 'Message',
-        'aria-describedby': answering ? 'goal-current-question' : undefined,
         onChange: (e) => setMessage(e.target.value),
         'aria-autocomplete': showSlashHint ? 'list' : undefined,
         'aria-controls': showSlashHint ? hintId : undefined,
@@ -275,7 +238,7 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
     // The corner expand/collapse control appears once the textarea has grown
     // past one row, or whenever the composer is expanded.
     const showCornerBtn = isGrown || expanded;
-    const hasSomethingToSend = answering ? goalComposer.hasSomethingToSend : message.trim().length > 0;
+    const hasSomethingToSend = message.trim().length > 0;
 
     return (
         <div className={[
@@ -290,9 +253,8 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
             )}
             <QueueStrip rows={goalComposer.queueRows} onRemove={removeQueued} onEdit={editQueued} disabled={isOffline} />
             <form className={styles.inputArea} onSubmit={handleSubmit}>
-                <GoalQuestions state={goalComposer.questions} disabled={controlsDisabled || goalComposer.sending} paused={Boolean(goal?.paused)} visible={answering}
-                    onHide={() => { goalComposer.hide(); textareaRef.current?.focus(); }}
-                    onShow={() => { goalComposer.show(); textareaRef.current?.focus(); }} />
+                <GoalQuestions state={goalComposer.questions} disabled={controlsDisabled} paused={Boolean(goal?.paused)}
+                    onSend={goalComposer.submit} />
                 {showSlashHint && <SlashHint id={hintId} commands={slashCommands} activeIndex={activeSlash} onPick={pickSlashCommand} />}
                 {attachBlocked && attachments.length > 0 && <p className={styles.composerNote}>Files can be sent after the agent finishes.</p>}
                 {attachments.length > 0 && (
@@ -310,9 +272,13 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
                     </div>
                 )}
                 <div className={styles.textareaWrapper}>
-                    <textarea
+                    <TextArea
                         ref={textareaRef}
                         {...textareaProps}
+                        minHeight={MIN_HEIGHT_PX}
+                        maxHeight={MAX_AUTO_HEIGHT_PX}
+                        grow={!expanded}
+                        onGrownChange={setIsGrown}
                         className={[
                             styles.customInput,
                             showCornerBtn && styles.grown,
@@ -381,16 +347,6 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
                                 >
                                     <StopIcon />
                                 </button>
-                            ) : answering ? (
-                                <Button
-                                    type="submit"
-                                    variant="filled"
-                                    loading={goalComposer.sending && !goalComposer.hasSomethingToSend}
-                                    loadingLabel="Sending…"
-                                    disabled={isOffline || stopRequested || !goalComposer.canSend}
-                                >
-                                    {goalComposer.sendLabel}
-                                </Button>
                             ) : (
                                 <button
                                     type="submit"

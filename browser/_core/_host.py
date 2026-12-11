@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import platform
 from pathlib import Path
@@ -14,8 +15,6 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Playwright
 
 from browser._core._browser import Browser
-from settings import BrowserToolsConfig
-from browser._core._storage_state import prepare_storage_state
 from browser._core._launch import (
     ANTI_BOT_SCRIPT,
     OPEN_SHADOW_DOM_SCRIPT,
@@ -24,6 +23,8 @@ from browser._core._launch import (
     chrome_ua_metadata,
     launch_options,
 )
+from browser._core._storage_state import prepare_storage_state
+from settings import BrowserToolsConfig
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,12 @@ _LOCALE = "en-US"
 _TIMEZONE_ID = "America/Chicago"
 _HEADERS = {"Accept-Language": f"{_LOCALE},en;q=0.9"}
 
+
+
+def _downloads_folder(downloads_path: str) -> Path:
+    path = Path(downloads_path).expanduser().resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 class BrowserHost:
     """Own one Playwright driver and Chromium process, but no browsing state."""
@@ -74,9 +81,7 @@ class BrowserHost:
         """Launch Chromium without creating a state-bearing context."""
         resolved_downloads_path = ""
         if downloads_path:
-            path = Path(downloads_path).expanduser().resolve()
-            path.mkdir(parents=True, exist_ok=True)
-            resolved_downloads_path = str(path)
+            resolved_downloads_path = str(await asyncio.to_thread(_downloads_folder, downloads_path))
 
         launch_kwargs = launch_options(
             headless=headless,
@@ -87,10 +92,8 @@ class BrowserHost:
         try:
             browser = await pw.chromium.launch(**launch_kwargs)
         except Exception:  # noqa: BLE001 - restart the driver after any launch failure
-            try:
+            with contextlib.suppress(Exception):
                 await asyncio.wait_for(pw.stop(), timeout=cls._CLOSE_TIMEOUT_S)
-            except Exception:  # noqa: BLE001
-                pass
             pw = await async_api.async_playwright().start()
             try:
                 browser = await pw.chromium.launch(**launch_kwargs)
@@ -129,20 +132,18 @@ class BrowserHost:
         if self._closed:
             raise RuntimeError("Browser host is closed")
         state = prepare_storage_state(storage_state) if storage_state is not None else None
-        context_kwargs: dict[str, Any] = {
-            "no_viewport": True,
-            "locale": _LOCALE,
-            "timezone_id": _TIMEZONE_ID,
-            "accept_downloads": True,
-            "geolocation": None,
-            "permissions": [],
-            "java_script_enabled": True,
-            "storage_state": state,
-        }
-        if self._ua_string is not None:
-            context_kwargs["user_agent"] = self._ua_string
-
-        context = await self._browser.new_context(**context_kwargs)
+        saved_state: dict[str, Any] = {"storage_state": state}
+        context = await self._browser.new_context(
+            no_viewport=True,
+            locale=_LOCALE,
+            timezone_id=_TIMEZONE_ID,
+            accept_downloads=True,
+            geolocation=None,
+            permissions=[],
+            java_script_enabled=True,
+            user_agent=self._ua_string,
+            **saved_state,
+        )
         await context.set_extra_http_headers(_HEADERS)
         await context.add_init_script(ANTI_BOT_SCRIPT)
         await context.add_init_script(OPEN_SHADOW_DOM_SCRIPT)
@@ -167,7 +168,7 @@ class BrowserHost:
             logger.warning("Failed to close Playwright Browser")
         try:
             await asyncio.wait_for(self._pw.stop(), timeout=self._CLOSE_TIMEOUT_S)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.warning("Timed out stopping Playwright driver")
         except PlaywrightError as exc:  # pragma: no cover - defensive
             logger.warning("Suppressed exception while stopping Playwright driver: %s", exc)

@@ -8,17 +8,17 @@ import logging
 from aiohttp import web
 from pydantic import ValidationError
 
-from server._provider_lookup import PROVIDERS_KEY
 from server._goals import disable_goals, enable_goals
-from settings import SettingsUpdate
+from server._provider_lookup import PROVIDERS_KEY
 from server._setup import mark_ready
 from server._stores import SETTINGS_KEY
+from settings import SettingsUpdate
 from utility_models import OUTPUT_CAPS
 
 logger = logging.getLogger(__name__)
 
 
-def _settings_view(settings: dict) -> dict:
+def _settings_view(settings: dict[str, object]) -> dict[str, object]:
     """Settings plus read-only values the settings screen displays."""
     return {**settings, "utility_output_caps": OUTPUT_CAPS}
 

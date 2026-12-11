@@ -1,12 +1,15 @@
 """The Anthropic Messages request format."""
 
+from __future__ import annotations
+
 import inspect
-import json
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, override
+
+from tool_schemas import callable_to_json_schema
 
 from .._model_metadata import (
     THINKING_BUDGETS,
@@ -14,8 +17,19 @@ from .._model_metadata import (
     discovered_metadata,
     request_sampling,
 )
-from .._types import ChatDelta, ChatMessage, ChatResponse, ModelInfo, ProviderError, TokenUsage, ToolCall, ToolCallFunction
-from tool_schemas import callable_to_json_schema
+from .._types import (
+    ChatDelta,
+    ChatMessage,
+    ChatResponse,
+    ModelInfo,
+    ProviderError,
+    TokenUsage,
+    ToolCall,
+    ToolCallFunction,
+)
+
+if TYPE_CHECKING:
+    from anthropic.types import Message
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +80,7 @@ class MessagesApi:
 
                 class _NoAuthAsyncAnthropic(anthropic.AsyncAnthropic):
                     @property
+                    @override
                     def auth_headers(self) -> dict[str, str]:
                         return {}
 
@@ -330,16 +345,16 @@ def _extract_api_message(exc: Exception) -> str:
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         # Direct shape: body = {message: "..."}
-        if body.get("message"):
-            return body["message"]
+        message = body.get("message")
+        if isinstance(message, str) and message:
+            return message
         # Nested shape: body = {error: {type, message}}
         err = body.get("error")
-        if isinstance(err, dict) and err.get("message"):
-            msg = err["message"]
-            err_type = err.get("type", "")
-            if err_type:
-                return f"{err_type}: {msg}"
-            return msg
+        if isinstance(err, dict):
+            nested = err.get("message")
+            if isinstance(nested, str) and nested:
+                err_type = err.get("type")
+                return f"{err_type}: {nested}" if err_type else nested
     return str(exc)
 
 
@@ -361,7 +376,7 @@ def _wrap_error(exc: Exception) -> ProviderError:
     return ProviderError(str(exc), retryable=False, cause=exc)
 
 
-def _normalize_response(raw: Any) -> ChatResponse:
+def _normalize_response(raw: Message) -> ChatResponse:
     """Convert an Anthropic Message to our normalized ChatResponse."""
     content_parts: list[str] = []
     thinking_parts: list[str] = []
@@ -373,14 +388,11 @@ def _normalize_response(raw: Any) -> ChatResponse:
         elif block.type == "thinking":
             thinking_parts.append(block.thinking)
         elif block.type == "tool_use":
-            args = block.input
-            if isinstance(args, str):
-                args = json.loads(args)
             tool_calls.append(ToolCall(
                 id=block.id,
                 function=ToolCallFunction(
                     name=block.name,
-                    arguments=args,
+                    arguments=block.input,
                 ),
             ))
 
@@ -404,6 +416,6 @@ def _normalize_response(raw: Any) -> ChatResponse:
             cache_read_tokens=cache_read,
             cache_creation_tokens=cache_creation,
         ),
-        done_reason=_STOP_REASON_MAP.get(raw.stop_reason, raw.stop_reason),
+        done_reason=_STOP_REASON_MAP.get(raw.stop_reason, raw.stop_reason) if raw.stop_reason else None,
         raw=raw,
     )

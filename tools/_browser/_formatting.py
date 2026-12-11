@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Protocol
+from typing import Protocol
 
 from browser import RenderedDocument
+
 
 class _Download(Protocol):
     path: str
@@ -82,7 +83,7 @@ def format_rendered_document(
 def format_javascript_result(
     *,
     success: bool,
-    result: Any | None = None,
+    result: object = None,
     console_output: list[str] | None = None,
     error: str | None = None,
 ) -> str:

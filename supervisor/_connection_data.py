@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from types import MappingProxyType
+from typing import override
 
 
 class BrokerConnectionData(Mapping[str, str]):
@@ -17,8 +18,6 @@ class BrokerConnectionData(Mapping[str, str]):
     """
 
     def __init__(self, fields: Mapping[str, str]) -> None:
-        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in fields.items()):
-            raise ValueError("authentication fields must have string keys and values")
         self._fields = MappingProxyType(dict(fields))
 
     @classmethod
@@ -26,6 +25,8 @@ class BrokerConnectionData(Mapping[str, str]):
         """Validate JSON input without including credential values in errors."""
         if not isinstance(value, dict):
             raise ValueError("auth_blob must be an object")
+        if any(not isinstance(key, str) or not isinstance(item, str) for key, item in value.items()):
+            raise ValueError("authentication fields must have string keys and values")
         return cls(value)
 
     @property
@@ -33,14 +34,18 @@ class BrokerConnectionData(Mapping[str, str]):
         """Return scope metadata only; missing scopes grant nothing."""
         return frozenset(self.get("scopes", "").split())
 
+    @override
     def __getitem__(self, key: str) -> str:
         return self._fields[key]
 
+    @override
     def __iter__(self) -> Iterator[str]:
         return iter(self._fields)
 
+    @override
     def __len__(self) -> int:
         return len(self._fields)
 
+    @override
     def __repr__(self) -> str:
         return "BrokerConnectionData(<redacted>)"

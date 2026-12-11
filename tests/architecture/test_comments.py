@@ -1,17 +1,11 @@
 from collections import Counter
 import io
 import re
-import subprocess
-import tarfile
 import tokenize
 
-from tests.architecture.source_files import ROOT, python_files
+from tests.architecture.source_files import ROOT, main_python_sources, python_files
 
 TOOL_COMMENT = re.compile(r"#\s*(!|noqa|type:|ruff:|mypy:|pyright:|pragma:|fmt:)")
-
-
-def _git(*args: str) -> bytes:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
 
 
 def _comments(source: str) -> list[tuple[int, str]]:
@@ -23,10 +17,7 @@ def _comments(source: str) -> list[tuple[int, str]]:
 
 
 def _comments_on_main() -> Counter[str]:
-    base = _git("merge-base", "origin/main", "HEAD").decode().strip()
-    archive = tarfile.open(fileobj=io.BytesIO(_git("archive", base)))
-    files = [archive.extractfile(member) for member in archive if member.name.endswith(".py") and member.isfile()]
-    return Counter(text for file in files if file for _, text in _comments(file.read().decode()))
+    return Counter(text for source in main_python_sources().values() for _, text in _comments(source))
 
 
 def test_no_new_comments():

@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from broker_runtime import CredentialRejected
 from broker_protocol import RpcError
-from broker_runtime import BrokerSessionSlot
+from broker_runtime import BrokerSessionSlot, CredentialRejected
 from mcp_protocol import MCPRequestError, connect, discover
+
 from ._client import MCPDispatcher
 
 

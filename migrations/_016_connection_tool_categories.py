@@ -9,7 +9,6 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-
 NAME = "016_connection_tool_categories"
 CLEANUP_NAME = "016_connection_tool_categories_cleanup"
 LEGACY = frozenset({"email", "calendar", "drive", "contacts", "http", "mcp"})

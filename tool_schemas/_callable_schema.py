@@ -9,7 +9,7 @@ import logging
 import re
 import types
 from collections.abc import Callable
-from typing import Any, Literal, Union, cast, get_args, get_origin
+from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -104,13 +104,13 @@ def _parse_arg_descriptions(docstring: str | None) -> dict[str, str]:
     return descriptions
 
 
-def _python_type_to_json_schema(annotation: Any) -> dict[str, Any]:
+def _python_type_to_json_schema(annotation: object) -> dict[str, Any]:
     """Convert a Python type annotation to a JSON Schema type descriptor."""
     if annotation is inspect.Parameter.empty or annotation is Any:
         return {"type": "string"}
 
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        return cast(type[BaseModel], annotation).model_json_schema()
+        return annotation.model_json_schema()
 
     origin = get_origin(annotation)
     if origin is Literal:
@@ -135,7 +135,7 @@ def _python_type_to_json_schema(annotation: Any) -> dict[str, Any]:
         if union_args:
             return {"anyOf": [_python_type_to_json_schema(a) for a in union_args]}
 
-    json_type = _TYPE_MAP.get(annotation, "string")
+    json_type = _TYPE_MAP.get(annotation, "string") if isinstance(annotation, type) else "string"
     return {"type": json_type}
 
 
@@ -181,7 +181,7 @@ def callable_to_json_schema(func: Callable[..., Any]) -> dict[str, Any]:
     required: list[str] = []
     definitions: dict[str, Any] = {}
 
-    def collect_definitions(value: Any) -> None:
+    def collect_definitions(value: object) -> None:
         if isinstance(value, dict):
             for name, definition in value.pop("$defs", {}).items():
                 if name in definitions and definitions[name] != definition:

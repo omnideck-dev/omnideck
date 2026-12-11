@@ -19,8 +19,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
-from server._setup import mark_ready
 from server._provider_lookup import PROVIDERS_KEY
+from server._setup import mark_ready
 from server._stores import ARTIFACTS_KEY, CONVERSATION_FILES_KEY, PROFILES_KEY, SETTINGS_KEY
 
 logger = logging.getLogger(__name__)

@@ -12,12 +12,11 @@ import logging
 from uuid import uuid4
 
 from aiohttp import web
+
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._integration_selections import save_selection_record
-
-from skills import grants_restricted_tool_category, is_reserved_skill_id
-from skills import SkillRecord
 from server._stores import SKILLS_KEY
+from skills import SkillRecord, grants_restricted_tool_category, is_reserved_skill_id
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +53,7 @@ async def handle_create_skill(request: web.Request) -> web.Response:
     try:
         saved = await save_selection_record(request, SkillRecord.model_validate(body), request.app[SKILLS_KEY].save)
         return web.json_response(saved.model_dump(), status=201)
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to create skill: %s", exc)
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -78,9 +75,7 @@ async def handle_update_skill(request: web.Request) -> web.Response:
     try:
         saved = await save_selection_record(request, SkillRecord.model_validate(body), request.app[SKILLS_KEY].save)
         return web.json_response(saved.model_dump())
-    except web.HTTPException:
-        raise
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning("Failed to update skill '%s': %s", skill_id, exc)
         return web.json_response({"error": str(exc)}, status=400)
 

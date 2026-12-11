@@ -15,6 +15,8 @@ off-screen element, so there is nothing left to filter here.
 
 from __future__ import annotations
 
+from typing import Any
+
 from browser._core._rendering._filters import filter_for_site
 from browser._core._rendering._nodes import (
     DomNode,
@@ -26,7 +28,7 @@ __all__ = ["render_nodes"]
 
 
 def render_nodes(
-    raw_nodes: list[dict],
+    raw_nodes: list[dict[str, Any]],
     *,
     url: str = "",
     scope_query: str | None = None,
@@ -173,13 +175,13 @@ def _render_node(node: DomNode, *, name_limit: int) -> str | None:
         value = (node.value or "").strip()
 
         # Nameless comboboxes are allowed, others require a name
-        if not name and role not in ("combobox",):
+        if not name and role != "combobox":
             return None
 
         name_display = _truncate(name, name_limit) if name else ""
         ref_prefix = f"[{ref}] " if ref is not None else ""
 
-        if role in ("combobox",):
+        if role == "combobox":
             parts = [f"{ref_prefix}[{role}]"]
             if name_display:
                 parts.append(f" {name_display}")

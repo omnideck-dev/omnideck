@@ -13,7 +13,7 @@ import logging
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from ._types import ModelInfo, RequestFormat, ThinkingWhenUnset
 
@@ -325,7 +325,7 @@ def _thinking_default(
     model_id: str,
     control: str | None,
     levels: list[str] | None,
-    listed_default: Any,
+    listed_default: object,
 ) -> str | None:
     known = levels or ()
     configured = fallback_metadata(model_id).get("thinking_default")
@@ -373,14 +373,14 @@ def request_thinking_level(
     return None
 
 
-def metadata_value(model_id: str, field: str, discovered: Any = None) -> Any:
+def metadata_value(model_id: str, field: str, discovered: object = None) -> object:
     """Prefer a provider-discovered value, then consult the fallback catalog."""
     if discovered is not None:
         return discovered
     return fallback_metadata(model_id).get(field)
 
 
-def discovered_metadata(raw: Any) -> dict[str, Any]:
+def discovered_metadata(raw: object) -> dict[str, Any]:
     """Normalize common fields returned by model-list metadata APIs.
 
     This intentionally recognizes only explicit values. Missing fields are
@@ -395,7 +395,7 @@ def discovered_metadata(raw: Any) -> dict[str, Any]:
     sources = [raw, nested] if isinstance(nested, dict) else [raw]
     result: dict[str, Any] = {}
 
-    def first(*keys: str) -> Any:
+    def first(*keys: str) -> object:
         for source in sources:
             for key in keys:
                 value = source.get(key)
@@ -440,7 +440,7 @@ def discovered_metadata(raw: Any) -> dict[str, Any]:
 
     capabilities = first("capabilities")
     if isinstance(capabilities, dict):
-        def capability_supported(value: Any) -> bool:
+        def capability_supported(value: object) -> bool:
             if isinstance(value, bool):
                 return value
             return isinstance(value, dict) and value.get("supported") is True
@@ -470,11 +470,21 @@ def discovered_metadata(raw: Any) -> dict[str, Any]:
     return result
 
 
+class _ModelDetails(TypedDict, total=False):
+    display_name: str | None
+    parameter_size: str | None
+    quantization_level: str | None
+    family: str | None
+    wire_api: str | None
+    capabilities: list[str]
+    is_cloud: bool
+
+
 def build_model_info(
     name: str,
     request_format: RequestFormat,
     discovered: Mapping[str, Any],
-    **fields: Any,
+    **fields: Unpack[_ModelDetails],
 ) -> ModelInfo:
     """Merge what a provider says about one model with the catalog.
 
@@ -482,8 +492,12 @@ def build_model_info(
     provider left out. *fields* carries provider-only details such as a
     display name.
     """
-    def value(field: str) -> Any:
+    def value(field: str) -> object:
         return metadata_value(name, field, discovered.get(field))
+
+    def count(field: str) -> int | None:
+        found = value(field)
+        return found if isinstance(found, int) and not isinstance(found, bool) else None
 
     supports_thinking = bool(value("supports_thinking"))
     control, levels, required = thinking_configuration(request_format, name, supports_thinking)
@@ -500,11 +514,11 @@ def build_model_info(
     )
     if fields.get("is_cloud"):
         controls = [control for control in controls if control != "context_window"]
-    max_output_tokens = value("max_output_tokens")
+    max_output_tokens = count("max_output_tokens")
     known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
     return ModelInfo(
         name=name,
-        context_window=value("context_window"),
+        context_window=count("context_window"),
         max_output_tokens=max_output_tokens,
         default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
         supports_images=bool(value("supports_images")),

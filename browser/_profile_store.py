@@ -14,6 +14,7 @@ import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -59,7 +60,7 @@ def _domain_from_origin(origin: str) -> str:
     return parsed.hostname or origin
 
 
-def summarize_browser_sites(state: dict) -> list[BrowserProfileSite]:
+def summarize_browser_sites(state: dict[str, Any]) -> list[BrowserProfileSite]:
     sites: dict[str, BrowserProfileSite] = {}
     for cookie in state.get("cookies", []):
         domain = str(cookie.get("domain", "")).lstrip(".")
@@ -149,7 +150,7 @@ class BrowserProfileStore:
                 raise KeyError(profile_id)
             return BrowserProfile.model_validate_json(path.read_text(encoding="utf-8"))
 
-    def create(self, *, name: str, icon: str, storage_state: dict) -> BrowserProfile:
+    def create(self, *, name: str, icon: str, storage_state: dict[str, Any]) -> BrowserProfile:
         with self._lock:
             if not isinstance(name, str):
                 raise ValueError("Profile name is required")
@@ -199,7 +200,7 @@ class BrowserProfileStore:
             self._write_metadata(updated)
             return updated
 
-    def save_state(self, profile_id: str, storage_state: dict) -> BrowserProfile:
+    def save_state(self, profile_id: str, storage_state: dict[str, Any]) -> BrowserProfile:
         with self._lock:
             profile = self.get(profile_id)
             updated = profile.model_copy(update={"updated_at": _now(), "sites": summarize_browser_sites(storage_state)})
@@ -244,7 +245,7 @@ class BrowserProfileStore:
         """Remove all transferable browser data while preserving identity."""
         return self.save_state(profile_id, {"cookies": [], "origins": []})
 
-    def load_state(self, profile_id: str) -> dict:
+    def load_state(self, profile_id: str) -> dict[str, Any]:
         with self._lock:
             path = self._profile_dir(profile_id) / _STATE_FILE
             if not path.exists():

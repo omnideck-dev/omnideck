@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import random
 import weakref
 from uuid import uuid4
 
-from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import ElementHandle, FloatRect, Frame, Locator, Page
+from playwright.async_api import Error as PlaywrightError
 
 from browser._core._evaluation import evaluate_frame
 from browser._core._exceptions import BrowserToolError
-from browser._core._input._shared import sleep_ms, human_timing
+from browser._core._input._shared import human_timing, sleep_ms
 from settings import BrowserHumanConfig
 
 logger = logging.getLogger(__name__)
@@ -150,10 +151,8 @@ def last_pointer_position(page: Page, *, fallback: tuple[float, float]) -> tuple
 
 def _remember_pointer_position(page: Page, *, x: float, y: float) -> None:
     """Remember a trusted pointer destination without retaining closed pages."""
-    try:
+    with contextlib.suppress(TypeError):
         _POINTER_POSITIONS[page] = (x, y)
-    except TypeError:
-        pass
 
 
 def _bezier_point(

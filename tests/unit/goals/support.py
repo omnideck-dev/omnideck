@@ -104,7 +104,7 @@ def choose(store: GoalStore, goal: Goal, claim_id: str = "claim", **fields) -> G
 def ask(store: GoalStore, goal: Goal, claim_id: str = "claim", question_id: str = "day",
         text: str = "Which day works for the reunion?") -> Goal:
     current = store.get(goal.id)
-    return store.update_questions(goal.id, [GoalQuestionChange(id=question_id, question=text)],
+    return store.update_questions(goal.id, [GoalQuestionChange(id=question_id, label=question_id, question=text)],
                                   current.revision, claim_id=claim_id)
 
 

@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from agent_core import History
 from events import AgentEvent, UserMessagePayload
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ class LoopDetector:
         self._current_round.append((tool_name, tool_arguments))
         return tool_result
 
-    async def before_model(self, history: Any, iteration: int, agent_name: str) -> None:
+    async def before_model(self, history: History, iteration: int, agent_name: str) -> None:
         """Finalize the previous round's signature and check for repetition."""
         async with self._lock:
             if not self._current_round:

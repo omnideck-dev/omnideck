@@ -2,7 +2,7 @@
 
 import json
 
-from playwright.sync_api import BrowserContext, Page, expect
+from playwright.sync_api import Page, expect
 
 from tests.e2e._activity_relay import ActivityRelay, activity_relay
 from tests.e2e._api import ApiClient
@@ -37,8 +37,8 @@ def _probe_script(relay_url: str | None = None) -> str:
 class Watcher:
     """A second open page that only watches its chat list."""
 
-    def __init__(self, context: BrowserContext, relay_url: str | None = None):
-        self.page = context.new_page()
+    def __init__(self, page: Page, relay_url: str | None = None):
+        self.page = page.context.new_page()
         self.page.set_default_timeout(5_000)
         self.page.add_init_script(_probe_script(relay_url))
         self.list_loads = 0
@@ -50,6 +50,7 @@ class Watcher:
         self.page.wait_for_function(
             "__activityProbe.messages.some(({ event }) => event.type === 'conversation_resync')",
         )
+        page.bring_to_front()
 
     def _count(self, request) -> None:
         if request.method == 'GET' and request.url.endswith(_LIST_URL):
@@ -73,7 +74,7 @@ def _start_chat(page: Page, text: str) -> str:
 
 def test_a_chat_started_in_one_page_appears_in_another_open_page(page: Page):
     ChatView(page).goto()
-    watcher = Watcher(page.context)
+    watcher = Watcher(page)
     cid = None
     try:
         cid = _start_chat(page, 'LIVE-CREATED')
@@ -88,7 +89,7 @@ def test_a_chat_started_in_one_page_appears_in_another_open_page(page: Page):
 def test_rename_pin_archive_restore_and_delete_reach_another_open_page(page: Page):
     ChatView(page).goto()
     cid = _start_chat(page, 'LIVE-MANAGED')
-    watcher = Watcher(page.context)
+    watcher = Watcher(page)
     recent = RecentConversations(page)
     try:
         expect(watcher.row(cid)).to_be_visible()
@@ -125,7 +126,7 @@ def test_a_reconnected_page_catches_up_on_changes_it_missed(page: Page, api_clie
 def _assert_catches_up(page: Page, relay: ActivityRelay):
     ChatView(page).goto()
     renamed = _start_chat(page, 'LIVE-BEFORE-DISCONNECT')
-    watcher = Watcher(page.context, relay.url)
+    watcher = Watcher(page, relay.url)
     created = None
     try:
         expect(watcher.row(renamed)).to_be_visible()

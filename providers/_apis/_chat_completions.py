@@ -1,14 +1,25 @@
 """The OpenAI Chat Completions request format, also served by compatible servers."""
 
+from __future__ import annotations
+
 import json
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, override
 
 from tool_schemas import callable_to_json_schema
 
+if TYPE_CHECKING:
+    from openai.types import CompletionUsage, Model
+    from openai.types.chat import ChatCompletion
+
+from .._model_metadata import (
+    build_model_info,
+    discovered_metadata,
+    request_sampling,
+)
 from .._types import (
     ChatDelta,
     ChatMessage,
@@ -18,11 +29,6 @@ from .._types import (
     TokenUsage,
     ToolCall,
     ToolCallFunction,
-)
-from .._model_metadata import (
-    build_model_info,
-    discovered_metadata,
-    request_sampling,
 )
 
 logger = logging.getLogger(__name__)
@@ -83,6 +89,7 @@ class ChatCompletionsApi:
 
                 class _NoAuthAsyncOpenAI(openai.AsyncOpenAI):
                     @property
+                    @override
                     def auth_headers(self) -> dict[str, str]:
                         return {}
 
@@ -248,7 +255,7 @@ class ChatCompletionsApi:
 # ---------------------------------------------------------------------------
 
 
-def _parse_model_object(m: Any) -> ModelInfo:
+def _parse_model_object(m: Model) -> ModelInfo:
     """Extract ModelInfo from an OpenAI SDK model object.
 
     OpenRouter includes extra fields (context_length, architecture, etc.)
@@ -391,7 +398,7 @@ def _build_tool_calls(tc_accum: dict[int, dict[str, str]]) -> list[ToolCall] | N
 # ---------------------------------------------------------------------------
 
 
-def _extract_usage(usage: Any) -> TokenUsage:
+def _extract_usage(usage: CompletionUsage | None) -> TokenUsage:
     """Extract token counts including cache metrics from an OpenAI usage object.
 
     OpenAI includes cached prompt tokens in usage.prompt_tokens_details.cached_tokens.
@@ -419,7 +426,7 @@ def _extract_usage(usage: Any) -> TokenUsage:
     return result
 
 
-def _normalize_response(raw: Any) -> ChatResponse:
+def _normalize_response(raw: ChatCompletion) -> ChatResponse:
     """Convert an OpenAI ChatCompletion to our normalized ChatResponse."""
     choice = raw.choices[0]
     msg = choice.message
@@ -428,6 +435,8 @@ def _normalize_response(raw: Any) -> ChatResponse:
     if msg.tool_calls:
         tool_calls = []
         for tc in msg.tool_calls:
+            if tc.type != "function":
+                raise ProviderError(f"Unsupported tool call type: {tc.type}", retryable=False)
             args: dict[str, Any] = {}
             if tc.function.arguments:
                 try:
@@ -450,7 +459,7 @@ def _normalize_response(raw: Any) -> ChatResponse:
             tool_calls=tool_calls or None,
         ),
         usage=_extract_usage(raw.usage),
-        done_reason=_DONE_REASON_MAP.get(choice.finish_reason or "", choice.finish_reason),
+        done_reason=_DONE_REASON_MAP.get(choice.finish_reason, choice.finish_reason),
         raw=raw,
     )
 
@@ -465,12 +474,15 @@ def _extract_api_message(exc: Exception) -> str:
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         # Direct shape: body = {message: "..."}  (proxy broker path)
-        if body.get("message"):
-            return body["message"]
+        message = body.get("message")
+        if isinstance(message, str) and message:
+            return message
         # Nested shape: body = {error: {message: "..."}}  (direct API path)
         err = body.get("error")
-        if isinstance(err, dict) and err.get("message"):
-            return err["message"]
+        if isinstance(err, dict):
+            nested = err.get("message")
+            if isinstance(nested, str) and nested:
+                return nested
     return str(exc)
 
 

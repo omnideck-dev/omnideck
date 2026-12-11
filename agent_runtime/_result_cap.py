@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import logging
 import os
@@ -52,8 +53,6 @@ class ToolResultCapHook:
         self, tool_name: str, tool_arguments: object, tool_result: str,
     ) -> str:
         """Return a preview and temporary path when output exceeds its allowance."""
-        if not isinstance(tool_result, str):
-            return tool_result
         data = tool_result.encode("utf-8", errors="replace")
         if len(data) <= self._max_bytes:
             return tool_result
@@ -67,10 +66,8 @@ class ToolResultCapHook:
                 output.write(data)
         except OSError:
             if path is not None:
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(path)
-                except OSError:
-                    pass
             logger.warning("Could not save oversized output from %s", tool_name, exc_info=True)
             return (
                 "Tool output exceeded the inline limit and could not be saved to a temporary file. "

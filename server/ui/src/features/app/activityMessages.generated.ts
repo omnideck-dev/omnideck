@@ -58,6 +58,7 @@ export interface GoalError {
 export interface GoalQuestion {
     id: string;
     question: string;
+    label: string;
     status: 'open' | 'resolved' | 'withdrawn';
     choices: Array<string>;
     revision: number;

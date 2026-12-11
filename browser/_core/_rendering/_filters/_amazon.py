@@ -58,11 +58,7 @@ def _is_noise(node: DomNode) -> bool:
                 return True
 
     # Accessibility-hint headings that aren't real content
-    if node.type == NodeType.HEADING:
-        if "product summary presents" in name_lower:
-            return True
-
-    return False
+    return bool(node.type == NodeType.HEADING and "product summary presents" in name_lower)
 
 
 def filter_amazon(nodes: list[DomNode]) -> list[DomNode]:

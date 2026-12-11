@@ -52,12 +52,20 @@ describe('setup first-run Desktop Layout', () => {
         });
     });
 
-    it('does not replace any existing browser layout', () => {
+    it('replaces a layout saved by an earlier install', () => {
         localStorage.setItem(DESKTOP_LAYOUT_STORAGE_KEY, '{"existing":true}');
 
-        expect(persistFirstRunDesktopLayout(WELCOME)).toBe(false);
-        expect(localStorage.getItem(DESKTOP_LAYOUT_STORAGE_KEY))
-            .toBe('{"existing":true}');
+        expect(persistFirstRunDesktopLayout(WELCOME)).toBe(true);
+        expect(
+            loadDesktopLayoutSnapshot().layoutState.tabGroups.right.viewIds,
+        ).toEqual(['artifact:welcome-dashboard-id']);
+    });
+
+    it('clears an earlier layout when setup returned no welcome content', () => {
+        localStorage.setItem(DESKTOP_LAYOUT_STORAGE_KEY, '{"existing":true}');
+
+        expect(persistFirstRunDesktopLayout(null)).toBe(false);
+        expect(localStorage.getItem(DESKTOP_LAYOUT_STORAGE_KEY)).toBeNull();
     });
 
     it('does nothing when setup did not return active welcome content', () => {

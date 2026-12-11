@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from migrations._backup import backup_file
 from migrations._screenshot_prune import latest_tab_snapshots
@@ -28,7 +29,7 @@ def _scrub_log(state_dir: Path, log_path: Path) -> int:
     """Rewrite one events.jsonl without screenshot lines. Returns the count
     of lines removed (0 = file untouched)."""
     kept: list[str] = []
-    shots: list[dict] = []
+    shots: list[dict[str, Any]] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue

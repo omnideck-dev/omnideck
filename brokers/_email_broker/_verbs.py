@@ -20,14 +20,22 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from broker_runtime import ATTACHMENT_FILE_MODE
 from broker_protocol import RpcError
-from brokers._common import OperationHandler, dispatch_granted_operation
+from broker_runtime import ATTACHMENT_FILE_MODE
+from brokers._common import (
+    CalendarTarget,
+    InvalidCalendarRef,
+    OperationHandler,
+    decode_event_ref,
+    decode_series_ref,
+    dispatch_granted_operation,
+    encode_event_ref,
+    encode_series_ref,
+)
 from brokers._email_broker._caldav_client import CalDavClient
 from brokers._email_broker._imap_client import ImapClient
 from brokers._email_broker._smtp_client import SmtpClient
 from brokers._email_broker._types import Calendar, Event, OutboundAttachment
-from brokers._common import CalendarTarget, InvalidCalendarRef, decode_event_ref, decode_series_ref, encode_event_ref, encode_series_ref
 from integration_catalog import OperationGrants
 
 # Total raw byte cap across all outbound attachments in one send. Above this

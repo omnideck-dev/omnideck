@@ -1,7 +1,9 @@
 import ast
 from functools import cache
+import io
 from pathlib import Path
 import subprocess
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 NOT_APP_CODE = {"tests", "scripts"}
@@ -14,6 +16,21 @@ def python_files() -> tuple[Path, ...]:
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.split()
     return tuple(sorted(ROOT / name for name in listed if (ROOT / name).exists()))
+
+
+def _git(*args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+@cache
+def main_python_sources() -> dict[str, str]:
+    base = _git("merge-base", "origin/main", "HEAD").decode().strip()
+    archive = tarfile.open(fileobj=io.BytesIO(_git("archive", base)))
+    return {
+        member.name: file.read().decode()
+        for member in archive
+        if member.name.endswith(".py") and member.isfile() and (file := archive.extractfile(member))
+    }
 
 
 @cache

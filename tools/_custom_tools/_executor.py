@@ -26,6 +26,7 @@ def _exec_sync(
         cmd,
         capture_output=True,
         timeout=timeout,
+        check=False,
     )
     stdout = result.stdout.decode("utf-8", errors="replace").strip() if result.stdout else None
     stderr = result.stderr.decode("utf-8", errors="replace").strip() if result.stderr else None
@@ -42,17 +43,14 @@ async def _ensure_dependencies(
     if not missing:
         return
 
-    if language == "python":
-        cmd = ["pip3", "install", *missing]
-    else:
-        cmd = ["npm", "install", "-g", *missing]
+    cmd = ["pip3", "install", *missing] if language == "python" else ["npm", "install", "-g", *missing]
 
     logger.info("Installing dependencies: %s", missing)
     loop = asyncio.get_running_loop()
     try:
         # Install as root so packages are available system-wide.
         await asyncio.wait_for(
-            loop.run_in_executor(None, lambda: _exec_sync(["sudo"] + cmd, _INSTALL_TIMEOUT)),
+            loop.run_in_executor(None, lambda: _exec_sync(["sudo", *cmd], _INSTALL_TIMEOUT)),
             timeout=_INSTALL_TIMEOUT,
         )
     except TimeoutError:
@@ -93,13 +91,13 @@ async def execute_custom_tool(
                 timeout=_DEFAULT_TIMEOUT,
             )
         except TimeoutError:
-            return {"stdout": None, "stderr": "Timed out after %ss" % _DEFAULT_TIMEOUT, "exit_code": 1}
+            return {"stdout": None, "stderr": f"Timed out after {_DEFAULT_TIMEOUT}s", "exit_code": 1}
 
     else:
         json_args = json.dumps(arguments)
-        script_path = "%s/%s" % (scripts_dir, tool_def.script_filename)
+        script_path = f"{scripts_dir}/{tool_def.script_filename}"
         interpreter = "python3" if tool_def.language == "python" else "bash"
-        cmd_str = "echo %s | %s %s" % (shlex.quote(json_args), interpreter, shlex.quote(script_path))
+        cmd_str = f"echo {shlex.quote(json_args)} | {interpreter} {shlex.quote(script_path)}"
         exec_cmd = ["bash", "-c", cmd_str]
 
         try:
@@ -108,7 +106,7 @@ async def execute_custom_tool(
                 timeout=_DEFAULT_TIMEOUT,
             )
         except TimeoutError:
-            return {"stdout": None, "stderr": "Timed out after %ss" % _DEFAULT_TIMEOUT, "exit_code": 1}
+            return {"stdout": None, "stderr": f"Timed out after {_DEFAULT_TIMEOUT}s", "exit_code": 1}
 
     return result
 

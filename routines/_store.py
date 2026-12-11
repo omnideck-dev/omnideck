@@ -6,10 +6,12 @@ import json
 import logging
 import shutil
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from routines._models import Routine, Run, Task, TaskResult
+
 from ._timing import cron_has_fired_since
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,7 @@ class RoutineStore:
         self._default_timezone = default_timezone
 
     def _now(self) -> str:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
 
     def _routine_path(self, routine_id: str) -> Path:
         return self._base / f"{routine_id}.json"
@@ -54,24 +56,27 @@ class RoutineStore:
 
 
     @staticmethod
-    def _routine_from_data(data: dict) -> "Routine":
+    def _routine_from_data(data: dict[str, Any]) -> Routine:
         return Routine(**{k: v for k, v in data.items() if k != "tasks"})
 
     @staticmethod
-    def _run_from_data(data: dict) -> "Run":
+    def _run_from_data(data: dict[str, Any]) -> Run:
         return Run(**{k: v for k, v in data.items() if k != "task_results"})
 
 
-    def _write_json(self, path: Path, data: dict) -> None:
+    def _write_json(self, path: Path, data: dict[str, Any]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         tmp.replace(path)
 
-    def _read_json(self, path: Path) -> dict | None:
+    def _read_json(self, path: Path) -> dict[str, Any] | None:
         if not path.exists():
             return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError(f"{path} does not hold a JSON object")
+        return data
 
 
     def create_routine(self, description: str, cron: str | None = None, timezone: str | None = None) -> Routine:
@@ -121,7 +126,7 @@ class RoutineStore:
             shutil.rmtree(routine_dir)
         self._routine_path(routine_id).unlink(missing_ok=True)
 
-    def _delete_execution_history(self, run_data: dict) -> None:
+    def _delete_execution_history(self, run_data: dict[str, Any]) -> None:
         # Keep the owning records until history deletion succeeds, so a failed
         # delete can be retried without losing the references to remaining data.
         for result in run_data.get("task_results", []):
@@ -132,7 +137,7 @@ class RoutineStore:
     def create_tasks(
         self,
         routine_id: str,
-        task_defs: list[dict],
+        task_defs: list[dict[str, Any]],
     ) -> list[Task]:
         """Create multiple task definitions in a single read-write cycle."""
         path = self._routine_path(routine_id)
@@ -448,7 +453,7 @@ class RoutineStore:
                     self._write_json(run_path, data)
 
 
-    def _find_run(self, run_id: str) -> tuple[str, dict, Path]:
+    def _find_run(self, run_id: str) -> tuple[str, dict[str, Any], Path]:
         """Locate a run file by run_id.
 
         Returns:
@@ -467,7 +472,7 @@ class RoutineStore:
                     return routine_dir.name, data, run_path
         raise ValueError(f"Run {run_id} not found")
 
-    def _mutate_task_result(self, result_id: str, fn: Callable[[dict], None]) -> None:
+    def _mutate_task_result(self, result_id: str, fn: Callable[[dict[str, Any]], None]) -> None:
         """Find a task_result by ID across all runs, apply mutation, save."""
         for routine_dir in self._base.iterdir():
             if not routine_dir.is_dir():

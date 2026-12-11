@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SerializeAsAny
 
@@ -379,7 +379,7 @@ class IterationToolCall(BaseModel):
 
     id: str | None = None
     name: str
-    arguments: dict | None = None
+    arguments: dict[str, Any] | None = None
 
 
 class IterationPayload(EventPayload):
@@ -537,14 +537,14 @@ class AgentEvent(BaseModel):
     depth: int | None = None
     model_text: str | None = None
 
-    def to_flat_dict(self, conversation_id: str) -> dict:
+    def to_flat_dict(self, conversation_id: str) -> dict[str, Any]:
         """Render the event as the flat dict shape persisted to events.jsonl.
 
         Envelope fields and payload fields are merged into a single dict
         keyed by attribute name; the payload's ``type`` becomes the
         top-level discriminator.
         """
-        flat: dict = {
+        flat: dict[str, Any] = {
             "id": self.id,
             "type": self.payload.type,
             "timestamp": self.timestamp.isoformat(),

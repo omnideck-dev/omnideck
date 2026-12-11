@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from providers import ProviderClient, ModelInfo, accepted_options, find_model, lowest_thinking_level, with_output_cap
+from providers import ModelInfo, ProviderClient, accepted_options, find_model, lowest_thinking_level, with_output_cap
 from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]

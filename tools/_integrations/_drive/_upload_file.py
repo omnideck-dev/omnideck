@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import mimetypes
@@ -36,7 +37,7 @@ async def upload_drive_file(
     """
     path = Path(file_path)
     try:
-        content = path.read_bytes()
+        content = await asyncio.to_thread(path.read_bytes)
     except OSError as exc:
         return f"Cannot read file {file_path!r}: {exc}"
 

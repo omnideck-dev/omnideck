@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from agents import AgentProfile, ProfileLookup
 from agent_runtime import AgentRunRequest, AgentRuntime, RunConflictError
+from agents import AgentProfile, ProfileLookup
 from conversations import ConversationFiles
 
 from ._models import Goal, GoalStep

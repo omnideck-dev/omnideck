@@ -55,5 +55,4 @@ def test_raw_spawn_tool_call_is_hidden(page: Page, chat_after_spawn):
 def test_click_row_opens_agent_activity_view(page: Page, chat_after_spawn):
     """Clicking a spawn-card row drills into that agent's activity view."""
     page.get_by_test_id("spawn-card-row").first.click()
-    page.wait_for_timeout(500)
     expect(page.get_by_test_id("agent-activity-view")).to_be_visible(timeout=5000)

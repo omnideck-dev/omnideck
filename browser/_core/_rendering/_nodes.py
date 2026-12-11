@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 
 class NodeType(Enum):
@@ -38,13 +39,13 @@ class DomNode:
     selected: bool | None = None
     checked: bool | None = None
     pressed: bool | None = None
-    extra: dict | None = None
+    extra: dict[str, Any] | None = None
 
 
 __all__ = ["DomNode", "NodeType", "parse_nodes"]
 
 
-def parse_nodes(raw: list[dict]) -> list[DomNode]:
+def parse_nodes(raw: list[dict[str, Any]]) -> list[DomNode]:
     """Convert raw JS dicts into typed DomNode instances."""
     result: list[DomNode] = []
     for d in raw:

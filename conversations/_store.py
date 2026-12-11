@@ -23,9 +23,11 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any
 
-from ._models import ConversationChange, ConversationSummary, Folder
+from pydantic import TypeAdapter, ValidationError
+
+from ._models import BrowserTabSnapshot, ConversationChange, ConversationSummary, Folder, TerminalEntry
 
 logger = logging.getLogger(__name__)
 
@@ -37,28 +39,16 @@ _MAX_FOLDER_NAME_LEN = 40
 _DEFAULT_FOLDER_ICON = "bi-folder"
 
 
-class BrowserTabSnapshot(TypedDict):
-    """One tab's latest snapshot as persisted in browser_tabs.json."""
-
-    tab_id: str
-    url: str
-    title: str
-    screenshot: str
-    agent_id: str | None
-    timestamp: str
+_BROWSER_TAB = TypeAdapter(BrowserTabSnapshot)
+_TERMINAL_ENTRY = TypeAdapter(TerminalEntry)
 
 
-class TerminalEntry(TypedDict):
-    """One command's running/completed record as persisted in terminal.json."""
-
-    cmd_id: str
-    cmd: str
-    status: str
-    stdout: str | None
-    stderr: str | None
-    exit_code: int | None
-    agent_id: str
-    timestamp: str
+def _valid_entry[T](adapter: TypeAdapter[T], value: object, path: Path) -> T | None:
+    try:
+        return adapter.validate_python(value)
+    except ValidationError:
+        logger.warning("Skipping a malformed entry in %s", path)
+        return None
 
 
 def is_root_user_message(event: dict[str, Any]) -> bool:
@@ -71,7 +61,7 @@ def _read_json_dict(path: Path) -> dict[str, Any]:
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -286,15 +276,7 @@ class ConversationFiles:
 
     def load_browser_tabs(self, conversation_id: str) -> list[BrowserTabSnapshot]:
         """The saved latest-per-tab browser snapshots, or [] when none exist."""
-        path = self.conversation_dir(conversation_id) / _BROWSER_TABS_FILENAME
-        if not path.exists():
-            return []
-        try:
-            tabs = json.loads(path.read_text(encoding="utf-8"))
-            return list(tabs.values()) if isinstance(tabs, dict) else []
-        except Exception:
-            logger.exception("Failed to read %s", path)
-            return []
+        return list(self.load_browser_tab_map(conversation_id).values())
 
     def load_browser_tab_map(self, conversation_id: str) -> dict[str, BrowserTabSnapshot]:
         """The saved tab_id → snapshot map, or {} when none exists."""
@@ -303,10 +285,17 @@ class ConversationFiles:
             return {}
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
-            return loaded if isinstance(loaded, dict) else {}
         except Exception:
             logger.exception("Failed to read %s", path)
             return {}
+        if not isinstance(loaded, dict):
+            return {}
+        tabs: dict[str, BrowserTabSnapshot] = {}
+        for tab_id, value in loaded.items():
+            tab = _valid_entry(_BROWSER_TAB, value, path)
+            if tab is not None:
+                tabs[str(tab_id)] = tab
+        return tabs
 
     def save_browser_tabs(self, conversation_id: str, tabs: dict[str, BrowserTabSnapshot]) -> None:
         """Write the full tab_id → snapshot map atomically."""
@@ -319,10 +308,18 @@ class ConversationFiles:
             return {}
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
         except Exception:
             logger.exception("Failed to read %s", path)
             return {}
+        if not isinstance(data, dict):
+            return {}
+        return {
+            str(agent_id): [
+                entry for value in entries if (entry := _valid_entry(_TERMINAL_ENTRY, value, path)) is not None
+            ]
+            for agent_id, entries in data.items()
+            if isinstance(entries, list)
+        }
 
     def save_terminal(self, conversation_id: str, transcripts: dict[str, list[TerminalEntry]]) -> None:
         """Write the full agent_id → entries map atomically."""
@@ -407,7 +404,7 @@ class ConversationFiles:
     def _folders_path(self) -> Path:
         return self.root / _FOLDERS_FILENAME
 
-    def _read_folders(self) -> list[dict]:
+    def _read_folders(self) -> list[dict[str, Any]]:
         path = self._folders_path()
         if not path.exists():
             return []
@@ -416,14 +413,16 @@ class ConversationFiles:
         except Exception:
             logger.exception("Failed to read folders registry")
             return []
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            return []
+        return [item for item in data if isinstance(item, dict)]
 
-    def _write_folders(self, folders: list[dict]) -> None:
+    def _write_folders(self, folders: list[dict[str, Any]]) -> None:
         _write_json_atomic(self._folders_path(), folders, indent=2)
 
     def list_folders(self) -> list[Folder]:
         """Return all folders, ordered for display by ``order`` then creation."""
-        folders = [Folder(**f) for f in self._read_folders() if isinstance(f, dict) and f.get("id")]
+        folders = [Folder(**f) for f in self._read_folders() if f.get("id")]
         folders.sort(key=lambda f: (f.order, f.created_at))
         return folders
 

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from pathlib import Path
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -71,7 +72,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                     "auth_blob": {"api_key": "old-local-key"},
                 },
             )
-            provider = ChatCompletionsApi(proxy_socket=added["socket"])
+            provider = ChatCompletionsApi(proxy_socket=Path(added["socket"]))
             model_info = build_model_info("local", "openai_chat", {})
             pid = broker_pid(added["socket"])
             messages = [{"role": "user", "content": "Hello"}]

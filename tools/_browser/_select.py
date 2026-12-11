@@ -7,9 +7,9 @@ import logging
 from playwright.async_api import Error as PlaywrightError
 
 from browser import BrowserToolError
+from tools._browser._events import BrowserEvents
 
 from ._tool_support import format_action_result
-from tools._browser._events import BrowserEvents
 
 logger = logging.getLogger(__name__)
 

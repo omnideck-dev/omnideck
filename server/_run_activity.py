@@ -8,10 +8,13 @@ from aiohttp import web
 
 from agent_runtime import AgentRuntime, RunHandle
 from server._activity_messages import (
-    ActivityMessage, RunFinishedMessage, RunIdentity, RunSnapshotMessage, RunStartedMessage,
+    ActivityMessage,
+    RunFinishedMessage,
+    RunIdentity,
+    RunSnapshotMessage,
+    RunStartedMessage,
 )
 from server._agent_runtime import AGENT_RUNTIME_KEY
-
 
 _ACTIVITY_QUEUE_LIMIT = 128
 _ACTIVITY_WRITE_TIMEOUT_SECONDS = 30
@@ -106,7 +109,8 @@ async def run_activity_handler(request: web.Request) -> web.StreamResponse:
         "X-Accel-Buffering": "no",
     })
     await response.prepare(request)
-    events = activity_events(request.app[AGENT_RUNTIME_KEY], request.app.get(ACTIVITY_FEEDS_KEY, []))
+    feeds: list[ActivityFeed] = request.app.get(ACTIVITY_FEEDS_KEY) or []
+    events = activity_events(request.app[AGENT_RUNTIME_KEY], feeds)
     try:
         async for message in events:
             frame = f"data: {message.model_dump_json()}\n\n" if message is not None else ": keepalive\n\n"

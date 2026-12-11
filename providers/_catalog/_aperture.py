@@ -14,7 +14,6 @@ import logging
 import time
 import urllib.parse
 from dataclasses import dataclass
-from typing import Any
 
 import aiohttp
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -183,7 +182,7 @@ class ApertureModels:
             )
         return entries
 
-    async def _get_json(self, session: aiohttp.ClientSession, path: str) -> Any:
+    async def _get_json(self, session: aiohttp.ClientSession, path: str) -> object:
         async with session.get(f"{self._gateway_url}{path}") as response:
             body = await response.text()
             if response.status < 200 or response.status >= 300:
@@ -202,7 +201,7 @@ class ApertureModels:
             raise ProviderError("Aperture returned an invalid discovery response.", cause=exc) from exc
 
 
-def _model_entries(payload: Any) -> list[_ModelEntry] | None:
+def _model_entries(payload: object) -> list[_ModelEntry] | None:
     """Parse ``/v1/models``, skipping malformed entries."""
     raw = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(raw, list):

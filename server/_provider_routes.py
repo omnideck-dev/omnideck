@@ -24,11 +24,11 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from integrations import SupervisorError
-from providers import ProviderCatalog, ProviderError, available_providers, normalize_base_url, provider_available
+from providers import ProviderCatalog, available_providers, normalize_base_url, provider_available
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY
-from settings import validate_base_url
 from server._stores import SETTINGS_KEY
+from settings import validate_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -174,9 +174,6 @@ async def handle_add_provider(request: web.Request) -> web.Response:
 
     Storage choice is implicit: ``api_key`` present → brokered (vault
     integration); absent → direct (``settings.direct_providers`` entry).
-    The probe is a single ``list_models()`` call against the just-created
-    provider — if it fails the configuration still persists, the caller
-    just sees the 503 and can fix the URL/key.
     """
     try:
         body = await request.json()
@@ -218,7 +215,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
             # the key so the broker knows where to forward.
             auth_blob["base_url"] = base_url
         try:
-            await request.app[SUPERVISOR_CALL_KEY]("add", {
+            added = await request.app[SUPERVISOR_CALL_KEY]("add", {
                 "slug": f"llm_{name}",
                 "kind": "model_provider",
                 "label": _label(name),
@@ -251,16 +248,10 @@ async def handle_add_provider(request: web.Request) -> web.Response:
     request.app[PROVIDERS_KEY].reset_client(name)
     try:
         models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
-    except ProviderError as exc:
-        return web.json_response(
-            {
-                "error": "provider_unreachable",
-                "message": _sanitize(str(exc)),
-                "provider": name,
-            },
-            status=503,
-        )
     except Exception as exc:  # noqa: BLE001 - any failure here is "couldn't reach"
+        if spec.api_key:
+            await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": added["id"]})
+            request.app[PROVIDERS_KEY].reset_client(name)
         return web.json_response(
             {
                 "error": "provider_unreachable",

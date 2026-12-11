@@ -10,7 +10,6 @@ from typing import Literal
 
 from events import AgentEvent, AgentFrame, EventSink, ExecutionControl, StopRequestedError, publish_to
 
-
 _current_execution: ContextVar[ExecutionContext | None] = ContextVar("execution_context", default=None)
 
 
@@ -69,6 +68,6 @@ class ExecutionResult:
     def raise_for_status(self) -> None:
         """Propagate an unsuccessful outcome when the caller requires success."""
         if self.status == "stopped":
-            raise StopRequestedError()
+            raise StopRequestedError
         if self.status == "error":
             raise ToolLoopError(self.error)

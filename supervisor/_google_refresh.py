@@ -8,7 +8,6 @@ import aiohttp
 
 from supervisor._connection_data import BrokerConnectionData
 
-
 _GOOGLE_TOKEN_ENDPOINTS = frozenset({"https://oauth2.googleapis.com/token", "https://www.googleapis.com/oauth2/v4/token"})
 
 
@@ -25,17 +24,20 @@ async def refresh_google_authorization(
     # arbitrary token URI supplied in saved connection data.
     if fields["token_uri"] not in _GOOGLE_TOKEN_ENDPOINTS:
         raise ValueError("Unsupported Google token endpoint; sign in again.")
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=False) as http:
-        async with http.post(fields["token_uri"], allow_redirects=False, data={
-            "grant_type": "refresh_token", "refresh_token": fields["refresh_token"],
-            "client_id": fields["client_id"], "client_secret": fields["client_secret"],
-        }) as response:
-            if response.status != 200:
-                raise ValueError("Google could not renew authorization. Reconnect in Settings.")
-            token = await response.json()
-            result = _rotated_fields(fields, token)
-            persist(result)
-            return result
+    form = {
+        "grant_type": "refresh_token", "refresh_token": fields["refresh_token"],
+        "client_id": fields["client_id"], "client_secret": fields["client_secret"],
+    }
+    async with (
+        aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=False) as http,
+        http.post(fields["token_uri"], allow_redirects=False, data=form) as response,
+    ):
+        if response.status != 200:
+            raise ValueError("Google could not renew authorization. Reconnect in Settings.")
+        token = await response.json()
+        result = _rotated_fields(fields, token)
+        persist(result)
+        return result
 
 
 def _rotated_fields(fields: BrokerConnectionData, token: object) -> BrokerConnectionData:

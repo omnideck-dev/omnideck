@@ -6,7 +6,6 @@ from typing import Any, Protocol
 from ._model_metadata import build_model_info, request_thinking_level
 from ._types import ChatDelta, ChatResponse, ModelInfo, ProviderError, RequestFormat
 
-
 _THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
 

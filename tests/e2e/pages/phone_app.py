@@ -27,7 +27,7 @@ class PhoneApp:
 
     @property
     def composer(self) -> Locator:
-        return self.chat.locator("textarea")
+        return self.chat.get_by_role("textbox", name="Message", exact=True)
 
     def row(self, conversation_id: str) -> Locator:
         return self.page.locator(

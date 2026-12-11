@@ -4,15 +4,25 @@ Uses the newer /v1/responses endpoint which supports models like o3, o4-mini,
 and gpt-5-codex that are not available via /v1/chat/completions.
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, override
 
 from tool_schemas import callable_to_json_schema
 
+if TYPE_CHECKING:
+    from openai.types.responses import Response, ResponseUsage
+
+from .._model_metadata import (
+    build_model_info,
+    discovered_metadata,
+    request_sampling,
+)
 from .._types import (
     ChatDelta,
     ChatMessage,
@@ -22,11 +32,6 @@ from .._types import (
     TokenUsage,
     ToolCall,
     ToolCallFunction,
-)
-from .._model_metadata import (
-    build_model_info,
-    discovered_metadata,
-    request_sampling,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,6 +83,7 @@ class ResponsesApi:
 
                 class _NoAuthAsyncOpenAI(openai.AsyncOpenAI):
                     @property
+                    @override
                     def auth_headers(self) -> dict[str, str]:
                         return {}
 
@@ -298,19 +304,14 @@ def _convert_messages(
                     # The Responses API requires item IDs starting with "fc_"
                     # and call_ids starting with "call_". Our ToolCall model
                     # stores only the call_id, so derive an item ID from it.
-                    if call_id.startswith("call_"):
-                        item_id = "fc_" + call_id[5:]
-                    else:
-                        item_id = call_id
-                    items.append(
-                        {
-                            "type": "function_call",
-                            "id": item_id,
-                            "call_id": call_id,
-                            "name": func.get("name", ""),
-                            "arguments": json.dumps(args) if isinstance(args, dict) else args,
-                        }
-                    )
+                    item_id = "fc_" + call_id[5:] if call_id.startswith("call_") else call_id
+                    items.append({
+                        "type": "function_call",
+                        "id": item_id,
+                        "call_id": call_id,
+                        "name": func.get("name", ""),
+                        "arguments": json.dumps(args) if isinstance(args, dict) else args,
+                    })
             continue
 
         if role == "tool":
@@ -375,7 +376,7 @@ def _build_tool_calls(tc_accum: dict[int, dict[str, str]]) -> list[ToolCall] | N
 # ---------------------------------------------------------------------------
 
 
-def _extract_usage(usage: Any) -> TokenUsage:
+def _extract_usage(usage: ResponseUsage | None) -> TokenUsage:
     """Extract token counts including cache metrics from a Responses API usage object.
 
     The Responses API reports cached input tokens via
@@ -402,7 +403,7 @@ def _extract_usage(usage: Any) -> TokenUsage:
     return result
 
 
-def _normalize_response(raw: Any) -> ChatResponse:
+def _normalize_response(raw: Response) -> ChatResponse:
     """Convert a Responses API Response to our normalized ChatResponse."""
     content_parts: list[str] = []
     thinking_parts: list[str] = []
@@ -456,11 +457,14 @@ def _extract_api_message(exc: Exception) -> str:
     """Pull the human-readable message out of an OpenAI API error."""
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
-        if body.get("message"):
-            return body["message"]
+        message = body.get("message")
+        if isinstance(message, str) and message:
+            return message
         err = body.get("error")
-        if isinstance(err, dict) and err.get("message"):
-            return err["message"]
+        if isinstance(err, dict):
+            nested = err.get("message")
+            if isinstance(nested, str) and nested:
+                return nested
     return str(exc)
 
 

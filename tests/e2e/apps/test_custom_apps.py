@@ -7,7 +7,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import container_exec
 from tests.e2e._protocol import bash, say
-from tests.e2e.pages import ChatView, DesktopLayout, RecentConversations
+from tests.e2e.pages import ChatView, DesktopLayout, RecentConversations, Sidebar
 
 _TEST_APP_FILES = {
     "omnideck.json": """{"title":"Text Lab","description":"E2E fixture","icon":"bi-fonts"}""",
@@ -150,11 +150,11 @@ def _expect_app_beside_chat(page: Page) -> None:
     ).to_be_visible()
 
 
-def _pinned_app_order(page: Page) -> list[str]:
-    """Return pinned Apps in their current sidebar order."""
-    return page.locator("[data-testid^='sidebar-pinned-app-']").evaluate_all(
-        """rows => rows.map((row) => row.getAttribute('data-reorder-id'))"""
-    )
+def _expect_pinned_app_order(page: Page, slugs: list[str]) -> None:
+    rows = page.locator("[data-testid^='sidebar-pinned-app-']")
+    expect(rows).to_have_count(len(slugs))
+    for index, slug in enumerate(slugs):
+        expect(rows.nth(index)).to_have_attribute("data-reorder-id", slug)
 
 
 def _drag_app_above(page: Page, source_slug: str, target_slug: str) -> None:
@@ -258,40 +258,40 @@ def test_apps_can_be_pinned_from_hub_window_and_tab_then_reordered(
     expect(notes_label).to_have_css("text-overflow", "ellipsis")
     expect(notes_label).to_have_css("white-space", "nowrap")
     assert notes_label.evaluate("element => element.scrollWidth > element.clientWidth")
-    assert _pinned_app_order(page) == ["text-lab", "notes-lab"]
+    _expect_pinned_app_order(page, ["text-lab", "notes-lab"])
 
     notes_app.focus()
     notes_app.press("Alt+ArrowUp")
-    assert _pinned_app_order(page) == ["notes-lab", "text-lab"]
+    _expect_pinned_app_order(page, ["notes-lab", "text-lab"])
 
     notes_app.click(button="right")
     page.get_by_test_id("sidebar-reorder-move-down").click()
-    assert _pinned_app_order(page) == ["text-lab", "notes-lab"]
+    _expect_pinned_app_order(page, ["text-lab", "notes-lab"])
 
     _drag_app_above(page, "notes-lab", "text-lab")
-    assert _pinned_app_order(page) == ["notes-lab", "text-lab"]
+    _expect_pinned_app_order(page, ["notes-lab", "text-lab"])
 
     # Collapsed Apps still drag, and New chat follows instead of dropping down.
-    page.get_by_test_id("sidebar-toggle").click()
+    Sidebar(page).set_collapsed(True)
     _drag_app_above(page, "text-lab", "notes-lab")
-    assert _pinned_app_order(page) == ["text-lab", "notes-lab"]
+    _expect_pinned_app_order(page, ["text-lab", "notes-lab"])
     last_app_box = notes_app.bounding_box()
     new_chat_box = page.get_by_test_id("sidebar-new-chat").bounding_box()
     assert last_app_box is not None
     assert new_chat_box is not None
     gap = new_chat_box["y"] - (last_app_box["y"] + last_app_box["height"])
     assert 0 <= gap <= 24
-    page.get_by_test_id("sidebar-toggle").click()
+    Sidebar(page).set_collapsed(False)
 
     notes_app.click(button="right")
     page.get_by_test_id("sidebar-reorder-move-up").click()
-    assert _pinned_app_order(page) == ["notes-lab", "text-lab"]
+    _expect_pinned_app_order(page, ["notes-lab", "text-lab"])
 
     # Ordering and pin state survive reload.
     page.reload()
     expect(page.get_by_test_id("sidebar-pinned-app-notes-lab")).to_be_visible()
     expect(text_app).to_be_visible()
-    assert _pinned_app_order(page) == ["notes-lab", "text-lab"]
+    _expect_pinned_app_order(page, ["notes-lab", "text-lab"])
 
     # Context-menu unpin returns the App to the section picker.
     text_app.click(button="right")

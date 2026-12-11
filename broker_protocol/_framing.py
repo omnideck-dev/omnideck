@@ -70,10 +70,13 @@ async def read_frame(reader: asyncio.StreamReader) -> dict[str, Any]:
         raise RpcError("BAD_REQUEST", msg)
     body = await reader.readexactly(length)
     try:
-        return json.loads(body.decode("utf-8"))
+        frame = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         msg = f"malformed JSON: {exc}"
         raise RpcError("BAD_REQUEST", msg) from exc
+    if not isinstance(frame, dict):
+        raise RpcError("BAD_REQUEST", "frame must be a JSON object")
+    return frame
 
 
 async def write_frame(writer: asyncio.StreamWriter, obj: dict[str, Any]) -> None:

@@ -123,9 +123,9 @@ def make_goal_tools(
 
         Args:
             changes: Question changes by ID. Send the ID plus only the fields that change.
-                A new ID adds a question; it needs question text and starts open. Resolve a
-                question once it is answered well enough, and withdraw one that no longer
-                applies. Example: {"id": "day", "status": "resolved"}.
+                A new ID adds a question; it needs question text and a short label, and
+                starts open. Resolve a question once it is answered well enough, and withdraw
+                one that no longer applies. Example: {"id": "day", "status": "resolved"}.
         """
         def body() -> str:
             _goal, owner, seen = write_check()
@@ -154,10 +154,10 @@ def make_goal_tools(
             question_ids: Only for wait_for_input. IDs of the open questions that block work.
             outcome: Only for complete. What was achieved and how it was checked.
         """
-        fields: dict[str, object] = {"action": action, "note": note}
-        for name, value in (("at", at), ("question_ids", question_ids), ("outcome", outcome)):
-            if value is not None:
-                fields[name] = value
+        optional = {"at": at, "question_ids": question_ids, "outcome": outcome}
+        fields: dict[str, object] = {
+            "action": action, "note": note, **{name: value for name, value in optional.items() if value is not None},
+        }
         choice = GoalChoice.model_validate(fields)
 
         def body() -> str:

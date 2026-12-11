@@ -97,8 +97,8 @@ def test_view_keeps_full_plan_and_marks_new_answers():
         plan=[GoalStep(id="check", title="Check the pavilion price", status="done", notes="Confirmed $80"),
               GoalStep(id="book", title="Book the pavilion", depends_on=["check"])],
         questions=[{
-            "id": "day", "question": "Which Saturday?", "status": "open", "revision": 2, "reviewed_answer_count": 1,
-            "choices": ["June 14", "June 21"], "answers": [
+            "id": "day", "question": "Which Saturday?", "label": "Picnic day", "status": "open", "revision": 2,
+            "reviewed_answer_count": 1, "choices": ["June 14", "June 21"], "answers": [
                 {"question_id": "day", "question_revision": 1, "answer": "Afternoons only"},
                 *[{"question_id": "day", "question_revision": 2, "answer": f"Correction {i}"} for i in range(3)],
             ],
@@ -108,6 +108,7 @@ def test_view_keeps_full_plan_and_marks_new_answers():
     assert [GoalStep.model_validate(step) for step in view["plan"]] == item.plan
     assert view["plan"][1] == {"id": "book", "title": "Book the pavilion", "depends_on": ["check"]}
     question = view["questions"][0]
+    assert question["label"] == "Picnic day"
     assert question["choices"] == ["June 14", "June 21"]
     assert question["answers"][0] == {"answer": "Afternoons only"}
     assert question["answers"][1:] == [{"answer": f"Correction {i}", "new": True} for i in range(3)]
@@ -116,8 +117,8 @@ def test_view_keeps_full_plan_and_marks_new_answers():
 
 def test_view_lists_open_questions_only():
     item = goal(questions=[
-        {"id": "day", "question": "Which Saturday?", "status": "resolved"},
-        {"id": "budget", "question": "What is the budget?", "status": "open"},
-        {"id": "venue", "question": "Indoor or outdoor?", "status": "withdrawn"},
+        {"id": "day", "label": "day", "question": "Which Saturday?", "status": "resolved"},
+        {"id": "budget", "label": "budget", "question": "What is the budget?", "status": "open"},
+        {"id": "venue", "label": "venue", "question": "Indoor or outdoor?", "status": "withdrawn"},
     ])
     assert [question["id"] for question in goal_context(item)["questions"]] == ["budget"]

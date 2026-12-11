@@ -195,7 +195,7 @@ async def test_download_event_in_new_tab_detected(tmp_path: Path) -> None:
     opaque_path = tmp_path / "download-uuid"
     opaque_path.write_bytes(b"%PDF-1.4 fake pdf content")
     download = AsyncMock()
-    download.path = AsyncMock(return_value=str(opaque_path))
+    download.path = AsyncMock(return_value=opaque_path)
     download.suggested_filename = "rules.pdf"
 
     async def fake_click() -> None:
@@ -375,7 +375,7 @@ async def test_renames_to_suggested_filename(tmp_path: Path) -> None:
     uuid_file.write_bytes(b"%PDF-1.4 fake pdf content")
 
     download = AsyncMock()
-    download.path = AsyncMock(return_value=str(uuid_file))
+    download.path = AsyncMock(return_value=uuid_file)
     download.suggested_filename = "BoardRules_March2026.pdf"
 
     result = await _download(browser, page, download)
@@ -403,7 +403,7 @@ async def test_deduplicates_suggested_filename(tmp_path: Path) -> None:
     uuid_file.write_bytes(b"%PDF-1.4 new content")
 
     download = AsyncMock()
-    download.path = AsyncMock(return_value=str(uuid_file))
+    download.path = AsyncMock(return_value=uuid_file)
     download.suggested_filename = "report.pdf"
 
     result = await _download(browser, page, download)
@@ -426,9 +426,8 @@ async def test_falls_back_to_uuid_path(tmp_path: Path) -> None:
     uuid_file.write_bytes(b"some content")
 
     download = AsyncMock()
-    download.path = AsyncMock(return_value=str(uuid_file))
-    # No suggested_filename attribute
-    del download.suggested_filename
+    download.path = AsyncMock(return_value=uuid_file)
+    download.suggested_filename = ""
 
     result = await _download(browser, page, download)
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from agent_runtime import AgentRunRequest, AgentRuntime, RunPolicy
 from agents import ProfileLookup
-from agent_runtime import AgentRuntime, AgentRunRequest, RunPolicy
 
 if TYPE_CHECKING:
     from agents import AgentProfile

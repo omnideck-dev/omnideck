@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 from mcp_protocol import DiscoveredOperation
+
 from ._callback import OAuthCallback
 
 

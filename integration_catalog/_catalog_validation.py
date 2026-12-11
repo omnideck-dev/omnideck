@@ -23,12 +23,6 @@ def validate_catalog(catalog: Mapping[str, CatalogEntry]) -> None:
             )
         if not entry.driver.command:
             raise ValueError(f"catalog entry {slug!r} has an empty broker command")
-        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in entry.driver_config.items()):
-            raise ValueError(f"catalog entry {slug!r} has non-string driver config")
-        if any(
-            not isinstance(key, str) or not isinstance(value, str) for key, value in entry.driver.env_injection.items()
-        ):
-            raise ValueError(f"catalog entry {slug!r} has invalid secret bindings")
         if not isinstance(entry, IntegrationCatalogEntry):
             continue
 

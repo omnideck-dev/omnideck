@@ -56,9 +56,11 @@ import hashlib
 import json
 import re
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import dataclass
 from typing import Any
 
 from events import APP_TEXT_PREFIX
+
 from .._model_metadata import build_model_info
 from .._types import (
     ChatDelta,
@@ -246,17 +248,17 @@ class FakeClient:
         model_info: ModelInfo | None = None,
     ) -> ChatResponse:
         """Return the planned response (used by vision/summarizer call sites)."""
-        kind, payload = _plan(messages, tools, self._default_profile)
-        if kind == "response":
-            return payload
-        if kind == "provider_error":
-            raise ProviderError(payload[1], retryable=False)
-        if kind == "tools":
+        plan = _plan(messages, tools, self._default_profile)
+        if isinstance(plan, _Scripted):
+            return plan.response
+        if isinstance(plan, _ProviderFailure):
+            raise ProviderError(plan.message, retryable=False)
+        if isinstance(plan, _Calls):
             return ChatResponse(
-                message=ChatMessage(content=None, tool_calls=payload),
+                message=ChatMessage(content=None, tool_calls=plan.calls),
                 done_reason="tool_calls",
             )
-        return ChatResponse(message=ChatMessage(content=payload), done_reason="stop")
+        return ChatResponse(message=ChatMessage(content=plan.text), done_reason="stop")
 
     async def chat_stream(
         self,
@@ -269,32 +271,33 @@ class FakeClient:
         model_info: ModelInfo | None = None,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream content deltas (text replies) then a final ChatResponse."""
-        kind, payload = _plan(messages, tools, self._default_profile)
-        if kind == "response":
+        plan = _plan(messages, tools, self._default_profile)
+        if isinstance(plan, _Scripted):
             # Scripted model output still goes through the production loop's
             # delta, iteration, tool dispatch, and lifecycle publishers.
-            for field in ("thinking", "content"):
-                for chunk in _chunks(getattr(payload.message, field) or ""):
-                    if chunk:
-                        yield ChatDelta(**{field: chunk})
-            yield payload
+            for chunk in _chunks(plan.response.message.thinking or ""):
+                if chunk:
+                    yield ChatDelta(thinking=chunk)
+            for chunk in _chunks(plan.response.message.content or ""):
+                if chunk:
+                    yield ChatDelta(content=chunk)
+            yield plan.response
             return
-        if kind == "provider_error":
-            where, message = payload
-            if where == "mid":
+        if isinstance(plan, _ProviderFailure):
+            if plan.where == "mid":
                 # Stream a little before failing, so the UI has a partial
                 # in-flight iteration when the provider error lands.
                 for chunk in _chunks("Working on it…"):
                     yield ChatDelta(content=chunk)
-            raise ProviderError(message, retryable=False)
-        if kind == "tools":
+            raise ProviderError(plan.message, retryable=False)
+        if isinstance(plan, _Calls):
             yield ChatResponse(
-                message=ChatMessage(content=None, tool_calls=payload),
+                message=ChatMessage(content=None, tool_calls=plan.calls),
                 done_reason="tool_calls",
             )
             return
 
-        text: str = payload
+        text = plan.text
         slow = bool(_SLOW_RE.search(_latest_task(messages)))
         for chunk in _chunks(text):
             if slow:
@@ -439,34 +442,55 @@ def _build_rounds(
     return rounds, say_parts, provider_fail, fail_after
 
 
+@dataclass(frozen=True)
+class _Calls:
+    calls: list[ToolCall]
+
+
+@dataclass(frozen=True)
+class _Text:
+    text: str
+
+
+@dataclass(frozen=True)
+class _Scripted:
+    response: ChatResponse
+
+
+@dataclass(frozen=True)
+class _ProviderFailure:
+    where: str
+    message: str
+
+
 def _plan(
     messages: list[dict[str, Any]],
     tools: list[Callable[..., Any]] | None,
     default_profile: Callable[[], str],
-) -> tuple[str, Any]:
-    """Plan the next step. Returns ("tools", [ToolCall]) or ("final", text)."""
+) -> _Calls | _Text | _Scripted | _ProviderFailure:
+    """Plan the next step."""
     found = _instruction(messages)
     if found is None:
         if "read_goal" in {getattr(t, "__name__", "") for t in (tools or [])}:
-            return "tools", [_tool_call("read_goal", {})]
+            return _Calls([_tool_call("read_goal", {})])
         found = ("", len(messages) - 1)
     task, start = found
     directives = _iter_directives(task)
 
     # No protocol in the prompt: echo it back verbatim.
     if not directives:
-        return "final", task or "OK"
+        return _Text(task or "OK")
 
     for kind, _arg, body in directives:
         if kind == "MODEL":
-            return "response", _model_response(body, messages, tools, start)
+            return _Scripted(_model_response(body, messages, tools, start))
 
     rounds, say_parts, provider_fail, fail_after = _build_rounds(directives, default_profile)
 
     # PROVIDERFAIL makes the provider itself raise (a real ProviderError, e.g. a
     # 429) — surfaced before, or partway through, the stream by the caller.
     if provider_fail is not None:
-        return "provider_error", provider_fail
+        return _ProviderFailure(*provider_fail)
 
     completed = _completed_step_count(messages, start)
     if fail_after is not None and completed >= fail_after[0]:
@@ -482,11 +506,11 @@ def _plan(
             for call in round_calls:
                 skill = _REQUIRED_SKILL.get(call.function.name)
                 if skill and call.function.name not in available:
-                    return "tools", [_tool_call("load_skill", {"name": skill})]
-            return "tools", round_calls[completed - seen:]
+                    return _Calls([_tool_call("load_skill", {"name": skill})])
+            return _Calls(round_calls[completed - seen:])
         seen += len(round_calls)
 
-    return "final", "\n".join(say_parts) if say_parts else "done"
+    return _Text("\n".join(say_parts) if say_parts else "done")
 
 
 def _model_response(

@@ -12,7 +12,6 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.web import Request, Response, StreamResponse
 
-
 logger = logging.getLogger(__name__)
 
 CONTAINER_HOME_KEY: web.AppKey[Path] = web.AppKey("container_home", Path)

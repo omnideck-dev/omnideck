@@ -24,13 +24,13 @@ from typing import Protocol
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Response
 
+from browser._core._challenges import ChallengeInfo
 from browser._core._document import Document
 from browser._core._downloads import is_file_content_type
 from browser._core._modals import MODAL_HELPERS_JS
 from browser._core._rendering._model import RenderedDocument
 from browser._core._rendering._pipeline import render_nodes
 from browser._core._settling import SettleTimings
-from browser._core._challenges import ChallengeInfo
 
 # URL extensions that indicate non-HTML content the renderer cannot handle.
 _NON_HTML_EXTENSIONS = frozenset(
@@ -735,6 +735,8 @@ async def render_document(
                 timeout=15,
             )
             t_js = time.monotonic()
+            if not isinstance(raw_result, dict):
+                raise PlaywrightError("the DOM walk returned no result")
 
             raw_nodes = raw_result.get("nodes", [])
             raw_viewport = raw_result.get("viewport", {})
