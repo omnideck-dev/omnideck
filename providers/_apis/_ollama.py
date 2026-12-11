@@ -272,7 +272,7 @@ class OllamaApi:
                 quantization_level=getattr(details, "quantization_level", None) if details else None,
                 family=getattr(details, "family", None) if details else None,
                 capabilities=capabilities or [],
-                is_cloud=name.endswith(":cloud"),
+                is_cloud=name.endswith((":cloud", "-cloud")),
             ))
 
         self._model_cache = results

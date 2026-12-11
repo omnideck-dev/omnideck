@@ -6,7 +6,7 @@ import pytest
 
 from agent_core import Agent
 from agents import AgentProfile
-from providers import ModelInfo
+from providers import ModelInfo, build_model_info
 from tests.unit.agent_runtime.support import Stores, make_factory
 
 
@@ -96,7 +96,7 @@ async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_acc
         think=True,
     )
     client = _ListedModels(ModelInfo(
-        name=profile.model, request_format="ollama",
+        name=profile.model, request_format="openai_responses",
         context_window=1_050_000,
         supports_thinking=True,
         inference_controls=[
@@ -104,7 +104,6 @@ async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_acc
             "num_predict", "max_iterations", "compaction_threshold",
         ],
         thinking_levels=["none", "low", "medium", "high", "xhigh", "max"],
-        is_cloud=True,
     ))
 
     prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
@@ -155,3 +154,14 @@ async def test_unlisted_model_keeps_the_profile_context_and_options(stores):
     assert prepared.context_window == 16_000
     assert prepared.agent.options == {"temperature": 0.7, "num_ctx": 16_000}
     assert prepared.agent.model_info is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("request_format", ["openai_chat", "openai_responses", "anthropic_messages", "ollama"])
+async def test_listed_model_without_a_size_runs_with_the_saved_size(stores, request_format):
+    profile = _make_profile(provider="openai_compat", model="served-model", context_window=32_768)
+    client = _ListedModels(build_model_info(profile.model, request_format, {}))
+
+    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+
+    assert prepared.context_window == 32_768

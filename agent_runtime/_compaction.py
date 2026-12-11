@@ -15,7 +15,7 @@ from rich.text import Text
 from agent_core import ContextStats
 from conversations import ConversationHistory, pinned_message
 from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
-from providers import ProviderClient, ProviderError, accepted_options, planned_context_window
+from providers import ProviderClient, ProviderError, accepted_options, run_context_window
 from settings import SettingsReader
 from utility_models import UtilityCall, configured_model, prepare_utility_call
 
@@ -65,6 +65,7 @@ _THINKING_CAP = 200
 
 # Approximate characters per token for estimating chunk boundaries.
 _CHARS_PER_TOKEN = 4
+_UNKNOWN_CHUNK_CONTEXT = 8192
 
 
 def _parse_iso_seconds(ts: str) -> float | None:
@@ -446,7 +447,7 @@ class LLMCompactionStrategy:
         merges the chunk summaries. The chunk threshold scales with the
         summarizer's configured context window.
         """
-        num_ctx = planned_context_window(call.model_info, call.options.get("num_ctx"))
+        num_ctx = run_context_window(call.model_info, call.options.get("num_ctx")) or _UNKNOWN_CHUNK_CONTEXT
         chunk_threshold = int(num_ctx * _CHARS_PER_TOKEN * _CTX_INPUT_FRACTION)
         chunk_target = chunk_threshold // 2
 

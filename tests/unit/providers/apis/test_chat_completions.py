@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from openai.types import Model
 
 from providers import ChatCompletionsApi, ModelInfo, ProviderClient, ProviderError, build_model_info
 
@@ -380,6 +381,19 @@ async def test_listed_top_k_and_repetition_penalty_become_controls() -> None:
 
     assert {"top_k", "repeat_penalty"} <= set(listed.inference_controls or [])
     assert not {"top_k", "repeat_penalty"} & set(unlisted.inference_controls or [])
+
+
+@pytest.mark.asyncio
+async def test_vllm_max_model_len_is_the_context_size() -> None:
+    client = _client()
+    client.models.list.return_value = MagicMock(data=[Model.model_validate({
+        "id": "Qwen/Qwen3-8B", "object": "model", "created": 0, "owned_by": "vllm", "max_model_len": 32_768,
+    })])
+
+    [model] = await _provider(client).list_models()
+
+    assert model.context_window == 32_768
+    assert "context_window" not in (model.inference_controls or [])
 
 
 def test_chat_models_without_a_parameter_list_omit_top_k_and_repeat_penalty() -> None:

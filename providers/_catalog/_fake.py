@@ -81,6 +81,7 @@ _FAKE_MODELS: dict[str, dict[str, Any]] = {
     "gpt-oss:20b": {"context_window": 131_072, "supports_thinking": True},
     "claude-opus-5-5": {"supports_thinking": True},
     "gpt-5.6": {"supports_thinking": True},
+    "unsized-model": {},
 }
 
 _DEFAULT_FORMAT: RequestFormat = "ollama"

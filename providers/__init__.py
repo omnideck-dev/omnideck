@@ -20,7 +20,6 @@ from ._model_metadata import (
     accepted_options,
     build_model_info,
     lowest_thinking_level,
-    planned_context_window,
     run_context_window,
     with_output_cap,
 )
@@ -67,7 +66,6 @@ __all__ = [
     "get_provider",
     "lowest_thinking_level",
     "normalize_base_url",
-    "planned_context_window",
     "provider_available",
     "run_context_window",
     "with_output_cap",

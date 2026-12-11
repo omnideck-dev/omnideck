@@ -361,3 +361,18 @@ async def test_cloud_model_gets_no_context_size():
     kwargs = await _context_request("kimi-k2.5:cloud", {"num_ctx": 8192})
 
     assert "options" not in kwargs
+
+
+@pytest.mark.asyncio
+async def test_listed_cloud_models_hide_the_context_size_setting():
+    names = ["kimi-k2.5:cloud", "gemma4:31b-cloud", "deepseek-v4.1-flash:1017-cloud", "qwen3:8b"]
+    client = AsyncMock()
+    client.list.return_value = MagicMock(models=[MagicMock(model=name, details=None) for name in names])
+    client.show.return_value = MagicMock(capabilities=["completion"], modelinfo={"llama.context_length": 262_144})
+
+    result = {model.name: model for model in await _provider(client).list_models()}
+
+    assert [result[name].is_cloud for name in names] == [True, True, True, False]
+    assert [
+        "context_window" in (result[name].inference_controls or []) for name in names
+    ] == [False, False, False, True]

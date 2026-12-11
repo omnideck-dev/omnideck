@@ -41,7 +41,10 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
             : 'auto';
     const contextPlaceholder = capabilities.contextWindow
         ? `auto (${capabilities.contextWindow.toLocaleString()})`
-        : 'auto';
+        : 'not set';
+    const contextHelp = capabilities.contextWindow
+        ? 'Higher values use more memory. Leave empty to use the model’s full context.'
+        : 'This model doesn’t report its context size. Enter your server’s size so we know when to summarize long chats.';
     const maxOutputHelp = capabilities.defaultOutputTokens
         ? 'Max tokens per response. Leave empty to use the number shown.'
         : 'Max tokens per response. Leave empty to use the provider default.';
@@ -106,10 +109,10 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                     {isSupported('context_window', capabilities) && (
                         <div className={styles.advancedField}>
                             <label className={styles.fieldRow}>
-                                <span className={styles.fieldLabel}>Runtime Context Window</span>
+                                <span className={styles.fieldLabel}>Context Window</span>
                                 <input className={styles.numInput} type="number" data-testid="field-context_window" value={draft.context_window ?? ''} onChange={(e) => change('context_window', e.target.value === '' ? null : Number(e.target.value))} min={1} placeholder={contextPlaceholder} />
                             </label>
-                            <span className={styles.fieldHint}>Sets Ollama’s runtime context allocation. Higher values use more memory. Leave empty to use the model’s full context.</span>
+                            <span className={styles.fieldHint}>{contextHelp}</span>
                         </div>
                     )}
                     {isSupported('num_predict', capabilities) && (

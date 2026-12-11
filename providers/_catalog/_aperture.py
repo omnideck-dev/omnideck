@@ -280,7 +280,6 @@ def _model_info(model: str, served: _ServedModel) -> ModelInfo:
         discovered,
         display_name=served.display_name,
         wire_api=_FORMAT_LABELS[served.request_format],
-        is_cloud=True,
     )
     capabilities = [
         name

@@ -10,7 +10,6 @@ from providers import (
     ModelInfo,
     accepted_options,
     build_model_info,
-    planned_context_window,
     run_context_window,
 )
 
@@ -359,18 +358,40 @@ def test_accepted_options_drops_a_thinking_level_the_model_lacks() -> None:
     assert accepted_options(model, {"reasoning_effort": "high"}, think=True) == {"reasoning_effort": "high"}
 
 
+@pytest.mark.parametrize("api", ["ollama", "openai_responses", "openai_chat", "anthropic_messages"])
+@pytest.mark.parametrize("is_cloud", [False, True])
+def test_a_model_that_lists_no_context_size_lets_users_set_one(api: str, is_cloud: bool) -> None:
+    info = build_model_info("some-model", api, {}, is_cloud=is_cloud)
+
+    assert info.context_window is None
+    assert "context_window" in (info.inference_controls or [])
+
+
+def test_a_model_with_a_parameter_list_and_no_context_size_lets_users_set_one() -> None:
+    info = build_model_info("some-model", "openai_chat", {"supported_parameters": ["temperature"]})
+
+    assert "context_window" in (info.inference_controls or [])
+
+
 @pytest.mark.parametrize(("api", "is_cloud", "configurable"), [
     ("ollama", False, True),
     ("ollama", True, False),
     ("openai_chat", False, False),
     ("anthropic_messages", False, False),
 ])
-def test_only_local_ollama_models_let_users_set_the_context_size(
+def test_only_local_ollama_models_that_list_a_size_let_users_set_it(
     api: str, is_cloud: bool, configurable: bool,
 ) -> None:
-    info = build_model_info("some-model", api, {}, is_cloud=is_cloud)
+    info = build_model_info("some-model", api, {"context_window": 32_000}, is_cloud=is_cloud)
 
     assert ("context_window" in (info.inference_controls or [])) is configurable
+
+
+def test_a_catalog_context_size_counts_as_listed() -> None:
+    info = build_model_info("gpt-5.6", "openai_responses", {})
+
+    assert info.context_window == 1_050_000
+    assert "context_window" not in (info.inference_controls or [])
 
 
 _OLLAMA_MODEL = ModelInfo(
@@ -394,9 +415,3 @@ def test_run_context_window_uses_a_chosen_size_only_when_the_model_allows_it(
     model: ModelInfo | None, chosen: int | None, expected: int | None,
 ) -> None:
     assert run_context_window(model, chosen) == expected
-
-
-def test_planned_context_window_guesses_only_when_the_size_is_unknown() -> None:
-    assert planned_context_window(_OLLAMA_MODEL, None) == 131_072
-    assert planned_context_window(None, 4096) == 4096
-    assert planned_context_window(None, None) == 8192

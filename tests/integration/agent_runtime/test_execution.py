@@ -55,7 +55,7 @@ async def test_profile_configuration_reaches_provider_through_every_entry(harnes
     first, second = requests
     assert first["options"]["temperature"] == 0.23
     assert first["options"]["top_p"] == 0.7
-    assert "num_ctx" not in first["options"]
+    assert first["options"]["num_ctx"] == 120_000
     assert first["think"] is True
     assert "system:leaf" in first["messages"][0]["content"]
     assert "guidance:leaf-skill" in first["messages"][0]["content"]

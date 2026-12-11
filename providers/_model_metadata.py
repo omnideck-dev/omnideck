@@ -56,7 +56,6 @@ _PARAMETER_CONTROLS = {
 }
 
 _UNKNOWN_MESSAGES_OUTPUT_TOKENS = 16_384
-_UNKNOWN_CONTEXT_WINDOW = 8192
 
 THINKING_BUDGETS = {
     "minimal": 1024,
@@ -229,11 +228,6 @@ def run_context_window(model: ModelInfo | None, chosen: int | None) -> int | Non
     return model.context_window if model else None
 
 
-def planned_context_window(model: ModelInfo | None, chosen: int | None) -> int:
-    """Return the context size to plan a request around, guessing when the size is unknown."""
-    return run_context_window(model, chosen) or _UNKNOWN_CONTEXT_WINDOW
-
-
 def request_sampling(
     model: ModelInfo,
     options: Mapping[str, Any],
@@ -403,7 +397,7 @@ def discovered_metadata(raw: object) -> dict[str, Any]:
                     return value
         return None
 
-    context_window = first("context_window", "context_length", "max_input_tokens")
+    context_window = first("context_window", "context_length", "max_input_tokens", "max_model_len")
     if isinstance(context_window, int) and not isinstance(context_window, bool) and context_window > 0:
         result["context_window"] = context_window
     max_output_tokens = first("max_output_tokens", "max_completion_tokens", "max_tokens")
@@ -512,13 +506,17 @@ def build_model_info(
         model_id=name,
         supported_parameters=discovered.get("supported_parameters"),
     )
-    if fields.get("is_cloud"):
+    context_window = count("context_window")
+    if context_window is None:
+        if "context_window" not in controls:
+            controls.append("context_window")
+    elif fields.get("is_cloud"):
         controls = [control for control in controls if control != "context_window"]
     max_output_tokens = count("max_output_tokens")
     known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
     return ModelInfo(
         name=name,
-        context_window=count("context_window"),
+        context_window=context_window,
         max_output_tokens=max_output_tokens,
         default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
         supports_images=bool(value("supports_images")),

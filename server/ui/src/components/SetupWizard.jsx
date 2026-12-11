@@ -43,7 +43,7 @@ function ProgressBar({ currentStep }) {
     );
 }
 
-function ModelCard({ name, value, description, model, selected, onSelect }) {
+function ModelCard({ name, value, description, selected, onSelect }) {
     return (
         <button
             className={`${styles.modelCard} ${selected ? styles.modelCardSelected : ''}`}
@@ -55,31 +55,6 @@ function ModelCard({ name, value, description, model, selected, onSelect }) {
             <div className={styles.modelInfo}>
                 <span className={styles.modelName}>{name}</span>
                 {description && <span className={styles.modelDesc}>{description}</span>}
-                {model && (
-                    <div className={styles.badges}>
-                        {model.parameter_size && (
-                            <span className={`${styles.badge} ${styles.badgeParams}`}>
-                                {model.parameter_size}
-                            </span>
-                        )}
-                        {model.quantization_level && (
-                            <span className={`${styles.badge} ${styles.badgeQuant}`}>
-                                {model.quantization_level}
-                            </span>
-                        )}
-                        {model.family && (
-                            <span className={`${styles.badge} ${styles.badgeFamily}`}>
-                                {model.family}
-                            </span>
-                        )}
-                        {model.is_cloud && (
-                            <span className={`${styles.badge} ${styles.badgeCloud}`}>cloud</span>
-                        )}
-                        {(model.capabilities || []).includes('vision') && (
-                            <span className={`${styles.badge} ${styles.badgeVision}`}>vision</span>
-                        )}
-                    </div>
-                )}
             </div>
         </button>
     );

@@ -431,6 +431,41 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'high');
     });
 
+    it('asks for the context size of a model that reports none and saves it', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'qwen3-served',
+                    request_format: 'openai_chat',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict', 'max_iterations',
+                        'compaction_threshold', 'context_window',
+                    ],
+                    context_window: null,
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+        const { onSave } = renderBuilder({
+            profile: _profile({ provider: 'openai_compat', model: 'qwen3-served' }),
+            providers: [{ name: 'openai_compat', label: 'OpenAI-compatible' }],
+        });
+
+        const field = await screen.findByTestId('field-context_window');
+        expect(screen.getByText('Context Window')).toBeInTheDocument();
+        expect(screen.getByText(
+            'This model doesn’t report its context size. Enter your server’s size so we know when to summarize long chats.',
+        )).toBeInTheDocument();
+        expect(field).toHaveAttribute('placeholder', 'not set');
+
+        await user.type(field, '32768');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ context_window: 32768 }));
+    });
+
     it('clears refused sampling pairs and hides fields thinking turns off', async () => {
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,
@@ -537,7 +572,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByText('Max tokens per response. Leave empty to use the number shown.')).toBeInTheDocument();
     });
 
-    it('keeps runtime context configurable for local Ollama models', async () => {
+    it('keeps the context size configurable for local Ollama models', async () => {
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,
             status: 200,
@@ -559,7 +594,9 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         });
 
         expect(await screen.findByTestId('field-context_window')).toHaveValue(32_000);
-        expect(screen.getByText('Runtime Context Window')).toBeInTheDocument();
+        expect(screen.getByText('Context Window')).toBeInTheDocument();
+        expect(screen.getByTestId('field-context_window')).toHaveAttribute('placeholder', 'auto (128,000)');
+        expect(screen.getByText('Higher values use more memory. Leave empty to use the model’s full context.')).toBeInTheDocument();
         expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
         expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
         expect(screen.getByTestId('field-num_predict')).not.toHaveAttribute('max');
