@@ -21,14 +21,17 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import caldav
+import niquests.exceptions
 import recurring_ical_events
-import requests.exceptions
 import urllib3.exceptions
+from caldav.collection import Calendar as DavCalendar
+from caldav.collection import Principal
+from caldav.davclient import DAVClient
 from caldav.lib import error as caldav_error
 from icalendar import Calendar as ICalendar
 from icalendar import Event as ICalendarEvent
@@ -39,20 +42,15 @@ from brokers._email_broker._types import Calendar, Event
 
 logger = logging.getLogger(__name__)
 
-# Errors that indicate the underlying HTTP connection has gone away —
-# server-side idle close, RST, half-closed TLS. caldav uses requests under
-# the hood, so the visible shapes are requests/urllib3 errors. Auth failures
-# stay in their own ``AuthorizationError`` branch — retrying those would
-# loop on a real credential rejection.
 _STALE_CONN_ERRORS: tuple[type[BaseException], ...] = (
-    requests.exceptions.ConnectionError,
-    requests.exceptions.Timeout,
+    niquests.exceptions.ConnectionError,
+    niquests.exceptions.Timeout,
     urllib3.exceptions.ProtocolError,
 )
 
 _LOOKUP_ERRORS: tuple[type[Exception], ...] = (
     caldav_error.DAVError,
-    requests.exceptions.RequestException,
+    niquests.exceptions.RequestException,
 )
 
 
@@ -71,8 +69,8 @@ class CalDavClient:
         self._password = password
 
         self._lock = asyncio.Lock()
-        self._client: caldav.DAVClient | None = None
-        self._principal: Any | None = None
+        self._client: DAVClient | None = None
+        self._principal: Principal | None = None
         # iCloud rejects the UID-only calendar-query REPORT used by
         # ``get_event_by_uid`` with HTTP 412. Remember hrefs returned by
         # create/list calls so mutations can reload the resource with GET,
@@ -107,7 +105,7 @@ class CalDavClient:
             raise
         logger.info("CalDAV principal resolved (%s @ %s)", self._username, self._url)
 
-    def _blocking_connect(self) -> tuple[caldav.DAVClient, Any]:
+    def _blocking_connect(self) -> tuple[DAVClient, Principal]:
         """Synchronous connect — runs inside a worker thread.
 
         Used by ``connect()`` and as the reconnect path inside
@@ -115,7 +113,7 @@ class CalDavClient:
         """
         if self._closed:
             raise RuntimeError("CalDAV client retired")
-        client = caldav.DAVClient(
+        client = DAVClient(
             url=self._url,
             username=self._username,
             password=self._password,
@@ -123,7 +121,7 @@ class CalDavClient:
         # Resolving the principal exercises the auth path; if creds are
         # rejected this is where it surfaces.
         try:
-            principal = client.principal()
+            principal = client.get_principal()
             if self._closed:
                 raise RuntimeError("CalDAV client retired")
         except BaseException:
@@ -131,12 +129,12 @@ class CalDavClient:
             raise
         return client, principal
 
-    def _with_reconnect(self, op):
+    def _with_reconnect[T](self, op: Callable[[DAVClient, Principal], T]) -> T:
         """Run ``op(client, principal)``; reconnect+retry once on stale-conn errors.
 
         Caller must hold ``self._lock`` and must have awaited ``connect()``
         first. iCloud closes idle DAV sessions after ~10-30 minutes; the
-        next request fails with a requests/urllib3 connection error. We
+        next request fails with a niquests/urllib3 connection error. We
         rebuild the DAVClient + principal and retry once. A second failure
         propagates.
 
@@ -161,8 +159,8 @@ class CalDavClient:
         """Return the user's calendars (collections under their principal)."""
         async with self._lock:
 
-            def _op(_client: caldav.DAVClient, principal: Any) -> list[Any]:
-                return list(principal.calendars())
+            def _op(client: DAVClient, principal: Principal) -> list[DavCalendar]:
+                return client.get_calendars(principal)
 
             cals = await asyncio.to_thread(self._with_reconnect, _op)
 
@@ -191,8 +189,8 @@ class CalDavClient:
         limit = max(1, min(limit, 200))
         async with self._lock:
 
-            def _op(client: caldav.DAVClient, _principal: Any) -> tuple[str, list[Any]]:
-                cal = client.calendar(url=calendar_url)
+            def _op(client: DAVClient, _principal: Principal) -> tuple[str, list[Any]]:
+                cal = DavCalendar(client=client, url=calendar_url)
                 name = _calendar_name(cal)
                 now = datetime.now(UTC)
                 start = now - timedelta(days=days_back)
@@ -200,9 +198,9 @@ class CalDavClient:
                 # ``event=True`` filters out tasks/journals; ``expand=True``
                 # asks the server to materialize each recurrence into its
                 # own VEVENT so the parser doesn't need to walk RRULEs.
-                hits = list(cal.search(
-                    start=start, end=end, event=True, expand=True,
-                ))
+                hits = client.search_calendar(
+                    cal, start=start, end=end, event=True, expand=True,
+                )
                 return name, hits
 
             name, raw = await asyncio.to_thread(self._with_reconnect, _op)
@@ -241,25 +239,20 @@ class CalDavClient:
         limit = max(1, min(limit, 200))
         async with self._lock:
 
-            def _op(client: caldav.DAVClient, _principal: Any) -> tuple[str, list[Any]]:
-                cal = client.calendar(url=calendar_url)
+            def _op(client: DAVClient, _principal: Principal) -> tuple[str, list[Any]]:
+                cal = DavCalendar(client=client, url=calendar_url)
                 name = _calendar_name(cal)
                 now = datetime.now(UTC)
                 start = now - timedelta(days=days_back)
                 end = now + timedelta(days=days_forward)
-                hits: list[Any] = []
                 # CalDAV property filters are combined with AND. Run one
                 # server-side substring query per useful text field to get OR
                 # semantics, then merge the occurrence-expanded results.
-                for field in ("summary", "description", "location"):
-                    hits.extend(cal.search(
-                        start=start,
-                        end=end,
-                        event=True,
-                        expand=True,
-                        **{field: query},
-                    ))
-                return name, hits
+                return name, [
+                    *client.search_calendar(cal, start=start, end=end, event=True, expand=True, summary=query),
+                    *client.search_calendar(cal, start=start, end=end, event=True, expand=True, description=query),
+                    *client.search_calendar(cal, start=start, end=end, event=True, expand=True, location=query),
+                ]
 
             name, raw = await asyncio.to_thread(self._with_reconnect, _op)
 
@@ -305,8 +298,8 @@ class CalDavClient:
 
         async with self._lock:
 
-            def _op(client: caldav.DAVClient, principal: Any) -> Any:
-                cal = client.calendar(url=calendar_url)
+            def _op(client: DAVClient, principal: Principal) -> Any:
+                cal = DavCalendar(client=client, url=calendar_url)
                 properties: dict[str, Any] = {
                     "summary": summary,
                     "dtstart": dtstart,
@@ -367,8 +360,8 @@ class CalDavClient:
 
         async with self._lock:
 
-            def _op(client: caldav.DAVClient, _principal: Any) -> Any:
-                cal = client.calendar(url=calendar_url)
+            def _op(client: DAVClient, _principal: Principal) -> Any:
+                cal = DavCalendar(client=client, url=calendar_url)
                 resource = self._get_event_resource(cal, event_id, href)
                 if recurrence_id is None:
                     component = _master_component(resource)
@@ -420,8 +413,8 @@ class CalDavClient:
         """Delete an exact occurrence, or a non-recurring VEVENT."""
         async with self._lock:
 
-            def _op(client: caldav.DAVClient, _principal: Any) -> None:
-                cal = client.calendar(url=calendar_url)
+            def _op(client: DAVClient, _principal: Principal) -> None:
+                cal = DavCalendar(client=client, url=calendar_url)
                 resource = self._get_event_resource(cal, event_id, href)
                 if recurrence_id is None:
                     resource.delete()
@@ -592,7 +585,8 @@ def _build_icalendar(properties: dict[str, Any], time_zone: str | None) -> str:
         else:
             component.add(field, value)
     calendar.add_component(component)
-    return calendar.to_ical().decode("utf-8")
+    ical: bytes = calendar.to_ical()
+    return ical.decode("utf-8")
 
 
 def _ensure_timezone(
@@ -792,6 +786,6 @@ def _ical_dt(vevent: Any, field: str) -> str:
     dt = getattr(value, "dt", None)
     if dt is None:
         return str(value)
-    if hasattr(dt, "isoformat"):
+    if isinstance(dt, date | time):
         return dt.isoformat()
     return str(dt)

@@ -90,7 +90,7 @@ def _encode(
 
 
 def _decode(value: str, *, kind: str, provider: Provider) -> CalendarTarget:
-    if not isinstance(value, str) or not value.startswith("calref1_"):
+    if not value.startswith("calref1_"):
         raise InvalidCalendarRef(f"invalid {kind}_ref")
     encoded = value.removeprefix("calref1_")
     try:
