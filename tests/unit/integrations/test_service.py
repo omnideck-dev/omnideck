@@ -95,6 +95,18 @@ async def test_invoke_passes_canonical_operation_to_broker_unchanged(operation_i
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("result", [["a"], "text", None])
+async def test_invoke_rejects_a_broker_result_that_is_not_an_object(result) -> None:
+    async def broker(verb: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"result": result}
+
+    with socket_dir() as folder:
+        async with fake_integration_sockets(folder, broker) as app_sock:
+            with pytest.raises(IntegrationError, match="broker result must be an object"):
+                await IntegrationService(app_sock).invoke("gmail_work", "email.messages.search", {})
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("operation_id", ["email.future", "search_messages", "mcp.invalid/name"])
 async def test_unknown_operation_is_rejected_before_transport(operation_id) -> None:
     with patch("asyncio.open_unix_connection") as connect:

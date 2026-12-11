@@ -11,7 +11,7 @@ from ._oauth_setup import (
     Reconnect,
     callback_uri,
 )
-from ._service import IntegrationService
+from ._service import IntegrationService, InvokeOperation
 from ._supervisor_client import call_supervisor
 from ._supervisor_errors import SupervisorError
 
@@ -27,6 +27,7 @@ __all__ = [
     "IntegrationNotConnected",
     "IntegrationPermissionDenied",
     "IntegrationService",
+    "InvokeOperation",
     "MCPOAuthAdapter",
     "NewConnection",
     "OAuthCallback",

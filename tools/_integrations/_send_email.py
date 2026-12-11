@@ -9,7 +9,13 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from integrations import IntegrationAuthFailed, IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import (
+    IntegrationAuthFailed,
+    IntegrationError,
+    IntegrationNotConnected,
+    IntegrationPermissionDenied,
+    InvokeOperation,
+)
 from tools._integrations._messages import auth_failed_message
 
 logger = logging.getLogger(__name__)
@@ -22,7 +28,7 @@ async def send_email(
     body: str,
     attachments: list[str] | None = None,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Send an email through ``integration_id``, optionally with attachments.
 
@@ -100,7 +106,7 @@ def _encode_attachments(
     return out, None
 
 
-def build_send_email_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_send_email_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

@@ -6,13 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._contacts._format import format_contact
 
 logger = logging.getLogger(__name__)
 
 
-async def list_contacts(integration_id: str, limit: int = 50, *, invoke: Callable[..., Any]) -> str:
+async def list_contacts(integration_id: str, limit: int = 50, *, invoke: InvokeOperation) -> str:
     """List contacts on a connected integration.
 
     Args:
@@ -41,7 +41,7 @@ async def list_contacts(integration_id: str, limit: int = 50, *, invoke: Callabl
     return f"Contacts ({len(lines)}):\n" + "\n".join(lines)
 
 
-def build_list_contacts_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_list_contacts_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

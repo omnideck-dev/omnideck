@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied
+from integrations import IntegrationError, IntegrationNotConnected, IntegrationPermissionDenied, InvokeOperation
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ async def call_api(
     body: dict[str, Any] | None = None,
     file_path: str | None = None,
     *,
-    invoke: Callable[..., Any],
+    invoke: InvokeOperation,
 ) -> str:
     """Make an HTTP request to a configured API and return the response.
 
@@ -111,7 +111,7 @@ def _format_response(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def build_call_api_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_call_api_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"

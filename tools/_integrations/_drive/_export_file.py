@@ -6,13 +6,13 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from integrations import IntegrationError, IntegrationNotConnected
+from integrations import IntegrationError, IntegrationNotConnected, InvokeOperation
 from tools._integrations._drive._format import format_size
 
 logger = logging.getLogger(__name__)
 
 
-async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callable[..., Any]) -> str:
+async def export_drive_file(integration_id: str, file_id: str, *, invoke: InvokeOperation) -> str:
     """Download or export a Google Drive file's content.
 
     Google Docs, Sheets, and Slides are exported to portable formats
@@ -46,7 +46,7 @@ async def export_drive_file(integration_id: str, file_id: str, *, invoke: Callab
     return f"Saved {filename!r} to {path} ({format_size(size)})."
 
 
-def build_export_drive_file_tool(integration_ids: Iterable[str], invoke: Callable[..., Any]) -> Callable[..., Any]:
+def build_export_drive_file_tool(integration_ids: Iterable[str], invoke: InvokeOperation) -> Callable[..., Any]:
     """Turn-scoped wrapper whose docstring advertises the current IDs."""
     ids = sorted(integration_ids)
     ids_line = ", ".join(repr(i) for i in ids) if ids else "(none registered)"
