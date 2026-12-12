@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+import httpx2
 import pytest
 
 from providers import ModelInfo, ProviderClient, ProviderError, build_model_info, connect, get_provider, normalize_base_url
@@ -220,11 +221,15 @@ async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
 
 @pytest.mark.parametrize("request_format", ["openai_responses", "openai_chat", "anthropic_messages"])
 async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> None:
-    sent: list[httpx.Request] = []
+    sent: list[httpx.Request | httpx2.Request] = []
 
     async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> httpx.Response:
         sent.append(request)
         return httpx.Response(400, json={"error": {"message": "stop here"}}, request=request)
+
+    async def send2(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(400, json={"error": {"message": "stop here"}}, request=request)
 
     with (
         patch.dict(
@@ -232,6 +237,7 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
             {"OPENAI_API_KEY": "sk-set", "ANTHROPIC_API_KEY": "sk-ant-set", "ANTHROPIC_AUTH_TOKEN": "ant-token-set"},
         ),
         patch.object(httpx.AsyncClient, "send", send),
+        patch.object(httpx2.AsyncClient, "send", send2),
     ):
         client = _aperture()
         with pytest.raises(ProviderError):

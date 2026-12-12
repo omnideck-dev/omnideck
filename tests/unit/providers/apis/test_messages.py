@@ -45,29 +45,6 @@ class _Messages:
         return _Stream(self._usage, self._events)
 
 
-class _BedrockMessages:
-    def __init__(self) -> None:
-        self.requests: list[dict[str, Any]] = []
-
-    def stream(
-        self,
-        *,
-        model: str,
-        messages: list[dict],
-        max_tokens: int,
-        thinking: dict | None = None,
-        output_config: dict | None = None,
-    ) -> _Stream:
-        self.requests.append({
-            "model": model,
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "thinking": thinking,
-            "output_config": output_config,
-        })
-        return _Stream()
-
-
 def _client(messages: Any = None, listed: list[dict] = ()) -> SimpleNamespace:
     data = [SimpleNamespace(id=raw["id"], model_dump=lambda raw=raw: raw) for raw in listed]
     return SimpleNamespace(
@@ -96,26 +73,10 @@ async def _request(
     return client.messages.requests[-1]
 
 
-async def test_request_kwargs_follow_installed_client_signature() -> None:
-    """Bedrock SDK variants must not receive unsupported sampling fields."""
-    client = _client(_BedrockMessages())
-
-    await _api(client).chat(
-        model="claude-opus-4-5",
-        messages=[{"role": "user", "content": "hello"}],
-        options={"temperature": 1, "top_k": 20, "top_p": 0.9, "num_predict": 4096},
-        model_info=build_model_info("claude-opus-4-5", "anthropic_messages", {}),
-    )
-
-    [request] = client.messages.requests
-    assert request["model"] == "claude-opus-4-5"
-    assert request["max_tokens"] == 4096
-
-
-async def test_request_kwargs_leave_flexible_wrappers_untouched() -> None:
+async def test_sampling_is_sent_in_the_request_body() -> None:
     request = await _request("claude-opus-4-5", {"temperature": 0.5}, False)
 
-    assert request["temperature"] == 0.5
+    assert request["extra_body"] == {"temperature": 0.5}
     assert request["cache_control"] == {"type": "ephemeral"}
 
 
@@ -207,7 +168,7 @@ async def test_thinking_without_a_level_or_known_default_leaves_the_effort_to_an
 async def test_thinking_does_not_force_a_temperature() -> None:
     request = await _request("claude-opus-5-5", {"reasoning_effort": "high"}, True)
 
-    assert "temperature" not in request
+    assert "extra_body" not in request
 
 
 @pytest.mark.parametrize(
@@ -220,7 +181,7 @@ async def test_models_that_reject_sampling_never_receive_it(model: str) -> None:
     for think in (False, True):
         request = await _request(model, options, think)
 
-        assert not {"temperature", "top_p", "top_k"} & request.keys()
+        assert "extra_body" not in request
 
 
 async def test_older_models_drop_sampling_while_thinking() -> None:
@@ -229,10 +190,8 @@ async def test_older_models_drop_sampling_while_thinking() -> None:
     thinking = await _request("claude-sonnet-4-6", options, True)
     plain = await _request("claude-sonnet-4-6", options, False)
 
-    assert not {"temperature", "top_p", "top_k"} & thinking.keys()
-    assert plain["temperature"] == 0.3
-    assert plain["top_k"] == 20
-    assert plain["top_p"] == 0.9
+    assert "extra_body" not in thinking
+    assert plain["extra_body"] == {"temperature": 0.3, "top_p": 0.9, "top_k": 20}
 
 
 async def test_thinking_off_is_sent_to_claude_models_that_think_by_default() -> None:
@@ -346,8 +305,7 @@ async def test_requests_follow_the_listed_details_for_models_missing_from_the_ca
 async def test_models_that_refuse_temperature_with_top_p_get_only_one(model: str) -> None:
     request = await _request(model, {"temperature": 0.3, "top_p": 0.9}, False)
 
-    assert request["temperature"] == 0.3
-    assert "top_p" not in request
+    assert request["extra_body"] == {"temperature": 0.3}
 
 
 async def test_empty_max_output_sends_the_model_maximum() -> None:

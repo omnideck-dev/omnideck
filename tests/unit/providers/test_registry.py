@@ -105,7 +105,8 @@ async def test_brokered_provider_connects_through_its_socket(tmp_path, name, sdk
     socket.touch()
 
     with (
-        patch("httpx.AsyncHTTPTransport") as transport,
+        patch("httpx.AsyncHTTPTransport") as openai_transport,
+        patch("httpx2.AsyncHTTPTransport") as anthropic_transport,
         patch("anthropic.AsyncAnthropic", return_value=_sdk_client()) as anthropic_sdk,
         patch("openai.AsyncOpenAI", return_value=_sdk_client()) as openai_sdk,
     ):
@@ -114,6 +115,7 @@ async def test_brokered_provider_connects_through_its_socket(tmp_path, name, sdk
     [used] = [client for client in (anthropic_sdk, openai_sdk) if client.called]
     assert used is {"anthropic": anthropic_sdk, "openai": openai_sdk}[sdk]
     assert used.call_args.kwargs["api_key"] == "proxy"
+    transport = {"anthropic": anthropic_transport, "openai": openai_transport}[sdk]
     assert transport.call_args.kwargs["uds"] == str(socket)
     assert model.request_format == request_format
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
@@ -29,12 +28,9 @@ from .._types import (
 )
 
 if TYPE_CHECKING:
-    from anthropic import Omit
     from anthropic.types import Message
 
 logger = logging.getLogger(__name__)
-
-_REQUIRED_MESSAGE_ARGUMENTS = {"model", "messages", "max_tokens"}
 
 _MODEL_CACHE_TTL = 300.0  # 5 minutes
 
@@ -60,7 +56,6 @@ class MessagesApi:
     ) -> None:
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
-        self._request_headers: dict[str, Omit] = {}
         import anthropic
 
         if proxy_socket is not None:
@@ -68,9 +63,9 @@ class MessagesApi:
             # The Anthropic SDK adds /v1/messages paths relative to base_url;
             # using "http://localhost" means it sends to http://localhost/v1/...
             # which the proxy receives and forwards to the real upstream.
-            import httpx
-            transport = httpx.AsyncHTTPTransport(uds=str(proxy_socket))
-            http_client = httpx.AsyncClient(transport=transport)
+            import httpx2
+            transport = httpx2.AsyncHTTPTransport(uds=str(proxy_socket))
+            http_client = httpx2.AsyncClient(transport=transport)
             self._client = anthropic.AsyncAnthropic(
                 http_client=http_client,
                 base_url="http://localhost",
@@ -80,7 +75,7 @@ class MessagesApi:
             kwargs: dict[str, Any] = {}
             if not send_authorization:
                 kwargs["api_key"] = "not-required"
-                self._request_headers = {"X-Api-Key": anthropic.Omit(), "Authorization": anthropic.Omit()}
+                kwargs["default_headers"] = {"X-Api-Key": anthropic.Omit(), "Authorization": anthropic.Omit()}
             if base_url:
                 kwargs["base_url"] = base_url
             self._client = anthropic.AsyncAnthropic(**kwargs)
@@ -105,7 +100,9 @@ class MessagesApi:
         }
         if system_prompt:
             kwargs["system"] = system_prompt
-        kwargs.update(request_sampling(model_info, opts, think=think))
+        sampling = request_sampling(model_info, opts, think=think)
+        if sampling:
+            kwargs["extra_body"] = sampling
 
         if tools:
             kwargs["tools"] = _convert_tools(tools)
@@ -145,13 +142,7 @@ class MessagesApi:
         model_info: ModelInfo,
     ) -> ChatResponse:
         """Send a chat request via Anthropic and normalize the response."""
-        kwargs = _supported_message_kwargs(
-            self._client.messages.stream,
-            {
-                **self._build_kwargs(model, messages, tools, options, think, model_info),
-                "extra_headers": self._request_headers,
-            },
-        )
+        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
 
         try:
             async with self._client.messages.stream(**kwargs) as stream:
@@ -171,13 +162,7 @@ class MessagesApi:
         model_info: ModelInfo,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
-        kwargs = _supported_message_kwargs(
-            self._client.messages.stream,
-            {
-                **self._build_kwargs(model, messages, tools, options, think, model_info),
-                "extra_headers": self._request_headers,
-            },
-        )
+        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
 
         try:
             async with self._client.messages.stream(**kwargs) as stream:
@@ -198,7 +183,7 @@ class MessagesApi:
         if self._model_cache is not None and now - self._model_cache_at < _MODEL_CACHE_TTL:
             return self._model_cache
         try:
-            response = await self._client.models.list(limit=100, extra_headers=self._request_headers)
+            response = await self._client.models.list(limit=100)
             results = [
                 build_model_info(m.id, "anthropic_messages", discovered_metadata(m))
                 for m in response.data
@@ -213,42 +198,6 @@ class MessagesApi:
         """Clear the cached model list so the next call re-fetches."""
         self._model_cache = None
         self._model_cache_at = 0.0
-
-
-def _supported_message_kwargs(method: Callable[..., Any], kwargs: dict[str, Any]) -> dict[str, Any]:
-    """Keep request fields accepted by the installed Anthropic SDK client.
-
-    Anthropic exposes different ``messages.stream`` signatures for direct and
-    Bedrock clients, and those signatures have changed between SDK releases.
-    Inspecting the bound method keeps optional sampling fields from failing a
-    request before it reaches the server while retaining the required request
-    envelope. Wrappers accepting ``**kwargs`` remain untouched.
-    """
-    try:
-        parameters = inspect.signature(method).parameters.values()
-    except (TypeError, ValueError):
-        return kwargs
-    if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters):
-        return kwargs
-
-    supported = {
-        parameter.name
-        for parameter in parameters
-        if parameter.kind in {
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            inspect.Parameter.KEYWORD_ONLY,
-        }
-    }
-    supported.update(_REQUIRED_MESSAGE_ARGUMENTS)
-    filtered = {key: value for key, value in kwargs.items() if key in supported}
-    dropped = kwargs.keys() - filtered.keys()
-    if dropped:
-        logger.debug(
-            "Ignoring request options unsupported by %s: %s",
-            type(getattr(method, "__self__", None)).__name__,
-            ", ".join(sorted(dropped)),
-        )
-    return filtered
 
 
 def _convert_messages(
