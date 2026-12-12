@@ -9,6 +9,7 @@ The page shows what Omnideck can do as a grid of cards, plus a live
     python build_page.py
 """
 
+import sys
 from pathlib import Path
 
 OUTPUT = Path(__file__).parent / "welcome_dashboard.html"
@@ -154,4 +155,4 @@ _TEMPLATE = """<!DOCTYPE html>
 
 if __name__ == "__main__":
     OUTPUT.write_text(build(), encoding="utf-8")
-    print(f"Wrote {OUTPUT.name} — {len(CARDS)} capability cards, checklist wired to checklist.json.")
+    sys.stdout.write(f"Wrote {OUTPUT.name} — {len(CARDS)} capability cards, checklist wired to checklist.json.\n")

@@ -3,7 +3,7 @@
 from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import HeldCommand
-from tests.e2e._protocol import bash, say, spawn
+from tests.e2e._protocol import say, spawn
 from tests.e2e._runtime import delete_conversation, resume
 from tests.e2e.pages import ChatView, NetworkView
 

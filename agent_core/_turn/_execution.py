@@ -287,17 +287,20 @@ class _AgentRun:
                 logger.debug("Tool loop iteration %d for agent '%s'", self._iteration, self._agent.name)
                 self._streamed_content_parts = []
                 self._streamed_thinking_parts = []
-                try:
-                    result = await self._step()
-                except StopRequestedError:
-                    return self._stopped()
-                except Exception as exc:
-                    logger.exception("Unhandled exception in tool loop")
-                    return self._failed(exc)
+                result = await self._step_or_end()
                 if result is not None:
                     return result
         finally:
             self._end_turn()
+
+    async def _step_or_end(self) -> ExecutionResult | None:
+        try:
+            return await self._step()
+        except StopRequestedError:
+            return self._stopped()
+        except Exception as exc:
+            logger.exception("Unhandled exception in tool loop")
+            return self._failed(exc)
 
     async def _step(self) -> ExecutionResult | None:
         # Observe a stop that was requested before this iteration

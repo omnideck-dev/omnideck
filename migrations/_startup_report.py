@@ -30,7 +30,8 @@ def _emit(status: str) -> None:
     }
     if status == "failed":
         event["code"] = "MIGRATION_FAILED"
-    print(PREFIX + json.dumps(event), file=sys.stderr, flush=True)
+    sys.stderr.write(PREFIX + json.dumps(event) + "\n")
+    sys.stderr.flush()
 
 
 @contextmanager

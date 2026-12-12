@@ -81,7 +81,7 @@ def test_run_that_changes_its_mind_shows_only_its_last_outcome(goal_ui):
 
 
 def test_run_that_does_not_change_what_is_next_shows_no_outcome(goal_ui):
-    view, page = goal_ui, goal_ui.page
+    view = goal_ui
     view.assign()
     before = view.transitions()
     view.send(read_goal() + say('Nothing new to plan yet.'), 'Nothing new to plan yet.')

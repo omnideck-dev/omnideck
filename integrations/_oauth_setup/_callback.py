@@ -63,18 +63,18 @@ class OAuthCallback:
             raise OAuthCallbackError("This sign-in attempt cannot be started again.")
         try:
             query = parse_qs(urlsplit(authorization_url).query, keep_blank_values=True, max_num_fields=32)
-            state = query.get("state", [])
-            valid = (
-                len(state) == 1 and 32 <= len(state[0]) <= 512
-                and state[0].isascii()
-                and query.get("redirect_uri") == [self.redirect_uri]
-                and query.get("response_type") == ["code"]
-                and query.get("code_challenge_method") == ["S256"]
-                and len(query.get("code_challenge", [])) == 1
-                and bool(query["code_challenge"][0])
-            )
         except ValueError:
-            valid = False
+            query = {}
+        state = query.get("state", [])
+        valid = (
+            len(state) == 1 and 32 <= len(state[0]) <= 512
+            and state[0].isascii()
+            and query.get("redirect_uri") == [self.redirect_uri]
+            and query.get("response_type") == ["code"]
+            and query.get("code_challenge_method") == ["S256"]
+            and len(query.get("code_challenge", [])) == 1
+            and bool(query["code_challenge"][0])
+        )
         if not valid:
             raise OAuthCallbackError("The sign-in request has an invalid callback configuration.")
         self._state = state[0]

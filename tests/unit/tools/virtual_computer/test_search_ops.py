@@ -412,7 +412,7 @@ async def test_grep_fails_when_its_worker_crashes(monkeypatch, tmp_path):
     class _FakeProcess:
         returncode = 0
 
-        async def communicate(self, input=None):  # noqa: A002 - matches Process.communicate signature
+        async def communicate(self, input=None):
             return b"", b"Traceback (most recent call last):\nBoom\n"
 
         def kill(self):
@@ -442,7 +442,7 @@ async def test_grep_crash_reports_progress_not_just_matched_files(monkeypatch, t
     class _FakeProcess:
         returncode = 0
 
-        async def communicate(self, input=None):  # noqa: A002 - matches Process.communicate signature
+        async def communicate(self, input=None):
             return stdout, b"Traceback (most recent call last):\nBoom\n"
 
         def kill(self):

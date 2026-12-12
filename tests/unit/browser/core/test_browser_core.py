@@ -4,7 +4,7 @@ import pytest
 
 from browser import Browser
 from browser import BrowserToolError
-from settings import BrowserToolsConfig, load_config
+from settings import BrowserToolsConfig
 from tests.unit.tools.browser.support.playwright_stubs import EventEmitterStub
 
 _MAX_OPEN_TABS = BrowserToolsConfig().max_open_tabs
@@ -28,7 +28,7 @@ class FakePage(EventEmitterStub):
         self._closed = True
         self.emit("close", self)
 
-    async def set_viewport_size(self, size: dict[str, int]) -> None:  # noqa: D401 - stub
+    async def set_viewport_size(self, size: dict[str, int]) -> None:
         return None
 
 

@@ -66,7 +66,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     provider = _ProviderScript([resp1, resp2])
 
     # Minimal tool implementation that will be found by name
-    def echo_tool(x: int) -> dict[str, int]:  # noqa: D401 - simple dummy
+    def echo_tool(x: int) -> dict[str, int]:
         return {"x": x}
 
     captured: List[AgentEvent] = []

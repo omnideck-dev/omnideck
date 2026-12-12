@@ -82,6 +82,18 @@ async def test_brokered_provider_add_has_no_integration_permissions(start_server
     assert "operation_grants" not in args
 
 
+async def test_brokered_provider_is_removed_when_its_probe_fails(start_server) -> None:
+    supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"}, remove={})
+    client = await start_server(
+        supervisor=supervisor,
+        providers=StubProviders(lambda _name: Provider(ProviderError("Connection refused"))),
+    )
+    response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
+    assert response.status == 503
+    assert [verb for verb, _args in supervisor.calls] == ["add", "remove"]
+    assert supervisor.calls[-1] == ("remove", {"id": "llm_openai"})
+
+
 async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server, settings) -> None:
     settings.save({"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}})
     client = await start_server()

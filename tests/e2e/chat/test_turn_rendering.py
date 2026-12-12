@@ -8,7 +8,7 @@ from tests.e2e._helpers import HeldCommand
 from tests.e2e._protocol import model_script, model_tool, say, spawn
 from tests.e2e._runtime import (
     agent_profile, api, compaction_script, compaction_settings, delete_conversation,
-    resume, run_turn, update_conversation,
+    resume, run_turn,
 )
 from tests.e2e.pages import ChatView, RecentConversations
 
