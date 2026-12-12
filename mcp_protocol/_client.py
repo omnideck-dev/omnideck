@@ -57,11 +57,7 @@ async def connect(
 
     owner = asyncio.create_task(own_transport(), name="mcp-transport")
     try:
-        try:
-            async with asyncio.timeout(30):
-                client = await ready
-        except TimeoutError as exc:
-            raise MCPRequestError(MCPFailure.NETWORK_TIMEOUT) from exc
+        client = await _wait_ready(ready)
         yield client
     finally:
         stop.set()
@@ -70,6 +66,14 @@ async def connect(
         results = await asyncio.gather(owner, return_exceptions=True)
         if isinstance(results[0], Exception) and not runtime_failed:
             raise results[0]
+
+
+async def _wait_ready(ready: asyncio.Future[Client]) -> Client:
+    try:
+        async with asyncio.timeout(30):
+            return await ready
+    except TimeoutError as exc:
+        raise MCPRequestError(MCPFailure.NETWORK_TIMEOUT) from exc
 
 
 async def discover(client: Client) -> tuple[DiscoveredOperation, ...]:

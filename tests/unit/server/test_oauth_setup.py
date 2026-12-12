@@ -186,6 +186,20 @@ async def test_invalid_handoff_from_the_sdk_fails_the_attempt(start_server, goog
     assert attempt["authorize_url"] is None
 
 
+async def test_handoff_with_too_many_query_fields_fails_the_attempt(start_server, google):
+    client = await start_server()
+    original = FakeFlow.authorization_url
+
+    def with_extra_fields(flow, **kwargs):
+        url, state = original(flow, **kwargs)
+        return url + "&" + urlencode({f"extra{n}": "x" for n in range(40)}), state
+
+    with patch.object(FakeFlow, "authorization_url", with_extra_fields):
+        attempt = await start(client)
+    assert attempt["status"] == "error"
+    assert attempt["authorize_url"] is None
+
+
 
 @pytest.mark.parametrize(("granted", "requested", "expected"), [
     (["scope-a"], ["scope-a", "scope-b"], "scope-a"),

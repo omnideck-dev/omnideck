@@ -178,7 +178,7 @@ def main() -> int:
         stale = [path for path, generated in outputs.items()
                  if (path.read_text(encoding="utf-8") if path.exists() else "") != generated]
         for path in stale:
-            print(f"{path.relative_to(ROOT)} is out of date")
+            sys.stdout.write(f"{path.relative_to(ROOT)} is out of date\n")
         return 1 if stale else 0
 
     for path, generated in outputs.items():

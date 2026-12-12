@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import HeldCommand
-from tests.e2e._protocol import bash, say, slow
+from tests.e2e._protocol import say, slow
 from tests.e2e.pages import SettingsPage
 from tests.e2e.pages.goals_view import (
     choose, goal_conversation, read_goal, update_goal, update_questions, work_on,

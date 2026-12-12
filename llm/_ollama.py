@@ -99,11 +99,11 @@ class OllamaProvider:
         """Send a chat request via Ollama and normalize the response."""
         kwargs = _build_ollama_kwargs(model, messages, tools, options, think)
 
+        raw = None
+        t0 = time.monotonic()
+        first_chunk_at: float | None = None
+        chunk_count = 0
         try:
-            raw = None
-            t0 = time.monotonic()
-            first_chunk_at: float | None = None
-            chunk_count = 0
             # Streaming distributes content, thinking, and tool_calls across
             # intermediate chunks; the final chunk carries only stats.
             # Accumulate everything so the result matches stream=False.
@@ -157,11 +157,11 @@ class OllamaProvider:
         """Stream token deltas followed by a final ChatResponse."""
         kwargs = _build_ollama_kwargs(model, messages, tools, options, think)
 
+        raw = None
+        t0 = time.monotonic()
+        first_chunk_at: float | None = None
+        chunk_count = 0
         try:
-            raw = None
-            t0 = time.monotonic()
-            first_chunk_at: float | None = None
-            chunk_count = 0
             content_parts: list[str] = []
             thinking_parts: list[str] = []
             tool_calls: list[Any] = []

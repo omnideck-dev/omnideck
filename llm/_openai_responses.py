@@ -35,7 +35,6 @@ logger = logging.getLogger(__name__)
 
 _MODEL_CACHE_TTL = 300.0  # 5 minutes
 
-# (context_window, max_output_tokens, supports_images, supports_thinking)
 # Longer prefixes first so "gpt-4o-mini" matches before "gpt-4o".
 _OPENAI_KNOWN_MODELS: list[tuple[str, int, int, bool, bool]] = [
     ("gpt-5.5-pro",  1_050_000, 128_000, True,  True),

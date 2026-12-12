@@ -6,6 +6,7 @@ Requires: python3-pyatspi2, at-spi2-core, libatk-adaptor
 
 import json
 import re
+import sys
 
 import pyatspi
 
@@ -247,7 +248,7 @@ def main():
         except Exception:
             continue
     elements = _disambiguate_windows(elements)
-    print(json.dumps(elements))
+    sys.stdout.write(json.dumps(elements) + "\n")
 
 
 if __name__ == "__main__":

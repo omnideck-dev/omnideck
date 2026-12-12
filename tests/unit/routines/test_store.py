@@ -184,7 +184,7 @@ def test_create_and_list_tasks(store):
     """Create tasks and list them."""
     routine = store.create_routine("routine")
     t1 = store.create_tasks(routine.id, [{"description": "task 1", "instruction": "do first", "agent_profile": "research_agent"}])[0]
-    t2 = store.create_tasks(routine.id, [{"description": "task 2", "instruction": "do second", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
+    store.create_tasks(routine.id, [{"description": "task 2", "instruction": "do second", "agent_profile": "code_expert", "depends_on": [t1.id]}])
     tasks = store.list_tasks(routine.id)
     assert len(tasks) == 2
     assert tasks[0].id == t1.id
@@ -258,7 +258,7 @@ def test_get_routine_runs(store):
 def test_update_run_status_completed(store):
     """Run status becomes 'completed' when all tasks complete."""
     routine = store.create_routine("routine")
-    t = store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])[0]
+    store.create_tasks(routine.id, [{"description": "t", "instruction": "p", "agent_profile": "code_expert"}])
     run = store.queue_run(routine.id)
     results = store.get_task_results(run.id)
 
@@ -454,7 +454,7 @@ def test_returns_completed_deps(store):
     """Returns descriptions and results for completed deps."""
     routine = store.create_routine("routine")
     t1 = store.create_tasks(routine.id, [{"description": "Step 1", "instruction": "do step 1", "agent_profile": "code_expert"}])[0]
-    t2 = store.create_tasks(routine.id, [{"description": "Step 2", "instruction": "do step 2", "agent_profile": "code_expert", "depends_on": [t1.id]}])[0]
+    store.create_tasks(routine.id, [{"description": "Step 2", "instruction": "do step 2", "agent_profile": "code_expert", "depends_on": [t1.id]}])
     run = store.queue_run(routine.id)
 
     results = store.get_task_results(run.id)
