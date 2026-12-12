@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from openai.types import Model
 
@@ -512,29 +512,29 @@ _CHUNK = {
     "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}],
 }
 
-_Send = Callable[..., Awaitable[httpx.Response]]
+_Send = Callable[..., Awaitable[httpx2.Response]]
 
 
 def _openai_server(max_tokens_error: dict[str, object] | None) -> tuple[list[dict[str, object]], _Send]:
     bodies: list[dict[str, object]] = []
 
-    async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: object) -> httpx.Response:
+    async def send(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: object) -> httpx2.Response:
         body = json.loads(request.content)
         bodies.append(body)
         if max_tokens_error is not None and "max_tokens" in body:
-            return httpx.Response(400, json=max_tokens_error, request=request)
+            return httpx2.Response(400, json=max_tokens_error, request=request)
         if body.get("stream"):
             events = f"data: {json.dumps(_CHUNK)}\n\ndata: [DONE]\n\n"
-            return httpx.Response(
+            return httpx2.Response(
                 200, content=events.encode(), headers={"content-type": "text/event-stream"}, request=request,
             )
-        return httpx.Response(200, json=_COMPLETION, request=request)
+        return httpx2.Response(200, json=_COMPLETION, request=request)
 
     return bodies, send
 
 
 async def _chat(api: ChatCompletionsApi, send: _Send) -> str | None:
-    with patch.object(httpx.AsyncClient, "send", send):
+    with patch.object(httpx2.AsyncClient, "send", send):
         response = await api.chat(
             model="gpt-5-nano",
             messages=[{"role": "user", "content": "hi"}],
@@ -585,7 +585,7 @@ async def test_rejected_max_tokens_is_resent_when_streaming():
     bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
     api = ChatCompletionsApi(base_url="http://server/v1")
 
-    with patch.object(httpx.AsyncClient, "send", send):
+    with patch.object(httpx2.AsyncClient, "send", send):
         chunks = [
             chunk
             async for chunk in api.chat_stream(

@@ -7,11 +7,12 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any
 
 from tool_schemas import callable_to_json_schema
 
 if TYPE_CHECKING:
+    from openai import Omit
     from openai.types import CompletionUsage, Model
     from openai.types.chat import ChatCompletion
 
@@ -62,6 +63,7 @@ class ChatCompletionsApi:
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
         self._completion_token_models: set[str] = set()
+        self._request_headers: dict[str, Omit] = {}
         # Lazy import — the openai package is an optional heavy dep.
         import openai
 
@@ -69,10 +71,10 @@ class ChatCompletionsApi:
             # Route all SDK traffic through the llm_proxy broker's UDS.
             # The broker injects the real API key; we pass a placeholder so
             # the SDK doesn't complain about a missing key.
-            import httpx
+            import httpx2
 
-            transport = httpx.AsyncHTTPTransport(uds=str(proxy_socket))
-            http_client = httpx.AsyncClient(transport=transport)
+            transport = httpx2.AsyncHTTPTransport(uds=str(proxy_socket))
+            http_client = httpx2.AsyncClient(transport=transport)
             self._client = openai.AsyncOpenAI(
                 http_client=http_client,
                 base_url="http://localhost/v1",
@@ -85,17 +87,9 @@ class ChatCompletionsApi:
             # Many OpenAI-compatible servers require a non-empty api_key even when
             # auth is disabled; use a placeholder so the SDK doesn't complain.
             kwargs["api_key"] = "not-required"
-            client_class = openai.AsyncOpenAI
             if not send_authorization:
-
-                class _NoAuthAsyncOpenAI(openai.AsyncOpenAI):
-                    @property
-                    @override
-                    def auth_headers(self) -> dict[str, str]:
-                        return {}
-
-                client_class = _NoAuthAsyncOpenAI
-            self._client = client_class(**kwargs)
+                self._request_headers = {"Authorization": openai.Omit()}
+            self._client = openai.AsyncOpenAI(**kwargs)
 
 
     def _build_kwargs(
@@ -129,6 +123,8 @@ class ChatCompletionsApi:
             kwargs["tool_choice"] = "auto"
         if effort := opts.get("reasoning_effort"):
             kwargs["reasoning_effort"] = effort
+        if self._request_headers:
+            kwargs["extra_headers"] = self._request_headers
         return kwargs
 
     async def chat(
@@ -252,7 +248,7 @@ class ChatCompletionsApi:
         if self._model_cache is not None and now - self._model_cache_at < _MODEL_CACHE_TTL:
             return self._model_cache
         try:
-            response = await self._client.models.list()
+            response = await self._client.models.list(extra_headers=self._request_headers)
             results: list[ModelInfo] = []
             for m in response.data:
                 results.append(_parse_model_object(m))

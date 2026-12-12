@@ -6,7 +6,6 @@ import json
 from typing import Any
 from unittest.mock import patch
 
-import httpx
 import httpx2
 import pytest
 
@@ -221,13 +220,9 @@ async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
 
 @pytest.mark.parametrize("request_format", ["openai_responses", "openai_chat", "anthropic_messages"])
 async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> None:
-    sent: list[httpx.Request | httpx2.Request] = []
+    sent: list[httpx2.Request] = []
 
-    async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> httpx.Response:
-        sent.append(request)
-        return httpx.Response(400, json={"error": {"message": "stop here"}}, request=request)
-
-    async def send2(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
+    async def send(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
         sent.append(request)
         return httpx2.Response(400, json={"error": {"message": "stop here"}}, request=request)
 
@@ -236,8 +231,7 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
             "os.environ",
             {"OPENAI_API_KEY": "sk-set", "ANTHROPIC_API_KEY": "sk-ant-set", "ANTHROPIC_AUTH_TOKEN": "ant-token-set"},
         ),
-        patch.object(httpx.AsyncClient, "send", send),
-        patch.object(httpx2.AsyncClient, "send", send2),
+        patch.object(httpx2.AsyncClient, "send", send),
     ):
         client = _aperture()
         with pytest.raises(ProviderError):
@@ -259,13 +253,13 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
 )
 async def test_request_sends_the_name_pinned_to_its_upstream(upstream: str, endpoint: str) -> None:
     payload = {"data": [_entry("gpt-5.4", upstream, [endpoint])]}
-    sent: list[httpx.Request] = []
+    sent: list[httpx2.Request] = []
 
-    async def send(client: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> httpx.Response:
+    async def send(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
         sent.append(request)
-        return httpx.Response(400, json={"error": {"message": "stop here"}}, request=request)
+        return httpx2.Response(400, json={"error": {"message": "stop here"}}, request=request)
 
-    with patch("aiohttp.ClientSession", _Gateway(payload)), patch.object(httpx.AsyncClient, "send", send):
+    with patch("aiohttp.ClientSession", _Gateway(payload)), patch.object(httpx2.AsyncClient, "send", send):
         client = _aperture()
         with pytest.raises(ProviderError):
             await client.chat(model=f"{upstream}/gpt-5.4", messages=[{"role": "user", "content": "hi"}])
