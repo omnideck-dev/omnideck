@@ -218,7 +218,7 @@ async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
     assert model.thinking_default == "high"
 
 
-@pytest.mark.parametrize("request_format", ["openai_responses", "openai_chat"])
+@pytest.mark.parametrize("request_format", ["openai_responses", "openai_chat", "anthropic_messages"])
 async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> None:
     sent: list[httpx.Request] = []
 
@@ -227,7 +227,10 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
         return httpx.Response(400, json={"error": {"message": "stop here"}}, request=request)
 
     with (
-        patch.dict("os.environ", {"OPENAI_API_KEY": "sk-set", "ANTHROPIC_API_KEY": "sk-ant-set"}),
+        patch.dict(
+            "os.environ",
+            {"OPENAI_API_KEY": "sk-set", "ANTHROPIC_API_KEY": "sk-ant-set", "ANTHROPIC_AUTH_TOKEN": "ant-token-set"},
+        ),
         patch.object(httpx.AsyncClient, "send", send),
     ):
         client = _aperture()

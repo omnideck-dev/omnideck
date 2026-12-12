@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any
 
 from tool_schemas import callable_to_json_schema
 
@@ -29,6 +29,7 @@ from .._types import (
 )
 
 if TYPE_CHECKING:
+    from anthropic import Omit
     from anthropic.types import Message
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ class MessagesApi:
     ) -> None:
         self._model_cache: list[ModelInfo] | None = None
         self._model_cache_at: float = 0.0
+        self._request_headers: dict[str, Omit] = {}
         import anthropic
 
         if proxy_socket is not None:
@@ -75,22 +77,13 @@ class MessagesApi:
                 api_key="proxy",
             )
         else:
-            client_class = anthropic.AsyncAnthropic
-            if not send_authorization:
-
-                class _NoAuthAsyncAnthropic(anthropic.AsyncAnthropic):
-                    @property
-                    @override
-                    def auth_headers(self) -> dict[str, str]:
-                        return {}
-
-                client_class = _NoAuthAsyncAnthropic
             kwargs: dict[str, Any] = {}
             if not send_authorization:
                 kwargs["api_key"] = "not-required"
+                self._request_headers = {"X-Api-Key": anthropic.Omit(), "Authorization": anthropic.Omit()}
             if base_url:
                 kwargs["base_url"] = base_url
-            self._client = client_class(**kwargs)
+            self._client = anthropic.AsyncAnthropic(**kwargs)
 
     def _build_kwargs(
         self,
@@ -154,7 +147,10 @@ class MessagesApi:
         """Send a chat request via Anthropic and normalize the response."""
         kwargs = _supported_message_kwargs(
             self._client.messages.stream,
-            self._build_kwargs(model, messages, tools, options, think, model_info),
+            {
+                **self._build_kwargs(model, messages, tools, options, think, model_info),
+                "extra_headers": self._request_headers,
+            },
         )
 
         try:
@@ -177,7 +173,10 @@ class MessagesApi:
         """Stream token deltas followed by a final ChatResponse."""
         kwargs = _supported_message_kwargs(
             self._client.messages.stream,
-            self._build_kwargs(model, messages, tools, options, think, model_info),
+            {
+                **self._build_kwargs(model, messages, tools, options, think, model_info),
+                "extra_headers": self._request_headers,
+            },
         )
 
         try:
@@ -199,7 +198,7 @@ class MessagesApi:
         if self._model_cache is not None and now - self._model_cache_at < _MODEL_CACHE_TTL:
             return self._model_cache
         try:
-            response = await self._client.models.list(limit=100)
+            response = await self._client.models.list(limit=100, extra_headers=self._request_headers)
             results = [
                 build_model_info(m.id, "anthropic_messages", discovered_metadata(m))
                 for m in response.data
