@@ -7,30 +7,50 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 NOT_APP_CODE = {"tests", "scripts"}
+UI = ROOT / "server" / "ui"
+UI_SUFFIXES = (".js", ".jsx", ".mjs", ".ts", ".tsx", ".css")
+
+
+def _listed(*patterns: str) -> tuple[Path, ...]:
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", *patterns],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout.split()
+    return tuple(sorted(ROOT / name for name in listed if (ROOT / name).exists()))
 
 
 @cache
 def python_files() -> tuple[Path, ...]:
-    listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout.split()
-    return tuple(sorted(ROOT / name for name in listed if (ROOT / name).exists()))
+    return _listed("*.py")
+
+
+@cache
+def ui_files() -> tuple[Path, ...]:
+    return _listed(*(f"{UI.relative_to(ROOT)}/*{suffix}" for suffix in UI_SUFFIXES))
 
 
 def _git(*args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
 
 
-@cache
-def main_python_sources() -> dict[str, str]:
+def _main_sources(path: str, suffixes: tuple[str, ...]) -> dict[str, str]:
     base = _git("merge-base", "origin/main", "HEAD").decode().strip()
-    archive = tarfile.open(fileobj=io.BytesIO(_git("archive", base)))
+    archive = tarfile.open(fileobj=io.BytesIO(_git("archive", base, path)))
     return {
         member.name: file.read().decode()
         for member in archive
-        if member.name.endswith(".py") and member.isfile() and (file := archive.extractfile(member))
+        if member.name.endswith(suffixes) and member.isfile() and (file := archive.extractfile(member))
     }
+
+
+@cache
+def main_python_sources() -> dict[str, str]:
+    return _main_sources(".", (".py",))
+
+
+@cache
+def main_ui_sources() -> dict[str, str]:
+    return _main_sources(str(UI.relative_to(ROOT)), UI_SUFFIXES)
 
 
 @cache
