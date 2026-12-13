@@ -153,20 +153,6 @@
     line-height: 1.4;
 }
 
-.modelDetection {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-1);
-    margin-top: var(--sp-2);
-    color: var(--text-tertiary);
-    font-size: 0.7rem;
-    line-height: 1.45;
-}
-
-.modelDetection i {
-    color: var(--accent);
-}
-
 .roleSelect {
     width: 150px;
 }

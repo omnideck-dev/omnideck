@@ -35,7 +35,7 @@ describe('ChatPanel draft handling', () => {
         const user = userEvent.setup();
         const { rerender } = renderPanel({ conversationId: 'conv-a' });
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'half-written thought');
         expect(textarea.value).toBe('half-written thought');
 
@@ -44,40 +44,40 @@ describe('ChatPanel draft handling', () => {
                 conversationId="conv-b" />,
         );
 
-        expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('');
+        expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('');
     });
 
     it('restores each conversation\'s own draft across an A → B → A switch', async () => {
         const user = userEvent.setup();
         const { rerender } = renderPanel({ conversationId: 'conv-a' });
 
-        await user.type(screen.getByPlaceholderText('Message Omnideck…'), 'draft for A');
+        await user.type(screen.getByPlaceholderText('Message omnideck…'), 'draft for A');
 
         rerender(
             <ChatPanel turns={[]} onSend={vi.fn()} onStop={vi.fn()} isStreaming={false}
                 conversationId="conv-b" />,
         );
-        expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('');
-        await user.type(screen.getByPlaceholderText('Message Omnideck…'), 'draft for B');
+        expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('');
+        await user.type(screen.getByPlaceholderText('Message omnideck…'), 'draft for B');
 
         rerender(
             <ChatPanel turns={[]} onSend={vi.fn()} onStop={vi.fn()} isStreaming={false}
                 conversationId="conv-a" />,
         );
-        expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('draft for A');
+        expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('draft for A');
 
         rerender(
             <ChatPanel turns={[]} onSend={vi.fn()} onStop={vi.fn()} isStreaming={false}
                 conversationId="conv-b" />,
         );
-        expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('draft for B');
+        expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('draft for B');
     });
 
     it('keeps the text while the conversation stays the same', async () => {
         const user = userEvent.setup();
         const { rerender } = renderPanel({ conversationId: 'conv-a' });
 
-        await user.type(screen.getByPlaceholderText('Message Omnideck…'), 'still typing');
+        await user.type(screen.getByPlaceholderText('Message omnideck…'), 'still typing');
 
         // Re-render with the same conversation but a changed prop (a new turn).
         rerender(
@@ -85,6 +85,6 @@ describe('ChatPanel draft handling', () => {
                 conversationId="conv-a" />,
         );
 
-        expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('still typing');
+        expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('still typing');
     });
 });

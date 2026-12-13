@@ -2,7 +2,7 @@
 
 ## Architecture
 
-Omnideck runs as a single container. The app server (aiohttp + React), desktop environment (Xfce + VNC), and browser (Chrome) all live inside one image. Ollama runs on the host and is accessed via `--network=host`.
+omnideck runs as a single container. The app server (aiohttp + React), desktop environment (Xfce + VNC), and browser (Chrome) all live inside one image. Ollama runs on the host and is accessed via `--network=host`.
 
 ```
 Container (everything runs as omnideck)

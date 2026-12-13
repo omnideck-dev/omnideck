@@ -56,16 +56,16 @@ export default function SoftwareUpdateStatus() {
         >
             <div className={styles.info}>
                 <span className={styles.title}>
-                    {update ? `Omnideck ${update.version} is ready` : 'Omnideck is up to date'}
+                    {update ? `omnideck ${update.version} is ready` : 'omnideck is up to date'}
                 </span>
                 <span className={styles.desc}>
                     {update
                         ? update.deferred
-                            ? 'Installs the next time you open Omnideck. You can install it now instead.'
+                            ? 'Installs the next time you open omnideck. You can install it now instead.'
                             : 'Installing takes a few minutes and closes what you have open.'
                         : checked
                             ? 'No newer version is available yet.'
-                            : 'Omnideck looks for updates on its own while it is open.'}
+                            : 'omnideck looks for updates on its own while it is open.'}
                 </span>
             </div>
             {update ? (

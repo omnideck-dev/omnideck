@@ -173,7 +173,7 @@ export default function SystemSettings() {
                             <div className={styles.settingInfo}>
                                 <span className={styles.settingTitle}>Install updates automatically</span>
                                 <span className={styles.settingDesc}>
-                                    Updates install the next time you open Omnideck, never while you are working. Turn this off to be asked each time.
+                                    Updates install the next time you open omnideck, never while you are working. Turn this off to be asked each time.
                                 </span>
                             </div>
                             <ToggleSwitch
@@ -213,7 +213,7 @@ export default function SystemSettings() {
                     <div className={styles.settingInfo}>
                         <span className={styles.settingTitle}>Apps</span>
                         <span className={styles.settingDesc}>
-                            Apps let your Omnideck agents build and run personalized tools for you. Only use Apps you trust.
+                            Apps let your omnideck agents build and run personalized tools for you. Only use Apps you trust.
                         </span>
                     </div>
                     <ToggleSwitch

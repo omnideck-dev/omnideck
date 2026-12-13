@@ -154,7 +154,7 @@ class ApertureModels:
                 detail = f" Advertised endpoints: {', '.join(endpoints)}." if endpoints else ""
                 raise ProviderError(
                     "Aperture is reachable, but it did not return any models using an API format "
-                    f"Omnideck supports.{detail}"
+                    f"omnideck supports.{detail}"
                 )
             self._models = [_model_info(model, details) for model, details in served.items()]
             self._discovered_at = time.monotonic()
@@ -168,7 +168,7 @@ class ApertureModels:
         except (aiohttp.ClientError, TimeoutError) as exc:
             raise ProviderError(
                 "Could not reach Aperture. Make sure Tailscale is connected and the gateway URL is reachable "
-                "from Omnideck.",
+                "from omnideck.",
                 retryable=True,
                 cause=exc,
             ) from exc

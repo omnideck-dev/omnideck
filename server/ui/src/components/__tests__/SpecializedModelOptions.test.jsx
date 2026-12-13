@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import SpecializedModelOptions, { ModelDefaultsSummary } from '../SpecializedModelOptions.jsx';
+import SpecializedModelOptions from '../SpecializedModelOptions.jsx';
 
 const CAPABILITIES = {
     detected: true,
@@ -10,34 +10,6 @@ const CAPABILITIES = {
     contextWindow: 1_050_000,
     maxOutputTokens: 128_000,
 };
-
-describe('ModelDefaultsSummary', () => {
-    it('shows the automatic role cap when no output override exists', () => {
-        render(<ModelDefaultsSummary capabilities={CAPABILITIES} role="vision" outputCap={512} />);
-
-        expect(screen.getByTestId('vision-model-detection')).toHaveTextContent(
-            'Responses · 1.1M context · 128K max output · 512-token role cap',
-        );
-    });
-
-    it('shows an explicit output override instead of claiming the automatic cap', () => {
-        render(
-            <ModelDefaultsSummary
-                capabilities={CAPABILITIES}
-                role="vision"
-                outputCap={512}
-                options={{ num_predict: 128 }}
-            />,
-        );
-
-        expect(screen.getByTestId('vision-model-detection')).toHaveTextContent(
-            '128K max output · 128 output override',
-        );
-        expect(screen.getByTestId('vision-model-detection')).not.toHaveTextContent(
-            '512-token role cap',
-        );
-    });
-});
 
 describe('SpecializedModelOptions thinking controls', () => {
     it('shows Ollama GPT-OSS thinking levels', async () => {

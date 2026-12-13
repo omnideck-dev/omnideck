@@ -13,35 +13,6 @@ const ROLE_LABELS = {
     title: 'Title',
 };
 
-function formatTokens(tokens) {
-    if (!tokens) return null;
-    if (tokens >= 1_000_000) return `${Math.round(tokens / 100_000) / 10}M`;
-    if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-    return String(tokens);
-}
-
-export function ModelDefaultsSummary({ capabilities, role, outputCap = null, options = {} }) {
-    if (!capabilities?.detected) return null;
-    const details = [
-        capabilities.apiLabel,
-        capabilities.contextWindow && `${formatTokens(capabilities.contextWindow)} context`,
-        capabilities.maxOutputTokens && `${formatTokens(capabilities.maxOutputTokens)} max output`,
-    ].filter(Boolean);
-    const effectiveCap = outputCap && capabilities.maxOutputTokens
-        ? Math.min(outputCap, capabilities.maxOutputTokens)
-        : outputCap;
-    const explicitOutput = options?.num_predict;
-    const outputDetail = explicitOutput != null
-        ? `${formatTokens(explicitOutput)} output override`
-        : effectiveCap ? `${formatTokens(effectiveCap)}-token role cap` : null;
-    return (
-        <div className={styles.modelDetection} data-testid={`${role}-model-detection`}>
-            <i className="bi bi-stars" aria-hidden="true" />
-            <span>{[...details, outputDetail].filter(Boolean).join(' · ')}</span>
-        </div>
-    );
-}
-
 export default function SpecializedModelOptions({
     role,
     capabilities,
@@ -76,7 +47,6 @@ export default function SpecializedModelOptions({
 
     return (
         <>
-            <ModelDefaultsSummary capabilities={capabilities} role={role} outputCap={outputCap} options={options} />
             <button
                 type="button"
                 className={`${styles.groupDisclosure} ${open ? styles.groupDisclosureOpen : ''}`}
@@ -85,7 +55,7 @@ export default function SpecializedModelOptions({
                 data-testid={`${role}-advanced-toggle`}
             >
                 <ChevronRightIcon className={styles.chev} />
-                Advanced inference
+                Model settings
             </button>
             {open && (
                 <div className={styles.groupBody} data-testid={`${role}-advanced-panel`}>

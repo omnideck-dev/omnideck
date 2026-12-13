@@ -229,7 +229,7 @@ function ConfigureStep({ entry, onBack, onClose, onAdded }) {
                         tone="info"
                         icon="bi-shield-check"
                         title="Tailscale handles access"
-                        description="No API key is needed. Omnideck discovers granted models it can use and selects the API format automatically."
+                        description="No API key is needed. omnideck discovers granted models it can use and selects the API format automatically."
                     />
                 )}
                 {error && (
@@ -258,7 +258,7 @@ function ConfigureStep({ entry, onBack, onClose, onAdded }) {
                             {isOllama
                                 ? (ollamaHost ? 'Detected automatically.' : 'Enter the address of your Ollama server.')
                                 : isAperture
-                                    ? 'Use the gateway root, like http://ai.your-tailnet.ts.net. Omnideck finds your models automatically.'
+                                    ? 'Use the gateway root, like http://ai.your-tailnet.ts.net. omnideck finds your models automatically.'
                                 : 'The OpenAI-compatible endpoint URL (include /v1 if your server uses it).'}
                         </div>
                     </div>

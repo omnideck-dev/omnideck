@@ -72,6 +72,6 @@ test('keeps the empty state focused on Apps rather than implementation details',
     render(<AppsView />);
 
     expect(screen.getByText('No Apps yet')).toBeInTheDocument();
-    expect(screen.getByText('Ask your Omnideck agent to build one for you.')).toBeInTheDocument();
+    expect(screen.getByText('Ask your omnideck agent to build one for you.')).toBeInTheDocument();
     expect(screen.queryByText(/folder|omnideck\.json|web\/index|~\/apps/i)).not.toBeInTheDocument();
 });

@@ -1,10 +1,10 @@
-# Omnideck — Core Capabilities
+# omnideck — Core Capabilities
 
 *For marketing and sales. Describes shipped, working capabilities only — roadmap items are called out separately at the bottom, not mixed in above.*
 
 ## What it is
 
-Omnideck is a self-hosted AI agent workbench that runs in a single container on the customer's own hardware. It's not a chatbot wrapper — it's a platform for building agents that can browse the web, control a computer, run code, connect to real accounts (email, calendar, files), remember context over time, and act on a schedule without anyone watching. Everything — data, credentials, execution — stays on the customer's machine. No Omnideck account, no telemetry, no vendor lock-in on the model (bring any LLM).
+omnideck is a self-hosted AI agent workbench that runs in a single container on the customer's own hardware. It's not a chatbot wrapper — it's a platform for building agents that can browse the web, control a computer, run code, connect to real accounts (email, calendar, files), remember context over time, and act on a schedule without anyone watching. Everything — data, credentials, execution — stays on the customer's machine. No omnideck account, no telemetry, no vendor lock-in on the model (bring any LLM).
 
 The pitch in one line: **give people a private, extensible workbench where they assemble their own agents out of real capabilities, instead of asking them to trust a hosted black box.**
 
@@ -39,13 +39,13 @@ Persistent memory carries facts, preferences, and project context forward betwee
 
 ## 7. Build your own solutions — this is the core differentiator
 
-Omnideck isn't a fixed set of features; it's building blocks people assemble into their own agent, tool, or workflow:
+omnideck isn't a fixed set of features; it's building blocks people assemble into their own agent, tool, or workflow:
 
 - **Custom Tools** — write a tool (a shell command or a full Python/Bash script) once, and the agent can call it forever after, no restart needed. This is how a customer turns "the thing I do by hand every day" into something the agent just does.
 - **Custom Agent Profiles** — bundle a model, system prompt, skills, and inference parameters into a reusable profile. Ships with ready-made profiles (general orchestrator, code expert, creative writer, researcher) as starting points, but any profile can be built from scratch.
 - **Skills** — composable capability packages that can be loaded mid-conversation, mixed and matched, multiple active at once on a single agent. Add capability without rebuilding the agent.
 - **Sub-agent orchestration** — an agent can spawn sub-agents to divide up work, and those can spawn further sub-agents, arbitrarily nested, each with its own profile and context. This is how a customer builds a real multi-agent pipeline (e.g., one agent researches, another writes, another verifies) instead of one model doing everything badly.
-- **Multiple isolated instances** — separate Omnideck instances for work, home, or individual projects, each with its own agents, configuration, and integration access, with no data crossing between them.
+- **Multiple isolated instances** — separate omnideck instances for work, home, or individual projects, each with its own agents, configuration, and integration access, with no data crossing between them.
 - **Packs** — export a profile plus its skills as a single portable bundle and share it with a teammate or another install. Solutions built once don't have to be rebuilt.
 
 Put together, these are the pieces of a pitch like: *"build an inbox agent that triages email every morning, drafts replies in your voice, and pings you only when it needs a decision — using tools and data you already own."*
@@ -54,7 +54,7 @@ Put together, these are the pieces of a pitch like: *"build an inbox agent that 
 
 - **Zero telemetry** — no analytics SDKs, no crash reporters, no update-check calls. The only network traffic is what the customer explicitly triggers: calls to their chosen LLM provider, or their own integrations.
 - **Data stays local** — conversations, memory, and files live on the customer's own machine, survive restarts and upgrades.
-- **No account required** — no Omnideck login or registration. The only account needed is with whichever LLM provider is chosen, and even that disappears when running local models.
+- **No account required** — no omnideck login or registration. The only account needed is with whichever LLM provider is chosen, and even that disappears when running local models.
 - **Sandboxed execution** — the agent runtime runs inside a container with restricted host access; credentials are encrypted at rest (AES-256-GCM) and only ever touched inside isolated broker processes, never by the agent itself.
 - **Open source** — Apache 2.0 licensed.
 
@@ -66,6 +66,6 @@ Ships two ways: a desktop application (Windows, macOS, Linux) that sets up its o
 
 ## What's next (roadmap — not yet shipped, don't sell as current)
 
-- **MCP server support** — connecting Omnideck to the broader Model Context Protocol ecosystem.
+- **MCP server support** — connecting omnideck to the broader Model Context Protocol ecosystem.
 - **Workflows** — an evolution of Routines into multi-step, conditional, chained automations (Routines themselves are shipped and working today; this is about making them composable).
-- **Custom Apps** — an early/experimental workspace runtime that lets a user build their own small app (backend actions + frontend) inside Omnideck. It exists and functions today but is still labeled experimental in the code — worth a mention as "in active development," not as a finished pillar feature yet.
+- **Custom Apps** — an early/experimental workspace runtime that lets a user build their own small app (backend actions + frontend) inside omnideck. It exists and functions today but is still labeled experimental in the code — worth a mention as "in active development," not as a finished pillar feature yet.

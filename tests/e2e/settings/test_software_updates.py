@@ -109,7 +109,7 @@ def test_desktop_shows_controls_and_manual_check_can_install(
     expect(updates.get_by_role("switch", name="Install updates automatically")).to_be_checked()
     expect(updates.get_by_text("Tell me when an update is ready", exact=True)).to_be_visible()
     expect(updates.get_by_role("switch", name="Tell me when an update is ready")).to_be_checked()
-    expect(status).to_contain_text("Omnideck is up to date")
+    expect(status).to_contain_text("omnideck is up to date")
 
     page.evaluate(
         "update => window.__updateBridgeE2E.setCheckResult(update)",
@@ -117,7 +117,7 @@ def test_desktop_shows_controls_and_manual_check_can_install(
     )
     status.get_by_role("button", name="Check now").click()
 
-    expect(status).to_contain_text("Omnideck 9.9.9 is ready")
+    expect(status).to_contain_text("omnideck 9.9.9 is ready")
     status.get_by_role("button", name="Update now").click()
     calls = page.evaluate("() => window.__updateBridgeE2E.calls")
     assert "checkForUpdate" in calls
@@ -140,7 +140,7 @@ def test_update_event_shows_notice_and_later_hides_it(
     )
 
     expect(notice).to_be_visible()
-    expect(notice).to_contain_text("Omnideck 9.9.9 is ready")
+    expect(notice).to_contain_text("omnideck 9.9.9 is ready")
     expect(notice.get_by_role("button", name="Update now")).to_be_visible()
     expect(notice.get_by_role("button", name="Later")).to_be_visible()
     expect(notice.get_by_role("button", name="Skip this version")).to_be_visible()

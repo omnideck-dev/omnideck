@@ -78,7 +78,7 @@ describe('SoftwareUpdateNotice', () => {
 
         act(() => desktop.announce({ version: '0.5.1' }));
 
-        expect(screen.getByText('Omnideck 0.5.1 is ready')).toBeInTheDocument();
+        expect(screen.getByText('omnideck 0.5.1 is ready')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /What’s new/ })).toHaveAttribute(
             'href',
             'https://github.com/omnideck-dev/omnideck/releases/tag/app-v0.5.1',
@@ -182,7 +182,7 @@ describe('SoftwareUpdateNotice', () => {
         renderNotice(desktop);
         await settle();
 
-        expect(screen.getByText('Omnideck 0.3.0 is ready')).toBeInTheDocument();
+        expect(screen.getByText('omnideck 0.3.0 is ready')).toBeInTheDocument();
     });
 
     it('a withdrawn update takes its notice with it', async () => {

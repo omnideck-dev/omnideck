@@ -15,7 +15,7 @@ def test_app_loads_after_setup(page: Page):
     page.goto("/")
     # By role: the seeded welcome conversation's sidebar title reads the same,
     # so a plain text match would find it and fail here.
-    expect(page.get_by_role("heading", name="Welcome to Omnideck")).not_to_be_visible()
+    expect(page.get_by_role("heading", name="Welcome to omnideck")).not_to_be_visible()
     expect(page.locator("textarea")).to_be_visible()
 
 
@@ -45,7 +45,7 @@ def test_welcome_conversation_seeded(page: Page):
     # doesn't hinge on copy.
     welcome = RecentConversations(page).item_by_id("welcome-to-omnideck")
     expect(welcome.root).to_be_visible()
-    assert "Welcome to Omnideck" in welcome.title
+    assert "Welcome to omnideck" in welcome.title
 
 
 def test_settings_setup_complete(page: Page):

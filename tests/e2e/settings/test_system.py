@@ -142,7 +142,6 @@ def test_model_pickers_stay_inside_grouped_rows_at_zoom(page: Page):
 
 
 def test_vision_advanced_defaults_load(page: Page):
-    """Advanced inference panel shows the migrated defaults on first open."""
     settings = SettingsPage(page).goto_system()
 
     server_settings = page.request.get("/api/settings").json()

@@ -112,7 +112,7 @@ def first_run_page(browser, wizard_choices):
 
     # Step 0: Welcome. Matched by role — the seeded welcome conversation puts the
     # same words in a sidebar item, which a plain text match would also pick up.
-    page.get_by_role("heading", name="Welcome to Omnideck").wait_for(
+    page.get_by_role("heading", name="Welcome to omnideck").wait_for(
         state="visible", timeout=10_000
     )
     page.get_by_role("button", name="Get Started").click()
@@ -140,7 +140,7 @@ def first_run_page(browser, wizard_choices):
     # Step 4: Ready
     page.get_by_text("You're all set").wait_for(state="visible")
     page.get_by_role("button", name="Start Chatting").click()
-    page.get_by_role("heading", name="Welcome to Omnideck").wait_for(state="hidden")
+    page.get_by_role("heading", name="Welcome to omnideck").wait_for(state="hidden")
 
     # Wait for settings to persist before closing — the wizard's async
     # save can still be in-flight when the UI dismisses.

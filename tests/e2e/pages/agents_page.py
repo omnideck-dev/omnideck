@@ -97,7 +97,6 @@ class ProfileBuilder:
         return self
 
     def field(self, name: str) -> Locator:
-        """Advanced inference field by name (e.g. 'temperature', 'top_k')."""
         return self.page.get_by_test_id(f"field-{name}")
 
     # ── Action bar ────────────────────────────────────────────────

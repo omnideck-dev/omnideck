@@ -78,7 +78,7 @@ describe('SystemSettings', () => {
         });
 
         const toggle = await screen.findByRole('switch', { name: 'Apps' });
-        expect(screen.getByText(/Apps let your Omnideck agents build and run personalized tools/)).toBeInTheDocument();
+        expect(screen.getByText(/Apps let your omnideck agents build and run personalized tools/)).toBeInTheDocument();
         expect(screen.getByText(/Backward compatibility is not guaranteed/)).toBeInTheDocument();
         expect(toggle).not.toBeChecked();
         await act(async () => {
@@ -188,7 +188,7 @@ describe('SystemSettings', () => {
         });
 
         const updates = await screen.findByTestId('updates-settings-group');
-        expect(within(updates).getByText('Omnideck is up to date')).toBeInTheDocument();
+        expect(within(updates).getByText('omnideck is up to date')).toBeInTheDocument();
         expect(within(updates).getByRole('switch', { name: 'Install updates automatically' })).toBeInTheDocument();
 
         const experimental = screen.getByTestId('experimental-settings-group');
@@ -282,18 +282,14 @@ describe('SystemSettings', () => {
             </OmnideckHostProvider>,
         );
 
-        expect(await screen.findAllByText(/Responses · 1.1M context/)).toHaveLength(3);
-        expect(screen.getByTestId('vision-model-detection')).toHaveTextContent('2K-token role cap');
-        expect(screen.getByTestId('compaction-model-detection')).toHaveTextContent('8K-token role cap');
-        expect(screen.getByTestId('title-model-detection')).toHaveTextContent('50-token role cap');
-
-        fireEvent.click(screen.getByTestId('vision-advanced-toggle'));
+        fireEvent.click(await screen.findByTestId('vision-advanced-toggle'));
         expect(screen.getByTestId('vision-option-num_predict')).toBeInTheDocument();
         expect(screen.queryByTestId('vision-option-temperature')).not.toBeInTheDocument();
+        expect(screen.getByTestId('vision-advanced-panel')).toHaveTextContent('Auto uses 2,048 tokens');
 
         fireEvent.click(screen.getByTestId('compaction-advanced-toggle'));
         expect(screen.queryByTestId('compaction-option-num_ctx')).not.toBeInTheDocument();
-        expect(screen.getByTestId('compaction-model-detection')).toHaveTextContent('1.1M context');
+        expect(screen.getByTestId('compaction-advanced-panel')).toHaveTextContent('Auto uses 8,192 tokens');
     });
 
     it('saves thinking as off after switching to a vision model that must think', async () => {

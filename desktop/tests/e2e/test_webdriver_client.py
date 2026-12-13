@@ -80,7 +80,7 @@ class TransientHostedDriver(FakeDriver):
     def execute(self, _script: str) -> dict[str, object]:
         return {
             "url": "http://127.0.0.1:2338/",
-            "bodyText": "Welcome to Omnideck",
+            "bodyText": "Welcome to omnideck",
             "buttonTexts": ["Get Started"],
             "selectorFound": True,
         }
@@ -105,7 +105,7 @@ class StalledReadyDriver(FakeDriver):
         if self.opened:
             return {
                 "url": "http://127.0.0.1:2338/",
-                "bodyText": "Welcome to Omnideck",
+                "bodyText": "Welcome to omnideck",
                 "buttonTexts": ["Get Started"],
                 "selectorFound": True,
             }
@@ -366,7 +366,7 @@ class WebDriverClientTests(unittest.TestCase):
             )
 
             value = journey.wait_for_hosted(
-                "Welcome to Omnideck", '[data-testid="desktop-layout"]'
+                "Welcome to omnideck", '[data-testid="desktop-layout"]'
             )
 
             self.assertEqual(value["url"], "http://127.0.0.1:2338/")
@@ -389,7 +389,7 @@ class WebDriverClientTests(unittest.TestCase):
             )
 
             value = journey.wait_for_hosted(
-                "Welcome to Omnideck", '[data-testid="desktop-layout"]'
+                "Welcome to omnideck", '[data-testid="desktop-layout"]'
             )
 
             self.assertEqual(value["url"], "http://127.0.0.1:2338/")
@@ -421,7 +421,7 @@ class WebDriverClientTests(unittest.TestCase):
                     "detail": {"text": ready["detail"]},
                     "primary": {"text": "Open omnideck"},
                 }
-                self.assertEqual(journey.finish_setup("Welcome to Omnideck", "main"), "opened")
+                self.assertEqual(journey.finish_setup("Welcome to omnideck", "main"), "opened")
                 self.assertEqual(len(driver.clicked), 1 if already_opened else 2)
                 self.assertTrue((root / "hosted-open-disconnect.txt").is_file())
                 hosted = json.loads((root / "hosted.json").read_text())
@@ -443,7 +443,7 @@ class WebDriverClientTests(unittest.TestCase):
                 "primary": {"text": "Open omnideck"},
             }
             with self.assertRaisesRegex(CLIENT.WebDriverError, "no such element"):
-                journey.finish_setup("Welcome to Omnideck", "main")
+                journey.finish_setup("Welcome to omnideck", "main")
             self.assertFalse((root / "hosted.json").exists())
 
     def test_custom_app_invokes_through_the_hosted_iframe_and_records_evidence(self) -> None:

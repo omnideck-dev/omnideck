@@ -102,7 +102,7 @@ export default function SoftwareUpdateNotice() {
                 <DownloadIcon />
             </div>
             <div className={styles.body}>
-                <p className={styles.title}>Omnideck {update.version} is ready</p>
+                <p className={styles.title}>omnideck {update.version} is ready</p>
                 <p className={styles.detail}>
                     Installing takes a few minutes and closes what you have open.
                     Later installs it the next time you open omnideck.

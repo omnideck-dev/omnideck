@@ -39,6 +39,9 @@ people; this file is the index an agent greps **before** building UI.
    first. Update the relevant rule and showcase when a pattern changes; do not
    append contradictory feature-specific exceptions. Existing screens may lag
    behind the guide; apply the rules to new work and screens being revised.
+9. Write the product name lowercase, "omnideck", in all text a person sees,
+   including at the start of a sentence. Code identifiers such as `OmnideckHost` keep
+   their casing.
 
 ## Reusable components (import and use directly)
 

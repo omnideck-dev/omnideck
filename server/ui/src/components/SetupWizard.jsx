@@ -310,7 +310,7 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
                             className={styles.title}
                             tabIndex={-1}
                         >
-                            Welcome to Omnideck
+                            Welcome to omnideck
                         </h1>
                         <p className={styles.subtitle}>
                             Let's get you set up. We'll connect to your LLM provider, then
@@ -412,7 +412,7 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
                                         aria-describedby="aperture-url-hint"
                                     />
                                     <div id="aperture-url-hint" className={styles.fieldHint}>
-                                        No API key needed. Tailscale provides identity; Omnideck discovers
+                                        No API key needed. Tailscale provides identity; omnideck discovers
                                         granted models it can use and selects the API format automatically.
                                     </div>
                                 </div>
