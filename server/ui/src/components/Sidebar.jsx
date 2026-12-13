@@ -263,9 +263,9 @@ export default function Sidebar({
                 })}
             </nav>
 
-            <span className={styles.srOnly} role="status" aria-live="polite">
+            <output className={styles.srOnly} aria-live="polite">
                 {announcement}
-            </span>
+            </output>
 
             {navigationMenu && (
                 <SidebarReorderMenu

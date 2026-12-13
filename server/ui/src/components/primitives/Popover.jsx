@@ -47,6 +47,7 @@ export default function Popover({
     flipThreshold = maxHeight,
     gap = DEFAULT_GAP,
     viewportMargin = DEFAULT_VIEWPORT_MARGIN,
+    as: Tag = 'div',
     role,
     ariaLabel,
     testId,
@@ -157,7 +158,8 @@ export default function Popover({
         : { visibility: 'hidden' };
 
     return createPortal(
-        <div
+        <Tag
+            open={Tag === 'dialog' ? true : undefined}
             ref={popoverRef}
             className={`${styles.popover} ${className}`}
             style={positionStyle}
@@ -167,7 +169,7 @@ export default function Popover({
             data-testid={testId}
         >
             {children}
-        </div>,
+        </Tag>,
         document.body,
     );
 }

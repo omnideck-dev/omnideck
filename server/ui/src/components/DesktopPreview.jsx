@@ -44,8 +44,9 @@ function DesktopLightbox({ interactive, onToggle, onClose }) {
     const vncUrl = _buildVncUrl(interactive);
 
     return createPortal(
-        <div className={styles.lightbox} onClick={interactive ? undefined : onClose}>
-            <div className={styles.lightboxPanel} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.lightbox}>
+            <div className={styles.lightboxBackdrop} aria-hidden="true" onClick={interactive ? undefined : onClose} />
+            <div className={styles.lightboxPanel}>
                 <div className={styles.lightboxHeader}>
                     <ControlButton interactive={interactive} onToggle={onToggle} />
                     <button

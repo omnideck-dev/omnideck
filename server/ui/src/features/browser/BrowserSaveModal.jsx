@@ -130,10 +130,10 @@ export default function BrowserSaveModal({
             </div>
 
             {!destinationReady ? (
-                <div className={styles.loadingState} role="status">
+                <output className={styles.loadingState}>
                     <i className="bi bi-arrow-clockwise" aria-hidden="true" />
                     Reading current Browser…
-                </div>
+                </output>
             ) : (
                 <>
                     <label className={styles.field}>
@@ -155,7 +155,7 @@ export default function BrowserSaveModal({
                                 <BrowserIconPicker value={icon} onChange={setIcon} size="md" />
                                 <label className={styles.field}>
                                     <span>Profile name</span>
-                                    <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Work accounts" autoFocus />
+                                    <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Work accounts" />
                                 </label>
                             </div>
                             {conversationId && (
@@ -170,7 +170,7 @@ export default function BrowserSaveModal({
                     <div className={styles.savedData}>
                         <div className={styles.savedDataTitle}>Sites that will be saved</div>
                         {loading ? (
-                            <div className={styles.empty} role="status">Reading current Browser…</div>
+                            <output className={styles.empty}>Reading current Browser…</output>
                         ) : groupedSites.length ? (
                             <div className={styles.sites}>
                                 {groupedSites.map((site) => <span key={site.domain}>{site.domain}</span>)}

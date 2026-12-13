@@ -104,7 +104,12 @@
   cursor: pointer;
   user-select: none;
   overflow: hidden;
+  width: 100%;
+  border-radius: 0;
+  letter-spacing: inherit;
+  text-align: left;
 }
+.tool:active:not(:disabled) { transform: none; }
 .tool:hover .toolName { color: var(--text-primary); }
 
 .chev {

@@ -167,9 +167,9 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
                 })}
             </div>
 
-            <span className={styles.srOnly} role="status" aria-live="polite">
+            <output className={styles.srOnly} aria-live="polite">
                 {announcement}
-            </span>
+            </output>
 
             {!collapsed && pickerOpen && (
                 <div

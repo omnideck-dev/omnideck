@@ -114,11 +114,11 @@ export default function ProfileBuilder({
         <div className={styles.actionsBar}>
             <Button variant="ghost" onClick={onBack} disabled={saving} data-testid="agent-detail-back"><i className="bi bi-arrow-left" /> Agents</Button>
             <div className={styles.actionsRight}>
-                <span className={`${styles.saveStatus} ${isDirty ? styles.pending : draft._unsaved ? styles.notCreated : styles.saved}`} role="status">
+                <output className={`${styles.saveStatus} ${isDirty ? styles.pending : draft._unsaved ? styles.notCreated : styles.saved}`}>
                     {isDirty ? <><i className="bi bi-circle-fill" aria-hidden="true" />Unsaved changes</>
                         : draft._unsaved ? 'Not created yet'
                         : showSaved && <span className={styles.savedConfirmation}><i className="bi bi-check2" aria-hidden="true" />Changes saved</span>}
-                </span>
+                </output>
                 {isDirty && <Button className={styles.discardAction} variant="ghost" disabled={saving} onClick={discard}>Discard</Button>}
                 <Button className={styles.saveAction} variant="filled" loading={saving} loadingLabel={draft._unsaved ? 'Creating…' : 'Saving…'} onClick={handleSave}
                     aria-describedby={draft._unsaved && !draft.model ? 'agent-model-required' : undefined}
@@ -179,7 +179,7 @@ export default function ProfileBuilder({
                         }} />
                     </SettingRow>
                     {draft.browser_profile_id !== null && <div className={styles.subfield}>
-                        <label id="agent-browser-profile-label" className={styles.field}>Start from</label>
+                        <span id="agent-browser-profile-label" className={styles.field}>Start from</span>
                         <Select options={[{ value: EMPTY_BROWSER_PROFILE, label: 'Empty' }, ...browserProfiles.map(item => ({ value: item.id, label: item.name }))]}
                             value={draft.browser_profile_id} onChange={value => update('browser_profile_id', value)}
                             ariaLabelledBy="agent-browser-profile-label" testId="agent-browser-profile-select" />

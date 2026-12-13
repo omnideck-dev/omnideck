@@ -80,10 +80,9 @@ export default function SplitHandle({
     }, []);
 
     return (
-        <div
+        <hr
             ref={handleRef}
             className={`${styles.splitHandle} ${className}`.trim()}
-            role="separator"
             aria-orientation="vertical"
             aria-label="Resize tab groups"
         />

@@ -222,31 +222,30 @@ function RunRow({ run, taskMap, isExpanded, onToggle, onViewOutput, onDelete }) 
         : String(run.status || '').toUpperCase();
     return (
         <div className={styles.row}>
-            <div className={styles.rowHead} onClick={onToggle}>
-                <span className={styles.chevron}>
-                    <i className={`bi bi-chevron-${isExpanded ? 'down' : 'right'}`} />
-                </span>
-                <StatusDot status={run.status} />
-                <div className={styles.rowMain}>
-                    <span className={styles.rowTitle}>Run #{run.run_number}</span>
-                    <span className={styles.rowMeta}>
-                        {formatTime(run.created_at)}
-                        {duration && ` · ${duration}`}
-                        {' · '}
-                        {completedCount}/{totalCount} tasks
+            <div className={styles.rowHead}>
+                <button type="button" className={styles.rowToggle} onClick={onToggle} aria-expanded={isExpanded}>
+                    <span className={styles.chevron}>
+                        <i className={`bi bi-chevron-${isExpanded ? 'down' : 'right'}`} />
                     </span>
-                </div>
-                <span className={`${styles.rowBadge} ${badgeClass}`}>{badgeLabel}</span>
-                {/* Stop the row's expand/collapse from firing on either confirm click. */}
-                <span onClick={(e) => e.stopPropagation()}>
-                    <ConfirmButton
-                        icon="bi-trash3"
-                        confirmLabel="Confirm?"
-                        title="Delete run"
-                        className={styles.rowDeleteBtn}
-                        onConfirm={onDelete}
-                    />
-                </span>
+                    <StatusDot status={run.status} />
+                    <div className={styles.rowMain}>
+                        <span className={styles.rowTitle}>Run #{run.run_number}</span>
+                        <span className={styles.rowMeta}>
+                            {formatTime(run.created_at)}
+                            {duration && ` · ${duration}`}
+                            {' · '}
+                            {completedCount}/{totalCount} tasks
+                        </span>
+                    </div>
+                    <span className={`${styles.rowBadge} ${badgeClass}`}>{badgeLabel}</span>
+                </button>
+                <ConfirmButton
+                    icon="bi-trash3"
+                    confirmLabel="Confirm?"
+                    title="Delete run"
+                    className={styles.rowDeleteBtn}
+                    onConfirm={onDelete}
+                />
             </div>
 
             {isExpanded && run.task_results && (
@@ -331,19 +330,21 @@ function TasksTab({ tasks }) {
 function TaskRow({ task, index, taskMap, isExpanded, onToggle }) {
     return (
         <div className={styles.row}>
-            <div className={styles.rowHead} onClick={onToggle}>
-                <span className={styles.chevron}>
-                    <i className={`bi bi-chevron-${isExpanded ? 'down' : 'right'}`} />
-                </span>
-                <span className={styles.num}>{String(index + 1).padStart(2, '0')}</span>
-                <div className={styles.rowMain}>
-                    <span className={styles.rowTitle}>{task.description}</span>
-                    <span className={styles.rowMeta}>
-                        agent: {task.agent_profile_name || task.agent_profile || '—'}
-                        {task.depends_on?.length > 0 && ` · depends on ${task.depends_on.length}`}
+            <div className={styles.rowHead}>
+                <button type="button" className={styles.rowToggle} onClick={onToggle} aria-expanded={isExpanded}>
+                    <span className={styles.chevron}>
+                        <i className={`bi bi-chevron-${isExpanded ? 'down' : 'right'}`} />
                     </span>
-                </div>
-                <span className={`${styles.rowBadge} ${styles.rowBadgeReady}`}>READY</span>
+                    <span className={styles.num}>{String(index + 1).padStart(2, '0')}</span>
+                    <div className={styles.rowMain}>
+                        <span className={styles.rowTitle}>{task.description}</span>
+                        <span className={styles.rowMeta}>
+                            agent: {task.agent_profile_name || task.agent_profile || '—'}
+                            {task.depends_on?.length > 0 && ` · depends on ${task.depends_on.length}`}
+                        </span>
+                    </div>
+                    <span className={`${styles.rowBadge} ${styles.rowBadgeReady}`}>READY</span>
+                </button>
             </div>
 
             {isExpanded && (

@@ -95,7 +95,7 @@ export default function ToolSelection({
             <div className={styles.add}><span ref={node => { trigger.current = node?.querySelector('button'); }}><Button variant="outline" aria-haspopup="dialog" aria-expanded={adding}
                 disabled={!canAdd} title={!canAdd ? 'All available items are already added' : undefined}
                 onClick={() => { setQuery(''); setAdding(!adding); }}><i className="bi bi-plus-lg" aria-hidden="true" /> Add</Button></span></div>
-            {adding && canAdd && <Popover anchorRef={trigger} onClose={close} width={420} maxHeight={380} role="dialog" ariaLabel="Add skills and tools" className={styles.picker}>
+            {adding && canAdd && <Popover anchorRef={trigger} onClose={close} width={420} maxHeight={380} as="dialog" ariaLabel="Add skills and tools" className={styles.picker}>
                 <div ref={search} className={styles.search}><SearchInput value={query} onChange={setQuery} ariaLabel="Search skills and tools" placeholder="Search…" /></div>
                 <div className={styles.options}>
                     {groups.filter(g => g.options.length).map(g => <section key={g.label} aria-label={g.label}>

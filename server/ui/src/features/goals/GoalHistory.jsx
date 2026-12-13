@@ -129,7 +129,7 @@ export default function GoalHistory({ conversationId, goalId, revision, open, on
                 </li>;
             })}</ol>
             {!busy && !error && !page.entries.length && <p className={styles.description}>{search ? 'No history matches this search.' : 'No history yet.'}</p>}
-            {busy && !page.entries.length && <p role="status" className={styles.description}>Loading history…</p>}
+            {busy && !page.entries.length && <output className={styles.description}>Loading history…</output>}
             {page.next_before && <Button variant="ghost" disabled={busy} onClick={() => load(page.next_before, generation.current)}>Load older entries</Button>}
         </section>}
     </details>;

@@ -166,7 +166,8 @@ function HtmlPreview({ item }) {
                     status === 'loaded' ? styles.previewAssetLoaded : ''
                 }`}
                 src={containerFileUrl(item.path)}
-                title=""
+                title={`Preview of ${item.filename}`}
+                aria-hidden="true"
                 sandbox=""
                 loading="lazy"
                 tabIndex={-1}
@@ -408,16 +409,13 @@ export default function ArtifactsHubView({
                                 <div
                                     key={a.id}
                                     className={`${styles.card} ${a.status === 'missing' ? styles.missing : ''}`}
-                                    onClick={() => {
-                                        if (a.status !== 'missing') onOpenArtifact?.(a);
-                                    }}
                                     data-testid="artifact-card"
                                 >
                                     <IconButton
                                         className={styles.del}
                                         title="Delete artifact"
                                         aria-label="Delete artifact"
-                                        onClick={(e) => { e.stopPropagation(); requestDelete(a); }}
+                                        onClick={() => requestDelete(a)}
                                         data-testid="artifact-delete"
                                     >
                                         <i className="bi bi-trash" />
@@ -425,7 +423,13 @@ export default function ArtifactsHubView({
                                     <div className={styles.cardTop}>
                                         <ArtifactThumb item={a} visible={viewVisible} />
                                     </div>
-                                    <div className={styles.cardMeta}>
+                                    <button
+                                        type="button"
+                                        className={styles.cardMeta}
+                                        onClick={() => {
+                                            if (a.status !== 'missing') onOpenArtifact?.(a);
+                                        }}
+                                    >
                                         <div className={styles.cardName} title={a.filename}>{a.filename}</div>
                                         <div className={styles.cardRow}>
                                             <Badge>{fileExt(a.filename) || 'file'}</Badge>
@@ -437,7 +441,7 @@ export default function ArtifactsHubView({
                                             <i className="bi bi-chat-left-text" />
                                             {a.conversation_title || 'Conversation deleted'}
                                         </div>
-                                    </div>
+                                    </button>
                                 </div>
                             ))}
                         </div>

@@ -39,10 +39,10 @@ export default function CollapsibleThinking({ text, compact = false, streaming =
 
     return (
         <div className={`${styles.block} ${expanded ? styles.expanded : ''} ${compact ? styles.compact : ''}`} data-testid="entry-thinking">
-            <div className={styles.header} onClick={toggle} data-testid="thinking-toggle">
+            <button type="button" className={styles.header} onClick={toggle} aria-expanded={expanded} data-testid="thinking-toggle">
                 <span>{label}</span>
                 <ChevronIcon size={12} direction={expanded ? 'up' : 'down'} />
-            </div>
+            </button>
             {expanded && (
                 <div className={styles.body}>
                     <MarkdownContent streaming={streaming}>{text}</MarkdownContent>

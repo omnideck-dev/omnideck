@@ -30,7 +30,7 @@ function FileCardActions({ item, previewable, onPreview, download }) {
             {previewable && onPreview && (
                 <button
                     className={styles.fileOutputBtn}
-                    onClick={(e) => { e.stopPropagation(); onPreview(item); }}
+                    onClick={() => onPreview(item)}
                     data-testid="file-preview-btn"
                 >
                     <EyeIcon size={12} />
@@ -39,7 +39,7 @@ function FileCardActions({ item, previewable, onPreview, download }) {
             )}
             <button
                 className={styles.fileOutputBtn}
-                onClick={(e) => { e.stopPropagation(); download(); }}
+                onClick={download}
                 data-testid="file-download-btn"
             >
                 <DownloadIcon size={12} />
@@ -67,15 +67,17 @@ export default function FileOutput({ item, onPreview }) {
     const slot = { item, previewable, onPreview, download };
 
     return (
-        <div className={styles.fileOutput} onClick={() => open(slot)} style={{ cursor: 'pointer' }}>
+        <div className={styles.fileOutput}>
             <div className={styles.fileOutputHeader}>
-                <span className={styles.fileOutputIcon}>
-                    <FileOutputIcon contentType={content_type} filename={filename} />
-                </span>
-                <div className={styles.fileOutputInfo}>
-                    <span className={styles.fileOutputName}>{filename}</span>
-                    <span className={styles.fileOutputMime}>{content_type}</span>
-                </div>
+                <button type="button" className={styles.fileOutputOpen} onClick={() => open(slot)}>
+                    <span className={styles.fileOutputIcon}>
+                        <FileOutputIcon contentType={content_type} filename={filename} />
+                    </span>
+                    <span className={styles.fileOutputInfo}>
+                        <span className={styles.fileOutputName}>{filename}</span>
+                        <span className={styles.fileOutputMime}>{content_type}</span>
+                    </span>
+                </button>
                 {Actions && <Actions {...slot} />}
             </div>
         </div>
