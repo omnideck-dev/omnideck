@@ -29,8 +29,11 @@ export default [
         },
         rules: {
             ...js.configs.recommended.rules,
-            // Dead-code cleanup is low signal in this legacy JavaScript UI.
-            'no-unused-vars': 'off',
+            eqeqeq: ['error', 'always', { null: 'ignore' }],
+            'no-console': ['error', { allow: ['warn', 'error'] }],
+            'no-unused-vars': ['error', { ignoreRestSiblings: true }],
+            'no-var': 'error',
+            'prefer-const': 'error',
             'react-hooks/rules-of-hooks': 'error',
             // Existing command/context objects intentionally violate the rule's
             // referential-stability assumptions, making it too noisy for agents.

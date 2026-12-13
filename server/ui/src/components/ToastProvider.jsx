@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import styles from './Toasts.module.css';
 
 const ToastContext = createContext(null);

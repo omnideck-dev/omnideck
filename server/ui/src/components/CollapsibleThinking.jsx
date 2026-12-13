@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ChevronIcon from './icons/ChevronIcon.jsx';
 import MarkdownContent from './MarkdownContent.jsx';
 import styles from './CollapsibleThinking.module.css';

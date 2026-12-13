@@ -78,7 +78,7 @@ export default function useListPanel(endpoint, {
                 setItems(fresh);
                 if (onFetchedRef.current) onFetchedRef.current(data);
             }
-        } catch (_) {
+        } catch {
             // ignore
         } finally {
             // A slower response for an obsolete filter must not clear the
@@ -103,11 +103,11 @@ export default function useListPanel(endpoint, {
             try {
                 const body = await resp.json();
                 if (body?.error) message = body.error;
-            } catch (_) {
+            } catch {
                 // Keep the status-based fallback for non-JSON error responses.
             }
             return { ok: false, status: resp.status, message };
-        } catch (_) {
+        } catch {
             return {
                 ok: false,
                 status: 0,

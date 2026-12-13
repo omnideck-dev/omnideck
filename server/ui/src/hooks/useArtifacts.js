@@ -28,7 +28,7 @@ export default function useArtifacts({ conversationId = null } = {}) {
     const pruneMissing = useCallback(async () => {
         try {
             await fetch(`/api/artifacts/prune-missing${qs}`, { method: 'POST' });
-        } catch (_) {
+        } catch {
             // ignore — refetch reflects whatever actually changed
         }
         refetch();

@@ -1,4 +1,3 @@
-import React from 'react';
 import {
     CONVERSATION_EVENT_TYPES as EVENT,
     TRANSCRIPT_ITEM_KINDS as ITEM,
