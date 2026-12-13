@@ -174,7 +174,22 @@ _INTENT_EXTRACTION_PROMPT = (
 
 
 
-def _compaction_error_message(model: str, detail: str) -> str:
+_SETUP_ADVICE = (
+    "make sure the correct compaction model is configured and its provider is available "
+    "(a valid key with remaining quota)"
+)
+_CUT_OFF_ADVICE = "raise the compaction model's Max Output or pick a model with a larger context"
+_EMPTY_ADVICE = "pick a different compaction model"
+
+
+class _UnusableSummary(Exception):
+    def __init__(self, detail: str, advice: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.advice = advice
+
+
+def _compaction_error_message(model: str, detail: str, advice: str = _SETUP_ADVICE) -> str:
     """Build the user-facing message for a compaction failure.
 
     Compaction runs after a model call. When it fails, the conversation keeps
@@ -184,9 +199,7 @@ def _compaction_error_message(model: str, detail: str) -> str:
     return (
         f"This conversation is long enough that it needs to be summarized to "
         f"keep going, but that step failed: the compaction model '{model}' "
-        f"{detail}. Open Settings and make sure the correct compaction model is "
-        f"configured and its provider is available (a valid key with remaining "
-        f"quota), then send your message again."
+        f"{detail}. Open Settings and {advice}, then send your message again."
     )
 
 
@@ -272,6 +285,9 @@ class LLMCompactionStrategy:
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
+        except _UnusableSummary as exc:
+            logger.warning("LLMCompactionStrategy: summarizer returned an unusable summary: %s", exc)
+            raise ProviderError(_compaction_error_message(resolved_model, exc.detail, exc.advice)) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
             raise ProviderError(
@@ -518,9 +534,9 @@ class LLMCompactionStrategy:
         )
         summary = response.message.content or ""
         if response.done_reason == "length":
-            raise ProviderError("hit its output limit before the summary was done")
+            raise _UnusableSummary("hit its output limit before the summary was done", _CUT_OFF_ADVICE)
         if not summary.strip():
-            raise ProviderError("returned an empty summary")
+            raise _UnusableSummary("returned an empty summary", _EMPTY_ADVICE)
         return summary, call.model
 
     async def _extract_intent(self, call: UtilityCall, user_messages: list[str]) -> str:

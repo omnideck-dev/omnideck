@@ -148,13 +148,17 @@ async def test_compaction_failure_ends_the_turn_with_a_user_facing_message(store
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("summary", "detail"),
+    ("summary", "detail", "advice"),
     [
-        (SummaryModel("## Completed Work\n- Booked", done_reason="length"), "hit its output limit"),
-        (SummaryModel("  "), "returned an empty summary"),
+        (
+            SummaryModel("## Completed Work\n- Booked", done_reason="length"),
+            "hit its output limit",
+            "raise the compaction model's Max Output or pick a model with a larger context",
+        ),
+        (SummaryModel("  "), "returned an empty summary", "pick a different compaction model"),
     ],
 )
-async def test_a_cut_off_or_empty_summary_keeps_the_history(stores, summary, detail):
+async def test_a_cut_off_or_empty_summary_keeps_the_history(stores, summary, detail, advice):
     configure_summary_model(stores)
     seeded = _seed_one_task(stores)
     main = MainModel()
@@ -163,6 +167,8 @@ async def test_a_cut_off_or_empty_summary_keeps_the_history(stores, summary, det
 
     (error,) = turn.payloads("error")
     assert detail in error.message
+    assert advice in error.message
+    assert "valid key" not in error.message
     assert main.requests == []
     assert turn.payloads("compaction") == []
     assert stores.files.load_events(CONVERSATION)[:len(seeded)] == seeded
