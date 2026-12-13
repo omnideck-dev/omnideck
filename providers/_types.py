@@ -95,6 +95,8 @@ class ModelInfo(BaseModel):
     default_output_tokens: int | None = None
     supports_images: bool = False
     supports_thinking: bool = False
+    input_price: float | None = None
+    output_price: float | None = None
     parameter_size: str | None = None
     quantization_level: str | None = None
     family: str | None = None

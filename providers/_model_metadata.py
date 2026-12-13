@@ -371,6 +371,18 @@ def metadata_value(model_id: str, field: str, discovered: object = None) -> obje
     return fallback_metadata(model_id).get(field)
 
 
+def _price_per_million(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        per_token = float(value)
+    except ValueError:
+        return None
+    if per_token < 0 or per_token != per_token:
+        return None
+    return round(per_token * 1_000_000, 6)
+
+
 def discovered_metadata(raw: object) -> dict[str, Any]:
     """Normalize common fields returned by model-list metadata APIs.
 
@@ -421,6 +433,13 @@ def discovered_metadata(raw: object) -> dict[str, Any]:
             value in supported_parameters
             for value in ("reasoning", "reasoning_effort", "thinking", "thinking_budget")
         )
+
+    pricing = first("pricing")
+    if isinstance(pricing, dict):
+        for key, field in (("prompt", "input_price"), ("completion", "output_price")):
+            price = _price_per_million(pricing.get(key))
+            if price is not None:
+                result[field] = price
 
     levels = first("thinking_levels", "reasoning_efforts")
     if isinstance(levels, list) and all(isinstance(level, str) for level in levels):
@@ -518,6 +537,8 @@ def build_model_info(
         default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
         supports_images=bool(value("supports_images")),
         supports_thinking=supports_thinking,
+        input_price=discovered.get("input_price"),
+        output_price=discovered.get("output_price"),
         request_format=request_format,
         inference_controls=controls,
         thinking_control=control,

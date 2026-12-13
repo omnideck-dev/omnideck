@@ -202,3 +202,34 @@ test('resolves the selected model metadata while the picker is closed', async ()
     ));
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 });
+
+test('shows the input and output price per million tokens when the provider lists one', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({
+            models: [
+                { name: 'anthropic/claude-haiku-4.5', input_price: 1, output_price: 5 },
+                { name: 'openai/gpt-5-nano', input_price: 0.05, output_price: 0.4 },
+                { name: 'meta/muse-ember-1.1:free', input_price: 0, output_price: 0 },
+                { name: 'openrouter/auto' },
+            ],
+        }),
+    }));
+
+    render(
+        <ModelPicker
+            providers={[{ name: 'openrouter', label: 'OpenRouter' }]}
+            selectedProvider="openrouter"
+            selectedModel=""
+            onSelect={vi.fn()}
+            defaultOpen
+        />,
+    );
+
+    const row = async (name) => (await screen.findByText(name)).closest('[data-testid="model-item"]');
+    expect(await row('anthropic/claude-haiku-4.5')).toHaveTextContent('$1 / $5');
+    expect(await row('openai/gpt-5-nano')).toHaveTextContent('$0.05 / $0.40');
+    expect(await row('meta/muse-ember-1.1:free')).toHaveTextContent('free');
+    expect((await row('openrouter/auto')).textContent).not.toMatch(/\$|free/);
+});

@@ -46,6 +46,19 @@ function _formatCtx(tokens) {
     return String(tokens);
 }
 
+function _formatDollars(perMillion) {
+    if (Number.isInteger(perMillion)) return `$${perMillion}`;
+    if (perMillion < 0.01) return '<$0.01';
+    return `$${perMillion.toFixed(2)}`;
+}
+
+function _formatPrice(model) {
+    const { input_price: input, output_price: output } = model;
+    if (input == null || output == null) return null;
+    if (input === 0 && output === 0) return 'free';
+    return `${_formatDollars(input)} / ${_formatDollars(output)}`;
+}
+
 /**
  * Provider-aware model picker.
  *
@@ -346,6 +359,7 @@ export default function ModelPicker({
                 )}
                 {!loading && !error && filtered.map((m) => {
                     const ctx = _formatCtx(m.context_window);
+                    const price = _formatPrice(m);
                     const isSelected = m.name === selectedModel && activeTab === selectedProvider;
                     return (
                         <button
@@ -363,6 +377,7 @@ export default function ModelPicker({
                                 {m.wire_api && <span className={styles.badge}>{m.wire_api}</span>}
                                 {ctx && <span className={styles.badge}>{ctx}</span>}
                                 {m.parameter_size && <span className={styles.badge}>{m.parameter_size}</span>}
+                                {price && <span className={styles.badge} title="Input / output price per million tokens">{price}</span>}
                             </span>
                         </button>
                     );

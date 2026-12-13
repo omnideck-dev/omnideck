@@ -612,3 +612,30 @@ async def test_other_bad_requests_are_not_resent():
 
     assert caught.value.status_code == 400
     assert len(bodies) == 1
+
+
+@pytest.mark.asyncio
+async def test_listed_prices_become_dollars_per_million_tokens() -> None:
+    client = _client()
+    client.models.list.return_value = MagicMock(data=[
+        Model.model_validate({
+            "id": "anthropic/claude-haiku-4.5", "object": "model", "created": 0, "owned_by": "openrouter",
+            "pricing": {"prompt": "0.000001", "completion": "0.000005"},
+        }),
+        Model.model_validate({
+            "id": "meta/muse-ember-1.1:free", "object": "model", "created": 0, "owned_by": "openrouter",
+            "pricing": {"prompt": "0", "completion": "0"},
+        }),
+        Model.model_validate({
+            "id": "openrouter/auto", "object": "model", "created": 0, "owned_by": "openrouter",
+            "pricing": {"prompt": "-1", "completion": "-1"},
+        }),
+        Model.model_validate({"id": "local-model", "object": "model", "created": 0, "owned_by": "vllm"}),
+    ])
+
+    priced, free, routed, unpriced = await _provider(client).list_models()
+
+    assert (priced.input_price, priced.output_price) == (1.0, 5.0)
+    assert (free.input_price, free.output_price) == (0.0, 0.0)
+    assert (routed.input_price, routed.output_price) == (None, None)
+    assert (unpriced.input_price, unpriced.output_price) == (None, None)
