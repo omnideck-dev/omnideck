@@ -22,7 +22,7 @@ class ProviderSource(Protocol):
     def reset_client(self, provider_name: str | None = None) -> None: ...
 
 
-class ProviderClients:
+class ConnectedProviders:
     """Builds the client for each connected provider once and reuses it until reset.
 
     Direct providers are configured in the ``direct_providers`` setting and

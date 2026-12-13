@@ -6,7 +6,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from integration_catalog import model_provider_catalog
 from integrations import call_supervisor
-from providers import ProviderClients
+from providers import ConnectedProviders
 from settings import SettingsFile
 from tests.local_supervisor import LocalSupervisor
 
@@ -49,7 +49,7 @@ async def test_add_with_a_rejected_key_saves_nothing_so_a_retry_succeeds(start_s
 
         await supervisor.start()
         try:
-            providers = ProviderClients(SettingsFile(root / "home"), sockets_dir=supervisor.sockets_dir, use_fake=False)
+            providers = ConnectedProviders(SettingsFile(root / "home"), sockets_dir=supervisor.sockets_dir, use_fake=False)
             client = await start_server(supervisor=ask, providers=providers)
 
             rejected = await client.post("/api/providers", json={"name": "anthropic", "api_key": BAD_KEY})

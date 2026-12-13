@@ -1,7 +1,7 @@
 """Deterministic in-process format API for tests.
 
 This fake lets the whole app run without any real LLM backend. Tests
-pass it in directly. ``ProviderClients(use_fake=True)`` answers every
+pass it in directly. ``ConnectedProviders(use_fake=True)`` answers every
 provider name with it, so both ``/api/models`` and the chat tool-loop are
 served from canned, deterministic behaviour.
 

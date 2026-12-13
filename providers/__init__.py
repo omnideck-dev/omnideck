@@ -2,11 +2,11 @@
 
 from ._apis import ChatCompletionsApi, MessagesApi, OllamaApi, ResponsesApi
 from ._catalog import (
+    ConnectedProviders,
     FakeClient,
     FieldRule,
     Provider,
     ProviderCatalog,
-    ProviderClients,
     ProviderSource,
     available_providers,
     connect,
@@ -40,6 +40,7 @@ __all__ = [
     "ChatDelta",
     "ChatMessage",
     "ChatResponse",
+    "ConnectedProviders",
     "FakeClient",
     "FieldRule",
     "FormatApi",
@@ -50,7 +51,6 @@ __all__ = [
     "Provider",
     "ProviderCatalog",
     "ProviderClient",
-    "ProviderClients",
     "ProviderError",
     "ProviderSource",
     "RequestFormat",

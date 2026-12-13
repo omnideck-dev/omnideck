@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from integration_catalog import enabled_integrations
 from integrations import IntegrationService
 from logging_config import setup_logging
-from providers import ProviderClients
+from providers import ConnectedProviders
 from routines import TelegramNotifier
 from server import build_app, supervisor_call
 from settings import NotificationsConfig, SettingsFile, load_config
@@ -53,7 +53,7 @@ def main() -> None:
     config = load_config()
     app = build_app(
         config,
-        providers=ProviderClients(
+        providers=ConnectedProviders(
             SettingsFile(Path(config.settings.home_dir)),
             sockets_dir=Path(config.integrations.sockets_dir), use_fake=_env_flag("MOCK_LLM"),
         ),

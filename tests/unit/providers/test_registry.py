@@ -8,18 +8,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ProviderClients
+from providers import ConnectedProviders
 from settings import SettingsFile
 
 pytestmark = pytest.mark.unit
 
 
-def _registry(tmp_path: Path, settings: dict[str, Any] | None = None, *, use_fake: bool = False) -> ProviderClients:
+def _registry(tmp_path: Path, settings: dict[str, Any] | None = None, *, use_fake: bool = False) -> ConnectedProviders:
     file = SettingsFile(tmp_path)
     file.save({"direct_providers": {}, **(settings or {})})
     sockets = tmp_path / "sockets"
     sockets.mkdir(exist_ok=True)
-    return ProviderClients(file, sockets_dir=sockets, use_fake=use_fake)
+    return ConnectedProviders(file, sockets_dir=sockets, use_fake=use_fake)
 
 
 def _direct(name: str, base_url: str) -> dict[str, Any]:

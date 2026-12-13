@@ -11,14 +11,14 @@ from ._catalog import (
 )
 from ._connect import connect
 from ._fake import FakeClient
-from ._registry import ProviderClients, ProviderSource
+from ._registry import ConnectedProviders, ProviderSource
 
 __all__ = [
+    "ConnectedProviders",
     "FakeClient",
     "FieldRule",
     "Provider",
     "ProviderCatalog",
-    "ProviderClients",
     "ProviderSource",
     "available_providers",
     "connect",
