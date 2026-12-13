@@ -46,7 +46,7 @@ export default function ConversationControls({ anchorRef, agentName, turnCount, 
                 <p className={styles.metadata}><span data-testid="chat-agent">Agent: {agentName}</span>{turnCount > 0 && <span data-testid="chat-turns">{turnCount} turn{turnCount === 1 ? '' : 's'}</span>}</p>
                 {context
                     ? <><div className={styles.context}>Context <ContextMeter contextUsage={contextUsage} /></div><p className={styles.explanation}>At {Math.round(context.threshold * 100)}%, older messages are summarized to make room for continued work.</p></>
-                    : <p className={styles.explanation}>Context shows after the agent's first reply.</p>}
+                    : <p className={styles.explanation}>Context shows after the agent&apos;s first reply.</p>}
             </div>
         </Popover>}
     </div>;

@@ -322,7 +322,7 @@ export default function SetupWizard({ onComplete }) {
                             Welcome to Omnideck
                         </h1>
                         <p className={styles.subtitle}>
-                            Let's get you set up. We'll connect to your LLM provider, then
+                            Let&apos;s get you set up. We&apos;ll connect to your LLM provider, then
                             pick a main model and an optional vision model.
                         </p>
                     </div>
@@ -543,7 +543,7 @@ export default function SetupWizard({ onComplete }) {
                             className={styles.skipBtn}
                             onClick={() => setSelectedVision(null)}
                         >
-                            Skip — I'll configure this later
+                            Skip — I&apos;ll configure this later
                         </button>
                     </div>
                 )}
@@ -558,7 +558,7 @@ export default function SetupWizard({ onComplete }) {
                             className={styles.title}
                             tabIndex={-1}
                         >
-                            You're all set
+                            You&apos;re all set
                         </h1>
                         <div className={styles.summary}>
                             <div className={styles.summaryRow}>

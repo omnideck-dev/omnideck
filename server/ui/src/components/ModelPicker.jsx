@@ -315,7 +315,7 @@ export default function ModelPicker({
             <div className={styles.list}>
                 {loading && <div className={styles.empty}>Loading…</div>}
                 {error && !loading && (
-                    <div className={styles.empty}>Couldn't load models — {error}</div>
+                    <div className={styles.empty}>Couldn&apos;t load models — {error}</div>
                 )}
                 {!loading && !error && filtered.length === 0 && (
                     <div className={styles.empty}>
