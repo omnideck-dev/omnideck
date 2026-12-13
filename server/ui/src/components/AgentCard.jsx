@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import { memo } from 'react';
 import { formatElapsed, formatAgentName } from '../utils/agentUtils.js';
 import StatusDot from './StatusDot.jsx';
 import styles from './AgentCard.module.css';

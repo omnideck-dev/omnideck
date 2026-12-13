@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function LockIcon({ size = 12 }) {
     return (
         <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg">

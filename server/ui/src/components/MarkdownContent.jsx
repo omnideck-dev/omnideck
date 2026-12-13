@@ -1,4 +1,3 @@
-import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
@@ -47,7 +46,7 @@ function _urlTransform(uri, key, node) {
         if (/^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/i.test(uri)) return uri;
         if (/^(javascript|vbscript|file|data:)/i.test(uri) && !uri.startsWith('data:image/')) return undefined;
         return uri;
-    } catch (_e) {
+    } catch {
         return undefined;
     }
 }

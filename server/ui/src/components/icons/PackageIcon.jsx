@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function PackageIcon({ size = 16 }) {
   return (
     <svg

@@ -66,7 +66,7 @@ function ToolCallRow({ name, args }) {
 }
 
 function _renderRow(entry, idx, opts) {
-    const { spawnedAgentsById, runIds, onSelectAgent, onPreview } = opts;
+    const { spawnedAgentsById, onSelectAgent, onPreview } = opts;
 
     if (entry.type === 'content') {
         return (

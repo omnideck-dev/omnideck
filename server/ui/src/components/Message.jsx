@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styles from './Message.module.css';
 import MarkdownContent from './MarkdownContent.jsx';
 import GoalAnswerQuote from '../features/goals/GoalAnswerQuote.jsx';

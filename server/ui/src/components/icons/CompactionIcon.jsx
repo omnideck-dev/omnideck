@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function CompactionIcon({ size = 16 }) {
   return (
     <svg
