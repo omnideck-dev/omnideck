@@ -73,11 +73,20 @@ async def _request(
     return client.messages.requests[-1]
 
 
-async def test_sampling_is_sent_in_the_request_body() -> None:
-    request = await _request("claude-opus-4-5", {"temperature": 0.5}, False)
+@pytest.mark.parametrize(
+    "model",
+    ["claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-5-5", "claude-new-model"],
+)
+@pytest.mark.parametrize("think", [False, True])
+async def test_claude_requests_never_send_sampling(model: str, think: bool) -> None:
+    info = build_model_info(model, "anthropic_messages", {"supported_parameters": ["temperature", "top_p", "top_k"]})
+    options = {"temperature": 0.2, "top_p": 0.9, "top_k": 20}
 
-    assert request["extra_body"] == {"temperature": 0.5}
-    assert request["cache_control"] == {"type": "ephemeral"}
+    for model_info in (info, build_model_info(model, "anthropic_messages", {})):
+        request = await _request(model, options, think, model_info)
+
+        assert not {"temperature", "top_p", "top_k", "extra_body"} & request.keys()
+        assert request["cache_control"] == {"type": "ephemeral"}
 
 
 def _cached_usage() -> SimpleNamespace:
@@ -163,35 +172,6 @@ async def test_thinking_without_a_level_or_known_default_leaves_the_effort_to_an
 
     assert request["thinking"] == {"type": "adaptive"}
     assert "output_config" not in request
-
-
-async def test_thinking_does_not_force_a_temperature() -> None:
-    request = await _request("claude-opus-5-5", {"reasoning_effort": "high"}, True)
-
-    assert "extra_body" not in request
-
-
-@pytest.mark.parametrize(
-    "model",
-    ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5", "claude-opus-4-8"],
-)
-async def test_models_that_reject_sampling_never_receive_it(model: str) -> None:
-    options = {"temperature": 0.3, "top_p": 0.9, "top_k": 20}
-
-    for think in (False, True):
-        request = await _request(model, options, think)
-
-        assert "extra_body" not in request
-
-
-async def test_older_models_drop_sampling_while_thinking() -> None:
-    options = {"temperature": 0.3, "top_p": 0.9, "top_k": 20}
-
-    thinking = await _request("claude-sonnet-4-6", options, True)
-    plain = await _request("claude-sonnet-4-6", options, False)
-
-    assert "extra_body" not in thinking
-    assert plain["extra_body"] == {"temperature": 0.3, "top_p": 0.9, "top_k": 20}
 
 
 async def test_thinking_off_is_sent_to_claude_models_that_think_by_default() -> None:
@@ -299,13 +279,6 @@ async def test_requests_follow_the_listed_details_for_models_missing_from_the_ca
 
     assert thinking["thinking"] == {"type": "adaptive"}
     assert off["thinking"] == {"type": "disabled"}
-
-
-@pytest.mark.parametrize("model", ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1"])
-async def test_models_that_refuse_temperature_with_top_p_get_only_one(model: str) -> None:
-    request = await _request(model, {"temperature": 0.3, "top_p": 0.9}, False)
-
-    assert request["extra_body"] == {"temperature": 0.3}
 
 
 async def test_empty_max_output_sends_the_model_maximum() -> None:

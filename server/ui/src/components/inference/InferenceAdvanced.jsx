@@ -1,7 +1,6 @@
 import styles from './inference.module.css';
 import Select from '../primitives/Select.jsx';
 import {
-    conflictingFields,
     isAvailable,
     isSupported,
     isUnsetThinkingChoice,
@@ -21,15 +20,10 @@ const ADVANCED_HELP = {
 };
 
 export default function InferenceAdvanced({ draft, capabilities, onChange }) {
-    // Setting a field clears the values the model refuses alongside it, and
-    // turning thinking on clears the fields thinking turns off.
     const change = (field, value) => {
         onChange(field, value);
-        if (value == null || value === false) return;
-        const cleared = field === 'think'
-            ? capabilities.thinkingExcludedControls || []
-            : conflictingFields(field, capabilities);
-        for (const other of cleared) {
+        if (field !== 'think' || value == null || value === false) return;
+        for (const other of capabilities.thinkingExcludedControls || []) {
             if (draft[other] != null) onChange(other, null);
         }
     };

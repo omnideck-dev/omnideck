@@ -120,6 +120,25 @@ def test_gpt_6_models_use_their_documented_reasoning_levels(model_id: str, effor
     assert model.thinking_required is False
 
 
+@pytest.mark.parametrize(
+    ("model", "request_format"),
+    [
+        ("claude-haiku-4-5", "anthropic_messages"),
+        ("claude-new-model", "anthropic_messages"),
+        ("anthropic/claude-sonnet-4-5", "openai_chat"),
+        ("anthropic/claude-opus-5-5", "openai_chat"),
+        ("us.anthropic.claude-sonnet-4-6", "openai_responses"),
+    ],
+)
+def test_claude_models_offer_no_sampling_controls_in_any_format(model: str, request_format: str) -> None:
+    sampling = ["temperature", "top_p", "top_k", "repetition_penalty"]
+    listed = build_model_info(model, request_format, {"supported_parameters": [*sampling, "max_tokens"]})
+    unlisted = build_model_info(model, request_format, {"supports_thinking": True})
+
+    for info in (listed, unlisted):
+        assert not {"temperature", "top_p", "top_k", "repeat_penalty"} & set(info.inference_controls or [])
+
+
 def test_claude_haiku_55_uses_effort_levels_and_omits_sampling_controls() -> None:
     model = _thinking("claude-haiku-5-5", "anthropic_messages")
     controls = model.inference_controls or []
@@ -264,26 +283,15 @@ def test_model_info_lists_fields_that_thinking_turns_off() -> None:
     gpt = build_model_info("custom-model", "openai_responses", {})
     local = build_model_info("qwen3:8b", "ollama", {})
 
-    assert claude.thinking_excluded_controls == ["temperature", "top_k", "top_p"]
+    assert claude.thinking_excluded_controls == []
     assert gpt.thinking_excluded_controls == ["temperature", "top_p"]
     assert local.thinking_excluded_controls == []
-
-
-def test_exclusive_controls_only_list_fields_the_model_accepts() -> None:
-    sonnet = build_model_info("claude-sonnet-4-5", "anthropic_messages", {})
-    trimmed = build_model_info("claude-sonnet-4-5", "anthropic_messages", {
-        "supported_parameters": ["temperature", "max_tokens"],
-    })
-
-    assert sonnet.exclusive_controls == [["temperature", "top_p"]]
-    assert trimmed.exclusive_controls == []
 
 
 def test_model_without_a_known_request_format_leaves_refusal_rules_unknown() -> None:
     model = ModelInfo(name="fake-model", request_format="ollama")
 
     assert model.thinking_excluded_controls is None
-    assert model.exclusive_controls is None
     assert accepted_options(model, {"temperature": 0.5, "top_p": 0.9}, think=True) == {
         "temperature": 0.5,
         "top_p": 0.9,
@@ -310,12 +318,11 @@ def test_formats_where_the_provider_chooses_have_no_output_default(request_forma
     assert model.default_output_tokens is None
 
 
-_OLDER_CLAUDE = ModelInfo(
-    name="claude-sonnet-4-5", request_format="anthropic_messages",
+_THINKING_MODEL = ModelInfo(
+    name="custom-model", request_format="openai_responses",
     supports_thinking=True,
-    inference_controls=["temperature", "top_p", "top_k", "num_predict", "think", "thinking_budget"],
-    thinking_excluded_controls=["temperature", "top_k", "top_p"],
-    exclusive_controls=[["temperature", "top_p"]],
+    inference_controls=["temperature", "top_p", "num_predict", "think", "reasoning_effort"],
+    thinking_excluded_controls=["temperature", "top_p"],
 )
 
 
@@ -335,16 +342,10 @@ def test_accepted_options_drops_options_the_model_does_not_accept() -> None:
 
 
 def test_accepted_options_drops_options_refused_while_thinking() -> None:
-    options = {"temperature": 0.2, "top_k": 20, "num_predict": 512}
+    options = {"temperature": 0.2, "top_p": 0.9, "num_predict": 512}
 
-    assert accepted_options(_OLDER_CLAUDE, options, think=True) == {"num_predict": 512}
-    assert accepted_options(_OLDER_CLAUDE, options, think=False) == options
-
-
-def test_accepted_options_keeps_the_first_of_a_refused_pair() -> None:
-    assert accepted_options(_OLDER_CLAUDE, {"top_p": 0.9, "temperature": 0.2}, think=False) == {
-        "temperature": 0.2,
-    }
+    assert accepted_options(_THINKING_MODEL, options, think=True) == {"num_predict": 512}
+    assert accepted_options(_THINKING_MODEL, options, think=False) == options
 
 
 def test_accepted_options_drops_a_thinking_level_the_model_lacks() -> None:

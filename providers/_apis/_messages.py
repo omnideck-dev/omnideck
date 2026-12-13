@@ -14,7 +14,6 @@ from .._model_metadata import (
     THINKING_BUDGETS,
     build_model_info,
     discovered_metadata,
-    request_sampling,
 )
 from .._types import (
     ChatDelta,
@@ -100,9 +99,6 @@ class MessagesApi:
         }
         if system_prompt:
             kwargs["system"] = system_prompt
-        sampling = request_sampling(model_info, opts, think=think)
-        if sampling:
-            kwargs["extra_body"] = sampling
 
         if tools:
             kwargs["tools"] = _convert_tools(tools)

@@ -5,12 +5,12 @@ from playwright.sync_api import expect
 from tests.e2e.pages import AgentsPage
 
 
-VISIBLE_FIELDS = ("temperature", "top_k", "top_p", "num_predict", "max_iterations", "thinking-level")
-HIDDEN_FIELDS = ("repeat_penalty", "context_window")
+VISIBLE_FIELDS = ("num_predict", "max_iterations", "thinking-level")
+HIDDEN_FIELDS = ("temperature", "top_k", "top_p", "repeat_penalty", "context_window")
 
 
 def test_anthropic_field_visibility(page, provider_profile):
-    """Anthropic shows top_k and a thinking level but no context window or repeat penalty."""
+    """Anthropic shows a thinking level but no sampling, context window or repeat penalty."""
     provider_profile("test_prov_anth_vis", "anthropic")
 
     agents = AgentsPage(page).goto()
@@ -21,29 +21,6 @@ def test_anthropic_field_visibility(page, provider_profile):
         expect(agents.builder.field(name)).to_be_visible()
     for name in HIDDEN_FIELDS:
         expect(agents.builder.field(name)).not_to_be_attached()
-
-
-def test_anthropic_thinking_clears_sampling(page, provider_profile, save_profile):
-    """Choosing a thinking level hides and clears the values Claude refuses while thinking."""
-    profile_id = provider_profile("test_prov_anth_think", "anthropic", temperature=0.5, top_k=40, top_p=0.9)
-
-    agents = AgentsPage(page).goto()
-    agents.profiles.select(profile_id)
-    agents.builder.open_advanced()
-    expect(agents.builder.field("temperature")).to_have_value("0.5")
-
-    page.get_by_test_id("thinking-level-select").click()
-    page.locator('[role="option"][data-value="standard"]').click()
-
-    expect(agents.builder.field("temperature")).not_to_be_attached()
-    expect(agents.builder.field("top_k")).not_to_be_attached()
-    expect(agents.builder.field("top_p")).not_to_be_attached()
-    stored = save_profile(agents, profile_id)
-    assert stored.get("think") is True
-    assert stored.get("thinking_budget") == "standard"
-    assert stored.get("temperature") is None
-    assert stored.get("top_k") is None
-    assert stored.get("top_p") is None
 
 
 def test_anthropic_thinking_level_offers_off_and_budgets(page, provider_profile):
@@ -81,12 +58,12 @@ def test_anthropic_fields_stay_after_save(page, provider_profile, save_profile):
     agents = AgentsPage(page).goto()
     agents.profiles.select(profile_id)
     agents.builder.open_advanced()
-    agents.builder.field("temperature").fill("0.7")
+    agents.builder.field("num_predict").fill("8000")
     save_profile(agents, profile_id)
 
     for name in VISIBLE_FIELDS:
         expect(agents.builder.field(name)).to_be_visible()
-    expect(agents.builder.field("temperature")).to_have_value("0.7")
+    expect(agents.builder.field("num_predict")).to_have_value("8000")
 
 
 def test_anthropic_model_switch_resets_settings(page, provider_profile, save_profile):
@@ -99,14 +76,11 @@ def test_anthropic_model_switch_resets_settings(page, provider_profile, save_pro
     agents = AgentsPage(page).goto()
     agents.profiles.select(profile_id)
     agents.builder.open_advanced()
-    expect(agents.builder.field("temperature")).to_have_value("0.5")
-    expect(agents.builder.field("top_k")).to_have_value("40")
     expect(agents.builder.field("num_predict")).to_have_value("60000")
 
     agents.builder.model_picker.select("qwen3.5:cloud")
 
-    for name in ("temperature", "top_k", "num_predict"):
-        expect(agents.builder.field(name)).to_have_value("")
+    expect(agents.builder.field("num_predict")).to_have_value("")
     stored = save_profile(agents, profile_id)
     assert stored["model"] == "qwen3.5:cloud"
     for name in ("temperature", "top_k", "top_p", "num_predict", "think", "thinking_budget", "context_window"):

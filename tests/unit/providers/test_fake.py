@@ -309,6 +309,6 @@ async def test_fake_reports_models_in_the_request_format_of_the_provider_it_repl
 
     assert anthropic["kimi-k2.5:cloud"].request_format == "anthropic_messages"
     assert anthropic["kimi-k2.5:cloud"].thinking_control == "thinking_budget"
-    assert anthropic["kimi-k2.5:cloud"].thinking_excluded_controls == ["temperature", "top_k", "top_p"]
+    assert "temperature" not in (anthropic["kimi-k2.5:cloud"].inference_controls or [])
     assert openai["kimi-k2.5:cloud"].request_format == "openai_responses"
     assert openai["kimi-k2.5:cloud"].thinking_excluded_controls == ["temperature", "top_p"]

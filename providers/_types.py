@@ -107,6 +107,5 @@ class ModelInfo(BaseModel):
     thinking_required: bool = False
     thinking_when_unset: ThinkingWhenUnset | None = None
     thinking_excluded_controls: list[str] | None = None
-    exclusive_controls: list[list[str]] | None = None
     capabilities: list[str] = Field(default_factory=list)
     is_cloud: bool = False

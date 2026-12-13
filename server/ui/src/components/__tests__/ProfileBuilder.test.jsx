@@ -466,47 +466,44 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ context_window: 32768 }));
     });
 
-    it('clears refused sampling pairs and hides fields thinking turns off', async () => {
+    it('hides and clears fields thinking turns off', async () => {
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,
             status: 200,
             json: async () => ({
                 models: [{
-                    name: 'claude-sonnet-4-5',
-                    request_format: 'anthropic_messages',
+                    name: 'custom-model',
+                    request_format: 'openai_responses',
                     inference_controls: [
-                        'temperature', 'top_p', 'top_k', 'num_predict',
-                        'max_iterations', 'compaction_threshold', 'think', 'thinking_budget',
+                        'temperature', 'top_p', 'num_predict',
+                        'max_iterations', 'compaction_threshold', 'think', 'reasoning_effort',
                     ],
                     supports_thinking: true,
-                    thinking_control: 'thinking_budget',
-                    thinking_levels: ['minimal', 'standard', 'extended'],
-                    thinking_excluded_controls: ['temperature', 'top_k', 'top_p'],
-                    exclusive_controls: [['temperature', 'top_p']],
+                    thinking_control: 'reasoning_effort',
+                    thinking_levels: ['low', 'medium', 'high'],
+                    thinking_excluded_controls: ['temperature', 'top_p'],
                 }],
             }),
         }));
         const user = userEvent.setup();
 
-        renderBuilder({
+        const { onSave } = renderBuilder({
             profile: _profile({
-                provider: 'anthropic',
-                model: 'claude-sonnet-4-5',
+                provider: 'openai',
+                model: 'custom-model',
                 temperature: 0.4,
             }),
-            providers: [{ name: 'anthropic', label: 'Anthropic' }],
+            providers: [{ name: 'openai', label: 'OpenAI' }],
         });
 
         expect(await screen.findByTestId('field-temperature')).toHaveValue(0.4);
-        await user.type(screen.getByTestId('field-top_p'), '1');
-        expect(screen.getByTestId('field-temperature')).toHaveValue(null);
-        expect(screen.getByTestId('field-top_p')).toHaveValue(1);
-
         await user.click(screen.getByTestId('thinking-level-select'));
-        await user.click(screen.getByRole('option', { name: 'Standard' }));
+        await user.click(screen.getByRole('option', { name: 'High' }));
         expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('field-top_k')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-top_p')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave.mock.calls[0][0].temperature ?? null).toBeNull();
     });
 
     it('offers only Off and On for an Ollama model without thinking levels', async () => {

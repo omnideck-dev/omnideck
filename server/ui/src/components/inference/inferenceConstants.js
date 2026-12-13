@@ -51,9 +51,6 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
         controls,
         thinkingExcludedControls: (modelInfo?.thinking_excluded_controls || [])
             .filter((field) => controls.includes(field)),
-        exclusiveControls: (modelInfo?.exclusive_controls || [])
-            .map((group) => group.filter((field) => controls.includes(field)))
-            .filter((group) => group.length > 1),
         thinkingControl: modelInfo?.thinking_control || null,
         thinkingLevels,
         thinkingDefault,
@@ -99,14 +96,6 @@ export function isAvailable(field, capabilities, think) {
     if (!isSupported(field, capabilities)) return false;
     const thinking = Boolean(think) || capabilities.thinkingRequired;
     return !(thinking && (capabilities.thinkingExcludedControls || []).includes(field));
-}
-
-/** Fields the model refuses alongside *field*. */
-export function conflictingFields(field, capabilities) {
-    return (capabilities.exclusiveControls || [])
-        .filter((group) => group.includes(field))
-        .flat()
-        .filter((other) => other !== field);
 }
 
 /** Normalize a profile draft after selecting a different provider/model. */

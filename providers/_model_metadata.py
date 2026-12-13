@@ -33,7 +33,7 @@ _FORMAT_CONTROLS: dict[RequestFormat, list[str]] = {
     "ollama": [*_COMMON_CONTROLS, "top_k", "repeat_penalty", "context_window"],
     "openai_responses": _COMMON_CONTROLS,
     "openai_chat": _COMMON_CONTROLS,
-    "anthropic_messages": [*_COMMON_CONTROLS, "top_k"],
+    "anthropic_messages": ["num_predict", "max_iterations", "compaction_threshold"],
 }
 
 _LISTED_ONLY_CONTROLS: dict[RequestFormat, list[str]] = {
@@ -67,6 +67,7 @@ _DEFAULT_THINKING_BUDGET = "standard"
 
 _LOCAL_CONTROLS = {"context_window", "max_iterations", "compaction_threshold"}
 _SAMPLING_CONTROLS = ("temperature", "top_p", "top_k", "repeat_penalty")
+_NO_SAMPLING_FAMILY = "claude"
 
 OPTION_CONTROLS = {
     "temperature": "temperature",
@@ -82,7 +83,6 @@ OPTION_CONTROLS = {
 
 _THINKING_EXCLUDED_CONTROLS: dict[RequestFormat, tuple[str, ...]] = {
     "openai_responses": ("temperature", "top_p"),
-    "anthropic_messages": ("temperature", "top_k", "top_p"),
 }
 
 _UNSET_THINKING_OFF_FORMATS: frozenset[RequestFormat] = frozenset({"anthropic_messages", "ollama"})
@@ -166,6 +166,8 @@ def inference_controls(
         unsupported = fallback_metadata(model_id).get("unsupported_controls", [])
         if isinstance(unsupported, list):
             controls = [control for control in controls if control not in unsupported]
+    if model_id and _NO_SAMPLING_FAMILY in model_slug(model_id).lower():
+        controls = [control for control in controls if control not in _SAMPLING_CONTROLS]
     return controls
 
 
@@ -195,8 +197,7 @@ def accepted_options(
 
     Without model details every set option is kept. With them, an option is
     dropped when the model does not accept it, refuses it while thinking, or
-    names a thinking level the model does not have. When the model refuses a
-    group of options together, the first one set in the group is kept.
+    names a thinking level the model does not have.
     """
     accepted = {key: value for key, value in options.items() if value is not None}
     if model is None:
@@ -210,10 +211,6 @@ def accepted_options(
     levels = model.thinking_levels
     if levels and accepted.get("reasoning_effort") not in (None, *levels):
         accepted.pop("reasoning_effort")
-    for group in model.exclusive_controls or ():
-        present = [key for control in group for key in accepted if OPTION_CONTROLS[key] == control]
-        for key in present[1:]:
-            accepted.pop(key)
     return accepted
 
 
@@ -537,7 +534,6 @@ def build_model_info(
         thinking_excluded_controls=[
             excluded for excluded in _THINKING_EXCLUDED_CONTROLS.get(request_format, ()) if excluded in controls
         ],
-        exclusive_controls=_exclusive_controls(name, controls),
         **fields,
     )
 
@@ -546,16 +542,3 @@ def _default_output_tokens(request_format: RequestFormat, max_output_tokens: int
     if request_format != "anthropic_messages":
         return None
     return max_output_tokens or _UNKNOWN_MESSAGES_OUTPUT_TOKENS
-
-
-def _exclusive_controls(model_id: str, controls: list[str]) -> list[list[str]]:
-    groups = fallback_metadata(model_id).get("exclusive_controls")
-    if not isinstance(groups, list):
-        return []
-    return [
-        [control for control in group if control in controls]
-        for group in groups
-        if isinstance(group, list)
-        and all(isinstance(control, str) for control in group)
-        and sum(control in controls for control in group) > 1
-    ]

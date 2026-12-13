@@ -116,6 +116,27 @@ async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_acc
 
 
 @pytest.mark.unit
+async def test_saved_claude_profile_with_sampling_loads_and_sends_none_of_it(stores):
+    stores.profiles.save(_make_profile(
+        id="claude",
+        provider="anthropic",
+        model="claude-haiku-4-5-20251001",
+        temperature=0.2,
+        top_p=0.9,
+        top_k=20,
+        num_predict=4096,
+    ))
+    loaded = stores.profiles.get("claude")
+    assert loaded is not None
+    assert loaded.temperature == 0.2
+    client = _ListedModels(build_model_info(loaded.model or "", "anthropic_messages", {}))
+
+    prepared = await make_factory(stores, provider=client).prepare(loaded, spawn_agent=_no_spawn)
+
+    assert prepared.agent.options == {"num_predict": 4096}
+
+
+@pytest.mark.unit
 async def test_listed_ollama_model_keeps_the_profile_context(stores):
     profile = _make_profile(context_window=16_000, temperature=0.7)
     client = _ListedModels(ModelInfo(

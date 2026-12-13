@@ -102,12 +102,10 @@ describe('resolveInferenceCapabilities', () => {
 });
 
 describe('sanitizeProfileForModel', () => {
-    const claude = resolveInferenceCapabilities('anthropic', {
-        name: 'claude-3-5-haiku',
-        request_format: 'anthropic_messages',
-        inference_controls: ['temperature', 'top_p', 'top_k', 'num_predict', 'think', 'thinking_budget'],
-        thinking_control: 'thinking_budget',
-        max_output_tokens: 8192,
+    const localModel = resolveInferenceCapabilities('ollama', {
+        name: 'qwen3:8b',
+        request_format: 'ollama',
+        inference_controls: ['temperature', 'top_p', 'top_k', 'repeat_penalty', 'num_predict', 'context_window', 'think'],
     });
 
     it('resets every model setting to auto when the model changes', () => {
@@ -123,7 +121,7 @@ describe('sanitizeProfileForModel', () => {
             thinking_budget: 'extended',
             context_window: 32_000,
             num_predict: 60_000,
-        }, claude)).toEqual({
+        }, localModel)).toEqual({
             name: 'Writer',
             compaction_threshold: 0.6,
             temperature: null,
@@ -154,21 +152,20 @@ describe('sanitizeProfileForModel', () => {
 });
 
 describe('values the model refuses', () => {
-    const olderClaude = resolveInferenceCapabilities('anthropic', {
-        name: 'claude-sonnet-4-5',
-        request_format: 'anthropic_messages',
-        inference_controls: ['temperature', 'top_p', 'top_k', 'think', 'thinking_budget'],
+    const reasoningModel = resolveInferenceCapabilities('openai', {
+        name: 'custom-model',
+        request_format: 'openai_responses',
+        inference_controls: ['temperature', 'top_p', 'think', 'reasoning_effort'],
         supports_thinking: true,
-        thinking_control: 'thinking_budget',
-        thinking_excluded_controls: ['temperature', 'top_k', 'top_p'],
-        exclusive_controls: [['temperature', 'top_p']],
+        thinking_control: 'reasoning_effort',
+        thinking_excluded_controls: ['temperature', 'top_p'],
     });
 
     it('hides fields that thinking turns off only while thinking', () => {
-        expect(isAvailable('temperature', olderClaude, false)).toBe(true);
-        expect(isAvailable('temperature', olderClaude, true)).toBe(false);
-        expect(isAvailable('top_p', olderClaude, false)).toBe(true);
-        expect(isAvailable('top_p', olderClaude, true)).toBe(false);
+        expect(isAvailable('temperature', reasoningModel, false)).toBe(true);
+        expect(isAvailable('temperature', reasoningModel, true)).toBe(false);
+        expect(isAvailable('top_p', reasoningModel, false)).toBe(true);
+        expect(isAvailable('top_p', reasoningModel, true)).toBe(false);
     });
 
     it('takes refusal rules only from the model details', () => {
@@ -178,7 +175,6 @@ describe('values the model refuses', () => {
         });
 
         expect(capabilities.thinkingExcludedControls).toEqual([]);
-        expect(capabilities.exclusiveControls).toEqual([]);
     });
 });
 
