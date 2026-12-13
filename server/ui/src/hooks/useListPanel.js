@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+import useLatestRef from './useLatestRef.js';
+
 const _defaultGetId = (item) => item.id;
 const _defaultTransform = (data) => data;
 
@@ -37,12 +39,9 @@ export default function useListPanel(endpoint, {
     const highlightTimerRef = useRef(null);
 
     // Store callbacks in refs so fetchItems doesn't depend on them
-    const getIdRef = useRef(getId);
-    const transformRef = useRef(transform);
-    const onFetchedRef = useRef(onFetched);
-    getIdRef.current = getId;
-    transformRef.current = transform;
-    onFetchedRef.current = onFetched;
+    const getIdRef = useLatestRef(getId);
+    const transformRef = useLatestRef(transform);
+    const onFetchedRef = useLatestRef(onFetched);
 
     const fetchItems = useCallback(async () => {
         const requestId = requestIdRef.current + 1;

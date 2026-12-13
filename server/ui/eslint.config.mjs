@@ -34,7 +34,8 @@ export default [
             'no-unused-vars': ['error', { ignoreRestSiblings: true }],
             'no-var': 'error',
             'prefer-const': 'error',
-            'react-hooks/rules-of-hooks': 'error',
+            ...reactHooks.configs.flat.recommended.rules,
+            'react-hooks/set-state-in-effect': 'off',
             // Existing command/context objects intentionally violate the rule's
             // referential-stability assumptions, making it too noisy for agents.
             'react-hooks/exhaustive-deps': 'off',

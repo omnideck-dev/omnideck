@@ -82,8 +82,7 @@ export default function GoalPanel({ conversationId, profileId, isOffline = false
     const status = goalStatus(goal);
     const reason = reasonLine(goal);
     const disabled = isOffline || Boolean(busy);
-    const futureWake = goal.next?.kind === 'wake' && Date.parse(goal.next.at) > Date.now();
-    const showRunNow = open && !goal.paused && !goal.running && futureWake;
+    const showRunNow = status.key === 'scheduled';
     const showRetry = open && !goal.paused && !goal.running && goal.next?.kind === 'error';
     const nextUp = !goal.running ? nextUpStep(goal) : '';
     const history = (detail?.earlier_goals || []).filter((item) => item.id !== goal.id);

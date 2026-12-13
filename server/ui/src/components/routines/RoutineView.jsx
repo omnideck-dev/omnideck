@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import useLatestRef from '../../hooks/useLatestRef.js';
 import RunDetail from './RunDetail.jsx';
 import TaskDetail from './TaskDetail.jsx';
 import { StatusIcon, formatTime, formatDuration, formatCron } from './routineUtils.jsx';
@@ -12,10 +13,8 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
     const [selectedRunId, setSelectedRunId] = useState(null);
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const lastDetailJson = useRef('');
-    const selectedRunRef = useRef(selectedRunId);
-    const selectedTaskRef = useRef(selectedTaskId);
-    selectedRunRef.current = selectedRunId;
-    selectedTaskRef.current = selectedTaskId;
+    const selectedRunRef = useLatestRef(selectedRunId);
+    const selectedTaskRef = useLatestRef(selectedTaskId);
 
     useEffect(() => {
         let active = true;

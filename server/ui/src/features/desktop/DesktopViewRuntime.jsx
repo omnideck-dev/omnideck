@@ -3,9 +3,9 @@ import {
     useCallback,
     useContext,
     useMemo,
-    useRef,
 } from 'react';
 
+import useLatestRef from '../../hooks/useLatestRef.js';
 import { DESKTOP_TAB_GROUP_IDS } from './desktopLayoutReducer.js';
 import { tabGroupContainingView, visibleViewIds } from './desktopLayoutSelectors.js';
 
@@ -39,8 +39,7 @@ function preferredCompanionTabGroup(model) {
  */
 export function DesktopViewRuntimeProvider({ desktopLayout, children }) {
     const { model, commands: layoutCommands } = desktopLayout;
-    const modelRef = useRef(model);
-    modelRef.current = model;
+    const modelRef = useLatestRef(model);
     const visibleIds = useMemo(() => visibleViewIds(model), [
         model.tabGroups,
         model.openViewsById,
