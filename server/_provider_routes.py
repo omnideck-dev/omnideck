@@ -24,7 +24,7 @@ from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from integrations import SupervisorError
-from providers import ProviderCatalog, ProviderError, available_providers, normalize_base_url, provider_available
+from providers import ProviderCatalog, ProviderError, available_providers, provider_available
 from server._brokering import SUPERVISOR_CALL_KEY, SupervisorCall
 from server._provider_lookup import PROVIDERS_KEY
 from server._stores import SETTINGS_KEY
@@ -203,7 +203,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
     base_url = spec.base_url
     if base_url:
         try:
-            base_url = normalize_base_url(name, base_url)
+            base_url = ProviderCatalog[name].check_url(base_url)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
 
@@ -377,7 +377,7 @@ async def handle_update_provider(request: web.Request) -> web.Response:
                 status=400,
             )
         try:
-            base_url = normalize_base_url(name, spec.base_url)
+            base_url = ProviderCatalog[name].check_url(spec.base_url)
             validate_base_url(base_url)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)

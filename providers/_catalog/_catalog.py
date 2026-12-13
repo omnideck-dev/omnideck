@@ -26,7 +26,15 @@ class Provider:
     key_hint: str | None = None
     url_hint: str | None = None
     enabled_setting: str | None = None
-    normalize_url: Callable[[str], str] | None = None
+    _url_rule: Callable[[str], str] | None = None
+
+    def check_url(self, url: str) -> str:
+        """Return *url* cleaned up the way this provider expects.
+
+        Raises:
+            ValueError: This provider cannot use the URL.
+        """
+        return self._url_rule(url) if self._url_rule else url
 
 
 _ENTRIES = (
@@ -38,7 +46,7 @@ _ENTRIES = (
         name="aperture", label="Tailscale Aperture",
         description="Discover models managed by your organization",
         icon="bi-diagram-3", request_format=None, base_url="required", api_key="none",
-        enabled_setting="aperture_enabled", normalize_url=normalize_aperture_url,
+        enabled_setting="aperture_enabled", _url_rule=normalize_aperture_url,
     ),
     Provider(
         name="openai_compat", label="OpenAI-compatible",
@@ -89,13 +97,3 @@ def provider_available(name: str, settings: Mapping[str, Any]) -> bool:
 def available_providers(settings: Mapping[str, Any]) -> list[Provider]:
     """Return the providers a user can connect with *settings*, in display order."""
     return [entry for entry in _ENTRIES if provider_available(entry.name, settings)]
-
-
-def normalize_base_url(name: str, base_url: str) -> str:
-    """Return *base_url* cleaned up the way the provider expects.
-
-    Raises:
-        ValueError: The provider cannot use this URL.
-    """
-    normalize = get_provider(name).normalize_url
-    return normalize(base_url) if normalize else base_url

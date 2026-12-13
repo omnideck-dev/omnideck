@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx2
 import pytest
 
-from providers import ModelInfo, ProviderClient, ProviderError, build_model_info, connect, get_provider, normalize_base_url
+from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, build_model_info, connect, get_provider
 
 pytestmark = pytest.mark.unit
 
@@ -325,14 +325,14 @@ async def test_unexpected_catalog_is_clear(payload: Any) -> None:
     ],
 )
 def test_gateway_url_accepts_common_gateway_forms(value: str, expected: str) -> None:
-    assert normalize_base_url("aperture", value) == expected
+    assert ProviderCatalog["aperture"].check_url(value) == expected
 
 
 def test_gateway_url_rejects_unknown_path() -> None:
     with pytest.raises(ValueError, match="gateway root"):
-        normalize_base_url("aperture", "http://ai.example.ts.net/something-else")
+        ProviderCatalog["aperture"].check_url("http://ai.example.ts.net/something-else")
 
 
 def test_gateway_url_rejects_embedded_credentials() -> None:
     with pytest.raises(ValueError, match="without embedded credentials"):
-        normalize_base_url("aperture", "http://user:secret@ai.example.ts.net")
+        ProviderCatalog["aperture"].check_url("http://user:secret@ai.example.ts.net")
