@@ -104,7 +104,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         expect(screen.queryByRole('option', { name: 'Automatic' })).not.toBeInTheDocument();
     });
 
-    it('shows compaction only a thinking level and max output and saves its thinking', async () => {
+    it('shows compaction no sampling fields and saves its thinking', async () => {
         const user = userEvent.setup();
         const onPatch = vi.fn();
         render(
@@ -129,7 +129,8 @@ describe('SpecializedModelOptions thinking controls', () => {
         );
 
         expect(screen.getByTestId('compaction-option-num_predict')).toBeInTheDocument();
-        for (const key of ['temperature', 'top_k', 'top_p', 'num_ctx']) {
+        expect(screen.getByTestId('compaction-option-num_ctx')).toBeInTheDocument();
+        for (const key of ['temperature', 'top_k', 'top_p']) {
             expect(screen.queryByTestId(`compaction-option-${key}`)).not.toBeInTheDocument();
         }
         await user.click(screen.getByRole('combobox', { name: 'Compaction thinking level' }));

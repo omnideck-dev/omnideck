@@ -292,6 +292,66 @@ describe('SystemSettings', () => {
         expect(screen.getByTestId('compaction-advanced-panel')).toHaveTextContent('Auto uses 8,192 tokens');
     });
 
+    it('shows and saves the compaction context window for a local Ollama model', async () => {
+        providersHook.providers = [{ name: 'ollama', label: 'Ollama' }];
+        let settings = {
+            setup_complete: true,
+            default_agent: 'omnideck',
+            compaction_provider: 'ollama',
+            compaction_model: 'qwen3:8b',
+            compaction_think: false,
+            compaction_options: { num_ctx: 32768 },
+            utility_output_caps: { vision: 2048, compaction: 8192, title: 50 },
+        };
+        globalThis.fetch = vi.fn((url, init = {}) => {
+            if (url.startsWith('/api/models')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ models: [{
+                        name: 'qwen3:8b',
+                        context_window: 131_072,
+                        supports_thinking: true,
+                        request_format: 'ollama',
+                        inference_controls: [
+                            'temperature', 'top_p', 'num_predict', 'top_k',
+                            'repeat_penalty', 'context_window', 'think',
+                        ],
+                        thinking_when_unset: 'off',
+                    }] }),
+                });
+            }
+            if (url === '/api/settings' && init.method === 'PUT') {
+                settings = { ...settings, ...JSON.parse(init.body) };
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/settings') {
+                return Promise.resolve({ ok: true, json: async () => settings });
+            }
+            if (url === '/api/profiles') {
+                return Promise.resolve({ ok: true, json: async () => [{ id: 'omnideck', name: 'Omnideck' }] });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        });
+
+        render(
+            <OmnideckHostProvider host={null}>
+                <SystemSettings />
+            </OmnideckHostProvider>,
+        );
+
+        fireEvent.click(await screen.findByTestId('compaction-advanced-toggle'));
+        const field = await screen.findByTestId('compaction-option-num_ctx');
+        expect(field).toHaveValue(32768);
+        expect(screen.getByTestId('compaction-advanced-panel'))
+            .toHaveTextContent("Auto uses the model's full 131,072 tokens.");
+
+        fireEvent.change(field, { target: { value: '16384' } });
+        await waitFor(() => expect(settings.compaction_options).toEqual({ num_ctx: 16384 }));
+
+        fireEvent.change(field, { target: { value: '' } });
+        await waitFor(() => expect(settings.compaction_options).toEqual({ num_ctx: null }));
+    });
+
     it('saves thinking as off after switching to a vision model that must think', async () => {
         providersHook.providers = [{ name: 'aperture', label: 'Tailscale Aperture' }];
         let settings = {

@@ -10,14 +10,15 @@ def _set_vision_provider(page: Page, provider: str) -> None:
     page.request.put("/api/settings", data={"vision_provider": provider})
 
 
-def test_vision_offers_only_max_output_among_number_fields(page: Page):
-    """Vision shows max output and none of the sampling or context fields."""
+def test_vision_offers_context_window_and_max_output_but_no_sampling_fields(page: Page):
+    """Vision shows context window and max output and none of the sampling fields."""
     _set_vision_provider(page, "ollama")
     settings = SettingsPage(page).goto_system()
     settings.system.open_vision_advanced()
 
     expect(settings.system.vision_option("num_predict")).to_be_visible()
-    for key in ("temperature", "top_k", "top_p", "num_ctx"):
+    expect(settings.system.vision_option("num_ctx")).to_be_visible()
+    for key in ("temperature", "top_k", "top_p"):
         expect(settings.system.vision_option(key)).not_to_be_attached()
 
 

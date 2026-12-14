@@ -43,7 +43,7 @@ export default function SpecializedModelOptions({
         }
         onPatch({ [thinkKey]: enabled, [optionKey]: next });
     };
-    const setMaxOutput = (value) => onPatch({ [optionKey]: { ...(options || {}), num_predict: value } });
+    const setOption = (name, value) => onPatch({ [optionKey]: { ...(options || {}), [name]: value } });
 
     return (
         <>
@@ -80,6 +80,31 @@ export default function SpecializedModelOptions({
                             />
                         </div>
                     )}
+                    {isSupported('context_window', capabilities) && (
+                        <div className={styles.groupRow}>
+                            <div className={styles.settingInfo}>
+                                <span className={styles.settingTitle}>Context Window</span>
+                                <span className={styles.settingDesc}>
+                                    {capabilities.contextWindow
+                                        ? `Higher values use more memory. Auto uses the model's full ${capabilities.contextWindow.toLocaleString()} tokens.`
+                                        : "This model doesn't report its context size. Enter your server's size."}
+                                </span>
+                            </div>
+                            <input
+                                className={styles.numberInput}
+                                type="number"
+                                step={1}
+                                min={1}
+                                value={options?.num_ctx ?? ''}
+                                placeholder="Auto"
+                                data-testid={`${role}-option-num_ctx`}
+                                onChange={(event) => {
+                                    const raw = event.target.value;
+                                    setOption('num_ctx', raw === '' ? null : Number(raw));
+                                }}
+                            />
+                        </div>
+                    )}
                     {isSupported('num_predict', capabilities) && (
                         <div className={styles.groupRow}>
                             <div className={styles.settingInfo}>
@@ -101,7 +126,7 @@ export default function SpecializedModelOptions({
                                 data-testid={`${role}-option-num_predict`}
                                 onChange={(event) => {
                                     const raw = event.target.value;
-                                    setMaxOutput(raw === '' ? null : Number(raw));
+                                    setOption('num_predict', raw === '' ? null : Number(raw));
                                 }}
                             />
                         </div>

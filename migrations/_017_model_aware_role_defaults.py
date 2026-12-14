@@ -20,7 +20,7 @@ _LEGACY_COMPACTION_OPTIONS = {
     "temperature": 0.3,
     "top_k": 20,
 }
-_REMOVED_OPTIONS = ("temperature", "top_k", "top_p", "repeat_penalty", "num_ctx")
+_REMOVED_OPTIONS = ("temperature", "top_k", "top_p", "repeat_penalty")
 
 
 def migrate(state_dir: Path) -> None:

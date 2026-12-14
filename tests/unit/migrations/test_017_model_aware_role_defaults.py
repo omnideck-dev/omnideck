@@ -48,4 +48,4 @@ def test_drops_options_the_screen_no_longer_offers(tmp_path):
 
     saved = json.loads(settings_path.read_text())
     assert saved["vision_options"] == {"num_predict": 1024, "reasoning_effort": "high"}
-    assert saved["compaction_options"] == {"thinking_budget": "standard"}
+    assert saved["compaction_options"] == {"num_ctx": 8192, "thinking_budget": "standard"}
