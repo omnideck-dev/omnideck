@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from providers import ChatResponse, MessagesApi, ModelInfo, ProviderClient, build_model_info
+from providers import ChatResponse, MessagesApi, ModelInfo, ProviderClient
 
 pytestmark = pytest.mark.unit
 
@@ -68,7 +68,7 @@ async def _request(
         messages=[{"role": "user", "content": "hello"}],
         options=options,
         think=think,
-        model_info=model_info or build_model_info(model, "anthropic_messages", {}),
+        model_info=model_info or ModelInfo.from_listing(model, "anthropic_messages", {}),
     )
     return client.messages.requests[-1]
 
@@ -79,10 +79,10 @@ async def _request(
 )
 @pytest.mark.parametrize("think", [False, True])
 async def test_claude_requests_never_send_sampling(model: str, think: bool) -> None:
-    info = build_model_info(model, "anthropic_messages", {"supported_parameters": ["temperature", "top_p", "top_k"]})
+    info = ModelInfo.from_listing(model, "anthropic_messages", {"supported_parameters": ["temperature", "top_p", "top_k"]})
     options = {"temperature": 0.2, "top_p": 0.9, "top_k": 20}
 
-    for model_info in (info, build_model_info(model, "anthropic_messages", {})):
+    for model_info in (info, ModelInfo.from_listing(model, "anthropic_messages", {})):
         request = await _request(model, options, think, model_info)
 
         assert not {"temperature", "top_p", "top_k", "extra_body"} & request.keys()
@@ -104,7 +104,7 @@ async def test_reply_counts_cached_tokens_in_the_prompt() -> None:
     response = await api.chat(
         model="claude-opus-4-5",
         messages=[{"role": "user", "content": "hello"}],
-        model_info=build_model_info("claude-opus-4-5", "anthropic_messages", {}),
+        model_info=ModelInfo.from_listing("claude-opus-4-5", "anthropic_messages", {}),
     )
 
     assert response.usage.prompt_tokens == 155_000
@@ -120,7 +120,7 @@ async def test_streamed_reply_counts_cached_tokens_in_the_prompt() -> None:
     chunks = [chunk async for chunk in api.chat_stream(
         model="claude-opus-4-5",
         messages=[{"role": "user", "content": "hello"}],
-        model_info=build_model_info("claude-opus-4-5", "anthropic_messages", {}),
+        model_info=ModelInfo.from_listing("claude-opus-4-5", "anthropic_messages", {}),
     )]
 
     [response] = [chunk for chunk in chunks if isinstance(chunk, ChatResponse)]
@@ -161,7 +161,7 @@ async def test_thinking_without_a_level_sends_the_model_default_effort() -> None
 
 
 async def test_thinking_without_a_level_or_known_default_leaves_the_effort_to_anthropic() -> None:
-    info = build_model_info("claude-new", "anthropic_messages", {
+    info = ModelInfo.from_listing("claude-new", "anthropic_messages", {
         "supports_thinking": True,
         "thinking_control": "reasoning_effort",
         "thinking_levels": ["low", "high"],
@@ -288,7 +288,7 @@ async def test_empty_max_output_sends_the_model_maximum() -> None:
 
 
 async def test_empty_max_output_sends_the_maximum_the_provider_lists() -> None:
-    info = build_model_info("claude-new-model", "anthropic_messages", {"max_output_tokens": 96_000})
+    info = ModelInfo.from_listing("claude-new-model", "anthropic_messages", {"max_output_tokens": 96_000})
 
     request = await _request("claude-new-model", {}, False, info)
 

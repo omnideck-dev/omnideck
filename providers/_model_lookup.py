@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from ._client import ProviderClient
-from ._types import ModelInfo
+from ._model_info import ModelInfo
 
 logger = logging.getLogger(__name__)
 

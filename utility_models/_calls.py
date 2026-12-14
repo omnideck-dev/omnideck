@@ -10,15 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from providers import (
-    ModelInfo,
-    ProviderClient,
-    accepted_options,
-    find_model,
-    lowest_thinking_level,
-    request_thinks,
-    with_output_cap,
-)
+from providers import ModelInfo, ProviderClient, find_model
 from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]
@@ -70,9 +62,8 @@ async def prepare_utility_call(
 ) -> UtilityCall | None:
     """Return the request for *utility*, or None when it has no model set.
 
-    Options and thinking are limited to what the model accepts. Sampling
-    values are never invented: leaving them out lets the model use its own
-    defaults.
+    Sampling values are never invented: leaving them out lets the model use
+    its own defaults.
 
     Args:
         utility: Which utility model to call.
@@ -90,11 +81,15 @@ async def prepare_utility_call(
 
     client = get_client(provider_name)
     model_info = await find_model(client, model)
-    if spec.lowest_thinking and not think and model_info is not None and request_thinks(model_info, options, think=False):
+    if model_info is None:
+        if options.get("num_predict") is None and options.get("max_tokens") is None:
+            options["num_predict"] = spec.output_cap
+        return UtilityCall(client, model, options, think, None)
+    if spec.lowest_thinking and not think and model_info.request_thinks(options, think=False):
         think = True
-        lowest = lowest_thinking_level(model_info)
+        lowest = model_info.lowest_thinking_level()
         if model_info.thinking_control and lowest:
             options[model_info.thinking_control] = lowest
-    accepted = with_output_cap(accepted_options(model_info, options, think=think), model_info, spec.output_cap, think=think)
-    return UtilityCall(client, model, accepted, think, model_info)
+    capped = model_info.with_output_cap(options, spec.output_cap, think=think)
+    return UtilityCall(client, model, capped, think, model_info)
 

@@ -10,16 +10,15 @@ from typing import TYPE_CHECKING, Any
 
 from tool_schemas import callable_to_json_schema
 
-from .._model_metadata import (
+from .._model_info import (
     THINKING_BUDGETS,
-    build_model_info,
+    ModelInfo,
     discovered_metadata,
 )
 from .._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     TokenUsage,
     ToolCall,
@@ -181,7 +180,7 @@ class MessagesApi:
         try:
             response = await self._client.models.list(limit=100)
             results = [
-                build_model_info(m.id, "anthropic_messages", discovered_metadata(m))
+                ModelInfo.from_listing(m.id, "anthropic_messages", discovered_metadata(m))
                 for m in response.data
             ]
             self._model_cache = results

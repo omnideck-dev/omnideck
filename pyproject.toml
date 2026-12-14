@@ -119,5 +119,5 @@ exclude = [
 
 [tool.setuptools.package-data]
 "skills" = ["default_skills/*.json"]
-"providers" = ["model_metadata.json"]
+"providers" = ["model_catalog.json"]
 "tools._browser" = ["capability.json"]

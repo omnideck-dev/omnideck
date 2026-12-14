@@ -14,12 +14,11 @@ from rich.text import Text
 
 from tool_schemas import SchemaTool, callable_to_json_schema
 
-from .._model_metadata import accepted_options, build_model_info, request_control_supported, run_context_window
+from .._model_info import ModelInfo, request_control_supported
 from .._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     TokenUsage,
     ToolCall,
@@ -46,8 +45,8 @@ def _build_ollama_kwargs(
     info: ModelInfo,
 ) -> dict[str, Any]:
     """Build kwargs dict for the Ollama chat API."""
-    clean_options = accepted_options(info, options or {}, think=think)
-    context_window = run_context_window(info, clean_options.get("num_ctx"))
+    clean_options = info.accepted_options(options or {}, think=think)
+    context_window = info.run_context_window(clean_options.get("num_ctx"))
     if context_window and request_control_supported(info, "context_window"):
         clean_options["num_ctx"] = context_window
     thinking_level = clean_options.pop("reasoning_effort", None)
@@ -267,7 +266,7 @@ class OllamaApi:
                 discovered["supports_thinking"] = "thinking" in capabilities
             if context_window:
                 discovered["context_window"] = context_window
-            results.append(build_model_info(
+            results.append(ModelInfo.from_listing(
                 name,
                 "ollama",
                 discovered,

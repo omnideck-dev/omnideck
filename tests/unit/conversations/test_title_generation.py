@@ -13,7 +13,6 @@ from providers import (
     ProviderClient,
     RequestFormat,
     ResponsesApi,
-    build_model_info,
 )
 from settings import SettingsFile
 
@@ -91,7 +90,7 @@ async def _title_request(
         )
         with patch("openai.AsyncOpenAI", return_value=sdk):
             api = ResponsesApi()
-    client = ProviderClient(_Models(build_model_info(model, request_format, listed or {})), {request_format: api})
+    client = ProviderClient(_Models(ModelInfo.from_listing(model, request_format, listed or {})), {request_format: api})
     settings = SettingsFile(tmp_path)
     settings.save({"title_provider": "p", "title_model": model, **(title_settings or {})})
 

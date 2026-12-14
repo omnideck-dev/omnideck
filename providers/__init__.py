@@ -13,20 +13,12 @@ from ._catalog import (
     provider_available,
 )
 from ._client import FormatApi, ModelLister, ProviderClient
+from ._model_info import ModelInfo
 from ._model_lookup import find_model
-from ._model_metadata import (
-    accepted_options,
-    build_model_info,
-    lowest_thinking_level,
-    request_thinks,
-    run_context_window,
-    with_output_cap,
-)
 from ._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     RequestFormat,
     TokenUsage,
@@ -57,14 +49,8 @@ __all__ = [
     "TokenUsage",
     "ToolCall",
     "ToolCallFunction",
-    "accepted_options",
     "available_providers",
-    "build_model_info",
     "connect",
     "find_model",
-    "lowest_thinking_level",
     "provider_available",
-    "request_thinks",
-    "run_context_window",
-    "with_output_cap",
 ]

@@ -61,12 +61,11 @@ from typing import Any
 
 from events import APP_TEXT_PREFIX
 
-from .._model_metadata import build_model_info
+from .._model_info import ModelInfo
 from .._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     RequestFormat,
     ToolCall,
@@ -308,7 +307,7 @@ class FakeClient:
 
     async def list_models(self) -> list[ModelInfo]:
         return [
-            build_model_info(name, self.request_format, discovered)
+            ModelInfo.from_listing(name, self.request_format, discovered)
             for name, discovered in _FAKE_MODELS.items()
         ]
 

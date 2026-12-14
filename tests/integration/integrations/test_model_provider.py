@@ -7,7 +7,7 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import ChatCompletionsApi, ChatDelta, ChatResponse, build_model_info
+from providers import ChatCompletionsApi, ChatDelta, ChatResponse, ModelInfo
 from integration_catalog import model_provider_catalog
 from integrations import call_supervisor
 from tests.integration.supervisor.support import broker_pid
@@ -73,7 +73,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                 },
             )
             provider = ChatCompletionsApi(proxy_socket=Path(added["socket"]))
-            model_info = build_model_info("local", "openai_chat", {})
+            model_info = ModelInfo.from_listing("local", "openai_chat", {})
             pid = broker_pid(added["socket"])
             messages = [{"role": "user", "content": "Hello"}]
             before = await provider.chat(model="local", messages=messages, model_info=model_info)

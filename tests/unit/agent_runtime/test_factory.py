@@ -6,7 +6,7 @@ import pytest
 
 from agent_core import Agent
 from agents import AgentProfile
-from providers import ModelInfo, build_model_info
+from providers import ModelInfo
 from tests.unit.agent_runtime.support import Stores, make_factory
 
 
@@ -85,7 +85,7 @@ class _ListedModels:
 
 
 @pytest.mark.unit
-async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_accept(stores):
+async def test_listed_cloud_model_sets_the_run_context(stores):
     profile = _make_profile(
         provider="aperture",
         model="bedrock/openai.gpt-5.6-sol",
@@ -109,14 +109,13 @@ async def test_listed_cloud_model_sets_context_and_drops_options_it_does_not_acc
     prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 1_050_000
-    assert prepared.agent.options == {"reasoning_effort": "high"}
     assert prepared.agent.think is True
     assert prepared.agent.model_info is not None
     assert prepared.agent.model_info.context_window == 1_050_000
 
 
 @pytest.mark.unit
-async def test_saved_claude_profile_with_sampling_loads_and_sends_none_of_it(stores):
+async def test_saved_claude_profile_with_sampling_still_loads(stores):
     stores.profiles.save(_make_profile(
         id="claude",
         provider="anthropic",
@@ -129,11 +128,11 @@ async def test_saved_claude_profile_with_sampling_loads_and_sends_none_of_it(sto
     loaded = stores.profiles.get("claude")
     assert loaded is not None
     assert loaded.temperature == 0.2
-    client = _ListedModels(build_model_info(loaded.model or "", "anthropic_messages", {}))
+    client = _ListedModels(ModelInfo.from_listing(loaded.model or "", "anthropic_messages", {}))
 
     prepared = await make_factory(stores, provider=client).prepare(loaded, spawn_agent=_no_spawn)
 
-    assert prepared.agent.options == {"num_predict": 4096}
+    assert prepared.agent.model_info is not None
 
 
 @pytest.mark.unit
@@ -181,7 +180,7 @@ async def test_unlisted_model_keeps_the_profile_context_and_options(stores):
 @pytest.mark.parametrize("request_format", ["openai_chat", "openai_responses", "anthropic_messages", "ollama"])
 async def test_listed_model_without_a_size_runs_with_the_saved_size(stores, request_format):
     profile = _make_profile(provider="openai_compat", model="served-model", context_window=32_768)
-    client = _ListedModels(build_model_info(profile.model, request_format, {}))
+    client = _ListedModels(ModelInfo.from_listing(profile.model, request_format, {}))
 
     prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
 

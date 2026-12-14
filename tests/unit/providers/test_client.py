@@ -15,7 +15,6 @@ from providers import (
     ProviderClient,
     ProviderError,
     RequestFormat,
-    build_model_info,
 )
 
 pytestmark = pytest.mark.unit
@@ -47,8 +46,8 @@ class _RecordingApi:
 
 def _multi_format_client() -> tuple[ProviderClient, _RecordingApi, dict[RequestFormat, _RecordingApi]]:
     listing = _RecordingApi([
-        build_model_info("claude-haiku-5-5", "anthropic_messages", {}),
-        build_model_info("gpt-5.4", "openai_responses", {}),
+        ModelInfo.from_listing("claude-haiku-5-5", "anthropic_messages", {}),
+        ModelInfo.from_listing("gpt-5.4", "openai_responses", {}),
     ])
     apis: dict[RequestFormat, _RecordingApi] = {
         "anthropic_messages": _RecordingApi(),
@@ -73,7 +72,7 @@ async def test_each_model_goes_to_the_api_for_its_request_format() -> None:
 
 async def test_details_the_caller_passed_pick_the_api_without_listing_models() -> None:
     client, listing, apis = _multi_format_client()
-    details = build_model_info("claude-haiku-5-5", "openai_chat", {})
+    details = ModelInfo.from_listing("claude-haiku-5-5", "openai_chat", {})
 
     await client.chat(model="claude-haiku-5-5", messages=[], model_info=details)
 
@@ -106,7 +105,7 @@ async def test_model_in_a_format_the_provider_does_not_serve_has_actionable_erro
         await client.chat(
             model="gpt-5.4",
             messages=[],
-            model_info=build_model_info("gpt-5.4", "openai_responses", {}),
+            model_info=ModelInfo.from_listing("gpt-5.4", "openai_responses", {}),
         )
 
 
@@ -132,3 +131,39 @@ def test_invalidating_clears_the_listing_and_every_api_once() -> None:
     assert single.invalidations == 1
     assert listing.invalidations == 1
     assert all(api.invalidations == 1 for api in apis.values())
+
+
+@pytest.mark.parametrize(("details", "think", "options", "sent"), [
+    (
+        ModelInfo.from_listing("claude-haiku-4-5-20251001", "anthropic_messages", {}),
+        False,
+        {"temperature": 0.2, "top_p": 0.9, "top_k": 20, "num_predict": 4096},
+        {"num_predict": 4096},
+    ),
+    (
+        ModelInfo(name="m", request_format="ollama", inference_controls=["context_window"]),
+        False,
+        {"temperature": 0, "num_ctx": 8192, "top_p": None},
+        {"num_ctx": 8192},
+    ),
+    (
+        ModelInfo(
+            name="m", request_format="anthropic_messages",
+            supports_thinking=True,
+            inference_controls=["temperature", "top_k", "top_p", "num_predict", "think"],
+            thinking_excluded_controls=["temperature", "top_k", "top_p"],
+        ),
+        True,
+        {"temperature": 0.3, "top_k": 20, "top_p": 0.9, "num_predict": 512},
+        {"num_predict": 512},
+    ),
+])
+async def test_the_api_gets_only_the_options_the_model_accepts(
+    details: ModelInfo, think: bool, options: dict[str, Any], sent: dict[str, Any],
+) -> None:
+    api = _RecordingApi()
+    client = ProviderClient(api, {details.request_format: api})
+
+    await client.chat(model=details.name, messages=[], options=options, think=think, model_info=details)
+
+    assert api.chat_calls[0]["options"] == sent

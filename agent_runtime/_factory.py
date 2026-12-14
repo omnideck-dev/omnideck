@@ -11,7 +11,7 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities
 from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from integrations import ConnectionSnapshot
-from providers import ProviderClient, accepted_options, find_model, run_context_window
+from providers import ProviderClient, find_model
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
 from tool_schemas import AgentCapability
@@ -212,21 +212,9 @@ class AgentFactory:
 
 
 async def _apply_model_details(agent: Agent, client: ProviderClient, chosen_context: int | None) -> tuple[Agent, int]:
-    """Apply the selected model's listed details to one execution without saving them.
-
-    Profiles keep the user's choices. The context size a run uses and the
-    inference options a model accepts come from the model's details.
-
-    Returns:
-        The agent with accepted options and model details, and the context
-        window the run uses.
-    """
     model_info = await find_model(client, agent.model)
     if model_info is None:
         logger.debug("Model details not found for %s/%s; using profile values", agent.provider, agent.model)
         return agent, chosen_context or 0
 
-    return agent.model_copy(update={
-        "options": accepted_options(model_info, agent.options, think=agent.think),
-        "model_info": model_info,
-    }), run_context_window(model_info, chosen_context) or 0
+    return agent.model_copy(update={"model_info": model_info}), model_info.run_context_window(chosen_context) or 0

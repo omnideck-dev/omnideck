@@ -20,8 +20,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .._apis import ChatCompletionsApi, MessagesApi, ResponsesApi
 from .._client import ProviderClient
-from .._model_metadata import build_model_info
-from .._types import ModelInfo, ProviderError, RequestFormat
+from .._model_info import ModelInfo
+from .._types import ProviderError, RequestFormat
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +257,7 @@ def _model_info(model: str, served: _ServedModel) -> ModelInfo:
         discovered["context_window"] = served.context_window
     if served.max_output_tokens is not None and served.max_output_tokens > 0:
         discovered["max_output_tokens"] = served.max_output_tokens
-    info = build_model_info(
+    info = ModelInfo.from_listing(
         model,
         served.request_format,
         discovered,

@@ -16,8 +16,8 @@ if TYPE_CHECKING:
     from openai.types import CompletionUsage, Model
     from openai.types.chat import ChatCompletion
 
-from .._model_metadata import (
-    build_model_info,
+from .._model_info import (
+    ModelInfo,
     discovered_metadata,
     request_sampling,
 )
@@ -25,7 +25,6 @@ from .._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     TokenUsage,
     ToolCall,
@@ -319,7 +318,7 @@ def _parse_model_object(m: Model) -> ModelInfo:
         listed["supports_thinking"] = thinking
     if isinstance(supported_params, list):
         listed["supported_parameters"] = supported_params
-    return build_model_info(m.id, "openai_chat", listed)
+    return ModelInfo.from_listing(m.id, "openai_chat", listed)
 
 
 # ---------------------------------------------------------------------------

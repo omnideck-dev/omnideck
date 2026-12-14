@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from openai import Omit
     from openai.types.responses import Response, ResponseUsage
 
-from .._model_metadata import (
-    build_model_info,
+from .._model_info import (
+    ModelInfo,
     discovered_metadata,
     request_sampling,
 )
@@ -28,7 +28,6 @@ from .._types import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
-    ModelInfo,
     ProviderError,
     TokenUsage,
     ToolCall,
@@ -218,7 +217,7 @@ class ResponsesApi:
         try:
             response = await self._client.models.list(extra_headers=self._request_headers)
             results = [
-                build_model_info(m.id, "openai_responses", discovered_metadata(m))
+                ModelInfo.from_listing(m.id, "openai_responses", discovered_metadata(m))
                 for m in response.data
             ]
             self._model_cache = results

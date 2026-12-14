@@ -11,11 +11,11 @@ import httpx2
 import pytest
 from openai.types import Model
 
-from providers import ChatCompletionsApi, ModelInfo, ProviderClient, ProviderError, build_model_info
+from providers import ChatCompletionsApi, ModelInfo, ProviderClient, ProviderError
 
 pytestmark = pytest.mark.unit
 
-MODEL_INFO = build_model_info("m", "openai_chat", {})
+MODEL_INFO = ModelInfo.from_listing("m", "openai_chat", {})
 
 
 @dataclass
@@ -349,7 +349,7 @@ async def test_sampling_follows_the_provider_parameter_list() -> None:
     messages = [{"role": "user", "content": "hi"}]
     listed_client = _client()
     unlisted_client = _client()
-    listed_info = build_model_info("openai/gpt-5.4", "openai_chat", {
+    listed_info = ModelInfo.from_listing("openai/gpt-5.4", "openai_chat", {
         "supported_parameters": ["temperature", "max_tokens"],
     })
 
@@ -358,7 +358,7 @@ async def test_sampling_follows_the_provider_parameter_list() -> None:
     )
     await _provider(unlisted_client).chat(
         model="gpt-5.4", messages=messages, options={"temperature": 0.3},
-        model_info=build_model_info("gpt-5.4", "openai_chat", {}),
+        model_info=ModelInfo.from_listing("gpt-5.4", "openai_chat", {}),
     )
 
     assert listed_client.chat.completions.create.call_args.kwargs["temperature"] == 0.3
@@ -399,7 +399,7 @@ async def test_vllm_max_model_len_is_the_context_size() -> None:
 
 
 def test_chat_models_without_a_parameter_list_omit_top_k_and_repeat_penalty() -> None:
-    controls = build_model_info("gpt-4o", "openai_chat", {}).inference_controls or []
+    controls = ModelInfo.from_listing("gpt-4o", "openai_chat", {}).inference_controls or []
 
     assert "top_k" not in controls
     assert "repeat_penalty" not in controls
@@ -411,7 +411,7 @@ async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> N
     options = {"temperature": 0.3, "top_k": 40, "repeat_penalty": 1.1}
     listed_client = _client()
     unlisted_client = _client()
-    listed_info = build_model_info("meta-llama/llama-3.3-70b-instruct", "openai_chat", {
+    listed_info = ModelInfo.from_listing("meta-llama/llama-3.3-70b-instruct", "openai_chat", {
         "supported_parameters": ["temperature", "top_k", "repetition_penalty"],
     })
 
@@ -420,7 +420,7 @@ async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> N
     )
     await _provider(unlisted_client).chat(
         model="gpt-4o", messages=messages, options=options,
-        model_info=build_model_info("gpt-4o", "openai_chat", {}),
+        model_info=ModelInfo.from_listing("gpt-4o", "openai_chat", {}),
     )
 
     listed_kwargs = listed_client.chat.completions.create.call_args.kwargs
@@ -440,7 +440,7 @@ async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
         messages=[{"role": "user", "content": "hi"}],
         options={},
         think=think,
-        model_info=build_model_info(model, "openai_chat", {}),
+        model_info=ModelInfo.from_listing(model, "openai_chat", {}),
     )
     return client.chat.completions.create.call_args.kwargs
 
@@ -470,7 +470,7 @@ async def test_a_chosen_level_wins_over_the_default():
         messages=[{"role": "user", "content": "hi"}],
         options={"reasoning_effort": "low"},
         think=True,
-        model_info=build_model_info("us.moonshotai.kimi-k3", "openai_chat", {}),
+        model_info=ModelInfo.from_listing("us.moonshotai.kimi-k3", "openai_chat", {}),
     )
 
     assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "low"
@@ -539,7 +539,7 @@ async def _chat(api: ChatCompletionsApi, send: _Send) -> str | None:
             model="gpt-5-nano",
             messages=[{"role": "user", "content": "hi"}],
             options={"num_predict": 50},
-            model_info=build_model_info("gpt-5-nano", "openai_chat", {}),
+            model_info=ModelInfo.from_listing("gpt-5-nano", "openai_chat", {}),
         )
     return response.message.content
 
@@ -592,7 +592,7 @@ async def test_rejected_max_tokens_is_resent_when_streaming():
                 model="gpt-5-nano",
                 messages=[{"role": "user", "content": "hi"}],
                 options={"num_predict": 50},
-                model_info=build_model_info("gpt-5-nano", "openai_chat", {}),
+                model_info=ModelInfo.from_listing("gpt-5-nano", "openai_chat", {}),
             )
         ]
 

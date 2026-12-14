@@ -10,8 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 RequestFormat = Literal["anthropic_messages", "openai_chat", "openai_responses", "ollama"]
 
-ThinkingWhenUnset = Literal["off", "default", "automatic"]
-
 
 class ProviderError(Exception):
     """Error raised by an LLM provider with retryability information.
@@ -83,31 +81,3 @@ class ChatResponse(BaseModel):
     raw: Any = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
-
-
-class ModelInfo(BaseModel):
-    """Metadata for an available model, returned by list_models()."""
-
-    name: str
-    display_name: str | None = None
-    context_window: int | None = None
-    max_output_tokens: int | None = None
-    default_output_tokens: int | None = None
-    supports_images: bool = False
-    supports_thinking: bool = False
-    input_price: float | None = None
-    output_price: float | None = None
-    parameter_size: str | None = None
-    quantization_level: str | None = None
-    family: str | None = None
-    wire_api: str | None = None
-    request_format: RequestFormat
-    inference_controls: list[str] | None = None
-    thinking_control: str | None = None
-    thinking_levels: list[str] | None = None
-    thinking_default: str | None = None
-    thinking_required: bool = False
-    thinking_when_unset: ThinkingWhenUnset | None = None
-    thinking_excluded_controls: list[str] | None = None
-    capabilities: list[str] = Field(default_factory=list)
-    is_cloud: bool = False

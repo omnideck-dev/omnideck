@@ -3,8 +3,8 @@
 from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any, Protocol
 
-from ._model_metadata import build_model_info, request_thinking_level
-from ._types import ChatDelta, ChatResponse, ModelInfo, ProviderError, RequestFormat
+from ._model_info import ModelInfo, request_thinking_level
+from ._types import ChatDelta, ChatResponse, ProviderError, RequestFormat
 
 _THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
@@ -78,7 +78,7 @@ class ProviderClient:
     ) -> ChatResponse:
         """Send a chat request and return a normalized response."""
         api, info = await self._route(model, model_info)
-        think, options = _with_thinking(info, options or {}, think)
+        think, options = _request_settings(info, options or {}, think)
         return await api.chat(
             model=model,
             messages=messages,
@@ -100,7 +100,7 @@ class ProviderClient:
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
         api, info = await self._route(model, model_info)
-        think, options = _with_thinking(info, options or {}, think)
+        think, options = _request_settings(info, options or {}, think)
         async for event in api.chat_stream(
             model=model,
             messages=messages,
@@ -130,15 +130,15 @@ class ProviderClient:
 
     async def _model_details(self, model: str) -> ModelInfo | None:
         if len(self._apis) == 1:
-            return build_model_info(model, next(iter(self._apis)), {})
+            return ModelInfo.from_listing(model, next(iter(self._apis)), {})
         models = await self._models.list_models()
         return next((candidate for candidate in models if candidate.name == model), None)
 
 
-def _with_thinking(info: ModelInfo, options: Mapping[str, Any], think: bool) -> tuple[bool, dict[str, Any]]:
+def _request_settings(info: ModelInfo, options: Mapping[str, Any], think: bool) -> tuple[bool, dict[str, Any]]:
     thinks = info.thinking_required or (think and info.supports_thinking)
     resolved = {key: value for key, value in options.items() if key not in _THINKING_LEVEL_OPTIONS}
     level = request_thinking_level(info, options, think=thinks)
     if level and info.thinking_control:
         resolved[info.thinking_control] = level
-    return thinks, resolved
+    return thinks, info.accepted_options(resolved, think=thinks)

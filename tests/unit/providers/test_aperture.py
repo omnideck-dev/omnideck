@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx2
 import pytest
 
-from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, build_model_info, connect
+from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, connect
 
 pytestmark = pytest.mark.unit
 
@@ -238,7 +238,7 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
             await client.chat(
                 model="m",
                 messages=[{"role": "user", "content": "hi"}],
-                model_info=build_model_info("m", request_format, {}),
+                model_info=ModelInfo.from_listing("m", request_format, {}),
             )
 
     [request] = sent

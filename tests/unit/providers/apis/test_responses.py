@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatResponse, ProviderClient, ResponsesApi, build_model_info
+from providers import ChatResponse, ModelInfo, ProviderClient, ResponsesApi
 
 pytestmark = pytest.mark.unit
 
-MODEL_INFO = build_model_info("m", "openai_responses", {})
+MODEL_INFO = ModelInfo.from_listing("m", "openai_responses", {})
 
 
 @dataclass
@@ -579,7 +579,7 @@ async def _sampling_request(model: str, think: bool) -> dict[str, Any]:
         messages=[{"role": "user", "content": "hi"}],
         options={"temperature": 0.7, "top_p": 0.9},
         think=think,
-        model_info=build_model_info(model, "openai_responses", {}),
+        model_info=ModelInfo.from_listing(model, "openai_responses", {}),
     )
     return client.responses.create.call_args.kwargs
 
@@ -609,7 +609,7 @@ async def test_reasoning_request_asks_for_auto_summary():
         messages=[{"role": "user", "content": "hi"}],
         options={"reasoning_effort": "high"},
         think=True,
-        model_info=build_model_info("gpt-5.6-luna", "openai_responses", {}),
+        model_info=ModelInfo.from_listing("gpt-5.6-luna", "openai_responses", {}),
     )
 
     assert client.responses.create.call_args.kwargs["reasoning"] == {"effort": "high", "summary": "auto"}
@@ -631,7 +631,7 @@ async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
         messages=[{"role": "user", "content": "hi"}],
         options={},
         think=think,
-        model_info=build_model_info(model, "openai_responses", {}),
+        model_info=ModelInfo.from_listing(model, "openai_responses", {}),
     )
     return client.responses.create.call_args.kwargs
 

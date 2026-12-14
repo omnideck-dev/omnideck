@@ -1,10 +1,3 @@
-"""Metadata-first model capability resolution shared by all providers.
-
-Provider APIs remain authoritative. The declarative ``model_metadata.json``
-catalog fills only fields an API omitted, keeping model-family knowledge in a
-single reviewable file that can be refreshed without editing provider logic.
-"""
-
 from __future__ import annotations
 
 import fnmatch
@@ -13,13 +6,15 @@ import logging
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, TypedDict, Unpack
+from typing import Any, Literal, Self, TypedDict, Unpack
 
-from ._types import ModelInfo, RequestFormat, ThinkingWhenUnset
+from pydantic import BaseModel, Field
+
+from ._types import RequestFormat
 
 logger = logging.getLogger(__name__)
 
-_CATALOG_PATH = Path(__file__).with_name("model_metadata.json")
+_CATALOG_PATH = Path(__file__).with_name("model_catalog.json")
 
 _COMMON_CONTROLS = [
     "temperature",
@@ -91,9 +86,156 @@ _NON_THINKING_LEVELS = frozenset({"none"})
 
 _THINKING_LEVEL_ORDER = ("none", "minimal", "low", "medium", "standard", "high", "extended", "xhigh", "max")
 
+ThinkingWhenUnset = Literal["off", "default", "automatic"]
+
+
+class _ModelDetails(TypedDict, total=False):
+    display_name: str | None
+    parameter_size: str | None
+    quantization_level: str | None
+    family: str | None
+    wire_api: str | None
+    capabilities: list[str]
+    is_cloud: bool
+
+
+class ModelInfo(BaseModel):
+    """Metadata for an available model, returned by list_models()."""
+
+    name: str
+    display_name: str | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    default_output_tokens: int | None = None
+    supports_images: bool = False
+    supports_thinking: bool = False
+    input_price: float | None = None
+    output_price: float | None = None
+    parameter_size: str | None = None
+    quantization_level: str | None = None
+    family: str | None = None
+    wire_api: str | None = None
+    request_format: RequestFormat
+    inference_controls: list[str] | None = None
+    thinking_control: str | None = None
+    thinking_levels: list[str] | None = None
+    thinking_default: str | None = None
+    thinking_required: bool = False
+    thinking_when_unset: ThinkingWhenUnset | None = None
+    thinking_excluded_controls: list[str] | None = None
+    capabilities: list[str] = Field(default_factory=list)
+    is_cloud: bool = False
+
+    @classmethod
+    def from_listing(
+        cls,
+        name: str,
+        request_format: RequestFormat,
+        discovered: Mapping[str, Any],
+        **fields: Unpack[_ModelDetails],
+    ) -> Self:
+        def value(field: str) -> object:
+            return metadata_value(name, field, discovered.get(field))
+
+        def count(field: str) -> int | None:
+            found = value(field)
+            return found if isinstance(found, int) and not isinstance(found, bool) else None
+
+        supports_thinking = bool(value("supports_thinking"))
+        control, levels, required = thinking_configuration(request_format, name, supports_thinking)
+        if supports_thinking:
+            control = discovered.get("thinking_control") or control
+            levels = discovered.get("thinking_levels") or levels
+            required = bool(discovered.get("thinking_required", required))
+        controls = inference_controls(
+            request_format,
+            supports_thinking,
+            control,
+            model_id=name,
+            supported_parameters=discovered.get("supported_parameters"),
+        )
+        context_window = count("context_window")
+        if context_window is None:
+            if "context_window" not in controls:
+                controls.append("context_window")
+        elif fields.get("is_cloud"):
+            controls = [control for control in controls if control != "context_window"]
+        max_output_tokens = count("max_output_tokens")
+        known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
+        return cls(
+            name=name,
+            context_window=context_window,
+            max_output_tokens=max_output_tokens,
+            default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
+            supports_images=bool(value("supports_images")),
+            supports_thinking=supports_thinking,
+            input_price=discovered.get("input_price"),
+            output_price=discovered.get("output_price"),
+            request_format=request_format,
+            inference_controls=controls,
+            thinking_control=control,
+            thinking_levels=levels,
+            thinking_default=known_default,
+            thinking_required=required,
+            thinking_when_unset=thinking_when_unset(
+                request_format,
+                supports_thinking=supports_thinking,
+                required=required,
+                levels=levels,
+                known_default=known_default,
+            ),
+            thinking_excluded_controls=[
+                excluded for excluded in _THINKING_EXCLUDED_CONTROLS.get(request_format, ()) if excluded in controls
+            ],
+            **fields,
+        )
+
+    def accepted_options(self, options: Mapping[str, Any], *, think: bool) -> dict[str, Any]:
+        accepted = {
+            key: value
+            for key, value in options.items()
+            if value is not None
+            and (control := OPTION_CONTROLS.get(key)) is not None
+            and request_control_supported(self, control, think=think)
+        }
+        levels = self.thinking_levels
+        if levels and accepted.get("reasoning_effort") not in (None, *levels):
+            accepted.pop("reasoning_effort")
+        return accepted
+
+    def run_context_window(self, chosen: int | None) -> int | None:
+        if chosen and request_control_supported(self, "context_window"):
+            return chosen
+        return self.context_window
+
+    def with_output_cap(self, options: Mapping[str, Any], cap: int, *, think: bool) -> dict[str, Any]:
+        capped = {key: value for key, value in options.items() if value is not None}
+        model_cap = self.max_output_tokens
+        for key in ("num_predict", "max_tokens"):
+            if model_cap and isinstance(capped.get(key), (int, float)):
+                capped[key] = min(capped[key], model_cap)
+        if "num_predict" in capped or "max_tokens" in capped:
+            return capped
+        if not self.request_thinks(capped, think=think):
+            capped["num_predict"] = min(cap, model_cap) if model_cap else cap
+        return capped
+
+    def request_thinks(self, options: Mapping[str, Any], *, think: bool) -> bool:
+        """Return whether this model will think for one request."""
+        if not self.supports_thinking:
+            return False
+        thinks = self.thinking_required or think
+        level = request_thinking_level(self, options, think=thinks)
+        if level is not None:
+            return level not in _NON_THINKING_LEVELS
+        return thinks or self.thinking_when_unset in ("default", "automatic")
+
+    def lowest_thinking_level(self) -> str | None:
+        ranked = [level for level in self.thinking_levels or () if level in _THINKING_LEVEL_ORDER]
+        return min(ranked, key=_THINKING_LEVEL_ORDER.index, default=None)
+
 
 def model_slug(model_id: str) -> str:
-    """Strip a gateway provider qualifier and OpenAI's Bedrock prefix."""
     slug = model_id.rsplit("/", 1)[-1]
     return slug.removeprefix("openai.")
 
@@ -112,7 +254,6 @@ def _catalog_entries() -> tuple[dict[str, Any], ...]:
 
 
 def fallback_metadata(model_id: str) -> dict[str, Any]:
-    """Return catalog metadata for *model_id*, or an empty dict if unknown."""
     slug = model_slug(model_id).lower()
     for entry in _catalog_entries():
         patterns = entry.get("patterns")
@@ -132,11 +273,6 @@ def inference_controls(
     model_id: str | None = None,
     supported_parameters: list[str] | None = None,
 ) -> list[str]:
-    """Return controls accepted by one model in one request format.
-
-    A provider's parameter list is authoritative. The catalog removes controls
-    only when the provider did not say which parameters the model accepts.
-    """
     controls = list(_FORMAT_CONTROLS[request_format])
     if supports_thinking:
         controls.append("think")
@@ -177,52 +313,13 @@ def request_control_supported(
     *,
     think: bool = False,
 ) -> bool:
-    """Return whether a request may safely include one optional control.
-
-    Runtime model discovery normally removes invalid options before provider
-    invocation. This last-mile check protects direct adapter callers.
-    """
     if think and control in (model.thinking_excluded_controls or ()):
         return False
     return model.inference_controls is None or control in model.inference_controls
 
 
-def accepted_options(
-    model: ModelInfo | None,
-    options: Mapping[str, Any],
-    *,
-    think: bool,
-) -> dict[str, Any]:
-    """Return the options *model* accepts, dropping any it would refuse.
-
-    Without model details every set option is kept. With them, an option is
-    dropped when the model does not accept it, refuses it while thinking, or
-    names a thinking level the model does not have.
-    """
-    accepted = {key: value for key, value in options.items() if value is not None}
-    if model is None:
-        return accepted
-    accepted = {
-        key: value
-        for key, value in accepted.items()
-        if (control := OPTION_CONTROLS.get(key)) is not None
-        and request_control_supported(model, control, think=think)
-    }
-    levels = model.thinking_levels
-    if levels and accepted.get("reasoning_effort") not in (None, *levels):
-        accepted.pop("reasoning_effort")
-    return accepted
 
 
-def run_context_window(model: ModelInfo | None, chosen: int | None) -> int | None:
-    """Return the context size one run of *model* uses.
-
-    A size the user chose wins when the model lets the user set one.
-    Otherwise the model runs at its full context window.
-    """
-    if chosen and (model is None or request_control_supported(model, "context_window")):
-        return chosen
-    return model.context_window if model else None
 
 
 def request_sampling(
@@ -232,48 +329,17 @@ def request_sampling(
     think: bool,
 ) -> dict[str, Any]:
     """Return the sampling values one request may send to this model."""
-    accepted = accepted_options(model, options, think=think)
+    accepted = model.accepted_options(options, think=think)
     return {key: accepted[key] for key in _SAMPLING_CONTROLS if key in accepted}
 
 
-def with_output_cap(
-    options: Mapping[str, Any],
-    model: ModelInfo | None,
-    cap: int,
-    *,
-    think: bool,
-) -> dict[str, Any]:
-    """Limit output to the model's maximum, defaulting to *cap* when unset and the request does not think."""
-    capped = dict(options)
-    model_cap = model.max_output_tokens if model else None
-    for key in ("num_predict", "max_tokens"):
-        if model_cap and isinstance(capped.get(key), (int, float)):
-            capped[key] = min(capped[key], model_cap)
-    if "num_predict" in capped or "max_tokens" in capped:
-        return capped
-    if model is None or not request_thinks(model, capped, think=think):
-        capped["num_predict"] = min(cap, model_cap) if model_cap else cap
-    return capped
 
 
-def request_thinks(model: ModelInfo, options: Mapping[str, Any], *, think: bool) -> bool:
-    """Return whether *model* will think for one request."""
-    if not model.supports_thinking:
-        return False
-    thinks = model.thinking_required or think
-    level = request_thinking_level(model, options, think=thinks)
-    if level is not None:
-        return level not in _NON_THINKING_LEVELS
-    return thinks or model.thinking_when_unset in ("default", "automatic")
 
 
-def lowest_thinking_level(model: ModelInfo) -> str | None:
-    ranked = [level for level in model.thinking_levels or () if level in _THINKING_LEVEL_ORDER]
-    return min(ranked, key=_THINKING_LEVEL_ORDER.index, default=None)
 
 
 def reasoning_efforts(model_id: str) -> list[str]:
-    """Return catalog reasoning levels, with a conservative generic fallback."""
     efforts = fallback_metadata(model_id).get("reasoning_efforts")
     if isinstance(efforts, list) and all(isinstance(effort, str) for effort in efforts):
         return efforts
@@ -285,11 +351,6 @@ def thinking_configuration(
     model_id: str,
     supports_thinking: bool,
 ) -> tuple[str | None, list[str] | None, bool]:
-    """Return how thinking is set for a model, its levels, and whether it is required.
-
-    The request format determines how a selected level is encoded. Model
-    metadata can narrow the available values or make thinking mandatory.
-    """
     if not supports_thinking:
         return None, None, False
 
@@ -336,12 +397,6 @@ def thinking_when_unset(
     levels: list[str] | None,
     known_default: str | None,
 ) -> ThinkingWhenUnset | None:
-    """Return what a model does when a request names no thinking level.
-
-    "off" means it does not think. "default" means it thinks at its known
-    default level, or simply thinks when it has no levels. "automatic" means it
-    thinks at a level the provider picks and the model details do not name.
-    """
     if not supports_thinking:
         return None
     if not required and request_format in _UNSET_THINKING_OFF_FORMATS:
@@ -365,7 +420,6 @@ def request_thinking_level(
 
 
 def metadata_value(model_id: str, field: str, discovered: object = None) -> object:
-    """Prefer a provider-discovered value, then consult the fallback catalog."""
     if discovered is not None:
         return discovered
     return fallback_metadata(model_id).get(field)
@@ -384,11 +438,6 @@ def _price_per_million(value: object) -> float | None:
 
 
 def discovered_metadata(raw: object) -> dict[str, Any]:
-    """Normalize common fields returned by model-list metadata APIs.
-
-    This intentionally recognizes only explicit values. Missing fields are
-    left absent so callers can fill them from the fallback catalog.
-    """
     if hasattr(raw, "model_dump"):
         raw = raw.model_dump()
     if not isinstance(raw, dict):
@@ -480,83 +529,6 @@ def discovered_metadata(raw: object) -> dict[str, Any]:
     return result
 
 
-class _ModelDetails(TypedDict, total=False):
-    display_name: str | None
-    parameter_size: str | None
-    quantization_level: str | None
-    family: str | None
-    wire_api: str | None
-    capabilities: list[str]
-    is_cloud: bool
-
-
-def build_model_info(
-    name: str,
-    request_format: RequestFormat,
-    discovered: Mapping[str, Any],
-    **fields: Unpack[_ModelDetails],
-) -> ModelInfo:
-    """Merge what a provider says about one model with the catalog.
-
-    Anything the provider states wins. The catalog fills only the fields the
-    provider left out. *fields* carries provider-only details such as a
-    display name.
-    """
-    def value(field: str) -> object:
-        return metadata_value(name, field, discovered.get(field))
-
-    def count(field: str) -> int | None:
-        found = value(field)
-        return found if isinstance(found, int) and not isinstance(found, bool) else None
-
-    supports_thinking = bool(value("supports_thinking"))
-    control, levels, required = thinking_configuration(request_format, name, supports_thinking)
-    if supports_thinking:
-        control = discovered.get("thinking_control") or control
-        levels = discovered.get("thinking_levels") or levels
-        required = bool(discovered.get("thinking_required", required))
-    controls = inference_controls(
-        request_format,
-        supports_thinking,
-        control,
-        model_id=name,
-        supported_parameters=discovered.get("supported_parameters"),
-    )
-    context_window = count("context_window")
-    if context_window is None:
-        if "context_window" not in controls:
-            controls.append("context_window")
-    elif fields.get("is_cloud"):
-        controls = [control for control in controls if control != "context_window"]
-    max_output_tokens = count("max_output_tokens")
-    known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
-    return ModelInfo(
-        name=name,
-        context_window=context_window,
-        max_output_tokens=max_output_tokens,
-        default_output_tokens=_default_output_tokens(request_format, max_output_tokens),
-        supports_images=bool(value("supports_images")),
-        supports_thinking=supports_thinking,
-        input_price=discovered.get("input_price"),
-        output_price=discovered.get("output_price"),
-        request_format=request_format,
-        inference_controls=controls,
-        thinking_control=control,
-        thinking_levels=levels,
-        thinking_default=known_default,
-        thinking_required=required,
-        thinking_when_unset=thinking_when_unset(
-            request_format,
-            supports_thinking=supports_thinking,
-            required=required,
-            levels=levels,
-            known_default=known_default,
-        ),
-        thinking_excluded_controls=[
-            excluded for excluded in _THINKING_EXCLUDED_CONTROLS.get(request_format, ()) if excluded in controls
-        ],
-        **fields,
-    )
 
 
 def _default_output_tokens(request_format: RequestFormat, max_output_tokens: int | None) -> int | None:

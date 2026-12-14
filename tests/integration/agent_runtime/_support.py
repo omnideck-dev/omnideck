@@ -12,7 +12,7 @@ from pathlib import Path
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
 from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
-from providers import ChatMessage, ChatResponse, TokenUsage, ToolCall, ToolCallFunction, build_model_info
+from providers import ChatMessage, ChatResponse, ModelInfo, TokenUsage, ToolCall, ToolCallFunction
 from agent_runtime import current_conversation_id
 from agent_core import get_execution_context
 from settings import SettingsFile
@@ -21,7 +21,7 @@ from tool_catalog import ToolCategory
 from tools import MemoryStore
 from conversations import ConversationFiles
 from goals import GoalStore
-from providers import FakeClient
+from providers import FakeClient, ModelInfo
 from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import build_app
 from routines import RoutineStore
@@ -81,7 +81,7 @@ class ScriptedClient:
         return step
 
     async def list_models(self):
-        return [build_model_info(name, "openai_chat", {"supports_thinking": True}) for name in self.scripts]
+        return [ModelInfo.from_listing(name, "openai_chat", {"supports_thinking": True}) for name in self.scripts]
 
     def invalidate_model_cache(self):
         pass

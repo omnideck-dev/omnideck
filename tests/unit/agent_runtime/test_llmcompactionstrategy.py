@@ -275,24 +275,3 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices(store
     assert summary.requests[1]["options"]["temperature"] == 0
     assert turn.payloads("compaction")[0].user_intent_summary == "The user wants a reunion in the park."
     assert "[User intent history]\\nThe user wants a reunion in the park." in main.sees(0)
-
-
-@pytest.mark.unit
-async def test_intent_merge_leaves_out_temperature_for_a_model_that_does_not_accept_it(stores):
-    configure_summary_model(stores)
-    seed(
-        stores,
-        started("as1"),
-        user("u1", "Plan the reunion", 1),
-        step("i1", 5, content="Looked at dates"),
-        user("u2", "Use the park", 10),
-        step("i2", 15, content="Booked the park"),
-        step("i3", 20, content="All set"),
-        completed("ac1", 21),
-    )
-    summary = SummaryModel("Summary.", "The user wants a reunion in the park.", models=[_listed_model("reasoning_effort")])
-
-    await run_turns(stores, MainModel(), summary, "Send the invites")
-
-    assert len(summary.requests) == 2
-    assert "temperature" not in summary.requests[1]["options"]

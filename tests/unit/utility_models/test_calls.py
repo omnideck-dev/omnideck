@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from providers import ModelInfo, build_model_info
+from providers import ModelInfo
 from settings import SettingsFile
 from utility_models import configured_model, prepare_utility_call
 
@@ -48,7 +48,8 @@ async def test_vision_uses_native_sampling_and_model_bounded_cap(tmp_path):
     assert call is not None
     assert call.client is client
     assert call.model_info is not None
-    assert call.options == {"num_predict": 2048}
+    assert "temperature" not in call.options
+    assert call.options["num_predict"] == 2048
 
 
 async def test_cap_never_exceeds_selected_model_output_limit(tmp_path):
@@ -90,7 +91,7 @@ async def test_explicit_output_override_is_bounded_by_model_limit(tmp_path):
     assert call.options == {"num_predict": 1024}
 
 
-async def test_thinking_drops_values_the_model_refuses_and_leaves_output_to_the_model(tmp_path):
+async def test_thinking_leaves_output_to_the_model(tmp_path):
     client = _client(ModelInfo(
         name="claude-sonnet-4-5", request_format="anthropic_messages",
         supports_thinking=True,
@@ -107,7 +108,7 @@ async def test_thinking_drops_values_the_model_refuses_and_leaves_output_to_the_
 
     assert call is not None
     assert call.think is True
-    assert call.options == {}
+    assert "num_predict" not in call.options
 
 
 async def test_compaction_thinks_at_the_chosen_level(tmp_path):
@@ -157,7 +158,7 @@ async def test_title_uses_its_set_max_output(tmp_path):
 
 
 async def test_title_thinks_at_its_set_level(tmp_path):
-    client = _client(build_model_info("gpt-5.6", "openai_responses", {}))
+    client = _client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "title", {
         "title_provider": "openai", "title_model": "gpt-5.6",
@@ -175,7 +176,7 @@ async def test_title_thinks_at_its_set_level(tmp_path):
     ("gpt-5.3-codex", True, {"reasoning_effort": "low"}),
 ])
 async def test_title_forces_the_lowest_level_only_when_the_model_would_think(tmp_path, model, think, options):
-    client = _client(build_model_info(model, "openai_responses", {}))
+    client = _client(ModelInfo.from_listing(model, "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "title", {"title_provider": "openai", "title_model": model}, client)
 
@@ -185,7 +186,7 @@ async def test_title_forces_the_lowest_level_only_when_the_model_would_think(tmp
 
 
 async def test_vision_leaves_output_to_a_model_that_thinks_when_no_level_is_sent(tmp_path):
-    client = _client(build_model_info("gpt-5-mini", "openai_responses", {}))
+    client = _client(ModelInfo.from_listing("gpt-5-mini", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "vision", {"vision_provider": "openai", "vision_model": "gpt-5-mini"}, client)
 
@@ -195,7 +196,7 @@ async def test_vision_leaves_output_to_a_model_that_thinks_when_no_level_is_sent
 
 
 async def test_vision_caps_a_model_whose_level_turns_thinking_off(tmp_path):
-    client = _client(build_model_info("gpt-5.6", "openai_responses", {}))
+    client = _client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "vision", {
         "vision_provider": "openai", "vision_model": "gpt-5.6",
@@ -207,7 +208,7 @@ async def test_vision_caps_a_model_whose_level_turns_thinking_off(tmp_path):
 
 
 async def test_compaction_keeps_a_set_max_output_while_thinking(tmp_path):
-    client = _client(build_model_info("claude-sonnet-4-5", "anthropic_messages", {}))
+    client = _client(ModelInfo.from_listing("claude-sonnet-4-5", "anthropic_messages", {}))
 
     call, _ = await _prepare(tmp_path, "compaction", {
         "compaction_provider": "anthropic", "compaction_model": "claude-sonnet-4-5",

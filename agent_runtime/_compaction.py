@@ -15,7 +15,7 @@ from rich.text import Text
 from agent_core import ContextStats
 from conversations import ConversationHistory, pinned_message
 from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
-from providers import ProviderClient, ProviderError, accepted_options, run_context_window
+from providers import ProviderClient, ProviderError
 from settings import SettingsReader
 from utility_models import UtilityCall, configured_model, prepare_utility_call
 
@@ -463,7 +463,8 @@ class LLMCompactionStrategy:
         merges the chunk summaries. The chunk threshold scales with the
         summarizer's configured context window.
         """
-        num_ctx = run_context_window(call.model_info, call.options.get("num_ctx")) or _UNKNOWN_CHUNK_CONTEXT
+        chosen = call.options.get("num_ctx")
+        num_ctx = (call.model_info.run_context_window(chosen) if call.model_info else chosen) or _UNKNOWN_CHUNK_CONTEXT
         chunk_threshold = int(num_ctx * _CHARS_PER_TOKEN * _CTX_INPUT_FRACTION)
         chunk_target = chunk_threshold // 2
 
@@ -546,10 +547,6 @@ class LLMCompactionStrategy:
         user message, indicating the user may have changed topics.  Uses
         the same model as the summarizer.
         """
-        options = call.options
-        if call.model_info is not None:
-            options = accepted_options(call.model_info, {**options, "temperature": 0}, think=call.think)
-
         # Build the user content with numbered messages.
         # Truncate individual messages to keep the input focused.
         user_content = ""
@@ -566,7 +563,7 @@ class LLMCompactionStrategy:
                 ],
                 think=call.think,
                 model_info=call.model_info,
-                options=options,
+                options={**call.options, "temperature": 0},
             ),
             timeout=60,
         )

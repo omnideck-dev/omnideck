@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import OllamaApi, ProviderClient, ProviderError, build_model_info
+from providers import ModelInfo, OllamaApi, ProviderClient, ProviderError
 
 pytestmark = pytest.mark.unit
 
-MODEL_INFO = build_model_info("m", "ollama", {})
+MODEL_INFO = ModelInfo.from_listing("m", "ollama", {})
 
 
 @dataclass
@@ -156,7 +156,7 @@ async def test_chat_delegates_to_client():
     result = await provider.chat(
         model="test-model",
         messages=[{"role": "user", "content": "hi"}],
-        model_info=build_model_info("test-model", "ollama", {}),
+        model_info=ModelInfo.from_listing("test-model", "ollama", {}),
     )
 
     client.chat.assert_called_once()
@@ -240,7 +240,7 @@ async def _ollama_request(
         messages=[{"role": "user", "content": "hi"}],
         options=options,
         think=think,
-        model_info=build_model_info(model, "ollama", {"supports_thinking": supports_thinking}),
+        model_info=ModelInfo.from_listing(model, "ollama", {"supports_thinking": supports_thinking}),
     )
     return client.chat.call_args.kwargs
 
@@ -335,7 +335,7 @@ async def _context_request(model: str, options: dict[str, Any] | None) -> dict[s
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options=options,
-        model_info=build_model_info(
+        model_info=ModelInfo.from_listing(
             model, "ollama", {"context_window": 131_072}, is_cloud=model.endswith(":cloud"),
         ),
     )
