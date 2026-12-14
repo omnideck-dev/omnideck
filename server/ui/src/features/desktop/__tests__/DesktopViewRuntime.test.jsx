@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import {
-    afterEach, describe, expect, it, vi,
+    describe, expect, it, vi,
 } from 'vitest';
 
 

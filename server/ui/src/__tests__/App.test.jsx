@@ -89,7 +89,7 @@ vi.mock('../components/Sidebar.jsx', async () => {
         useDesktopNavigationCommands,
     } = await import('../features/navigation/DesktopNavigation.jsx');
     return {
-        default: ({ onNewConversation, onLoadConversation }) => {
+        default: function MockSidebar({ onNewConversation, onLoadConversation }) {
             const navigationTarget = useCurrentNavigationTarget();
             const navigation = useDesktopNavigationCommands();
             const activeItem = [

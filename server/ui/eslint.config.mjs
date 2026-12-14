@@ -6,12 +6,7 @@ import globals from 'globals';
 
 export default [
     {
-        ignores: [
-            'dist/**',
-            'src/**/__tests__/**',
-            'src/**/*.test.*',
-            'src/setupTests.js',
-        ],
+        ignores: ['dist/**'],
     },
     {
         files: ['src/**/*.{js,jsx}'],
@@ -62,6 +57,15 @@ export default [
             // Existing command/context objects intentionally violate the rule's
             // referential-stability assumptions, making it too noisy for agents.
             'react-hooks/exhaustive-deps': 'off',
+        },
+    },
+    {
+        files: ['src/**/__tests__/**', 'src/**/*.test.*', 'src/setupTests.js'],
+        languageOptions: {
+            globals: {
+                ...globals.node,
+                ...globals.vitest,
+            },
         },
     },
     {

@@ -1,4 +1,5 @@
 import { AppEffectsProvider } from '../../../app/AppEffects.jsx';
+import { useEffect } from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,10 +11,11 @@ import {
 let api = null;
 
 function Probe() {
-    api = useConversationCatalog();
+    const catalog = useConversationCatalog();
+    useEffect(() => { api = catalog; });
     return (
         <ul data-testid="list">
-            {api.items.map((c) => (
+            {catalog.items.map((c) => (
                 <li key={c.conversation_id} data-testid="row">
                     {c.conversation_id}:{c.title || c.first_message || ''}
                 </li>
