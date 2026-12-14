@@ -169,6 +169,21 @@ async def test_title_thinks_at_its_set_level(tmp_path):
     assert call.options == {"reasoning_effort": "medium"}
 
 
+@pytest.mark.parametrize(("model", "think", "options"), [
+    ("gpt-5.1", False, {"num_predict": 50}),
+    ("gpt-5.2", False, {"num_predict": 50}),
+    ("gpt-5.3-codex", True, {"reasoning_effort": "low"}),
+])
+async def test_title_forces_the_lowest_level_only_when_the_model_would_think(tmp_path, model, think, options):
+    client = _client(build_model_info(model, "openai_responses", {}))
+
+    call, _ = await _prepare(tmp_path, "title", {"title_provider": "openai", "title_model": model}, client)
+
+    assert call is not None
+    assert call.think is think
+    assert call.options == options
+
+
 async def test_vision_leaves_output_to_a_model_that_thinks_when_no_level_is_sent(tmp_path):
     client = _client(build_model_info("gpt-5-mini", "openai_responses", {}))
 

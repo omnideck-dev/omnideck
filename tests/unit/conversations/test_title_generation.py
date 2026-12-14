@@ -116,6 +116,20 @@ async def test_gpt_5_6_title_turns_reasoning_off_and_keeps_the_small_cap(tmp_pat
     assert request["max_output_tokens"] == 50
 
 
+@pytest.mark.parametrize(("model", "effort", "output_cap"), [
+    ("gpt-5", "minimal", None),
+    ("gpt-5.1", "none", 50),
+    ("gpt-5.2", "none", 50),
+    ("gpt-5.3-codex", "low", None),
+    ("gpt-5.5", "none", 50),
+])
+async def test_gpt_5_title_sends_the_lowest_level_the_model_lists(tmp_path, model, effort, output_cap):
+    request = await _title_request(tmp_path, model, "openai_responses")
+
+    assert request["reasoning"]["effort"] == effort
+    assert request.get("max_output_tokens") == output_cap
+
+
 async def test_sonnet_4_5_title_does_not_think_and_keeps_the_small_cap(tmp_path):
     request = await _title_request(tmp_path, "claude-sonnet-4-5", "anthropic_messages")
 

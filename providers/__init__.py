@@ -18,6 +18,7 @@ from ._model_metadata import (
     accepted_options,
     build_model_info,
     lowest_thinking_level,
+    request_thinks,
     run_context_window,
     with_output_cap,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "find_model",
     "lowest_thinking_level",
     "provider_available",
+    "request_thinks",
     "run_context_window",
     "with_output_cap",
 ]

@@ -10,7 +10,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from providers import ModelInfo, ProviderClient, accepted_options, find_model, lowest_thinking_level, with_output_cap
+from providers import (
+    ModelInfo,
+    ProviderClient,
+    accepted_options,
+    find_model,
+    lowest_thinking_level,
+    request_thinks,
+    with_output_cap,
+)
 from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]
@@ -82,7 +90,7 @@ async def prepare_utility_call(
 
     client = get_client(provider_name)
     model_info = await find_model(client, model)
-    if spec.lowest_thinking and not think and model_info is not None and model_info.thinking_when_unset not in (None, "off"):
+    if spec.lowest_thinking and not think and model_info is not None and request_thinks(model_info, options, think=False):
         think = True
         lowest = lowest_thinking_level(model_info)
         if model_info.thinking_control and lowest:

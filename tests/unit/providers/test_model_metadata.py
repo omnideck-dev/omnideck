@@ -121,6 +121,60 @@ def test_gpt_6_models_use_their_documented_reasoning_levels(model_id: str, effor
 
 
 @pytest.mark.parametrize(
+    ("model_id", "efforts", "default"),
+    [
+        ("gpt-5", ["minimal", "low", "medium", "high"], None),
+        ("gpt-5-pro", ["high"], "high"),
+        ("gpt-5-codex", ["low", "medium", "high"], None),
+        ("gpt-5.1", ["none", "low", "medium", "high"], "none"),
+        ("gpt-5.1-codex-max", ["low", "medium", "high"], None),
+        ("gpt-5.2", ["none", "low", "medium", "high", "xhigh"], "none"),
+        ("openai.gpt-5.2", ["none", "low", "medium", "high", "xhigh"], "none"),
+        ("gpt-5.2-pro", ["medium", "high", "xhigh"], None),
+        ("gpt-5.2-codex", ["low", "medium", "high", "xhigh"], None),
+        ("gpt-5.3-codex", ["low", "medium", "high", "xhigh"], None),
+        ("gpt-5.4-nano", ["none", "low", "medium", "high", "xhigh"], "none"),
+        ("gpt-5.4-pro", ["medium", "high", "xhigh"], "medium"),
+        ("gpt-5.5", ["none", "low", "medium", "high", "xhigh"], "medium"),
+        ("gpt-5.5-pro", ["medium", "high", "xhigh"], "high"),
+    ],
+)
+def test_gpt_5_models_use_their_documented_reasoning_levels(
+    model_id: str, efforts: list[str], default: str | None,
+) -> None:
+    model = build_model_info(model_id, "openai_responses", {})
+
+    assert model.thinking_control == "reasoning_effort"
+    assert model.thinking_levels == efforts
+    assert model.thinking_default == default
+
+
+@pytest.mark.parametrize(
+    ("model_id", "kept", "dropped"),
+    [
+        ("gpt-5.1", "none", "minimal"),
+        ("gpt-5.2", "xhigh", "minimal"),
+        ("gpt-5.3-codex", "xhigh", "none"),
+    ],
+)
+def test_gpt_5_models_keep_their_own_levels_and_drop_others(model_id: str, kept: str, dropped: str) -> None:
+    model = build_model_info(model_id, "openai_responses", {})
+
+    assert accepted_options(model, {"reasoning_effort": kept}, think=True) == {"reasoning_effort": kept}
+    assert accepted_options(model, {"reasoning_effort": dropped}, think=True) == {}
+
+
+@pytest.mark.parametrize("model_id", ["gpt-5-chat-latest", "gpt-5.1-chat-latest", "gpt-5.2-chat-latest", "gpt-5.3-chat-latest"])
+def test_gpt_5_chat_latest_models_do_not_think(model_id: str) -> None:
+    model = build_model_info(model_id, "openai_responses", {})
+
+    assert model.supports_thinking is False
+    assert model.thinking_levels is None
+    assert model.context_window == 128_000
+    assert model.max_output_tokens == 16_384
+
+
+@pytest.mark.parametrize(
     ("model", "request_format"),
     [
         ("claude-haiku-4-5", "anthropic_messages"),
@@ -200,6 +254,8 @@ def test_claude_models_that_cannot_turn_thinking_off_are_marked(model: str, requ
         ("gpt-oss:20b", "ollama", "default", "medium"),
         ("us.moonshotai.kimi-k3", "openai_chat", "default", "max"),
         ("gpt-5.6", "openai_responses", "automatic", None),
+        ("gpt-5.1", "openai_responses", "default", "none"),
+        ("gpt-5.3-codex", "openai_responses", "automatic", None),
         ("claude-sonnet-4-5-20250929", "anthropic_messages", "off", "standard"),
         ("claude-haiku-5-5", "anthropic_messages", "off", "medium"),
         ("qwen3:8b", "ollama", "off", None),
