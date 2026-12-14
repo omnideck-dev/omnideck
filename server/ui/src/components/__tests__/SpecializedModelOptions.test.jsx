@@ -17,6 +17,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         render(
             <SpecializedModelOptions
                 role="vision"
+                modelChosen
                 capabilities={{
                     ...CAPABILITIES,
                     api: 'ollama',
@@ -47,6 +48,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         render(
             <SpecializedModelOptions
                 role="vision"
+                modelChosen
                 capabilities={{
                     ...CAPABILITIES,
                     api: 'ollama',
@@ -81,6 +83,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         render(
             <SpecializedModelOptions
                 role="vision"
+                modelChosen
                 capabilities={{
                     ...CAPABILITIES,
                     api: 'anthropic_messages',
@@ -110,6 +113,7 @@ describe('SpecializedModelOptions thinking controls', () => {
         render(
             <SpecializedModelOptions
                 role="compaction"
+                modelChosen
                 capabilities={{
                     ...CAPABILITIES,
                     api: 'anthropic_messages',

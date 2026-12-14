@@ -324,6 +324,7 @@ export default function SystemSettings() {
                         <SpecializedModelOptions
                             role="vision"
                             capabilities={roleCapabilities.vision}
+                            modelChosen={Boolean(settings.vision_model)}
                             outputCap={settings.utility_output_caps?.vision}
                             options={settings.vision_options}
                             think={!!settings.vision_think}
@@ -359,6 +360,7 @@ export default function SystemSettings() {
                         <SpecializedModelOptions
                             role="compaction"
                             capabilities={roleCapabilities.compaction}
+                            modelChosen={Boolean(settings.compaction_model)}
                             outputCap={settings.utility_output_caps?.compaction}
                             options={settings.compaction_options}
                             think={!!settings.compaction_think}
@@ -394,6 +396,7 @@ export default function SystemSettings() {
                         <SpecializedModelOptions
                             role="title"
                             capabilities={roleCapabilities.title}
+                            modelChosen={Boolean(settings.title_model)}
                             outputCap={settings.utility_output_caps?.title}
                             options={settings.title_options}
                             think={!!settings.title_think}

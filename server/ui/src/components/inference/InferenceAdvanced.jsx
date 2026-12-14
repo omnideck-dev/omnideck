@@ -1,6 +1,8 @@
 import styles from './inference.module.css';
 import Select from '../primitives/Select.jsx';
+import ModelDetailsPending from './ModelDetailsPending.jsx';
 import {
+    clampOutputTokens,
     isAvailable,
     isSupported,
     isUnsetThinkingChoice,
@@ -57,12 +59,7 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
 
     return (
         <>
-            {!capabilities.detected && (
-                <div className={styles.detailsPending} data-testid="inference-details-pending">
-                    <i className="bi bi-info-circle" aria-hidden="true" />
-                    <span>Model settings show once this model&apos;s details are available.</span>
-                </div>
-            )}
+            {!capabilities.detected && <ModelDetailsPending className={styles.detailsPending} />}
             <div className={styles.advancedBody}>
                     {isAvailable('temperature', capabilities, thinking) && (
                     <div className={styles.advancedField}>
@@ -113,7 +110,7 @@ export default function InferenceAdvanced({ draft, capabilities, onChange }) {
                     <div className={styles.advancedField}>
                         <label className={styles.fieldRow}>
                             <span className={styles.fieldLabel}>Max Output</span>
-                            <input className={styles.numInput} type="number" data-testid="field-num_predict" value={draft.num_predict ?? ''} onChange={(e) => change('num_predict', e.target.value === '' ? null : Number(e.target.value))} min={1} max={capabilities.maxOutputTokens || undefined} step={1} placeholder={maxOutputPlaceholder} />
+                            <input className={styles.numInput} type="number" data-testid="field-num_predict" value={draft.num_predict ?? ''} onChange={(e) => change('num_predict', clampOutputTokens(e.target.value, capabilities))} min={1} max={capabilities.maxOutputTokens || undefined} step={1} placeholder={maxOutputPlaceholder} />
                         </label>
                         <span className={styles.fieldHint}>{maxOutputHelp}</span>
                     </div>

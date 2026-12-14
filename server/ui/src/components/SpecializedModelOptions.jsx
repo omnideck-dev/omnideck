@@ -1,6 +1,8 @@
 import ChevronRightIcon from './icons/ChevronRightIcon';
 import Select from './primitives/Select.jsx';
 import {
+    ModelDetailsPending,
+    clampOutputTokens,
     isSupported,
     isUnsetThinkingChoice,
     thinkingMenu,
@@ -16,6 +18,7 @@ const ROLE_LABELS = {
 export default function SpecializedModelOptions({
     role,
     capabilities,
+    modelChosen,
     outputCap = null,
     options,
     think = false,
@@ -44,6 +47,14 @@ export default function SpecializedModelOptions({
         onPatch({ [thinkKey]: enabled, [optionKey]: next });
     };
     const setOption = (name, value) => onPatch({ [optionKey]: { ...(options || {}), [name]: value } });
+    const showsThinking = isSupported('think', capabilities);
+    const showsContext = isSupported('context_window', capabilities);
+    const showsOutput = isSupported('num_predict', capabilities);
+    const note = !modelChosen
+        ? 'Choose a model to see its settings.'
+        : capabilities.detected && !showsThinking && !showsContext && !showsOutput
+            ? 'This model has no settings to change here.'
+            : null;
 
     return (
         <>
@@ -59,7 +70,9 @@ export default function SpecializedModelOptions({
             </button>
             {open && (
                 <div className={styles.groupBody} data-testid={`${role}-advanced-panel`}>
-                    {isSupported('think', capabilities) && (
+                    {note && <p className={`${styles.groupNote} ${styles.settingDesc}`}>{note}</p>}
+                    {modelChosen && !capabilities.detected && <ModelDetailsPending className={styles.groupNote} />}
+                    {showsThinking && (
                         <div className={styles.groupRow} data-testid={`${role}-thinking-level`}>
                             <div className={styles.settingInfo}>
                                 <span className={styles.settingTitle}>
@@ -80,7 +93,7 @@ export default function SpecializedModelOptions({
                             />
                         </div>
                     )}
-                    {isSupported('context_window', capabilities) && (
+                    {showsContext && (
                         <div className={styles.groupRow}>
                             <div className={styles.settingInfo}>
                                 <span className={styles.settingTitle}>Context Window</span>
@@ -97,6 +110,7 @@ export default function SpecializedModelOptions({
                                 min={1}
                                 value={options?.num_ctx ?? ''}
                                 placeholder="Auto"
+                                aria-label={`${roleLabel} context window`}
                                 data-testid={`${role}-option-num_ctx`}
                                 onChange={(event) => {
                                     const raw = event.target.value;
@@ -105,7 +119,7 @@ export default function SpecializedModelOptions({
                             />
                         </div>
                     )}
-                    {isSupported('num_predict', capabilities) && (
+                    {showsOutput && (
                         <div className={styles.groupRow}>
                             <div className={styles.settingInfo}>
                                 <span className={styles.settingTitle}>Max Output</span>
@@ -123,11 +137,9 @@ export default function SpecializedModelOptions({
                                 max={capabilities.maxOutputTokens || undefined}
                                 value={options?.num_predict ?? ''}
                                 placeholder="Auto"
+                                aria-label={`${roleLabel} max output`}
                                 data-testid={`${role}-option-num_predict`}
-                                onChange={(event) => {
-                                    const raw = event.target.value;
-                                    setOption('num_predict', raw === '' ? null : Number(raw));
-                                }}
+                                onChange={(event) => setOption('num_predict', clampOutputTokens(event.target.value, capabilities))}
                             />
                         </div>
                     )}

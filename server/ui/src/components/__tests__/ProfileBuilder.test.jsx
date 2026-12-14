@@ -347,10 +347,10 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         renderBuilder({ onSave });
         await user.type(screen.getByRole('textbox', { name: 'Instructions' }), 'Keep it brief');
         await user.click(screen.getByRole('button', { name: 'Save' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+        expect(await screen.findByTestId('profile-save-error')).toHaveTextContent('Check your connection');
         expect(screen.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Keep it brief');
         await user.click(screen.getByRole('button', { name: 'Save' }));
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('profile-save-error')).not.toBeInTheDocument();
         expect(onSave).toHaveBeenCalledTimes(2);
     });
 
@@ -598,6 +598,30 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
         expect(screen.getByTestId('field-num_predict')).not.toHaveAttribute('max');
         expect(screen.getByText('Max tokens per response. Leave empty to use the provider default.')).toBeInTheDocument();
+    });
+
+    it('limits Max Output to the model maximum before saving', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            json: async () => ({
+                models: [{
+                    name: 'claude-test',
+                    request_format: 'anthropic_messages',
+                    inference_controls: ['num_predict'],
+                    max_output_tokens: 64_000,
+                }],
+            }),
+        }));
+        const { onSave } = renderBuilder({
+            profile: _profile({ provider: 'anthropic', model: 'claude-test' }),
+            providers: [{ name: 'anthropic', label: 'Anthropic' }],
+        });
+
+        const field = await screen.findByRole('spinbutton', { name: 'Max Output' });
+        fireEvent.change(field, { target: { value: '999999' } });
+        expect(field).toHaveValue(64_000);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ num_predict: 64_000 }));
     });
 
     it('offers no model settings until the model details arrive', () => {

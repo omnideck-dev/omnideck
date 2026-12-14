@@ -10,21 +10,7 @@
 }
 
 .detailsPending {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: calc(-1 * var(--sp-1)) 0 var(--sp-3);
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-secondary);
-    font-size: 11px;
-    line-height: 1.35;
-}
-
-.detailsPending i {
-    color: var(--accent);
+    margin-bottom: var(--sp-3);
 }
 
 /* ---- Advanced body ---- */

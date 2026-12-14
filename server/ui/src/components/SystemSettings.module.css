@@ -203,6 +203,11 @@
     border-top: 1px solid var(--border-subtle);
 }
 
+.groupNote {
+    margin: 0;
+    padding: var(--sp-2) 0;
+}
+
 .groupRow {
     display: flex;
     align-items: center;

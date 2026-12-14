@@ -63,6 +63,13 @@ export function resolveInferenceCapabilities(provider, modelInfo = null) {
     };
 }
 
+export function clampOutputTokens(raw, capabilities) {
+    if (raw === '') return null;
+    const value = Number(raw);
+    const max = capabilities.maxOutputTokens;
+    return max && value > max ? max : value;
+}
+
 export function isSupported(field, capabilities) {
     return capabilities.controls.includes(field);
 }

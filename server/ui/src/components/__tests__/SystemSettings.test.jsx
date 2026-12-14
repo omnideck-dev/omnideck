@@ -480,4 +480,96 @@ describe('SystemSettings', () => {
         await waitFor(() => expect(settings.title_options).toEqual({ reasoning_effort: 'medium', num_predict: 400 }));
         expect(saved).toHaveLength(2);
     });
+
+    function renderUtilityModels({ settings, models }) {
+        providersHook.providers = [{ name: 'ollama', label: 'Ollama' }];
+        const saved = { current: { setup_complete: true, default_agent: 'omnideck', ...settings } };
+        globalThis.fetch = vi.fn((url, init = {}) => {
+            if (url.startsWith('/api/models')) return models();
+            if (url === '/api/settings' && init.method === 'PUT') {
+                saved.current = { ...saved.current, ...JSON.parse(init.body) };
+                return Promise.resolve({ ok: true, json: async () => saved.current });
+            }
+            if (url === '/api/settings') return Promise.resolve({ ok: true, json: async () => saved.current });
+            if (url === '/api/profiles') {
+                return Promise.resolve({ ok: true, json: async () => [{ id: 'omnideck', name: 'Omnideck' }] });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        });
+        render(
+            <OmnideckHostProvider host={null}>
+                <SystemSettings />
+            </OmnideckHostProvider>,
+        );
+        return saved;
+    }
+
+    const modelList = (models) => () => Promise.resolve({ ok: true, json: async () => ({ models }) });
+
+    it('limits a utility model Max Output to the model maximum', async () => {
+        const saved = renderUtilityModels({
+            settings: { vision_provider: 'ollama', vision_model: 'llava', vision_options: {} },
+            models: modelList([{
+                name: 'llava',
+                supports_images: true,
+                request_format: 'ollama',
+                inference_controls: ['num_predict', 'context_window'],
+                max_output_tokens: 16_384,
+            }]),
+        });
+
+        fireEvent.click(await screen.findByTestId('vision-advanced-toggle'));
+        expect(await screen.findByRole('spinbutton', { name: 'Vision context window' })).toBeInTheDocument();
+        fireEvent.change(screen.getByRole('spinbutton', { name: 'Vision max output' }), { target: { value: '999999' } });
+        await waitFor(() => expect(saved.current.vision_options).toEqual({ num_predict: 16_384 }));
+        expect(screen.getByRole('spinbutton', { name: 'Vision max output' })).toHaveValue(16_384);
+    });
+
+    it('asks for a model when the utility model settings open without one', async () => {
+        renderUtilityModels({ settings: {}, models: modelList([]) });
+
+        fireEvent.click(await screen.findByTestId('vision-advanced-toggle'));
+        expect(screen.getByTestId('vision-advanced-panel')).toHaveTextContent('Choose a model to see its settings.');
+        expect(screen.queryByTestId('inference-details-pending')).not.toBeInTheDocument();
+    });
+
+    it('says the model details are not available while the model list loads', async () => {
+        let finishLoading;
+        const loading = new Promise((resolve) => { finishLoading = resolve; });
+        renderUtilityModels({
+            settings: { title_provider: 'ollama', title_model: 'qwen3:8b' },
+            models: () => loading,
+        });
+
+        fireEvent.click(await screen.findByTestId('title-advanced-toggle'));
+        expect(within(screen.getByTestId('title-advanced-panel')).getByTestId('inference-details-pending'))
+            .toHaveTextContent("Model settings show once this model's details are available.");
+        await act(async () => finishLoading({ ok: true, json: async () => ({ models: [] }) }));
+    });
+
+    it('says the model details are not available when the model list fails', async () => {
+        renderUtilityModels({
+            settings: { title_provider: 'ollama', title_model: 'qwen3:8b' },
+            models: () => Promise.resolve({ ok: false, status: 502, json: async () => ({ error: 'down' }) }),
+        });
+
+        fireEvent.click(await screen.findByTestId('title-advanced-toggle'));
+        expect(within(screen.getByTestId('title-advanced-panel')).getByTestId('inference-details-pending'))
+            .toBeInTheDocument();
+    });
+
+    it('says a utility model has nothing to set when it offers no settings', async () => {
+        renderUtilityModels({
+            settings: { compaction_provider: 'ollama', compaction_model: 'plain-chat' },
+            models: modelList([{
+                name: 'plain-chat',
+                request_format: 'openai_chat',
+                inference_controls: ['temperature', 'top_p'],
+            }]),
+        });
+
+        fireEvent.click(await screen.findByTestId('compaction-advanced-toggle'));
+        expect(await screen.findByText('This model has no settings to change here.')).toBeInTheDocument();
+        expect(screen.queryByTestId('inference-details-pending')).not.toBeInTheDocument();
+    });
 });
