@@ -153,7 +153,7 @@ async def test_compaction_failure_ends_the_turn_with_a_user_facing_message(store
         (
             SummaryModel("## Completed Work\n- Booked", done_reason="length"),
             "hit its output limit",
-            "raise the compaction model's Max Output or pick a model with a larger context",
+            "raise the compaction model's Max Output or pick a model with a larger output limit",
         ),
         (SummaryModel("  "), "returned an empty summary", "pick a different compaction model"),
     ],

@@ -178,7 +178,7 @@ _SETUP_ADVICE = (
     "make sure the correct compaction model is configured and its provider is available "
     "(a valid key with remaining quota)"
 )
-_CUT_OFF_ADVICE = "raise the compaction model's Max Output or pick a model with a larger context"
+_CUT_OFF_ADVICE = "raise the compaction model's Max Output or pick a model with a larger output limit"
 _EMPTY_ADVICE = "pick a different compaction model"
 
 
