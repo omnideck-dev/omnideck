@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx2
 import pytest
 
-from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, build_model_info, connect, get_provider
+from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, build_model_info, connect
 
 pytestmark = pytest.mark.unit
 
@@ -103,7 +103,7 @@ class _Gateway:
 
 
 def _aperture() -> ProviderClient:
-    return connect(get_provider("aperture"), base_url=GATEWAY)
+    return connect(ProviderCatalog["aperture"], base_url=GATEWAY)
 
 
 async def _models(payload: Any) -> dict[str, ModelInfo]:

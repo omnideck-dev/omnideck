@@ -5,7 +5,6 @@ from ._catalog import (
     Provider,
     ProviderCatalog,
     available_providers,
-    get_provider,
     provider_available,
 )
 from ._connect import connect
@@ -21,6 +20,5 @@ __all__ = [
     "ProviderSource",
     "available_providers",
     "connect",
-    "get_provider",
     "provider_available",
 ]

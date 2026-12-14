@@ -7,7 +7,7 @@ from typing import Protocol
 from settings import SettingsReader
 
 from .._client import ProviderClient
-from ._catalog import get_provider, provider_available
+from ._catalog import ProviderCatalog, provider_available
 from ._connect import connect
 from ._fake import FakeClient
 
@@ -47,6 +47,8 @@ class ConnectedProviders:
         cached = self._cache.get(provider_name)
         if cached is not None:
             return cached
+        if provider_name not in ProviderCatalog:
+            raise ValueError(f"Unknown LLM provider: {provider_name!r}. Available: {sorted(ProviderCatalog)}")
         client = self._fake_client(provider_name) if self._use_fake else self._create_client(provider_name)
         self._cache[provider_name] = client
         return client
@@ -62,12 +64,12 @@ class ConnectedProviders:
         return str(self._settings.load().get("default_agent") or "omnideck")
 
     def _fake_client(self, provider_name: str) -> ProviderClient:
-        fake = FakeClient(get_provider(provider_name).request_format, default_profile=self._default_agent)
+        fake = FakeClient(ProviderCatalog[provider_name].request_format, default_profile=self._default_agent)
         logger.info("Using FakeClient for %r", provider_name)
         return ProviderClient(fake, {fake.request_format: fake})
 
     def _create_client(self, provider_name: str) -> ProviderClient:
-        provider = get_provider(provider_name)
+        provider = ProviderCatalog[provider_name]
         settings = self._settings.load()
         if not provider_available(provider_name, settings):
             raise ValueError(f"Provider {provider_name!r} is turned off in Settings")

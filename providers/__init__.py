@@ -10,7 +10,6 @@ from ._catalog import (
     ProviderSource,
     available_providers,
     connect,
-    get_provider,
     provider_available,
 )
 from ._client import FormatApi, ModelLister, ProviderClient
@@ -62,7 +61,6 @@ __all__ = [
     "build_model_info",
     "connect",
     "find_model",
-    "get_provider",
     "lowest_thinking_level",
     "provider_available",
     "run_context_window",

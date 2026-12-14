@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Literal
 
 from .._types import RequestFormat
@@ -71,19 +72,7 @@ _ENTRIES = (
     ),
 )
 
-ProviderCatalog: dict[str, Provider] = {entry.name: entry for entry in _ENTRIES}
-
-
-def get_provider(name: str) -> Provider:
-    """Return the catalog entry for *name*.
-
-    Raises:
-        ValueError: No provider has this name.
-    """
-    provider = ProviderCatalog.get(name)
-    if provider is None:
-        raise ValueError(f"Unknown LLM provider: {name!r}. Available: {sorted(ProviderCatalog)}")
-    return provider
+ProviderCatalog: Mapping[str, Provider] = MappingProxyType({entry.name: entry for entry in _ENTRIES})
 
 
 def provider_available(name: str, settings: Mapping[str, Any]) -> bool:
