@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import Button from '../../components/primitives/Button.jsx';
 import Callout from '../../components/primitives/Callout.jsx';
@@ -39,6 +39,7 @@ export default function BrowserSaveModal({
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const focusOnMount = useCallback((element) => element?.focus(), []);
 
     useEffect(() => {
         let active = true;
@@ -155,7 +156,7 @@ export default function BrowserSaveModal({
                                 <BrowserIconPicker value={icon} onChange={setIcon} size="md" />
                                 <label className={styles.field}>
                                     <span>Profile name</span>
-                                    <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Work accounts" />
+                                    <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Work accounts" ref={focusOnMount} />
                                 </label>
                             </div>
                             {conversationId && (
