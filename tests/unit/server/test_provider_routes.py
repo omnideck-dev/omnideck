@@ -120,6 +120,17 @@ async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server
     assert "aperture" in providers.resets
 
 
+async def test_failed_aperture_add_reports_the_cleaned_address_it_tried(start_server, settings) -> None:
+    settings.save({"aperture_enabled": True})
+    client = await start_server(providers=StubProviders(lambda _name: ModelClient(ProviderError("no models"))))
+
+    response = await client.post("/api/providers", json={"name": "aperture", "base_url": "http://ai.example.ts.net/v1"})
+
+    assert response.status == 503
+    assert (await response.json())["base_url"] == "http://ai.example.ts.net"
+    assert settings.load()["direct_providers"] == {}
+
+
 async def test_add_aperture_rejects_api_keys(start_server, settings) -> None:
     settings.save({"aperture_enabled": True})
     client = await start_server()

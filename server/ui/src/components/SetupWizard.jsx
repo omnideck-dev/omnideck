@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ModelPicker from './ModelPicker.jsx';
 import Select from './primitives/Select.jsx';
 import styles from './SetupWizard.module.css';
+import { providerAddError } from '../utils/providerError.js';
 
 const STEPS = ['Welcome', 'Provider', 'Main Model', 'Vision Model', 'Ready'];
 
@@ -209,21 +210,12 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const message = data.message || data.error || `Failed to connect (${res.status})`;
-                if (body.base_url && !message.includes(body.base_url)) {
-                    setProviderError(`${message} Tried ${body.base_url}.`);
-                } else {
-                    setProviderError(message);
-                }
+                setProviderError(providerAddError(data, `Failed to connect (${res.status})`));
                 return;
             }
             setStep((s) => s + 1);
         } catch (err) {
-            if (body.base_url) {
-                setProviderError(`${err.message} Tried ${body.base_url}.`);
-            } else {
-                setProviderError(err.message);
-            }
+            setProviderError(err.message);
         } finally {
             setProviderSaving(false);
         }

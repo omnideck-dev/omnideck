@@ -13,7 +13,7 @@ import { PROVIDER_CATALOG, PROVIDER_CATALOG_WITHOUT_APERTURE } from '../../../__
 import useProviderCatalog from '../../../hooks/useProviderCatalog.js';
 import AddProviderModal from '../AddProviderModal.jsx';
 
-function _mockFetch({ ollamaHost, catalog = PROVIDER_CATALOG, catalogResponse } = {}) {
+function _mockFetch({ ollamaHost, catalog = PROVIDER_CATALOG, catalogResponse, providerResponse } = {}) {
     return vi.fn((url) => {
         if (url === '/api/setup/defaults') {
             return Promise.resolve({
@@ -26,6 +26,9 @@ function _mockFetch({ ollamaHost, catalog = PROVIDER_CATALOG, catalogResponse } 
                 ok: true,
                 json: () => Promise.resolve({ providers: catalog }),
             });
+        }
+        if (url === '/api/providers' && providerResponse) {
+            return Promise.resolve(providerResponse);
         }
         return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
@@ -215,5 +218,59 @@ describe('AddProviderModal Aperture setup', () => {
                 base_url: 'http://aperture.example.ts.net/ui/',
             }),
         }));
+    });
+
+    it('shows the address the server tried and ends the message before it', async () => {
+        globalThis.fetch = _mockFetch({
+            providerResponse: {
+                ok: false,
+                status: 503,
+                json: () => Promise.resolve({
+                    error: 'provider_unreachable',
+                    message: 'No models found. Check the gateway URL or another path',
+                    base_url: 'http://aperture.example.ts.net',
+                }),
+            },
+        });
+        await _renderModal();
+        await _openConfigure('aperture');
+
+        fireEvent.change(screen.getByLabelText('Gateway URL'), {
+            target: { value: 'http://aperture.example.ts.net/v1' },
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: /Discover & add/ }));
+        });
+
+        expect(await screen.findByText(
+            'No models found. Check the gateway URL or another path. Tried http://aperture.example.ts.net.',
+        )).toBeInTheDocument();
+        expect(screen.queryByText(/\/v1/)).not.toBeInTheDocument();
+    });
+
+    it('claims no tried address when the server tried none', async () => {
+        globalThis.fetch = _mockFetch({
+            providerResponse: {
+                ok: false,
+                status: 400,
+                json: () => Promise.resolve({
+                    error: 'Enter the Aperture gateway root without /v1, /bedrock, or another path',
+                }),
+            },
+        });
+        await _renderModal();
+        await _openConfigure('aperture');
+
+        fireEvent.change(screen.getByLabelText('Gateway URL'), {
+            target: { value: 'http://aperture.example.ts.net/dashboard' },
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: /Discover & add/ }));
+        });
+
+        expect(await screen.findByText(
+            'Enter the Aperture gateway root without /v1, /bedrock, or another path',
+        )).toBeInTheDocument();
+        expect(screen.queryByText(/Tried/)).not.toBeInTheDocument();
     });
 });

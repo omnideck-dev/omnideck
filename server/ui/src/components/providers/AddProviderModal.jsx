@@ -5,6 +5,7 @@ import Callout from '../primitives/Callout.jsx';
 import Modal from '../primitives/Modal.jsx';
 import IconButton from '../primitives/IconButton.jsx';
 import styles from './AddProviderModal.module.css';
+import { providerAddError } from '../../utils/providerError.js';
 
 /**
  * Two-step modal: pick a provider from the server's catalog, then fill its
@@ -184,18 +185,12 @@ function ConfigureStep({ entry, onBack, onClose, onAdded }) {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
-                const message = data.message || data.error || `HTTP ${resp.status}`;
-                setError(
-                    body.base_url && !message.includes(body.base_url)
-                        ? `${message} Tried ${body.base_url}.`
-                        : message,
-                );
+                setError(providerAddError(data, `HTTP ${resp.status}`));
                 return;
             }
             onAdded?.(data.provider);
         } catch (err) {
-            const message = err?.message || 'Request failed';
-            setError(body.base_url ? `${message} Tried ${body.base_url}.` : message);
+            setError(err?.message || 'Request failed');
         } finally {
             setSubmitting(false);
         }

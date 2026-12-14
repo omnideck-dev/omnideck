@@ -1,4 +1,4 @@
-"""Adding a brokered provider over the app's HTTP route with the real supervisor, vault and broker."""
+"""Adding a provider over the app's HTTP route with real settings, and for brokered ones the real supervisor, vault and broker."""
 
 from dataclasses import replace
 
@@ -31,6 +31,54 @@ async def list_models(request: web.Request) -> web.Response:
         "first_id": "claude-test",
         "last_id": "claude-test",
     })
+
+
+async def list_openai_models(_request: web.Request) -> web.Response:
+    return web.json_response({"object": "list", "data": [{"id": "local-test", "object": "model", "owned_by": "test"}]})
+
+
+def openai_compat_upstream() -> web.Application:
+    app = web.Application()
+    app.router.add_get("/v1/models", list_openai_models)
+    return app
+
+
+async def test_failed_direct_add_saves_nothing_so_a_retry_succeeds(start_server, tmp_path) -> None:
+    async with TestServer(openai_compat_upstream()) as upstream:
+        settings = SettingsFile(tmp_path)
+        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets", use_fake=False)
+        client = await start_server(providers=providers)
+
+        wrong_url = str(upstream.make_url("/wrong"))
+        failed = await client.post("/api/providers", json={"name": "openai_compat", "base_url": wrong_url})
+        assert failed.status == 503
+        assert (await failed.json())["base_url"] == wrong_url
+        assert settings.load().get("direct_providers", {}) == {}
+        assert (await (await client.get("/api/providers")).json())["providers"] == []
+
+        right_url = str(upstream.make_url("/v1"))
+        accepted = await client.post("/api/providers", json={"name": "openai_compat", "base_url": right_url})
+        assert accepted.status == 201, await accepted.text()
+        assert [model["name"] for model in (await accepted.json())["models"]] == ["local-test"]
+        assert settings.load()["direct_providers"] == {"openai_compat": {"base_url": right_url}}
+
+
+async def test_failed_direct_re_add_keeps_the_provider_saved_before(start_server, tmp_path) -> None:
+    async with TestServer(openai_compat_upstream()) as upstream:
+        settings = SettingsFile(tmp_path)
+        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets", use_fake=False)
+        client = await start_server(providers=providers)
+        right_url = str(upstream.make_url("/v1"))
+        first = await client.post("/api/providers", json={"name": "openai_compat", "base_url": right_url})
+        assert first.status == 201, await first.text()
+
+        failed = await client.post(
+            "/api/providers", json={"name": "openai_compat", "base_url": str(upstream.make_url("/wrong"))},
+        )
+
+        assert failed.status == 503
+        assert settings.load()["direct_providers"] == {"openai_compat": {"base_url": right_url}}
+        assert [model.name for model in await providers.get_client("openai_compat").list_models()] == ["local-test"]
 
 
 async def test_add_with_a_rejected_key_saves_nothing_so_a_retry_succeeds(start_server, tmp_path_factory) -> None:

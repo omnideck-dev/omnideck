@@ -242,6 +242,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
             return web.json_response({"error": str(exc)}, status=400)
         settings = request.app[SETTINGS_KEY].load()
         direct = dict(settings.get("direct_providers") or {})
+        previous = direct.get(name)
         direct[name] = {"base_url": base_url}
         request.app[SETTINGS_KEY].save({"direct_providers": direct})
 
@@ -251,12 +252,15 @@ async def handle_add_provider(request: web.Request) -> web.Response:
     except (ProviderError, ValueError) as exc:
         if spec.api_key:
             await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": added["id"]})
-            request.app[PROVIDERS_KEY].reset_client(name)
+        else:
+            _restore_direct_provider(request, name, previous)
+        request.app[PROVIDERS_KEY].reset_client(name)
         return web.json_response(
             {
                 "error": "provider_unreachable",
                 "message": _sanitize(str(exc)),
                 "provider": name,
+                "base_url": base_url or None,
             },
             status=503,
         )
@@ -274,6 +278,15 @@ async def handle_add_provider(request: web.Request) -> web.Response:
         },
         status=201,
     )
+
+
+def _restore_direct_provider(request: web.Request, name: str, previous: object) -> None:
+    direct = dict(request.app[SETTINGS_KEY].load().get("direct_providers") or {})
+    if previous is None:
+        direct.pop(name, None)
+    else:
+        direct[name] = previous
+    request.app[SETTINGS_KEY].save({"direct_providers": direct})
 
 
 # ── DELETE ───────────────────────────────────────────────────────────────

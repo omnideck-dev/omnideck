@@ -117,7 +117,10 @@ describe('SetupWizard provider-step field visibility', () => {
             providerResponse: {
                 ok: false,
                 status: 503,
-                json: () => Promise.resolve({ message: 'Could not connect to Ollama' }),
+                json: () => Promise.resolve({
+                    message: 'Could not connect to Ollama',
+                    base_url: 'http://host-gateway:11434',
+                }),
             },
         });
         render(<WizardWithCatalog onComplete={vi.fn()} />);
@@ -132,8 +135,36 @@ describe('SetupWizard provider-step field visibility', () => {
         });
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not connect to Ollama Tried http://host-gateway:11434.'
+            'Could not connect to Ollama. Tried http://host-gateway:11434.'
         );
+    });
+
+    it('shows the Aperture address the server tried instead of the typed one', async () => {
+        globalThis.fetch = _mockFetch({
+            providerResponse: {
+                ok: false,
+                status: 503,
+                json: () => Promise.resolve({
+                    message: 'No models found. Check the gateway URL or another path',
+                    base_url: 'http://aperture.example.ts.net',
+                }),
+            },
+        });
+        render(<WizardWithCatalog onComplete={vi.fn()} />);
+        await _advanceToProviderStep();
+
+        fireEvent.click(screen.getByText('Tailscale Aperture'));
+        fireEvent.change(screen.getByLabelText('Gateway URL'), {
+            target: { value: 'http://aperture.example.ts.net/v1' },
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        });
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'No models found. Check the gateway URL or another path. Tried http://aperture.example.ts.net.'
+        );
+        expect(screen.getByRole('alert')).not.toHaveTextContent('/v1');
     });
 
     it('shows the URL and optional API key when OpenAI-compatible is selected', async () => {
