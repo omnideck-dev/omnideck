@@ -476,6 +476,11 @@
 
 /* ── Skip button ─────────────────────────────────────────────── */
 
+.retryBtn {
+    align-self: center;
+    margin-top: var(--sp-3);
+}
+
 .skipBtn {
     align-self: center;
     margin-top: 0.75rem;

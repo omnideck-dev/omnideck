@@ -308,4 +308,75 @@ describe('SetupWizard provider-step field visibility', () => {
             body: JSON.stringify({ name: 'openai_compat', base_url: 'http://localhost:1234/v1' }),
         }));
     });
+
+    it('keeps the detected Ollama host out of the Aperture field', async () => {
+        globalThis.fetch = _mockFetch({ ollamaHost: 'http://host-gateway:11434' });
+        render(<WizardWithCatalog onComplete={vi.fn()} />);
+        await _advanceToProviderStep();
+
+        fireEvent.click(screen.getByText('Ollama'));
+        expect(await screen.findByDisplayValue('http://host-gateway:11434')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Tailscale Aperture'));
+        expect(screen.getByLabelText('Gateway URL')).toHaveValue('');
+        fireEvent.change(screen.getByLabelText('Gateway URL'), {
+            target: { value: 'http://aperture.example.ts.net' },
+        });
+        fireEvent.click(screen.getByText('Ollama'));
+        expect(screen.getByLabelText('Ollama URL')).toHaveValue('http://host-gateway:11434');
+        fireEvent.click(screen.getByText('Tailscale Aperture'));
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        });
+
+        expect(globalThis.fetch).toHaveBeenCalledWith('/api/providers', expect.objectContaining({
+            body: JSON.stringify({ name: 'aperture', base_url: 'http://aperture.example.ts.net' }),
+        }));
+    });
+
+    it('keeps the OpenAI-compatible key out of the cloud key field', async () => {
+        render(<WizardWithCatalog onComplete={vi.fn()} />);
+        await _advanceToProviderStep();
+
+        fireEvent.click(screen.getByText('OpenAI-compatible'));
+        fireEvent.change(screen.getByLabelText(/API Key/), { target: { value: 'local-key' } });
+        fireEvent.click(screen.getByText('Cloud API'));
+
+        expect(screen.getByLabelText('API Key')).toHaveValue('');
+    });
+
+    it('keeps each cloud provider key to its own provider', async () => {
+        const { container } = render(<WizardWithCatalog onComplete={vi.fn()} />);
+        await _advanceToProviderStep();
+
+        fireEvent.click(screen.getByText('Cloud API'));
+        fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-ant-test' } });
+        fireEvent.click(container.querySelector('#cloud-provider'));
+        fireEvent.click(screen.getByRole('option', { name: 'OpenAI' }));
+        expect(screen.getByLabelText('API Key')).toHaveValue('');
+
+        fireEvent.click(container.querySelector('#cloud-provider'));
+        fireEvent.click(screen.getByRole('option', { name: 'Anthropic' }));
+        expect(screen.getByLabelText('API Key')).toHaveValue('sk-ant-test');
+    });
+
+    it('loads the provider choices again after Try again', async () => {
+        let catalogCalls = 0;
+        const fetchProviders = _mockFetch();
+        globalThis.fetch = vi.fn((url) => {
+            if (url === '/api/providers/catalog' && catalogCalls++ === 0) {
+                return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Server down' }) });
+            }
+            return fetchProviders(url);
+        });
+        render(<WizardWithCatalog onComplete={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Get Started' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load providers. Server down");
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        });
+
+        expect(await screen.findByText('Tailscale Aperture')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
 });

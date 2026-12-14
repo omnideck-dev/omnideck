@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ModelPicker from './ModelPicker.jsx';
+import Button from './primitives/Button.jsx';
 import Select from './primitives/Select.jsx';
 import styles from './SetupWizard.module.css';
 import { providerAddError } from '../utils/providerError.js';
@@ -76,8 +77,8 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
     // Provider step state
     const [selectedProvider, setSelectedProvider] = useState(null);
     const [cloudChoice, setCloudChoice] = useState(null);
-    const [providerUrl, setProviderUrl] = useState('');
-    const [providerApiKey, setProviderApiKey] = useState('');
+    const [providerUrls, setProviderUrls] = useState({});
+    const [providerKeys, setProviderKeys] = useState({});
     const [providerError, setProviderError] = useState(null);
     const [providerSaving, setProviderSaving] = useState(false);
     const [ollamaHost, setOllamaHost] = useState('');
@@ -109,6 +110,12 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
     ), [selectedProvider, cloudProvider]);
     const resolvedProviderLabel = catalog.find((c) => c.name === resolvedProviderName)?.label
         || resolvedProviderName;
+    const providerUrl = selectedProvider === PROVIDER_OLLAMA
+        ? (providerUrls[PROVIDER_OLLAMA] ?? ollamaHost)
+        : (providerUrls[selectedProvider] ?? '');
+    const providerApiKey = providerKeys[resolvedProviderName] ?? '';
+    const setProviderUrl = (value) => setProviderUrls((urls) => ({ ...urls, [selectedProvider]: value }));
+    const setProviderApiKey = (value) => setProviderKeys((keys) => ({ ...keys, [resolvedProviderName]: value }));
 
     // Refs for a11y
     const cardRef = useRef(null);
@@ -163,11 +170,6 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
 
         return () => { cancelled = true; };
     }, []);
-
-    useEffect(() => {
-        if (selectedProvider !== PROVIDER_OLLAMA || !ollamaHost) return;
-        setProviderUrl((current) => current.trim() ? current : ollamaHost);
-    }, [selectedProvider, ollamaHost]);
 
     // ── Provider step: create+probe via POST /api/providers ─────────
     // One server-side call. The server picks the storage (direct settings
@@ -331,9 +333,9 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
                                 <div className={styles.providerError} role="alert">
                                     Couldn't load providers. {catalogError}
                                 </div>
-                                <button type="button" className={styles.skipBtn} onClick={refreshCatalog}>
+                                <Button variant="ghost" className={styles.retryBtn} onClick={refreshCatalog}>
                                     Try again
-                                </button>
+                                </Button>
                             </>
                         ) : catalog.length === 0 && catalogLoading ? (
                             <p className={styles.subtitle}>Loading providers…</p>
