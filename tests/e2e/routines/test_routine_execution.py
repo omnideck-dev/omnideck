@@ -172,9 +172,9 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         routines.select_by_name(description)
         run_title = page.get_by_text("Run #1", exact=True)
         expect(run_title).to_be_visible(timeout=10_000)
-        run_header = run_title.locator("xpath=../..")
-        expect(run_header).to_contain_text("COMPLETE")
-        expect(run_header).to_contain_text("1/1 tasks")
+        run_toggle = page.get_by_role("button").filter(has=run_title)
+        expect(run_toggle).to_contain_text("COMPLETE")
+        expect(run_toggle).to_contain_text("1/1 tasks")
 
         run_title.click()
         page.get_by_role("button", name="View output").click()
@@ -184,9 +184,8 @@ def test_created_routine_runs_in_background_and_persists_output(page: Page, dele
         expect(output_modal).to_contain_text(task_reply)
         output_modal.get_by_role("button", name="Close").click()
 
-        delete_run = run_header.get_by_title("Delete run")
-        delete_run.click()
-        run_header.get_by_title("Click again to confirm").click()
+        page.get_by_title("Delete run").click()
+        page.get_by_title("Click again to confirm").click()
         expect(run_title).to_be_hidden(timeout=10_000)
         assert page.request.get(f"/api/routines/{routine_id}").json()["runs"] == []
     finally:
@@ -255,9 +254,9 @@ def test_task_whose_profile_has_no_model_fails_with_a_message_naming_the_problem
             routines.select_by_name(description)
             run_title = page.get_by_text("Run #1", exact=True)
             expect(run_title).to_be_visible(timeout=10_000)
-            run_header = run_title.locator("xpath=../..")
-            expect(run_header).to_contain_text("FAILED")
-            expect(run_header).to_contain_text("0/1 tasks")
+            run_toggle = page.get_by_role("button").filter(has=run_title)
+            expect(run_toggle).to_contain_text("FAILED")
+            expect(run_toggle).to_contain_text("0/1 tasks")
 
             run_title.click()
             task_row = page.get_by_role("row").filter(has_text=task_description)
