@@ -1,6 +1,6 @@
 """E2E tests for file preview rendering per type.
 
-Asks the agent to create text, markdown, and HTML files, then verifies
+Asks the agent to create text, markdown, HTML, and audio files, then verifies
 each renders correctly with the appropriate controls (source/preview
 toggle, fullscreen, download).
 """
@@ -8,18 +8,24 @@ toggle, fullscreen, download).
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e._protocol import send_file, write_file
+from tests.e2e._protocol import bash, send_file, write_file
 from tests.e2e.pages import ChatView
 
 
 _TXT = "/home/omnideck/hello.txt"
 _MD = "/home/omnideck/hello.md"
 _HTML = "/home/omnideck/hello.html"
+_WAV = "/home/omnideck/tone.wav"
+_MAKE_WAV = (
+    "python3 -c \"import wave; w = wave.open('" + _WAV + "', 'wb'); "
+    "w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); "
+    "w.writeframes(bytes(16000)); w.close()\""
+)
 
 
 @pytest.fixture(scope="module")
 def file_types_page(browser, browser_context_args):
-    """Create text, markdown, and HTML files and open them all as tabs."""
+    """Create text, markdown, HTML, and audio files and open them all as tabs."""
     context = browser.new_context(**browser_context_args)
     page = context.new_page()
     chat = ChatView(page).goto().new_conversation()
@@ -28,6 +34,7 @@ def file_types_page(browser, browser_context_args):
         write_file(_TXT, "hello from text file") + send_file(_TXT)
         + write_file(_MD, "# Hello\n\n- one\n- two") + send_file(_MD)
         + write_file(_HTML, "<html><body><h1>hello</h1></body></html>") + send_file(_HTML)
+        + bash(_MAKE_WAV) + send_file(_WAV)
     ).wait_streaming()
 
     assert chat.file_preview_btns.count() >= 1, "No file outputs were sent by the agent"
@@ -150,3 +157,18 @@ def test_download_button_works(file_types_page: Page):
 
     download = download_info.value
     assert download.suggested_filename, "Download should have a filename"
+
+
+def test_audio_file_plays_instead_of_showing_text(file_types_page: Page):
+    """Audio file should load in a player with no source view."""
+    chat = ChatView(file_types_page)
+    filename = chat.preview.open_file_tab_by_extension(".wav")
+    assert filename, "No .wav file tab found"
+
+    audio = chat.preview.file.audio
+    expect(audio).to_be_visible()
+    expect(chat.preview.file.source_only).not_to_be_visible()
+    expect(chat.preview.file.editor).not_to_be_visible()
+    file_types_page.wait_for_function(
+        "el => el.duration === 1", arg=audio.element_handle()
+    )

@@ -1,3 +1,5 @@
+import { isAudioFile } from '../../utils/fileTypes.js';
+
 // Shared display helpers for artifact library surfaces.
 
 // Bootstrap-icon class for an artifact, by MIME type then extension.
@@ -5,6 +7,7 @@ export function typeIcon(contentType, filename) {
     const ct = contentType || '';
     if (ct.startsWith('image/')) return 'bi-image';
     if (ct === 'application/pdf') return 'bi-filetype-pdf';
+    if (isAudioFile(ct, filename)) return 'bi-file-earmark-music';
     const ext = (filename.split('.').pop() || '').toLowerCase();
     const byExt = {
         md: 'bi-markdown', markdown: 'bi-markdown',

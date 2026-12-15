@@ -25,9 +25,11 @@ export default function FileContentRenderer({
     isHtml,
     isImageFile,
     isPdf,
+    isAudio,
     iframeSrc,
     pdfSrc,
     imageSrc,
+    audioSrc,
     readOnly = false,
 }) {
     const { filename, content_type, content } = item;
@@ -44,7 +46,22 @@ export default function FileContentRenderer({
             {isPdf && !pdfSrc && (
                 <div className={styles.statusText}>Loading...</div>
             )}
-            {!isPdf && !isImageFile && viewMode === 'source' && (
+            {isAudio && (
+                <div className={styles.audioContainer}>
+                    {audioSrc ? (
+                        <audio
+                            className={styles.audio}
+                            src={audioSrc}
+                            controls
+                            preload="metadata"
+                            data-testid="file-audio"
+                        />
+                    ) : (
+                        <div className={styles.statusText}>Loading...</div>
+                    )}
+                </div>
+            )}
+            {!isPdf && !isImageFile && !isAudio && viewMode === 'source' && (
                 text == null ? (
                     <pre className={styles.sourceCode}>Loading...</pre>
                 ) : (

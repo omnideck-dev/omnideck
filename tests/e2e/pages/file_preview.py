@@ -46,6 +46,10 @@ class FilePreview:
         return self.content.get_by_test_id("file-view-toggle")
 
     @property
+    def audio(self) -> Locator:
+        return self.content.get_by_test_id("file-audio")
+
+    @property
     def source_only(self) -> Locator:
         return self.content.get_by_test_id("file-view-source-only")
 
