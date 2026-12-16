@@ -3,7 +3,8 @@
 import pytest
 
 from tests.unit.agent_core._execution_inputs import fake_api
-from providers import ChatResponse, FakeApi
+from providers import ChatResponse
+from tests.fake_api import FakeApi
 from tests.e2e._protocol import bash, call_tool, open_url, say, send_file, write_file
 
 pytestmark = pytest.mark.unit
@@ -301,14 +302,3 @@ async def test_list_models_offline():
     names = [m.name for m in models]
     assert any("kimi" in n for n in names)
     assert any("qwen" in n for n in names)
-
-
-async def test_fake_reports_models_in_the_request_format_of_the_provider_it_replaces():
-    anthropic = {m.name: m for m in await FakeApi("anthropic_messages").list_models()}
-    openai = {m.name: m for m in await FakeApi("openai_responses").list_models()}
-
-    assert anthropic["kimi-k2.5:cloud"].request_format == "anthropic_messages"
-    assert anthropic["kimi-k2.5:cloud"].thinking_control == "thinking_budget"
-    assert "temperature" not in (anthropic["kimi-k2.5:cloud"].inference_controls or [])
-    assert openai["kimi-k2.5:cloud"].request_format == "openai_responses"
-    assert openai["kimi-k2.5:cloud"].thinking_excluded_controls == ["temperature", "top_p"]

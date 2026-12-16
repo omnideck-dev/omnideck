@@ -15,7 +15,7 @@ from agent_core import (
 from events import ExecutionControl
 from providers import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from tests.no_skills import no_skills
 from tests.provider_clients import ListsNoModels, provider_client
 from tests.recording_sink import RecordingSink

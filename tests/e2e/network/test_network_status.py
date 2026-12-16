@@ -1,6 +1,6 @@
 """E2E test for agent card status dot colors.
 
-Driven by the fake LLM (MOCK_LLM): real sub-agents reach genuine
+Driven by the fake LLM: real sub-agents reach genuine
 success / error / running states, so the cards' status dots reflect
 actual agent-lifecycle events — no canned event shapes to drift from
 the backend.

@@ -14,12 +14,12 @@ from settings import SettingsFile
 pytestmark = pytest.mark.unit
 
 
-def _registry(tmp_path: Path, settings: dict[str, Any] | None = None, *, use_fake: bool = False) -> ConnectedProviders:
+def _registry(tmp_path: Path, settings: dict[str, Any] | None = None) -> ConnectedProviders:
     file = SettingsFile(tmp_path)
     file.save({"direct_providers": {}, **(settings or {})})
     sockets = tmp_path / "sockets"
     sockets.mkdir(exist_ok=True)
-    return ConnectedProviders(file, sockets_dir=sockets, use_fake=use_fake)
+    return ConnectedProviders(file, sockets_dir=sockets)
 
 
 def _direct(name: str, base_url: str) -> dict[str, Any]:
@@ -144,21 +144,3 @@ async def test_aperture_connects_to_its_gateway_when_turned_on(tmp_path):
 
     assert gateway.urls == ["http://ai.example.ts.net/v1/models"]
     assert model.request_format == "anthropic_messages"
-
-
-@pytest.mark.parametrize(
-    ("name", "request_format"),
-    [
-        ("anthropic", "anthropic_messages"),
-        ("openai", "openai_responses"),
-        ("openrouter", "openai_chat"),
-        ("ollama", "ollama"),
-    ],
-)
-async def test_fake_client_lists_models_in_the_providers_request_format(tmp_path, name, request_format):
-    registry = _registry(tmp_path, use_fake=True)
-
-    models = await registry.get_client(name).list_models()
-
-    assert models
-    assert {model.request_format for model in models} == {request_format}

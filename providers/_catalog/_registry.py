@@ -9,7 +9,6 @@ from settings import SettingsReader
 from .._client import ProviderClient
 from ._catalog import ProviderCatalog, provider_available
 from ._connect import connect
-from ._fake import FakeApi
 
 logger = logging.getLogger(__name__)
 
@@ -33,13 +32,11 @@ class ConnectedProviders:
         settings: The user's settings, which list the direct providers and
             the switches that turn providers on.
         sockets_dir: Folder holding each brokered provider's socket.
-        use_fake: Answer every provider name with the scripted fake format API.
     """
 
-    def __init__(self, settings: SettingsReader, *, sockets_dir: Path, use_fake: bool) -> None:
+    def __init__(self, settings: SettingsReader, *, sockets_dir: Path) -> None:
         self._settings = settings
         self._sockets_dir = Path(sockets_dir)
-        self._use_fake = use_fake
         self._cache: dict[str, ProviderClient] = {}
 
     def get_client(self, provider_name: str) -> ProviderClient:
@@ -49,7 +46,7 @@ class ConnectedProviders:
             return cached
         if provider_name not in ProviderCatalog:
             raise ValueError(f"Unknown LLM provider: {provider_name!r}. Available: {sorted(ProviderCatalog)}")
-        client = self._fake_client(provider_name) if self._use_fake else self._create_client(provider_name)
+        client = self._create_client(provider_name)
         self._cache[provider_name] = client
         return client
 
@@ -59,14 +56,6 @@ class ConnectedProviders:
             self._cache.clear()
         else:
             self._cache.pop(provider_name, None)
-
-    def _default_agent(self) -> str:
-        return str(self._settings.load().get("default_agent") or "omnideck")
-
-    def _fake_client(self, provider_name: str) -> ProviderClient:
-        fake = FakeApi(ProviderCatalog[provider_name].request_format, default_profile=self._default_agent)
-        logger.info("Using FakeApi for %r", provider_name)
-        return ProviderClient(fake, {fake.request_format: fake})
 
     def _create_client(self, provider_name: str) -> ProviderClient:
         provider = ProviderCatalog[provider_name]

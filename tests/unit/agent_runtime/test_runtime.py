@@ -17,7 +17,7 @@ from agent_runtime import (
     RunConflictError,
     SequencedEvent,
 )
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from tools import MemoryStore
 from tests.e2e._protocol import call_tool, provider_fail, say
 from tests.provider_clients import provider_client

@@ -46,7 +46,7 @@ def openai_compat_upstream() -> web.Application:
 async def test_failed_direct_add_saves_nothing_so_a_retry_succeeds(start_server, tmp_path) -> None:
     async with TestServer(openai_compat_upstream()) as upstream:
         settings = SettingsFile(tmp_path)
-        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets", use_fake=False)
+        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets")
         client = await start_server(providers=providers)
 
         wrong_url = str(upstream.make_url("/wrong"))
@@ -66,7 +66,7 @@ async def test_failed_direct_add_saves_nothing_so_a_retry_succeeds(start_server,
 async def test_failed_direct_re_add_keeps_the_provider_saved_before(start_server, tmp_path) -> None:
     async with TestServer(openai_compat_upstream()) as upstream:
         settings = SettingsFile(tmp_path)
-        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets", use_fake=False)
+        providers = ConnectedProviders(settings, sockets_dir=tmp_path / "sockets")
         client = await start_server(providers=providers)
         right_url = str(upstream.make_url("/v1"))
         first = await client.post("/api/providers", json={"name": "openai_compat", "base_url": right_url})
@@ -97,7 +97,7 @@ async def test_add_with_a_rejected_key_saves_nothing_so_a_retry_succeeds(start_s
 
         await supervisor.start()
         try:
-            providers = ConnectedProviders(SettingsFile(root / "home"), sockets_dir=supervisor.sockets_dir, use_fake=False)
+            providers = ConnectedProviders(SettingsFile(root / "home"), sockets_dir=supervisor.sockets_dir)
             client = await start_server(supervisor=ask, providers=providers)
 
             rejected = await client.post("/api/providers", json={"name": "anthropic", "api_key": BAD_KEY})

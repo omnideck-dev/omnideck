@@ -21,7 +21,8 @@ from tool_catalog import ToolCategory
 from tools import MemoryStore
 from conversations import ConversationFiles
 from goals import GoalStore
-from providers import FakeApi, ModelInfo
+from providers import ModelInfo
+from tests.fake_api import FakeApi
 from tests.provider_clients import provider_client
 from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import build_app

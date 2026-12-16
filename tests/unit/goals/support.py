@@ -14,7 +14,7 @@ from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
 from providers import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentFactory, AgentRunRequest, AgentRuntime, RunView
 from agents import AgentProfile, AgentProfileStore
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from settings import SettingsFile
 from skills import SkillStore
 from tools import MemoryStore

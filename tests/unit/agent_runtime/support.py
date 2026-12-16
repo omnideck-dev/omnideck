@@ -13,7 +13,8 @@ from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
 from settings import SettingsFile
 from skills import SkillStore
-from providers import FakeApi, ProviderClient
+from providers import ProviderClient
+from tests.fake_api import FakeApi
 from tools import MemoryStore
 from tool_catalog import ToolCategory
 from tests.no_browser import NoBrowser

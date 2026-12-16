@@ -8,7 +8,7 @@ import pytest
 from agent_runtime import AgentFactory
 from agents import AgentProfile
 from integrations import call_supervisor
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from routines import make_routine_tools
 from skills import SkillRecord
 from tool_catalog import ToolCatalog

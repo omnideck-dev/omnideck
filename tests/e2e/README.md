@@ -1,8 +1,10 @@
 # Agent execution E2E
 
 Run against disposable application containers with the real server, agent
-runner, agent core loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
-inside each container to select the existing in-process `FakeApi`.
+runner, agent core loop, tools, persistence, and scheduler. Each pytest worker
+runs the fake model server in `tests/e2e/_fake_server.py` on the host. The setup
+wizard connects it as the OpenAI-compatible provider, so the app talks to it over
+the Chat Completions format like any real provider.
 
 ```sh
 just e2e tests/e2e/ --browser-channel chrome

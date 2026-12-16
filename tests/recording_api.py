@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent_core import get_execution_context
-from providers import FakeApi
+from tests.fake_api import FakeApi
 
 
 @dataclass

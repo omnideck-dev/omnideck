@@ -3,7 +3,6 @@
 from ._apis import ChatCompletionsApi, MessagesApi, OllamaApi, ResponsesApi
 from ._catalog import (
     ConnectedProviders,
-    FakeApi,
     FieldRule,
     Provider,
     ProviderCatalog,
@@ -31,7 +30,6 @@ __all__ = [
     "ChatMessage",
     "ChatResponse",
     "ConnectedProviders",
-    "FakeApi",
     "FieldRule",
     "FormatApi",
     "MessagesApi",

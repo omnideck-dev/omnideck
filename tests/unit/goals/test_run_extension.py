@@ -14,7 +14,7 @@ from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
 from goals import GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
-from providers import FakeApi
+from tests.fake_api import FakeApi
 
 from tests.e2e._protocol import call_tool, fail, say, spawn
 from tests.provider_clients import ListsNoModels

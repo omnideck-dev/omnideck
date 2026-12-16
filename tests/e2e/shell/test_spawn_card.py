@@ -1,6 +1,6 @@
 """E2E test for the spawn_agent grouped card in the chat stream.
 
-Driven by the fake LLM (MOCK_LLM): the root agent really spawns two
+Driven by the fake LLM: the root agent really spawns two
 sub-agents in parallel via spawn_agent, and we verify the SpawnCard
 groups them into one inline card and that clicking a row drills into
 that agent's activity view — the same code path the app uses.

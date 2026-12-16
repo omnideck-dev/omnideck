@@ -13,14 +13,14 @@ def test_real_compaction_is_streamed_persisted_and_can_resume(api_client: ApiCli
     keys = ("compaction_provider", "compaction_model")
     original_compaction = {key: settings.get(key) for key in keys}
     created = api_client.post("/api/profiles", data={
-        "id": profile, "name": "Compaction contract", "provider": "ollama", "model": "fake-model",
+        "id": profile, "name": "Compaction contract", "provider": "openai_compat", "model": "fake-model",
         "system_prompt": "Respond to the user.", "skills": [], "allow_spawn": False,
         "allow_load_skills": False, "context_window": 1000, "compaction_threshold": 0.01,
     })
     assert created.status == 201, created.text
     try:
         response = api_client.request("PUT", "/api/settings", data={
-            "compaction_provider": "ollama", "compaction_model": "fake-model",
+            "compaction_provider": "openai_compat", "compaction_model": "fake-model",
         })
         assert response.status == 200, response.text
         streamed = []

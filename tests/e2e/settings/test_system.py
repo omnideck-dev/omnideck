@@ -96,7 +96,7 @@ def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: P
         settings.system.open_title_advanced()
 
         page.get_by_role("combobox", name="Title thinking level").click()
-        page.locator('[role="option"][data-value="on"]').click()
+        page.locator('[role="option"][data-value="high"]').click()
         field = settings.system.title_option("num_predict")
         field.fill("400")
         field.blur()
@@ -104,7 +104,7 @@ def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: P
 
         saved = page.request.get("/api/settings").json()
         assert saved["title_think"] is True
-        assert saved["title_options"] == {"num_predict": 400}
+        assert saved["title_options"] == {"reasoning_effort": "high", "num_predict": 400}
 
         settings.system.title_model_picker.select_different("kimi-k2.5:cloud")
         page.wait_for_timeout(500)
@@ -185,7 +185,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
     level = page.get_by_role("combobox", name="Vision thinking level")
     level.click()
     with _settings_saved(page):
-        page.locator('[role="option"][data-value="on"]').click()
+        page.locator('[role="option"][data-value="high"]').click()
 
     # Change every option.
     for key, value in new_values.items():
@@ -196,7 +196,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     saved = page.request.get("/api/settings").json()
     assert saved["vision_think"] is True, "vision_think did not persist"
-    assert saved["vision_options"].get("reasoning_effort") is None
+    assert saved["vision_options"].get("reasoning_effort") == "high"
     for key, expected in new_values.items():
         actual = saved["vision_options"][key]
         assert actual == expected, f"{key} did not persist: got {actual!r}, expected {expected!r}"
@@ -204,7 +204,7 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
     # Restore.
     level.click()
     with _settings_saved(page):
-        page.locator('[role="option"][data-value="off"]').click()
+        page.get_by_role("option").first.click()
     for key in new_values.keys() & original_opts.keys():
         field = settings.system.vision_option(key)
         with _settings_saved(page):

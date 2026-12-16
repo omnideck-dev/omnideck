@@ -12,7 +12,7 @@ from agent_core import AgentCapabilities
 from conversations import ConversationHistory
 from events import AgentEvent, AgentStartedPayload, UserMessagePayload
 from tool_schemas import Skill
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from tests.no_skills import no_skills
 from tests.provider_clients import ListsNoModels, provider_client
 from tests.e2e._protocol import call_tool, say

@@ -1,9 +1,8 @@
-"""Deterministic in-process format API for tests.
+"""Deterministic format API for tests.
 
-This fake lets the whole app run without any real LLM backend. Tests
-put it inside a ``ProviderClient``. ``ConnectedProviders(use_fake=True)`` answers every
-provider name with it, so both ``/api/models`` and the chat tool-loop are
-served from canned, deterministic behaviour.
+Unit and integration tests put ``FakeApi`` inside a ``ProviderClient``. The e2e
+suite serves the same replies over HTTP from ``tests.e2e._fake_server``, which
+the app connects to as an OpenAI-compatible provider.
 
 Rather than guess intent from natural language, the fake reads an explicit
 **directive protocol** embedded in the user message. A prompt is a sequence
@@ -20,7 +19,7 @@ of directives, each delimited by ``<<NAME ...>>`` ... ``<<END>>``:
         (``bash``, ``write_file``, ``open_url``, ``call_tool``, …) emit this.
     <<SPAWN profile|NAME>>...<<ENDSPAWN>>
         spawn_agent(profile); the body is itself a directive sequence that
-        the sub-agent runs. ``profile`` defaults to the default profile when
+        the sub-agent runs. ``profile`` defaults to ``omnideck`` when
         omitted; the optional ``|NAME`` sets the sub-agent's UI display name.
         SPAWN uses its own ``<<ENDSPAWN>>`` terminator so its body can contain
         nested ``<<END>>`` directives. Consecutive SPAWNs go out together as
@@ -60,19 +59,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from events import APP_TEXT_PREFIX
-
-from .._model_info import ModelInfo
-from .._types import (
+from providers import (
     ChatDelta,
     ChatMessage,
     ChatResponse,
+    ModelInfo,
     ProviderError,
     RequestFormat,
     ToolCall,
     ToolCallFunction,
 )
 
-_FAKE_MODELS: dict[str, dict[str, Any]] = {
+FAKE_MODELS: dict[str, dict[str, Any]] = {
     "kimi-k2.5:cloud": {"context_window": 200_000, "supports_thinking": True},
     "qwen3.5:cloud": {"context_window": 128_000, "supports_images": True},
     "gemma3:cloud": {"context_window": 128_000, "supports_images": True},
@@ -83,7 +81,7 @@ _FAKE_MODELS: dict[str, dict[str, Any]] = {
     "unsized-model": {},
 }
 
-_DEFAULT_FORMAT: RequestFormat = "ollama"
+_DEFAULT_PROFILE = "omnideck"
 
 # Bare marker (no body / <<END>>): when present anywhere in the task, text
 # replies stream with a small delay per chunk — gives UI tests a window to
@@ -222,20 +220,9 @@ def _tool_call(name: str, arguments: dict[str, Any]) -> ToolCall:
 
 
 class FakeApi:
-    """A scripted format API that drives the agent loop from a directive protocol.
+    """A scripted format API that drives the agent loop from a directive protocol."""
 
-    Args:
-        request_format: The request format the fake reports for its models.
-        default_profile: Names the profile a spawn directive uses when it names none.
-    """
-
-    def __init__(
-        self,
-        request_format: RequestFormat | None = None,
-        default_profile: Callable[[], str] = lambda: "omnideck",
-    ) -> None:
-        self.request_format: RequestFormat = request_format or _DEFAULT_FORMAT
-        self._default_profile = default_profile
+    request_format: RequestFormat = "ollama"
 
     async def chat(
         self,
@@ -247,18 +234,7 @@ class FakeApi:
         think: bool = False,
         model_info: ModelInfo | None = None,
     ) -> ChatResponse:
-        """Return the planned response (used by vision/summarizer call sites)."""
-        plan = _plan(messages, tools, self._default_profile)
-        if isinstance(plan, _Scripted):
-            return plan.response
-        if isinstance(plan, _ProviderFailure):
-            raise ProviderError(plan.message, retryable=False)
-        if isinstance(plan, _Calls):
-            return ChatResponse(
-                message=ChatMessage(content=None, tool_calls=plan.calls),
-                done_reason="tool_calls",
-            )
-        return ChatResponse(message=ChatMessage(content=plan.text), done_reason="stop")
+        return reply(messages, _tool_names(tools))
 
     async def chat_stream(
         self,
@@ -270,49 +246,70 @@ class FakeApi:
         think: bool = False,
         model_info: ModelInfo | None = None,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
-        """Stream content deltas (text replies) then a final ChatResponse."""
-        plan = _plan(messages, tools, self._default_profile)
-        if isinstance(plan, _Scripted):
-            # Scripted model output still goes through the production loop's
-            # delta, iteration, tool dispatch, and lifecycle publishers.
-            for chunk in _chunks(plan.response.message.thinking or ""):
-                if chunk:
-                    yield ChatDelta(thinking=chunk)
-            for chunk in _chunks(plan.response.message.content or ""):
-                if chunk:
-                    yield ChatDelta(content=chunk)
-            yield plan.response
-            return
-        if isinstance(plan, _ProviderFailure):
-            if plan.where == "mid":
-                # Stream a little before failing, so the UI has a partial
-                # in-flight iteration when the provider error lands.
-                for chunk in _chunks("Working on it…"):
-                    yield ChatDelta(content=chunk)
-            raise ProviderError(plan.message, retryable=False)
-        if isinstance(plan, _Calls):
-            yield ChatResponse(
-                message=ChatMessage(content=None, tool_calls=plan.calls),
-                done_reason="tool_calls",
-            )
-            return
-
-        text = plan.text
-        slow = bool(_SLOW_RE.search(_latest_task(messages)))
-        for chunk in _chunks(text):
-            if slow:
-                await asyncio.sleep(0.06)
-            yield ChatDelta(content=chunk)
-        yield ChatResponse(message=ChatMessage(content=text), done_reason="stop")
+        async for chunk in stream_reply(messages, _tool_names(tools)):
+            yield chunk
 
     async def list_models(self) -> list[ModelInfo]:
         return [
             ModelInfo.from_listing(name, self.request_format, discovered)
-            for name, discovered in _FAKE_MODELS.items()
+            for name, discovered in FAKE_MODELS.items()
         ]
 
     def invalidate_model_cache(self) -> None:
-        """No cache to clear."""
+        return None
+
+
+def _tool_names(tools: list[Callable[..., Any]] | None) -> set[str]:
+    return {getattr(tool, "__name__", "") for tool in tools or []}
+
+
+def reply(messages: list[dict[str, Any]], tool_names: set[str]) -> ChatResponse:
+    plan = _plan(messages, tool_names)
+    if isinstance(plan, _Scripted):
+        return plan.response
+    if isinstance(plan, _ProviderFailure):
+        raise ProviderError(plan.message, retryable=False)
+    if isinstance(plan, _Calls):
+        return ChatResponse(
+            message=ChatMessage(content=None, tool_calls=plan.calls),
+            done_reason="tool_calls",
+        )
+    return ChatResponse(message=ChatMessage(content=plan.text), done_reason="stop")
+
+
+async def stream_reply(
+    messages: list[dict[str, Any]],
+    tool_names: set[str],
+) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
+    plan = _plan(messages, tool_names)
+    if isinstance(plan, _Scripted):
+        for chunk in _chunks(plan.response.message.thinking or ""):
+            if chunk:
+                yield ChatDelta(thinking=chunk)
+        for chunk in _chunks(plan.response.message.content or ""):
+            if chunk:
+                yield ChatDelta(content=chunk)
+        yield plan.response
+        return
+    if isinstance(plan, _ProviderFailure):
+        if plan.where == "mid":
+            for chunk in _chunks("Working on it…"):
+                yield ChatDelta(content=chunk)
+        raise ProviderError(plan.message, retryable=False)
+    if isinstance(plan, _Calls):
+        yield ChatResponse(
+            message=ChatMessage(content=None, tool_calls=plan.calls),
+            done_reason="tool_calls",
+        )
+        return
+
+    text = plan.text
+    slow = bool(_SLOW_RE.search(_latest_task(messages)))
+    for chunk in _chunks(text):
+        if slow:
+            await asyncio.sleep(0.06)
+        yield ChatDelta(content=chunk)
+    yield ChatResponse(message=ChatMessage(content=text), done_reason="stop")
 
 
 def _chunks(text: str, size: int = 24) -> list[str]:
@@ -379,7 +376,6 @@ def _tool_call_from_directive(arg: str, body: str) -> ToolCall:
 
 def _build_rounds(
     directives: list[tuple[str, str, str]],
-    default_profile: Callable[[], str],
 ) -> tuple[list[list[ToolCall]], list[str], tuple[str, str] | None, tuple[int, str] | None]:
     """Group (kind, arg, body) directives into ordered rounds of tool calls,
     plus SAY text and the control directives.
@@ -409,7 +405,7 @@ def _build_rounds(
                 "spawn_agent",
                 {
                     "instructions": body.strip(),
-                    "profile": spawn_profile.strip() or default_profile(),
+                    "profile": spawn_profile.strip() or _DEFAULT_PROFILE,
                     "agent_name": spawn_name.strip() or "SUBAGENT",
                 },
             )
@@ -465,13 +461,12 @@ class _ProviderFailure:
 
 def _plan(
     messages: list[dict[str, Any]],
-    tools: list[Callable[..., Any]] | None,
-    default_profile: Callable[[], str],
+    tool_names: set[str],
 ) -> _Calls | _Text | _Scripted | _ProviderFailure:
     """Plan the next step."""
     found = _instruction(messages)
     if found is None:
-        if "read_goal" in {getattr(t, "__name__", "") for t in (tools or [])}:
+        if "read_goal" in tool_names:
             return _Calls([_tool_call("read_goal", {})])
         found = ("", len(messages) - 1)
     task, start = found
@@ -483,9 +478,9 @@ def _plan(
 
     for kind, _arg, body in directives:
         if kind == "MODEL":
-            return _Scripted(_model_response(body, messages, tools, start))
+            return _Scripted(_model_response(body, messages, tool_names, start))
 
-    rounds, say_parts, provider_fail, fail_after = _build_rounds(directives, default_profile)
+    rounds, say_parts, provider_fail, fail_after = _build_rounds(directives)
 
     # PROVIDERFAIL makes the provider itself raise (a real ProviderError, e.g. a
     # 429) — surfaced before, or partway through, the stream by the caller.
@@ -496,7 +491,6 @@ def _plan(
     if fail_after is not None and completed >= fail_after[0]:
         raise RuntimeError(fail_after[1])
 
-    available = {getattr(t, "__name__", "") for t in (tools or [])}
     # Emit the first round not yet fully completed. A round whose calls need an
     # unloaded skill triggers a load_skill first (load_skill is not counted as a
     # completed step, so we re-enter the same round once it's available).
@@ -505,7 +499,7 @@ def _plan(
         if completed < seen + len(round_calls):
             for call in round_calls:
                 skill = _REQUIRED_SKILL.get(call.function.name)
-                if skill and call.function.name not in available:
+                if skill and call.function.name not in tool_names:
                     return _Calls([_tool_call("load_skill", {"name": skill})])
             return _Calls(round_calls[completed - seen:])
         seen += len(round_calls)
@@ -516,7 +510,7 @@ def _plan(
 def _model_response(
     body: str,
     messages: list[dict[str, Any]],
-    tools: list[Callable[..., Any]] | None,
+    tool_names: set[str],
     start: int,
 ) -> ChatResponse:
     """Select a scripted model response using completed, stable tool-call IDs.
@@ -541,10 +535,9 @@ def _model_response(
     if index >= len(responses):
         raise ValueError("MODEL script exhausted before the agent completed")
     message = responses[index]
-    available = {getattr(tool, "__name__", "") for tool in tools or []}
     for call in message.tool_calls or []:
         skill = _REQUIRED_SKILL.get(call.function.name)
-        if skill and call.function.name not in available:
+        if skill and call.function.name not in tool_names:
             return ChatResponse(message=ChatMessage(tool_calls=[_tool_call("load_skill", {"name": skill})]),
                                 done_reason="tool_calls")
     for call_index, call in enumerate(message.tool_calls or []):

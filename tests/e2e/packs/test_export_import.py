@@ -72,7 +72,7 @@ def _seed_profile(page: Page, profile_id: str, name: str, *, skills: list[str]) 
         "id": profile_id,
         "name": name,
         "description": "sharing e2e",
-        "provider": "ollama",
+        "provider": "openai_compat",
         "model": "test-model:7b",
         "system_prompt": "You are the seeded agent.",
         "skills": skills,
@@ -120,7 +120,7 @@ def test_agent_export_permutations(page: Page, clean_stores, include_skills: boo
             assert prof[key] == value, f"app setting {key} was dropped from the export"
 
     if include_model:
-        assert prof["provider"] == "ollama"
+        assert prof["provider"] == "openai_compat"
         assert prof["model"] == "test-model:7b"
         # The model-tuned settings travel with the provider and model.
         for key in MODEL_BOUND_INFERENCE:
@@ -190,7 +190,7 @@ def test_import_agent_pack_creates_profile_and_skill(page: Page, clean_stores, t
         "profiles": [{
             "name": "Imported Agent",
             "system_prompt": "Imported prompt.",
-            "provider": "ollama",
+            "provider": "openai_compat",
             "model": "test-model:7b",
             "skills": [{
                 "name": "Imported Skill",

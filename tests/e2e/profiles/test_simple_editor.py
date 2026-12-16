@@ -13,7 +13,7 @@ def test_simple_agent_editor_discard_save_and_reload(page, width):
     profile_id = f"simple-editor-{width}"
     response = page.request.post("/api/profiles", data={
         "id": profile_id, "name": "Workday helper", "description": "Plan the day",
-        "provider": "ollama", "model": "kimi-k2.5:cloud",
+        "provider": "openai_compat", "model": "kimi-k2.5:cloud",
         "system_prompt": "Keep it brief.", "skills": [],
         "browser_profile_id": None, "allow_spawn": True, "allow_load_skills": True,
         "max_iterations": 25,

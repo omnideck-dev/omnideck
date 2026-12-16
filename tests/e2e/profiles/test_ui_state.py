@@ -8,7 +8,7 @@ from tests.e2e.pages import AgentsPage
 def test_profile_ui_reflects_saved_state(page: Page):
     """Create a profile with specific settings via API, load it in the UI, verify all fields."""
     # Get the first available model to use
-    models = page.request.get("/api/models?provider=ollama").json().get("models", [])
+    models = page.request.get("/api/models?provider=openai_compat").json().get("models", [])
     model_name = models[0]["name"] if models else ""
 
     profile_id = "test_ui_state"
@@ -16,16 +16,14 @@ def test_profile_ui_reflects_saved_state(page: Page):
         "id": profile_id,
         "name": "UI State Test",
         "description": "Verifies UI reflects saved state",
-        "provider": "ollama",
+        "provider": "openai_compat",
         "model": model_name,
         "system_prompt": "You are a test agent for UI verification.",
         "skills": ["coder", "routine_planner"],
         "temperature": 0.3,
-        "top_k": None,
         "top_p": None,
-        "repeat_penalty": None,
         "think": True,
-        "context_window": 32000,
+        "reasoning_effort": "high",
         "num_predict": 2048,
         "max_iterations": 10,
     })
@@ -55,14 +53,11 @@ def test_profile_ui_reflects_saved_state(page: Page):
         builder.open_advanced()
 
         expect(builder.field("temperature")).to_have_value("0.3")
-        expect(builder.field("top_k")).to_have_value("")
         expect(builder.field("top_p")).to_have_value("")
-        expect(builder.field("repeat_penalty")).to_have_value("")
-        expect(builder.field("context_window")).to_have_value("32000")
         expect(page.get_by_test_id("compaction-threshold-select")).to_have_attribute("data-value", "0.75")
         expect(builder.field("num_predict")).to_have_value("2048")
         expect(builder.field("max_iterations")).to_have_value("10")
-        expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "on")
+        expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "high")
 
     finally:
         page.request.delete(f"/api/profiles/{profile_id}")

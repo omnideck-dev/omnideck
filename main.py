@@ -55,7 +55,7 @@ def main() -> None:
         config,
         providers=ConnectedProviders(
             SettingsFile(Path(config.settings.home_dir)),
-            sockets_dir=Path(config.integrations.sockets_dir), use_fake=_env_flag("MOCK_LLM"),
+            sockets_dir=Path(config.integrations.sockets_dir),
         ),
         integrations=IntegrationService(Path(config.integrations.app_sock_path)),
         supervisor=partial(supervisor_call, app_sock_path=config.integrations.app_sock_path),

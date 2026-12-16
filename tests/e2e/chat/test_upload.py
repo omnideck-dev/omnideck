@@ -3,8 +3,8 @@
 The browser tests run the real upload path: the file is base64-encoded into the
 /api/chat request, decoded and written to the virtual computer, echoed back in
 the user_message event, and served from its stored path. The request is
-intercepted only to capture its body, never to answer it — the in-process fake
-provider supplies the reply, so no model is involved.
+intercepted only to capture its body, never to answer it — the fake model
+server supplies the reply, so no model is involved.
 """
 
 import base64

@@ -10,7 +10,7 @@ from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import MemoryStore
 
-from providers import FakeApi
+from tests.fake_api import FakeApi
 
 from tests.provider_clients import provider_client
 from tests.unit.tool_catalog.support import make_catalog

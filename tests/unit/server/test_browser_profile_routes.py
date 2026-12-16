@@ -8,7 +8,7 @@ import pytest
 
 from agents import AgentProfile
 from browser import BrowserProfileStore
-from providers import FakeApi
+from tests.fake_api import FakeApi
 from tests.e2e._protocol import call_tool, say
 from tests.unit.server.fake_playwright import install_fake_playwright
 from tests.provider_clients import provider_client
