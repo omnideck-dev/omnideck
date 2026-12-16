@@ -181,46 +181,44 @@ export default function ConversationsPanel({ onLoadConversation, onNewConversati
                     active ? styles.active : '',
                     menuOpen ? styles.menuOpen : '',
                 ].filter(Boolean).join(' ')}
-                onClick={() => onLoadConversation(id)}
                 onContextMenu={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
                     openMenu(id, pointRect(event));
                 }}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onLoadConversation(id);
-                    }
-                }}
-                title={label(convo)}
                 data-testid="recent-item"
                 data-conversation-id={id}
                 data-pinned={convo.pinned ? 'true' : 'false'}
                 data-folder-id={convo.folder_id || ''}
             >
-                {(running || finished) && (
-                    <span
-                        role="img"
-                        aria-label={running ? 'Running' : 'Finished'}
-                        title={running ? 'Running' : 'Finished'}
-                        data-testid="conversation-activity"
-                        data-status={running ? 'running' : 'finished'}
-                    >
-                        {running ? <Spinner /> : <StatusDot status="complete" />}
+                <button
+                    type="button"
+                    className={styles.itemOpen}
+                    onClick={() => onLoadConversation(id)}
+                    title={label(convo)}
+                    aria-current={active ? 'page' : undefined}
+                    data-testid="recent-item-open"
+                >
+                    {(running || finished) && (
+                        <span
+                            title={running ? 'Running' : 'Finished'}
+                            data-testid="conversation-activity"
+                            data-status={running ? 'running' : 'finished'}
+                        >
+                            {running ? <Spinner /> : <StatusDot status="complete" />}
+                            <span className={styles.srOnly}>{running ? 'Running' : 'Finished'}</span>
+                        </span>
+                    )}
+                    <span className={styles.itemBody}>
+                        <span className={styles.itemTitle}>{label(convo)}</span>
+                        <ConversationGoalStatus conversationId={id} />
                     </span>
-                )}
-                <span className={styles.itemBody}>
-                    <span className={styles.itemTitle}>{label(convo)}</span>
-                    <ConversationGoalStatus conversationId={id} />
-                </span>
-                {showAge && (
-                    <span className={styles.itemAge} data-testid="recent-item-age">
-                        {relativeAge(convo.started_at)}
-                    </span>
-                )}
+                    {showAge && (
+                        <span className={styles.itemAge} data-testid="recent-item-age">
+                            {relativeAge(convo.started_at)}
+                        </span>
+                    )}
+                </button>
                 <button
                     className={styles.menuBtn}
                     // Stop mousedown reaching the menu's outside-click handler so

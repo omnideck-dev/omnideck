@@ -136,7 +136,16 @@ export default function Sidebar({
             return next;
         });
     }, []);
-    const navigationReorder = useSidebarReorder({
+    const {
+        announcement,
+        consumeClick,
+        containerRef,
+        draggingId,
+        moveItem,
+        onItemKeyDown,
+        onItemPointerDown,
+        registerItem,
+    } = useSidebarReorder({
         ids: visibleNavigationIds,
         onReorder: reorderVisibleNavigation,
     });
@@ -187,7 +196,7 @@ export default function Sidebar({
                 </button>
             </div>
 
-            <nav ref={navigationReorder.containerRef} className={styles.nav}>
+            <nav ref={containerRef} className={styles.nav}>
                 {orderedNavigationItems.map((item) => {
                     const active = activeItemId === item.id;
                     const badge = item.id === 'goals' && needsYouCount > 0 ? needsYouCount : 0;
@@ -195,23 +204,23 @@ export default function Sidebar({
                     return (
                         <button
                             key={item.id}
-                            ref={(element) => navigationReorder.registerItem(item.id, element)}
+                            ref={(element) => registerItem(item.id, element)}
                             className={[
                                 navigationItemStyles.item,
                                 active ? navigationItemStyles.active : '',
                                 collapsed ? navigationItemStyles.collapsed : '',
-                                navigationReorder.draggingId === item.id
+                                draggingId === item.id
                                     ? navigationItemStyles.dragging
                                     : '',
                             ].filter(Boolean).join(' ')}
                             onPointerDown={(event) => (
-                                navigationReorder.onItemPointerDown(item.id, item.label, event)
+                                onItemPointerDown(item.id, item.label, event)
                             )}
                             onKeyDown={(event) => (
-                                navigationReorder.onItemKeyDown(item.id, item.label, event)
+                                onItemKeyDown(item.id, item.label, event)
                             )}
                             onClick={(event) => {
-                                if (navigationReorder.consumeClick(item.id, event)) return;
+                                if (consumeClick(item.id, event)) return;
                                 activateNavigationItem(item);
                             }}
                             onContextMenu={(event) => {
@@ -254,9 +263,9 @@ export default function Sidebar({
                 })}
             </nav>
 
-            <span className={styles.srOnly} role="status" aria-live="polite">
-                {navigationReorder.announcement}
-            </span>
+            <output className={styles.srOnly} aria-live="polite">
+                {announcement}
+            </output>
 
             {navigationMenu && (
                 <SidebarReorderMenu
@@ -270,7 +279,7 @@ export default function Sidebar({
                             < visibleNavigationIds.length - 1
                     }
                     onMoveUp={() => {
-                        navigationReorder.moveItem(
+                        moveItem(
                             navigationMenu.id,
                             -1,
                             navigationMenu.label,
@@ -278,7 +287,7 @@ export default function Sidebar({
                         closeNavigationMenu();
                     }}
                     onMoveDown={() => {
-                        navigationReorder.moveItem(
+                        moveItem(
                             navigationMenu.id,
                             1,
                             navigationMenu.label,

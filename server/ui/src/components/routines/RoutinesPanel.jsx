@@ -21,19 +21,21 @@ export default function RoutinesPanel({ routines, runnerStatus, onSelectRoutine 
             )}
             <ul className={styles.list}>
                 {routines.map(routine => (
-                    <li
-                        key={routine.id}
-                        className={styles.item}
-                        onClick={() => onSelectRoutine(routine.id)}
-                    >
-                        <div className={styles.itemHeader}>
-                            <StatusIcon status={routine.status} size={12} />
-                            <span className={styles.itemTitle}>{routine.description}</span>
-                        </div>
-                        <div className={styles.itemMeta}>
-                            {routine.cron && <span className={styles.cron}>{formatCron(routine.cron)}{routine.timezone && <span className={styles.tz}> · {routine.timezone}</span>}</span>}
-                            <span className={styles.status}>{routine.status}</span>
-                        </div>
+                    <li key={routine.id}>
+                        <button
+                            type="button"
+                            className={styles.item}
+                            onClick={() => onSelectRoutine(routine.id)}
+                        >
+                            <div className={styles.itemHeader}>
+                                <StatusIcon status={routine.status} size={12} />
+                                <span className={styles.itemTitle}>{routine.description}</span>
+                            </div>
+                            <div className={styles.itemMeta}>
+                                {routine.cron && <span className={styles.cron}>{formatCron(routine.cron)}{routine.timezone && <span className={styles.tz}> · {routine.timezone}</span>}</span>}
+                                <span className={styles.status}>{routine.status}</span>
+                            </div>
+                        </button>
                     </li>
                 ))}
             </ul>

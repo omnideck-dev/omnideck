@@ -121,6 +121,7 @@
 
 .card {
     position: relative;
+    isolation: isolate;
     background: var(--elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -152,6 +153,7 @@
 }
 
 .cardTop {
+    pointer-events: none;
     position: relative;
     height: 128px;
     display: grid;
@@ -376,7 +378,34 @@
 }
 
 .cardMeta {
+    display: block;
+    width: 100%;
     padding: var(--sp-3);
+    border-radius: 0;
+    color: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+}
+
+.cardMeta::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+.cardMeta:active:not(:disabled) {
+    transform: none;
+}
+
+.cardMeta:focus-visible {
+    box-shadow: none;
+}
+
+.cardMeta:focus-visible::after {
+    border-radius: inherit;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
 }
 
 .cardName {

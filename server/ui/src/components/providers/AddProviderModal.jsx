@@ -269,7 +269,7 @@ function ConfigureStep({ entry, onBack, onClose, onAdded }) {
                         />
                         {isCompat && (
                             <div className={styles.formHint}>
-                                Leave blank if the endpoint doesn't require auth.
+                                Leave blank if the endpoint doesn&apos;t require auth.
                             </div>
                         )}
                     </div>

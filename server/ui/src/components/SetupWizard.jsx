@@ -21,15 +21,14 @@ const OPENAI_COMPAT_DEFAULT_URL = 'http://localhost:1234/v1';
 
 function ProgressBar({ currentStep }) {
     return (
-        <div className={styles.progressBar} role="list" aria-label="Setup progress">
+        <ol className={styles.progressBar} aria-label="Setup progress">
             {STEPS.map((label, i) => {
                 const done = i < currentStep;
                 const active = i === currentStep;
                 return (
-                    <div
+                    <li
                         key={label}
                         className={styles.progressStep}
-                        role="listitem"
                         aria-label={`${label}${done ? ', completed' : active ? ', current step' : ''}`}
                     >
                         {i > 0 && (
@@ -44,10 +43,10 @@ function ProgressBar({ currentStep }) {
                         >
                             {i + 1}
                         </div>
-                    </div>
+                    </li>
                 );
             })}
-        </div>
+        </ol>
     );
 }
 
@@ -301,10 +300,10 @@ export default function SetupWizard({ onComplete }) {
 
     return (
         <div className={styles.overlay}>
-            <div
+            <dialog
+                open
                 ref={cardRef}
                 className={styles.card}
-                role="dialog"
                 aria-modal="true"
                 aria-labelledby={stepTitleId}
             >
@@ -322,7 +321,7 @@ export default function SetupWizard({ onComplete }) {
                             Welcome to Omnideck
                         </h1>
                         <p className={styles.subtitle}>
-                            Let's get you set up. We'll connect to your LLM provider, then
+                            Let&apos;s get you set up. We&apos;ll connect to your LLM provider, then
                             pick a main model and an optional vision model.
                         </p>
                     </div>
@@ -543,7 +542,7 @@ export default function SetupWizard({ onComplete }) {
                             className={styles.skipBtn}
                             onClick={() => setSelectedVision(null)}
                         >
-                            Skip — I'll configure this later
+                            Skip — I&apos;ll configure this later
                         </button>
                     </div>
                 )}
@@ -558,7 +557,7 @@ export default function SetupWizard({ onComplete }) {
                             className={styles.title}
                             tabIndex={-1}
                         >
-                            You're all set
+                            You&apos;re all set
                         </h1>
                         <div className={styles.summary}>
                             <div className={styles.summaryRow}>
@@ -606,7 +605,7 @@ export default function SetupWizard({ onComplete }) {
                         {saving ? 'Saving...' : buttonLabel}
                     </button>
                 </div>
-            </div>
+            </dialog>
         </div>
     );
 }

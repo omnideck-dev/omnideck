@@ -52,6 +52,7 @@ export default function SidebarReorderMenu({
             ref={menuRef}
             className={styles.menu}
             role="menu"
+            tabIndex={-1}
             aria-label={`${label} actions`}
             style={position}
             onContextMenu={(event) => event.preventDefault()}

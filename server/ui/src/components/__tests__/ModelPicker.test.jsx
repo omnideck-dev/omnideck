@@ -52,13 +52,13 @@ test('an empty catalog disables the picker and recovers when a provider is added
     mockProviderModels();
     const { rerender } = render(<ModelPicker providers={[]} selectedProvider="ollama" defaultOpen />);
     expect(screen.getByTestId('model-picker-trigger')).toBeDisabled();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     rerender(<ModelPicker providers={[{ name: 'openrouter' }]} selectedProvider="ollama" defaultOpen />);
     expect(await screen.findByText('openrouter-model')).toBeInTheDocument();
     rerender(<ModelPicker providers={[]} selectedProvider="ollama" defaultOpen />);
     expect(screen.getByTestId('model-picker-trigger')).toBeDisabled();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 test('late model results from a removed provider do not replace the current list', async () => {

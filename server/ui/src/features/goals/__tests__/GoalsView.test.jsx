@@ -20,7 +20,7 @@ function renderView(goals, props = {}) {
     return { onOpenGoal, onStartGoal };
 }
 
-const objectives = () => screen.getAllByTestId('goal-row').map((row) => within(row).getAllByRole('cell')[0].firstChild.firstChild.textContent);
+const objectives = () => screen.getAllByTestId('goal-row').map((row) => within(within(row).getAllByRole('cell')[0]).getByRole('button').firstChild.firstChild.textContent);
 
 beforeEach(() => {
     catalog.items = [];

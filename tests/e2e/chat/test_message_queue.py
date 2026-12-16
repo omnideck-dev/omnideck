@@ -34,7 +34,7 @@ def test_message_sent_during_a_tool_call_waits_in_the_strip_then_moves_into_the_
         strip = page.get_by_role("region", name=QUEUE_TITLE)
         expect(strip).to_contain_text("Also check Thursday")
         expect(chat.composer).to_have_value("")
-        expect(page.locator("[role='region'][aria-label='Notifications']")).not_to_contain_text("sent")
+        expect(page.get_by_role("region", name="Notifications")).not_to_contain_text("sent")
         held.release()
         expect(page.get_by_test_id("message-user").filter(has_text="Also check Thursday")).to_be_visible(timeout=20_000)
         expect(strip).to_have_count(0)
