@@ -279,3 +279,13 @@ def test_mcp_saved_connection_reload_recovers_without_reauthorizing(page, remote
         for record in connections(page):
             if record["label"] == label:
                 page.request.delete(f'{base}/api/integrations/{record["id"]}')
+
+
+def test_mcp_denied_signin_shows_error_and_saves_nothing(page, remote_service):
+    _, flow, popup = connect(page, remote_service, "Denied MCP fixture")
+    popup.get_by_role("button", name="Deny test access").click()
+    expect(flow.root.get_by_text("Sign-in was declined.", exact=False)).to_be_visible(timeout=20_000)
+    expect(flow.tools_heading).not_to_be_visible()
+    assert not any(item["label"] == "Denied MCP fixture" for item in connections(page))
+    assert remote_service["exchanges"] == 0
+    popup.close()
