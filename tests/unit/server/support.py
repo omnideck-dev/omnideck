@@ -26,14 +26,14 @@ def _not_configured(name: str):
 
 
 class StubProviders:
-    """Answers every provider name through ``provider_for`` and records resets."""
+    """Answers every provider name through ``client_for`` and records resets."""
 
-    def __init__(self, provider_for=_not_configured) -> None:
-        self._provider_for = provider_for
+    def __init__(self, client_for=_not_configured) -> None:
+        self._client_for = client_for
         self.resets: list[str | None] = []
 
     def get_client(self, provider_name: str):
-        return self._provider_for(provider_name)
+        return self._client_for(provider_name)
 
     def reset_client(self, provider_name: str | None = None) -> None:
         self.resets.append(provider_name)

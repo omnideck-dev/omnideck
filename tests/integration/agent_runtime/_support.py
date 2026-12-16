@@ -21,7 +21,8 @@ from tool_catalog import ToolCategory
 from tools import MemoryStore
 from conversations import ConversationFiles
 from goals import GoalStore
-from providers import FakeClient, ModelInfo
+from providers import FakeApi, ModelInfo
+from tests.provider_clients import provider_client
 from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import build_app
 from routines import RoutineStore
@@ -39,7 +40,9 @@ def call(tool_name, **arguments):
     return ToolCall(function=ToolCallFunction(name=tool_name, arguments=arguments))
 
 
-class ScriptedClient:
+class ScriptedApi:
+    request_format = "openai_chat"
+
     def __init__(self):
         self.scripts = defaultdict(deque)
         self.requests = []
@@ -52,7 +55,7 @@ class ScriptedClient:
         request = {
             "parent_execution_id": execution.parent.execution_id if execution is not None and execution.parent is not None else None,
             **deepcopy({key: value for key, value in kwargs.items() if key != "tools"}),
-            "tools": [tool.__name__ for tool in kwargs.get("tools", [])],
+            "tools": [tool.__name__ for tool in (kwargs.get("tools") or [])],
             "agent_id": execution.execution_id if execution is not None else None,
             "conversation_id": current_conversation_id(),
         }
@@ -87,26 +90,26 @@ class ScriptedClient:
         pass
 
 
-def fake_client():
-    """A fresh FakeClient that follows the e2e instruction protocol."""
-    return FakeClient()
+def fake_api():
+    """A fresh FakeApi that follows the e2e instruction protocol."""
+    return FakeApi()
 
 
 class HarnessProviders:
-    """Hand the harness's current client to every provider name the app asks for."""
+    """Hand a client around the harness's current fake API to every provider name the app asks for."""
 
     def __init__(self, harness):
         self._harness = harness
 
     def get_client(self, _provider_name):
-        return self._harness.client
+        return provider_client(self._harness.api)
 
     def reset_client(self, _provider_name=None):
         pass
 
 
-class WrappedClient:
-    """Observe a client's calls without changing what it returns."""
+class WrappedApi:
+    """Observe a fake API's calls without changing what it returns."""
 
     def __init__(self, inner):
         self.inner = inner
@@ -125,7 +128,7 @@ class WrappedClient:
 @dataclass
 class Harness:
     manager: AgentRuntime
-    client: object
+    api: object
     home: Path
     store: RoutineStore
     config: object
@@ -178,14 +181,14 @@ class Harness:
         info, stream = await self.start(profile, **kwargs)
         records = await collect(stream)
         assert all(record.run_id == info.run_id for record in records)
-        matching = [r for r in self.client.requests if r["conversation_id"] == info.conversation_id]
+        matching = [r for r in self.api.requests if r["conversation_id"] == info.conversation_id]
         assert matching
         assert [r.seq for r in records] == list(range(1, len(records) + 1))
         return [r.event for r in records]
 
 
 def app_for(h):
-    """The real application with its state in the harness folders and the harness client for every model."""
+    """The real application with its state in the harness folders and a client around the harness fake API for every model."""
     config = h.config.model_copy(update={
         "routines": h.config.routines.model_copy(update={"routines_dir": str(h.home.parent / "routines")}),
     })

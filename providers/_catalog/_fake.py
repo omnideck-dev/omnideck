@@ -1,7 +1,7 @@
 """Deterministic in-process format API for tests.
 
 This fake lets the whole app run without any real LLM backend. Tests
-pass it in directly. ``ConnectedProviders(use_fake=True)`` answers every
+put it inside a ``ProviderClient``. ``ConnectedProviders(use_fake=True)`` answers every
 provider name with it, so both ``/api/models`` and the chat tool-loop are
 served from canned, deterministic behaviour.
 
@@ -221,7 +221,7 @@ def _tool_call(name: str, arguments: dict[str, Any]) -> ToolCall:
     )
 
 
-class FakeClient:
+class FakeApi:
     """A scripted format API that drives the agent loop from a directive protocol.
 
     Args:

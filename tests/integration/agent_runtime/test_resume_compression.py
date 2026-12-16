@@ -17,7 +17,7 @@ _RESUME_PATH = "/api/conversations/sessions/contract/resume"
 @pytest.fixture
 async def resume_http(harness, aiohttp_client):
     harness.profile()
-    harness.client.plan("leaf", reply("Saved answer: résumé 🧭\n" * 4000))
+    harness.api.plan("leaf", reply("Saved answer: résumé 🧭\n" * 4000))
     client = await aiohttp_client(
         app_for(harness), auto_decompress=False, skip_auto_headers={"Accept-Encoding"}, headers=SAME_ORIGIN,
     )

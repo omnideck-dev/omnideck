@@ -21,8 +21,9 @@ pytestmark = pytest.mark.unit
 
 
 class _RecordingApi:
-    def __init__(self, models: list[ModelInfo] | None = None) -> None:
+    def __init__(self, models: list[ModelInfo] | None = None, error: ProviderError | None = None) -> None:
         self.models = models or []
+        self.error = error
         self.chat_calls: list[dict[str, Any]] = []
         self.list_calls = 0
         self.invalidations = 0
@@ -38,6 +39,8 @@ class _RecordingApi:
 
     async def list_models(self) -> list[ModelInfo]:
         self.list_calls += 1
+        if self.error is not None:
+            raise self.error
         return self.models
 
     def invalidate_model_cache(self) -> None:
@@ -119,6 +122,36 @@ async def test_single_format_provider_uses_its_format_for_an_unlisted_model() ->
     assert details.name == "local-model"
     assert details.request_format == "openai_chat"
     assert api.list_calls == 0
+
+
+async def test_find_model_returns_the_listed_details() -> None:
+    client, listing, _ = _multi_format_client()
+
+    details = await client.find_model("gpt-5.4")
+
+    assert details is listing.models[1]
+
+
+async def test_find_model_returns_none_for_an_unlisted_model() -> None:
+    client, _, _ = _multi_format_client()
+
+    assert await client.find_model("removed-model") is None
+
+
+async def test_find_model_returns_none_when_listing_fails() -> None:
+    api = _RecordingApi(error=ProviderError("Could not reach the provider", retryable=True))
+    client = ProviderClient(api, {"openai_chat": api})
+
+    assert await client.find_model("gpt-5.4") is None
+
+
+async def test_failed_listing_on_a_multi_format_provider_reports_the_listing_error() -> None:
+    listing = _RecordingApi(error=ProviderError("Could not reach Aperture"))
+    api = _RecordingApi()
+    client = ProviderClient(listing, {"anthropic_messages": api, "openai_responses": api})
+
+    with pytest.raises(ProviderError, match="Could not reach Aperture"):
+        await client.chat(model="gpt-5.4", messages=[])
 
 
 def test_invalidating_clears_the_listing_and_every_api_once() -> None:

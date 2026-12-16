@@ -15,8 +15,9 @@ from agent_core import (
 from events import ExecutionControl
 from providers import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from conversations import ConversationHistory
-from providers import FakeClient
+from providers import FakeApi
 from tests.no_skills import no_skills
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.recording_sink import RecordingSink
 
 TEST_CONVERSATION_ID = "test"
@@ -69,7 +70,7 @@ def execution_inputs(
 ) -> dict[str, Any]:
     """Executor arguments that read from ``history`` and publish into it, the way a run does."""
     return dict(
-        client=provider,
+        client=provider_client(provider),
         history=history,
         capabilities=capabilities,
         max_parallel_tools=max_parallel_tools,
@@ -77,8 +78,8 @@ def execution_inputs(
     )
 
 
-class ScriptedClient:
-    """A provider that returns the given responses in order."""
+class ScriptedApi(ListsNoModels):
+    """A format API that returns the given responses in order."""
 
     def __init__(self, responses: list[ChatResponse]) -> None:
         self._responses = list(responses)
@@ -111,10 +112,10 @@ async def call_tool(tool: Callable[..., Any], arguments: dict[str, Any], *, name
     history = ConversationHistory(conversation_id="tool-call")
     recorder = RecordingSink()
     history.subscribe(recorder.add_event)
-    provider = ScriptedClient([tool_call_response(name or tool.__name__, arguments), text_response("done")])
+    provider = ScriptedApi([tool_call_response(name or tool.__name__, arguments), text_response("done")])
     agent = Agent(name="tool-runner", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
-        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), client=provider,
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), client=provider_client(provider),
         context=make_context(history, execution_id="tool-runner", agent_name="tool-runner"),
     )
     result.raise_for_status()
@@ -127,6 +128,6 @@ def call_tool_sync(tool: Callable[..., Any], arguments: dict[str, Any], *, name:
     return asyncio.run(call_tool(tool, arguments, name=name))
 
 
-def fake_client() -> Any:
-    """Return a fresh instance of the app's scripted fake client."""
-    return FakeClient()
+def fake_api() -> Any:
+    """Return a fresh instance of the app's scripted fake format API."""
+    return FakeApi()

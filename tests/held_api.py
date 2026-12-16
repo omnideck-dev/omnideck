@@ -1,4 +1,4 @@
-"""The fake client, holding each chat's model call until the test releases that chat."""
+"""The fake format API, holding each chat's model call until the test releases that chat."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import asyncio
 from typing import Any
 
 from agent_core import get_execution_context
-from providers import FakeClient
+from providers import FakeApi
 
 
-class HeldClient(FakeClient):
-    """Answers like the fake client, but holds each chat's model call until the test releases that chat.
+class HeldApi(FakeApi):
+    """Answers like the fake API, but holds each chat's model call until the test releases that chat.
 
     A stopped run is let through at once, so the run ends the way a stop ends a real model stream.
     """

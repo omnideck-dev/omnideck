@@ -6,6 +6,7 @@ import pytest
 
 from providers import ModelInfo, ProviderError
 
+from tests.provider_clients import listing_client
 from tests.unit.server.support import FakeSupervisor, StubProviders
 
 pytestmark = pytest.mark.unit
@@ -20,19 +21,12 @@ _NGINX_404 = (
 )
 
 
-class ModelClient:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-
-    async def list_models(self):
-        if self.error is not None:
-            raise self.error
-        return [ModelInfo(name="gpt-test", request_format="openai_chat")]
+_LISTED = ModelInfo(name="gpt-test", request_format="openai_chat")
 
 
 async def _probe_message(start_server, error: str) -> str:
     """The message a failed probe of a newly added direct provider reports."""
-    client = await start_server(providers=StubProviders(lambda _name: ModelClient(ProviderError(error))))
+    client = await start_server(providers=StubProviders(lambda _name: listing_client(_LISTED, error=ProviderError(error))))
     response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
     assert response.status == 503
     return (await response.json())["message"]
@@ -72,7 +66,7 @@ async def test_provider_list_reads_only_the_model_provider_domain(start_server) 
 
 async def test_brokered_provider_add_has_no_integration_permissions(start_server) -> None:
     supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"})
-    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: ModelClient()))
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: listing_client(_LISTED)))
     response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
     assert response.status == 201
     (verb, args), = supervisor.calls
@@ -97,7 +91,7 @@ async def test_brokered_provider_update_uses_transactional_reconnect(start_serve
         list={"connections": [{"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider"}]},
         reconnect={"id": "llm_openai", "kind": "model_provider"},
     )
-    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: ModelClient()))
+    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: listing_client(_LISTED)))
     response = await client.patch("/api/providers/openai", json={"api_key": "sk-new"})
     assert response.status == 200
     assert supervisor.calls[-1] == (
@@ -109,7 +103,7 @@ async def test_brokered_provider_update_uses_transactional_reconnect(start_serve
 
 async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server, settings) -> None:
     settings.save({"aperture_enabled": True})
-    providers = StubProviders(lambda _name: ModelClient())
+    providers = StubProviders(lambda _name: listing_client(_LISTED))
     client = await start_server(providers=providers)
 
     response = await client.post("/api/providers", json={"name": "aperture", "base_url": "ai.example.ts.net/ui/chat"})
@@ -122,7 +116,7 @@ async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server
 
 async def test_failed_aperture_add_reports_the_cleaned_address_it_tried(start_server, settings) -> None:
     settings.save({"aperture_enabled": True})
-    client = await start_server(providers=StubProviders(lambda _name: ModelClient(ProviderError("no models"))))
+    client = await start_server(providers=StubProviders(lambda _name: listing_client(_LISTED, error=ProviderError("no models"))))
 
     response = await client.post("/api/providers", json={"name": "aperture", "base_url": "http://ai.example.ts.net/v1"})
 

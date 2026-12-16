@@ -2,7 +2,7 @@
 
 Run against disposable application containers with the real server, agent
 runner, agent core loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
-inside each container to select the existing in-process `FakeClient`.
+inside each container to select the existing in-process `FakeApi`.
 
 ```sh
 just e2e tests/e2e/ --browser-channel chrome
@@ -37,7 +37,7 @@ directory. Keep manual state outside test output trees entirely.
   Prepare titles/pins/folders through public metadata APIs. Delete fixtures
   through the API after the test.
 - Trigger real compaction with a small-context temporary profile and configured
-  FakeClient summarizer. Assert a compaction was produced before comparing
+  FakeApi summarizer. Assert a compaction was produced before comparing
   its persisted statistics/summary with the UI. Assert structural behavior
   (agent identity, ordering, scope, continued execution) separately.
 

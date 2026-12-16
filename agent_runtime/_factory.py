@@ -11,7 +11,7 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities
 from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from integrations import ConnectionSnapshot
-from providers import ProviderClient, find_model
+from providers import ProviderClient
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
 from tool_schemas import AgentCapability
@@ -212,7 +212,7 @@ class AgentFactory:
 
 
 async def _apply_model_details(agent: Agent, client: ProviderClient, chosen_context: int | None) -> tuple[Agent, int]:
-    model_info = await find_model(client, agent.model)
+    model_info = await client.find_model(agent.model)
     if model_info is None:
         logger.debug("Model details not found for %s/%s; using profile values", agent.provider, agent.model)
         return agent, chosen_context or 0

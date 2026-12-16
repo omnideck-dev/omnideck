@@ -7,7 +7,7 @@ import pytest
 
 from goals import GoalStore
 
-from tests.held_client import HeldClient
+from tests.held_api import HeldApi
 from tests.unit.server.conversation_providers import (
     completion, model_providers, next_record, remaining_records, send_chat, use_test_agent,
 )
@@ -21,7 +21,7 @@ RUNS = ('run_started', 'run_finished')
 
 @pytest.fixture
 def model():
-    return HeldClient()
+    return HeldApi()
 
 
 @pytest.fixture

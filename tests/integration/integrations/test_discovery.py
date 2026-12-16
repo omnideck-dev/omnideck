@@ -8,13 +8,14 @@ import pytest
 from agent_runtime import AgentFactory
 from agents import AgentProfile
 from integrations import call_supervisor
-from providers import FakeClient
+from providers import FakeApi
 from routines import make_routine_tools
 from skills import SkillRecord
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
 from tests.fast_discovery_polls import fast_discovery_polls
+from tests.provider_clients import provider_client
 
 from .fixtures._catalog import make_fake_email_catalog
 from .fixtures.fake_email import FakeEmail
@@ -50,7 +51,7 @@ async def test_existing_and_dynamic_skills_keep_snapshot_after_http_grant_edit(i
                 desktop=None, invoke=h.integrations.invoke,
             )
             factory = AgentFactory(
-                profiles=h.profiles, skills=h.skills, get_client=lambda _name: FakeClient(),
+                profiles=h.profiles, skills=h.skills, get_client=lambda _name: provider_client(FakeApi()),
                 tool_categories=catalog.categories, base_tools=catalog.base_tools, memory=memory,
             )
             profile = AgentProfile(id="test", name="Test", provider="fake", model="test", skills=["mail"])

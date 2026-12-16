@@ -6,7 +6,8 @@ import pytest
 
 from agent_core import Agent
 from agents import AgentProfile
-from providers import ModelInfo
+from providers import ModelInfo, ProviderClient
+from tests.provider_clients import ListsNoModels
 from tests.unit.agent_runtime.support import Stores, make_factory
 
 
@@ -76,7 +77,7 @@ async def test_name_override(stores):
     assert agent.name == "CUSTOM"
 
 
-class _ListedModels:
+class _ListedModels(ListsNoModels):
     def __init__(self, *models: ModelInfo) -> None:
         self.models = list(models)
 
@@ -106,7 +107,7 @@ async def test_listed_cloud_model_sets_the_run_context(stores):
         thinking_levels=["none", "low", "medium", "high", "xhigh", "max"],
     ))
 
-    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(client, {})).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 1_050_000
     assert prepared.agent.think is True
@@ -130,7 +131,7 @@ async def test_saved_claude_profile_with_sampling_still_loads(stores):
     assert loaded.temperature == 0.2
     client = _ListedModels(ModelInfo.from_listing(loaded.model or "", "anthropic_messages", {}))
 
-    prepared = await make_factory(stores, provider=client).prepare(loaded, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(client, {})).prepare(loaded, spawn_agent=_no_spawn)
 
     assert prepared.agent.model_info is not None
 
@@ -144,7 +145,7 @@ async def test_listed_ollama_model_keeps_the_profile_context(stores):
         inference_controls=["temperature", "context_window"],
     ))
 
-    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(client, {})).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 16_000
     assert prepared.agent.options == {"temperature": 0.7, "num_ctx": 16_000}
@@ -159,7 +160,7 @@ async def test_listed_ollama_model_without_a_profile_context_uses_the_model_cont
         inference_controls=["temperature", "context_window"],
     ))
 
-    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(client, {})).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 131_072
     assert "num_ctx" not in prepared.agent.options
@@ -169,7 +170,7 @@ async def test_listed_ollama_model_without_a_profile_context_uses_the_model_cont
 async def test_unlisted_model_keeps_the_profile_context_and_options(stores):
     profile = _make_profile(context_window=16_000, temperature=0.7)
 
-    prepared = await make_factory(stores, provider=_ListedModels()).prepare(profile, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(_ListedModels(), {})).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 16_000
     assert prepared.agent.options == {"temperature": 0.7, "num_ctx": 16_000}
@@ -182,6 +183,6 @@ async def test_listed_model_without_a_size_runs_with_the_saved_size(stores, requ
     profile = _make_profile(provider="openai_compat", model="served-model", context_window=32_768)
     client = _ListedModels(ModelInfo.from_listing(profile.model, request_format, {}))
 
-    prepared = await make_factory(stores, provider=client).prepare(profile, spawn_agent=_no_spawn)
+    prepared = await make_factory(stores, client=ProviderClient(client, {})).prepare(profile, spawn_agent=_no_spawn)
 
     assert prepared.context_window == 32_768

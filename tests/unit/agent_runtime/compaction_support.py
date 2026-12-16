@@ -13,6 +13,7 @@ from agents import AgentProfile
 from events import AgentEvent
 from providers import ChatMessage, ChatResponse, ModelInfo, ToolCall, ToolCallFunction
 from tools import MemoryStore
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.unit.agent_runtime.support import Stores, fixed_categories, make_runtime
 
 CONVERSATION = "c1"
@@ -28,7 +29,7 @@ def reply(content: str | None = None, *calls: tuple[str, dict[str, Any]]) -> Cha
     )
 
 
-class MainModel:
+class MainModel(ListsNoModels):
     """The agent's own model: answers with scripted replies and keeps the messages of every call."""
 
     def __init__(self, *replies: ChatResponse) -> None:
@@ -48,7 +49,7 @@ class MainModel:
         return json.dumps(self.requests[call])
 
 
-class SummaryModel:
+class SummaryModel(ListsNoModels):
     """The compaction model: answers with scripted replies, or numbers its answers, or fails; it keeps every request."""
 
     def __init__(
@@ -89,7 +90,7 @@ class Providers:
     """Answers the agent's provider and the compaction provider by name, and keeps each name asked for."""
 
     def __init__(self, main: MainModel, summary: SummaryModel) -> None:
-        self._by_name = {"main": main, "summary-provider": summary}
+        self._by_name = {"main": provider_client(main), "summary-provider": provider_client(summary)}
         self.asked: list[str] = []
 
     def get(self, name: str) -> Any:

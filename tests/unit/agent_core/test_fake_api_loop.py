@@ -1,4 +1,4 @@
-"""Integration test: the real AgentExecutor.execute loop driven by the real FakeClient.
+"""Integration test: the real AgentExecutor.execute loop driven by the real FakeApi.
 
 Proves a directive prompt flows through the agent loop end-to-end — the fake
 emits a tool call, the loop executes the (stub) tool, then the fake returns
@@ -7,7 +7,7 @@ the final reply — using the same code path the app uses.
 
 import pytest
 from tests.no_skills import no_skills
-from tests.unit.agent_core._execution_inputs import execution_inputs, fake_client, make_history
+from tests.unit.agent_core._execution_inputs import execution_inputs, fake_api, make_history
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
 from tests.e2e._protocol import bash, say
@@ -38,7 +38,7 @@ async def test_directive_drives_tool_then_reply():
 
     history = make_history(bash('echo "hi"') + say("finished"))
 
-    inputs = execution_inputs(fake_client(), history, 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
+    inputs = execution_inputs(fake_api(), history, 1, capabilities=AgentCapabilities(base_tools=[run_bash_cmd], skill_resolver=no_skills))
     execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output
@@ -57,7 +57,7 @@ async def test_directive_drives_tool_then_reply():
 async def test_plain_prompt_without_directives_echoes():
     history = make_history("hello world")
 
-    inputs = execution_inputs(fake_client(), history, 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
+    inputs = execution_inputs(fake_api(), history, 1, capabilities=AgentCapabilities(base_tools=[], skill_resolver=no_skills))
     execution = await AgentExecutor().execute(hooks=[], agent=_agent(), **inputs)
     execution.raise_for_status()
     result = execution.output

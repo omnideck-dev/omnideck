@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from providers import ChatMessage, ChatResponse, ModelInfo
+from providers import ChatMessage, ChatResponse
 from utility_models import VisionModel
 from settings import SettingsFile
 
+from tests.provider_clients import ListsNoModels, provider_client
 
-class VisionClient:
+
+class VisionApi(ListsNoModels):
     """Answers each vision request with ``answer``, or raises it, and records what was asked."""
 
     def __init__(self, answer: str | Exception = "Mock answer") -> None:
@@ -17,10 +19,7 @@ class VisionClient:
         self.prompts: list[str] = []
         self.images: list[str] = []
 
-    async def list_models(self) -> list[ModelInfo]:
-        return []
-
-    async def chat(self, *, model, messages, options=None, think=False, model_info=None):
+    async def chat(self, *, model, messages, tools=None, options=None, think=False, model_info=None):
         self.prompts.append(messages[-1]["content"])
         self.images.extend(image["data"] for image in messages[-1]["images"])
         if isinstance(self.answer, Exception):
@@ -28,8 +27,8 @@ class VisionClient:
         return ChatResponse(message=ChatMessage(content=self.answer))
 
 
-def vision_model(home: Path, provider: VisionClient) -> VisionModel:
+def vision_model(home: Path, provider: VisionApi) -> VisionModel:
     """A vision model configured to ask ``provider``."""
     settings = SettingsFile(home)
     settings.save({"vision_provider": "vision", "vision_model": "vision-model"})
-    return VisionModel(settings, lambda _name: provider)
+    return VisionModel(settings, lambda _name: provider_client(provider))

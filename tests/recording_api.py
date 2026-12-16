@@ -1,4 +1,4 @@
-"""The fake client, plus a record of what each model call received."""
+"""The fake format API, plus a record of what each model call received."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent_core import get_execution_context
-from providers import FakeClient
+from providers import FakeApi
 
 
 @dataclass
@@ -16,8 +16,8 @@ class ModelCall:
     tools: dict[str, Callable[..., Any]]
 
 
-class RecordingClient(FakeClient):
-    """Answers like the fake client and keeps each call's agent and tools."""
+class RecordingApi(FakeApi):
+    """Answers like the fake API and keeps each call's agent and tools."""
 
     def __init__(self) -> None:
         super().__init__()

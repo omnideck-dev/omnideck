@@ -13,10 +13,12 @@ from scheduling import Scheduler
 from routines import RoutineStore, RoutineService, RoutineWorkSource, TaskExecutor
 from tests.e2e._protocol import call_tool, say
 
-from ._support import SAME_ORIGIN, app_for, call, fake_client, reply
+from tests.provider_clients import ListsNoModels
+
+from ._support import SAME_ORIGIN, app_for, call, fake_api, reply
 
 
-class HeldTrees:
+class HeldTrees(ListsNoModels):
     """Root and branch agents each spawn one child; each leaf holds its model call until released.
 
     A stopped leaf keeps its cancellation cleanup open until ``release_cleanup`` is set.
@@ -68,7 +70,7 @@ async def _run_is_active(client, run_id: str) -> bool:
 @pytest.mark.parametrize("target", ["routine", "run"])
 async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness, monkeypatch, target):
     h = harness
-    model = h.client = HeldTrees()
+    model = h.api = HeldTrees()
     h.settings.save({"setup_complete": True})
     h.profile("root", allow_spawn=True)
     h.profile("branch", allow_spawn=True)
@@ -187,7 +189,7 @@ async def test_deletion_awaits_owned_trees_and_preserves_unrelated_work(harness,
 
 async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, monkeypatch):
     h = harness
-    h.client = fake_client()
+    h.api = fake_api()
     entered, cleaning, release = (asyncio.Event() for _ in range(3))
 
     async def delayed_cleanup() -> str:
@@ -235,7 +237,7 @@ async def test_shutdown_waits_for_cleanup_already_started_by_deletion(harness, m
 async def test_store_deletes_history_and_preserves_references_for_retry(harness, monkeypatch, tmp_path, target):
     """The storage API cascades active/archived history without returning cleanup work."""
     h = harness
-    h.client = fake_client()
+    h.api = fake_api()
     h.profile()
     routine = h.store.create_routine("persistent owner")
     h.store.create_tasks(routine.id, [{"description": "one", "instruction": say("first history"), "agent_profile": "leaf"}])
@@ -283,7 +285,7 @@ async def test_store_deletes_history_and_preserves_references_for_retry(harness,
 async def test_http_deletion_service_is_available_without_a_started_scheduler(harness, monkeypatch, enabled, target):
     """Startup composes the service even when the background loop cannot start yet."""
     h = harness
-    h.client = fake_client()
+    h.api = fake_api()
     h.config.routines.enabled = enabled
     h.profile()
     routine = h.store.create_routine("completed history")

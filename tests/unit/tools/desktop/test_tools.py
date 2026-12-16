@@ -9,7 +9,7 @@ import pytest
 
 from providers import ProviderError
 from tests.unit.tools.desktop.support import PNG_BYTES, FakeDesktop, make_desktop
-from tests.unit.tools.vision_support import VisionClient
+from tests.unit.tools.vision_support import VisionApi
 
 
 # ── read_screen ──────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ async def test_read_screen_empty_a11y(desktop: FakeDesktop, desktop_tools):
 @pytest.mark.asyncio
 async def test_describe_screen_returns_vision_response(desktop: FakeDesktop, tmp_path):
     """describe_screen() sends the screenshot and returns the vision model's text."""
-    provider = VisionClient("A desktop with a terminal and file manager.")
+    provider = VisionApi("A desktop with a terminal and file manager.")
     result = await make_desktop(tmp_path, provider).describe_screen()
     assert "terminal" in result.lower()
     assert "file manager" in result.lower()
@@ -63,7 +63,7 @@ async def test_describe_screen_returns_vision_response(desktop: FakeDesktop, tmp
 async def test_describe_screen_capture_failure(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the screenshot is missing."""
     desktop.write_screenshot = False
-    result = await make_desktop(tmp_path, VisionClient()).describe_screen()
+    result = await make_desktop(tmp_path, VisionApi()).describe_screen()
     assert "error" in result.lower()
     assert "screenshot" in result.lower()
 
@@ -72,7 +72,7 @@ async def test_describe_screen_capture_failure(desktop: FakeDesktop, tmp_path):
 @pytest.mark.asyncio
 async def test_describe_screen_vision_model_failure(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the vision model fails."""
-    provider = VisionClient(ProviderError("model timeout", retryable=False))
+    provider = VisionApi(ProviderError("model timeout", retryable=False))
     result = await make_desktop(tmp_path, provider).describe_screen()
     assert "error" in result.lower()
     assert "model timeout" in result.lower()
@@ -82,7 +82,7 @@ async def test_describe_screen_vision_model_failure(desktop: FakeDesktop, tmp_pa
 @pytest.mark.asyncio
 async def test_describe_screen_empty_response(desktop: FakeDesktop, tmp_path):
     """describe_screen() returns an error when the vision model returns nothing."""
-    result = await make_desktop(tmp_path, VisionClient("")).describe_screen()
+    result = await make_desktop(tmp_path, VisionApi("")).describe_screen()
     assert "error" in result.lower()
     assert "empty" in result.lower()
 

@@ -11,6 +11,7 @@ from typing import Any, List
 
 import pytest
 from tests.no_skills import no_skills
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.unit.agent_core._execution_inputs import make_context, make_history
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor
@@ -35,8 +36,8 @@ def _make_response(
     )
 
 
-class _ScriptedClient:
-    """Scripted fake client that returns queued responses."""
+class _ScriptedApi(ListsNoModels):
+    """Scripted fake format API that returns queued responses."""
 
     def __init__(self, responses: list[ChatResponse]):
         self._responses: list[ChatResponse] = list(responses)
@@ -63,7 +64,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
 
 
     # Patch provider used by the module under test
-    provider = _ScriptedClient([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     # Minimal tool implementation that will be found by name
     def echo_tool(x: int) -> dict[str, int]:  # noqa: D401 - simple dummy
@@ -88,7 +89,7 @@ async def test_tool_loop_emits_model_and_tool_call_events(monkeypatch):
     history.subscribe(_handler)
     execution = await AgentExecutor().execute(
         hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
-        client=provider, context=make_context(history),
+        client=provider_client(provider), context=make_context(history),
     )
     execution.raise_for_status()
 
@@ -130,7 +131,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     )
     resp2 = _make_response(content="done")
 
-    provider = _ScriptedClient([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     def echo_tool(x: int) -> dict[str, int]:
         return {"x": x}
@@ -153,7 +154,7 @@ async def test_tool_loop_emits_iteration_and_tool_result_events(monkeypatch):
     history.subscribe(_handler)
     execution = await AgentExecutor().execute(
         hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([echo_tool], skill_resolver=no_skills),
-        client=provider, context=make_context(history),
+        client=provider_client(provider), context=make_context(history),
     )
     execution.raise_for_status()
 

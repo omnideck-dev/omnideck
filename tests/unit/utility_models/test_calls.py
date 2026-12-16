@@ -2,21 +2,19 @@
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
-from providers import ModelInfo
+from providers import ModelInfo, ProviderClient
 from settings import SettingsFile
 from utility_models import configured_model, prepare_utility_call
+
+from tests.provider_clients import listing_client
 
 pytestmark = pytest.mark.unit
 
 
-def _client(*models: ModelInfo) -> AsyncMock:
-    client = AsyncMock()
-    client.list_models.return_value = list(models)
-    return client
 
 
 def _settings(tmp_path: Path, values: dict[str, Any]) -> SettingsFile:
@@ -25,14 +23,14 @@ def _settings(tmp_path: Path, values: dict[str, Any]) -> SettingsFile:
     return settings
 
 
-async def _prepare(tmp_path: Path, utility: str, values: dict[str, Any], client: AsyncMock):
+async def _prepare(tmp_path: Path, utility: str, values: dict[str, Any], client: ProviderClient):
     get_client = MagicMock(return_value=client)
     call = await prepare_utility_call(utility, _settings(tmp_path, values), get_client)  # type: ignore[arg-type]
     return call, get_client
 
 
 async def test_vision_uses_native_sampling_and_model_bounded_cap(tmp_path):
-    client = _client(ModelInfo(
+    client = listing_client(ModelInfo(
         name="openai.gpt-5.6-luna", request_format="openai_responses",
         max_output_tokens=128_000,
         inference_controls=["temperature", "top_p", "num_predict"],
@@ -53,7 +51,7 @@ async def test_vision_uses_native_sampling_and_model_bounded_cap(tmp_path):
 
 
 async def test_cap_never_exceeds_selected_model_output_limit(tmp_path):
-    client = _client(ModelInfo(name="tiny", request_format="ollama", max_output_tokens=32, inference_controls=["num_predict"]))
+    client = listing_client(ModelInfo(name="tiny", request_format="ollama", max_output_tokens=32, inference_controls=["num_predict"]))
 
     call, _ = await _prepare(tmp_path, "title", {"title_provider": "ollama", "title_model": "tiny"}, client)
 
@@ -62,7 +60,7 @@ async def test_cap_never_exceeds_selected_model_output_limit(tmp_path):
 
 
 async def test_explicit_compatible_override_is_preserved(tmp_path):
-    client = _client(ModelInfo(
+    client = listing_client(ModelInfo(
         name="claude", request_format="anthropic_messages",
         max_output_tokens=16_384,
         inference_controls=["temperature", "top_k", "top_p", "num_predict"],
@@ -79,7 +77,7 @@ async def test_explicit_compatible_override_is_preserved(tmp_path):
 
 
 async def test_explicit_output_override_is_bounded_by_model_limit(tmp_path):
-    client = _client(ModelInfo(name="small-output-model", request_format="ollama", max_output_tokens=1024, inference_controls=["num_predict"]))
+    client = listing_client(ModelInfo(name="small-output-model", request_format="ollama", max_output_tokens=1024, inference_controls=["num_predict"]))
 
     call, _ = await _prepare(tmp_path, "compaction", {
         "compaction_provider": "ollama",
@@ -92,7 +90,7 @@ async def test_explicit_output_override_is_bounded_by_model_limit(tmp_path):
 
 
 async def test_thinking_leaves_output_to_the_model(tmp_path):
-    client = _client(ModelInfo(
+    client = listing_client(ModelInfo(
         name="claude-sonnet-4-5", request_format="anthropic_messages",
         supports_thinking=True,
         inference_controls=["temperature", "top_k", "top_p", "num_predict", "think"],
@@ -112,7 +110,7 @@ async def test_thinking_leaves_output_to_the_model(tmp_path):
 
 
 async def test_compaction_thinks_at_the_chosen_level(tmp_path):
-    client = _client(ModelInfo(
+    client = listing_client(ModelInfo(
         name="gpt-5.6", request_format="openai_responses",
         supports_thinking=True,
         inference_controls=["num_predict", "think", "reasoning_effort"],
@@ -138,7 +136,7 @@ async def test_unknown_model_keeps_the_settings_and_the_cap(tmp_path):
         "vision_model": "missing",
         "vision_options": {"temperature": 0.2},
         "vision_think": True,
-    }, _client())
+    }, listing_client())
 
     assert call is not None
     assert call.model_info is None
@@ -147,7 +145,7 @@ async def test_unknown_model_keeps_the_settings_and_the_cap(tmp_path):
 
 
 async def test_title_uses_its_set_max_output(tmp_path):
-    client = _client(ModelInfo(name="m", request_format="ollama", inference_controls=["num_predict"]))
+    client = listing_client(ModelInfo(name="m", request_format="ollama", inference_controls=["num_predict"]))
 
     call, _ = await _prepare(tmp_path, "title", {
         "title_provider": "ollama", "title_model": "m", "title_options": {"num_predict": 400},
@@ -158,7 +156,7 @@ async def test_title_uses_its_set_max_output(tmp_path):
 
 
 async def test_title_thinks_at_its_set_level(tmp_path):
-    client = _client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
+    client = listing_client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "title", {
         "title_provider": "openai", "title_model": "gpt-5.6",
@@ -176,7 +174,7 @@ async def test_title_thinks_at_its_set_level(tmp_path):
     ("gpt-5.3-codex", True, {"reasoning_effort": "low"}),
 ])
 async def test_title_forces_the_lowest_level_only_when_the_model_would_think(tmp_path, model, think, options):
-    client = _client(ModelInfo.from_listing(model, "openai_responses", {}))
+    client = listing_client(ModelInfo.from_listing(model, "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "title", {"title_provider": "openai", "title_model": model}, client)
 
@@ -186,7 +184,7 @@ async def test_title_forces_the_lowest_level_only_when_the_model_would_think(tmp
 
 
 async def test_vision_leaves_output_to_a_model_that_thinks_when_no_level_is_sent(tmp_path):
-    client = _client(ModelInfo.from_listing("gpt-5-mini", "openai_responses", {}))
+    client = listing_client(ModelInfo.from_listing("gpt-5-mini", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "vision", {"vision_provider": "openai", "vision_model": "gpt-5-mini"}, client)
 
@@ -196,7 +194,7 @@ async def test_vision_leaves_output_to_a_model_that_thinks_when_no_level_is_sent
 
 
 async def test_vision_caps_a_model_whose_level_turns_thinking_off(tmp_path):
-    client = _client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
+    client = listing_client(ModelInfo.from_listing("gpt-5.6", "openai_responses", {}))
 
     call, _ = await _prepare(tmp_path, "vision", {
         "vision_provider": "openai", "vision_model": "gpt-5.6",
@@ -208,7 +206,7 @@ async def test_vision_caps_a_model_whose_level_turns_thinking_off(tmp_path):
 
 
 async def test_compaction_keeps_a_set_max_output_while_thinking(tmp_path):
-    client = _client(ModelInfo.from_listing("claude-sonnet-4-5", "anthropic_messages", {}))
+    client = listing_client(ModelInfo.from_listing("claude-sonnet-4-5", "anthropic_messages", {}))
 
     call, _ = await _prepare(tmp_path, "compaction", {
         "compaction_provider": "anthropic", "compaction_model": "claude-sonnet-4-5",
@@ -224,7 +222,7 @@ async def test_compaction_keeps_a_set_max_output_while_thinking(tmp_path):
     {"vision_provider": "ollama", "vision_model": ""},
 ])
 async def test_unset_provider_or_model_means_no_call(tmp_path, settings):
-    call, get_client = await _prepare(tmp_path, "vision", settings, _client())
+    call, get_client = await _prepare(tmp_path, "vision", settings, listing_client())
 
     assert call is None
     get_client.assert_not_called()

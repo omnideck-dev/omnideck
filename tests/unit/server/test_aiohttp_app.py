@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.held_client import HeldClient
+from tests.held_api import HeldApi
 from tests.unit.server.conversation_providers import (
     completion, model_providers, remaining_records, send_chat, use_test_agent,
 )
@@ -47,7 +47,7 @@ async def test_stop_without_a_conversation_id_returns_400(start_server, query) -
 
 async def test_stop_ends_the_conversation_run_the_runtime_owns(start_server, settings, profiles) -> None:
     use_test_agent(settings, profiles)
-    model = HeldClient()
+    model = HeldApi()
     client = await start_server(providers=model_providers(model))
     run = await send_chat(client, "conversation-1")
     await model.waiting("conversation-1")

@@ -1,4 +1,4 @@
-"""Shared application execution with the real FakeClient instruction protocol."""
+"""Shared application execution with the real FakeApi instruction protocol."""
 
 from copy import deepcopy
 
@@ -9,7 +9,7 @@ from agent_core import get_execution_context
 from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
-from ._support import WrappedClient, fake_client
+from ._support import WrappedApi, fake_api
 
 
 async def _run(runtime, request):
@@ -17,7 +17,7 @@ async def _run(runtime, request):
     return await handle.wait()
 
 
-class ObservedFakeClient(WrappedClient):
+class ObservedFakeApi(WrappedApi):
     """Observe ownership and model inputs without replacing provider behavior."""
 
     def __init__(self, inner, runtime):
@@ -29,7 +29,7 @@ class ObservedFakeClient(WrappedClient):
     async def chat_stream(self, **kwargs):
         context = get_execution_context()
         assert self.runtime.active_for_conversation(context.conversation_id) is not None
-        for tool in kwargs.get("tools", []):
+        for tool in (kwargs.get("tools") or []):
             if tool.__name__ == "spawn_agent":
                 self.spawn_tools[kwargs["model"]] = tool
         self.requests.append(
@@ -73,8 +73,8 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         runtime = h.manager
     else:
         runtime = h.manager
-    client = ObservedFakeClient(fake_client(), runtime)
-    h.client = client
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
 
     if entry == "routine":
         output, _ = await executor.run(task_result, task)
@@ -123,8 +123,8 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness):
     h.profile("child", skills=["ownership"], allow_spawn=True)
     h.profile("leaf")
     runtime = h.manager
-    client = ObservedFakeClient(fake_client(), runtime)
-    h.client = client
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
     rejected = []
 
     async def use_parent_tool() -> str:
@@ -156,8 +156,8 @@ async def test_child_preparation_failure_leaves_no_registered_child(harness):
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
     runtime = h.manager
-    client = ObservedFakeClient(fake_client(), runtime)
-    h.client = client
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
 
     await _run(runtime, AgentRunRequest(
         conversation_id="child-setup-failure", profile_id="parent", attachments=None,

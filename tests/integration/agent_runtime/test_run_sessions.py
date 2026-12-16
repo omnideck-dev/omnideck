@@ -1,4 +1,4 @@
-"""Run ownership, completion, and control using real FakeClient executions."""
+"""Run ownership, completion, and control using real FakeApi executions."""
 
 import asyncio
 
@@ -10,13 +10,14 @@ from providers import ChatResponse, TokenUsage
 from agent_core import get_execution_context
 from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
+from tests.provider_clients import ListsNoModels
 
-from ._support import WrappedClient, fake_client
+from ._support import WrappedApi, fake_api
 
 
 def use_fake(h, monkeypatch, client=None):
-    h.client = client if client is not None else fake_client()
-    return h.client
+    h.api = client if client is not None else fake_api()
+    return h.api
 
 
 def request(conversation, prompt, profile="leaf"):
@@ -154,12 +155,12 @@ async def test_cancellation_before_task_scheduling_does_not_leak_admission(harne
     h = harness
     h.profile()
 
-    class UnexpectedClient:
+    class UnexpectedApi(ListsNoModels):
         async def chat_stream(self, **_kwargs):
             raise AssertionError("Early cancellation must never call the model")
             yield
 
-    h.client = UnexpectedClient()
+    h.api = UnexpectedApi()
     handle = await h.manager.start(request("early-cancel", say("never")))
     handle.cancel()
     result = await handle.wait()

@@ -3,7 +3,7 @@
 import pytest
 
 from providers import ChatResponse
-from tests.unit.agent_core._execution_inputs import fake_client
+from tests.unit.agent_core._execution_inputs import fake_api
 from tests.e2e._protocol import model_script, model_tool, say, spawn
 
 
@@ -12,7 +12,7 @@ def tool():
 
 
 async def response(messages):
-    chunks = [c async for c in fake_client().chat_stream(model="fake", messages=messages, tools=[tool])]
+    chunks = [c async for c in fake_api().chat_stream(model="fake", messages=messages, tools=[tool])]
     assert isinstance(chunks[-1], ChatResponse)
     return chunks[-1], chunks[:-1]
 
@@ -77,7 +77,7 @@ async def test_skill_setup_does_not_advance_script():
     messages += [{"role": "tool", "tool_call_id": setup.message.tool_calls[0].id, "content": "loaded"}]
     def write_file():
         pass
-    actual = await fake_client().chat(model="fake", messages=messages, tools=[write_file])
+    actual = await fake_api().chat(model="fake", messages=messages, tools=[write_file])
     assert actual.message.content == "writing"
     assert actual.message.tool_calls[0].function.name == "write_file"
 

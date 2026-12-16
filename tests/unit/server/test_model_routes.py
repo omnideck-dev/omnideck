@@ -4,31 +4,26 @@ Focused on: ``?provider=`` being required, error sanitization (no raw
 credentials leak to responses), and refresh invalidation.
 """
 
-from unittest.mock import AsyncMock, MagicMock
-
 import pytest
 
-from providers import ModelInfo, ProviderError
+from providers import ModelInfo, ProviderClient, ProviderError
 
+from tests.provider_clients import ListedModels
 from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
 
 
-def _model_client(**list_models) -> MagicMock:
-    provider = MagicMock()
-    provider.list_models = AsyncMock(**list_models)
-    return provider
 
 
-async def _client(start_server, provider=None, error: Exception | None = None):
-    def provider_for(name: str):
+async def _client(start_server, models: ListedModels | None = None, error: Exception | None = None):
+    def client_for(name: str):
         assert name == "ollama"
         if error is not None:
             raise error
-        return provider
+        return ProviderClient(models or ListedModels(), {})
 
-    return await start_server(providers=StubProviders(provider_for))
+    return await start_server(providers=StubProviders(client_for))
 
 
 @pytest.mark.parametrize("method,path", [("get", "/api/models"), ("post", "/api/models/refresh")])
@@ -50,7 +45,7 @@ async def test_returns_models_list(start_server):
         ),
         ModelInfo(name="gpt-3.5", request_format="openai_responses"),
     ]
-    client = await _client(start_server, _model_client(return_value=models))
+    client = await _client(start_server, ListedModels(*models))
     resp = await client.get("/api/models?provider=ollama")
     assert resp.status == 200
     body = await resp.json()
@@ -61,7 +56,7 @@ async def test_returns_models_list(start_server):
 
 async def test_provider_error_message_is_sanitized(start_server):
     exc = ProviderError("Connection refused to api.key=sk-secret-abc123", retryable=True)
-    client = await _client(start_server, _model_client(side_effect=exc))
+    client = await _client(start_server, ListedModels(error=exc))
     resp = await client.get("/api/models?provider=ollama")
     assert resp.status == 503
     body = await resp.json()
@@ -76,7 +71,7 @@ async def test_status_code_surfaced_in_message(start_server):
         "Error code: 401 - {'error': {'message': 'Invalid API key'}} sk-abc123456789",
         retryable=False, status_code=401,
     )
-    client = await _client(start_server, _model_client(side_effect=exc))
+    client = await _client(start_server, ListedModels(error=exc))
     resp = await client.get("/api/models?provider=ollama")
     body = await resp.json()
     assert resp.status == 503
@@ -86,9 +81,9 @@ async def test_status_code_surfaced_in_message(start_server):
 
 
 async def test_refresh_invalidates_the_provider_model_cache(start_server):
-    provider = _model_client()
-    client = await _client(start_server, provider)
+    models = ListedModels()
+    client = await _client(start_server, models)
     resp = await client.post("/api/models/refresh?provider=ollama")
     assert resp.status == 200
     assert (await resp.json())["ok"] is True
-    provider.invalidate_model_cache.assert_called_once()
+    assert models.invalidations == 1

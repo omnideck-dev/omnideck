@@ -21,7 +21,8 @@ from skills import SkillRecord
 from tool_catalog import ToolCategory
 from tool_schemas import Skill
 from tests.e2e._protocol import call_tool, model_script, model_tool, provider_fail, say, spawn
-from tests.recording_client import RecordingClient
+from tests.provider_clients import provider_client
+from tests.recording_api import RecordingApi
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
 
@@ -41,12 +42,12 @@ class _Browser:
 
 
 def _runtime(
-    stores: Stores, *, provider: RecordingClient | None = None, browser: _Browser | None = None, extensions=(),
+    stores: Stores, *, provider: RecordingApi | None = None, browser: _Browser | None = None, extensions=(),
     base_tools=(), categories=None,
 ) -> AgentRuntime:
     browser = browser if browser is not None else _Browser()
     factory = make_factory(
-        stores, categories, base_tools=base_tools, provider=provider if provider is not None else RecordingClient(),
+        stores, categories, base_tools=base_tools, client=provider_client(provider if provider is not None else RecordingApi()),
     )
     return make_runtime(
         stores, factory=factory, browser_runtime=browser, extensions=extensions,
@@ -261,7 +262,7 @@ def _skill():
 
 async def _run_with(
     stores: Stores, conversation_id: str, extension: _Extension, message: str = "hello",
-    provider: RecordingClient | None = None,
+    provider: RecordingApi | None = None,
 ):
     runtime = _runtime(stores, provider=provider, extensions=[extension])
     try:
@@ -280,7 +281,7 @@ async def test_run_with_no_extensions_works_as_before(stores) -> None:
 
 async def test_before_run_adds_tools_and_opening_events(stores) -> None:
     opening = AgentEvent(payload=ErrorPayload(type="error", message="Opened"), model_text="The calendar changed.")
-    provider = RecordingClient()
+    provider = RecordingApi()
     extension = _Extension(RunAdditions(skills=(_skill(),), opening_events=(opening,)))
     result, seen = await _run_with(stores, "runner-opening", extension, provider=provider)
     assert result.status == "success"
@@ -292,7 +293,7 @@ async def test_before_run_adds_tools_and_opening_events(stores) -> None:
 
 
 async def test_before_run_stops_the_run_with_stop_requested(stores) -> None:
-    provider = RecordingClient()
+    provider = RecordingApi()
     result, seen = await _run_with(stores, "runner-stopped", _Extension(stop=True), provider=provider)
     assert result.status == "stopped"
     assert provider.calls == []
@@ -306,7 +307,7 @@ async def test_after_run_gets_the_result_and_shutting_down(stores) -> None:
 
 
 async def test_extensions_apply_only_to_the_root_execution(stores) -> None:
-    provider = RecordingClient()
+    provider = RecordingApi()
     extension = _Extension(RunAdditions(skills=(_skill(),)))
     prompt = spawn(say("child done"), "profile-1", "HELPER")
     await _run_with(stores, "runner-root-only", extension, prompt, provider=provider)
@@ -333,7 +334,7 @@ async def test_root_run_restores_the_conversations_loaded_skills(stores) -> None
 
     stores.skills.save(SkillRecord(id="calendar", name="Calendar", tool_categories=["calendar"]))
     stores.files.save_loaded_skills("runner-restore", frozenset({"calendar"}))
-    provider = RecordingClient()
+    provider = RecordingApi()
     categories = {"calendar": ToolCategory("calendar", "Calendar", "", [check_the_calendar])}
 
     await _run(stores, "runner-restore", provider=provider, categories=categories)

@@ -10,12 +10,12 @@ from providers import ProviderError
 from browser import BrowserToolError
 
 from tests.unit.tools.browser.support.tools import make_browser_tools
-from tests.unit.tools.vision_support import VisionClient
+from tests.unit.tools.vision_support import VisionApi
 
 
 @pytest.fixture
-def vision() -> VisionClient:
-    return VisionClient()
+def vision() -> VisionApi:
+    return VisionApi()
 
 
 @pytest.fixture

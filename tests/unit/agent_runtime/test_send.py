@@ -6,7 +6,8 @@ import pytest
 
 from events import AgentEvent, UserMessagePayload
 from tests.e2e._protocol import provider_fail
-from tests.held_client import HeldClient
+from tests.provider_clients import provider_client
+from tests.held_api import HeldApi
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 from agent_runtime import AgentRunRequest, AgentRuntime, AttachmentsWhileRunningError, QueuedMessage, RunAttachment
 
@@ -17,10 +18,10 @@ def request(message="hello", attachments=None):
     return AgentRunRequest(CHAT, message, attachments, "assistant")
 
 
-def held_runtime(stores: Stores) -> tuple[HeldClient, AgentRuntime, list[AgentEvent]]:
+def held_runtime(stores: Stores) -> tuple[HeldApi, AgentRuntime, list[AgentEvent]]:
     """A runtime whose model calls wait for release, and every event its runs publish."""
-    provider = HeldClient()
-    runtime = make_runtime(stores, factory=make_factory(stores, provider=provider))
+    provider = HeldApi()
+    runtime = make_runtime(stores, factory=make_factory(stores, client=provider_client(provider)))
     events: list[AgentEvent] = []
     runtime.observe_events(lambda _conversation_id, event: events.append(event))
     return provider, runtime, events

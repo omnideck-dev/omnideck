@@ -1,4 +1,4 @@
-"""Real tools, FakeClient, persisted history, and interruptible grep workers."""
+"""Real tools, FakeApi, persisted history, and interruptible grep workers."""
 
 import asyncio
 import json
@@ -10,10 +10,10 @@ import pytest
 from tests.e2e._protocol import call_tool, say, spawn
 from tools import grep, read_file
 
-from ._support import WrappedClient, fake_client
+from ._support import WrappedApi, fake_api
 
 
-class RecordingFakeClient(WrappedClient):
+class RecordingFakeApi(WrappedApi):
     def __init__(self, inner):
         super().__init__(inner)
         self.requests = []
@@ -30,8 +30,8 @@ async def test_large_results_spill_before_persistence_and_followup_can_read_them
     harness, monkeypatch, tmp_path, tool, delegated,
 ):
     h = harness
-    client = RecordingFakeClient(fake_client())
-    h.client = client
+    client = RecordingFakeApi(fake_api())
+    h.api = client
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     h.skill("files", grep, read_file)
     h.profile("leaf", skills=["files"], context_window=1_048_576)

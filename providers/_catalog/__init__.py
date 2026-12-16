@@ -8,12 +8,12 @@ from ._catalog import (
     provider_available,
 )
 from ._connect import connect
-from ._fake import FakeClient
+from ._fake import FakeApi
 from ._registry import ConnectedProviders, ProviderSource
 
 __all__ = [
     "ConnectedProviders",
-    "FakeClient",
+    "FakeApi",
     "FieldRule",
     "Provider",
     "ProviderCatalog",

@@ -8,8 +8,10 @@ from typing import Any
 
 from providers import ChatMessage, ChatResponse
 
+from tests.provider_clients import ListsNoModels
 
-class HeldReplyClient:
+
+class HeldReplyApi(ListsNoModels):
     """Answers every request with one short reply. A held provider waits for ``release`` before replying."""
 
     def __init__(self, reply: str = "Done.", *, held: bool = False) -> None:

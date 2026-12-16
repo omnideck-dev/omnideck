@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -16,33 +16,46 @@ from providers import (
 )
 from settings import SettingsFile
 
+from tests.provider_clients import ListsNoModels, provider_client
+
 pytestmark = pytest.mark.unit
 
 
+class _TitleApi(ListsNoModels):
+    request_format: RequestFormat = "openai_responses"
+
+    def __init__(self, *models: ModelInfo) -> None:
+        self.models = list(models)
+        self.requests: list[dict[str, Any]] = []
+
+    async def list_models(self) -> list[ModelInfo]:
+        return list(self.models)
+
+    async def chat(self, **kwargs: Any) -> ChatResponse:
+        self.requests.append(kwargs)
+        return ChatResponse(message=ChatMessage(content="Model Aware Defaults"))
+
+
 async def test_title_generation_uses_native_sampling_with_small_output_cap(tmp_path):
-    client = MagicMock()
-    client.list_models = AsyncMock(return_value=[ModelInfo(
+    api = _TitleApi(ModelInfo(
         name="openai.gpt-5.6-luna", request_format="openai_responses",
         max_output_tokens=128_000,
         inference_controls=["temperature", "top_p", "num_predict"],
-    )])
-    client.chat = AsyncMock(return_value=ChatResponse(
-        message=ChatMessage(content="Model Aware Defaults"),
     ))
     settings = SettingsFile(tmp_path)
     settings.save({"title_provider": "aperture", "title_model": "openai.gpt-5.6-luna"})
-    get_client = MagicMock(return_value=client)
+    asked: list[str] = []
 
     title = await generate_conversation_title(
-        "Fix specialized model defaults", settings=settings, get_client=get_client,
+        "Fix specialized model defaults", settings=settings,
+        get_client=lambda name: asked.append(name) or provider_client(api),
     )
 
     assert title == "Model Aware Defaults"
-    get_client.assert_called_once_with("aperture")
-    options = client.chat.await_args.kwargs["options"]
-    assert options == {"num_predict": 50}
-    assert "temperature" not in options
-    assert client.chat.await_args.kwargs["model_info"].name == "openai.gpt-5.6-luna"
+    assert asked == ["aperture"]
+    [request] = api.requests
+    assert request["options"] == {"num_predict": 50}
+    assert request["model_info"].name == "openai.gpt-5.6-luna"
 
 
 class _MessagesStream:

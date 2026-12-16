@@ -8,9 +8,10 @@ import pytest
 
 from agents import AgentProfile
 from browser import BrowserProfileStore
-from providers import FakeClient
+from providers import FakeApi
 from tests.e2e._protocol import call_tool, say
 from tests.unit.server.fake_playwright import install_fake_playwright
+from tests.provider_clients import provider_client
 from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
@@ -46,7 +47,7 @@ def work(browser_profiles):
 
 @pytest.fixture
 async def client(start_server, playwright):
-    return await start_server(providers=StubProviders(provider_for=lambda _name: FakeClient()))
+    return await start_server(providers=StubProviders(client_for=lambda _name: provider_client(FakeApi())))
 
 
 async def _open_agent_browser(client, profiles, settings, *, browser_profile_id: str, agent_id: str = "agent-a",

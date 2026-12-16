@@ -9,7 +9,7 @@ import pytest
 from conversations import ConversationFiles
 from goals import GoalStore
 
-from tests.held_client import HeldClient
+from tests.held_api import HeldApi
 from tests.unit.server.conversation_providers import (
     TITLE_PROVIDER, TitleModel, model_providers, next_record, remaining_records, send_chat,
     use_test_agent,
@@ -39,7 +39,7 @@ def _seed(files: ConversationFiles, conv_id: str) -> None:
 
 @pytest.fixture
 def model():
-    return HeldClient()
+    return HeldApi()
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ async def client(start_app):
     return await start_app()
 
 
-async def _hold_run(client, model: HeldClient, conversation_id: str):
+async def _hold_run(client, model: HeldApi, conversation_id: str):
     """Start a chat whose model call stays open, and return its event stream."""
     run = await send_chat(client, conversation_id)
     await model.waiting(conversation_id)

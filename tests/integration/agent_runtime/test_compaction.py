@@ -17,25 +17,25 @@ async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, child):
 
     h.skill("lookup", lookup)
     h.profile(skills=["lookup"], context_window=1000, compaction_threshold=0.01)
-    h.client.plan("leaf", *[
+    h.api.plan("leaf", *[
         reply(f"step {i}", calls=[call("lookup", value=str(i))]) for i in range(5)
     ], reply("leaf complete"))
-    h.client.plan("summary", *[reply("earlier findings summary") for _ in range(10)])
+    h.api.plan("summary", *[reply("earlier findings summary") for _ in range(10)])
     if child:
         h.profile("root", allow_spawn=True)
-        h.client.plan("root", reply(calls=[
+        h.api.plan("root", reply(calls=[
             call("spawn_agent", profile="leaf", agent_name="LEAF", instructions="leaf task"),
         ]), reply("root complete"))
     events = await h.run("root" if child else "leaf", message="root private task" if child else "leaf task")
     assert_lifecycle(events, {"ROOT": "success", "LEAF": "success"} if child else {"LEAF": "success"})
     compacted = [e for e in events if e.payload.type == "compaction"]
     assert compacted
-    leaf_id = next(r["agent_id"] for r in h.client.requests if r["model"] == "leaf")
+    leaf_id = next(r["agent_id"] for r in h.api.requests if r["model"] == "leaf")
     assert {e.agent_id for e in compacted} == {leaf_id}
-    summaries = [r for r in h.client.requests if r["model"] == "summary"]
+    summaries = [r for r in h.api.requests if r["model"] == "summary"]
     assert len(summaries) == len(compacted)
     assert all("root private task" not in json.dumps(r["messages"]) for r in summaries)
-    leaf_last = next(r for r in reversed(h.client.requests) if r["model"] == "leaf")
+    leaf_last = next(r for r in reversed(h.api.requests) if r["model"] == "leaf")
     assert "earlier findings summary" in json.dumps(leaf_last["messages"])
     assert "finding:4" in json.dumps(leaf_last["messages"])
     pending = set()
@@ -49,6 +49,6 @@ async def test_compaction_preserves_tool_pairs_and_agent_scope(harness, child):
     persisted = h.files.load_events("contract")
     assert {e["id"] for e in persisted if e["type"] == "compaction"} == {e.id for e in compacted}
     if child:
-        root_last = next(r for r in reversed(h.client.requests) if r["model"] == "root")
+        root_last = next(r for r in reversed(h.api.requests) if r["model"] == "root")
         assert "earlier findings summary" not in json.dumps(root_last["messages"])
         assert "leaf complete" in json.dumps(root_last["messages"])

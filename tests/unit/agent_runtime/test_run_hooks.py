@@ -14,10 +14,11 @@ from agent_runtime import AgentFactory, AgentRunRequest
 from agents import AgentProfile
 from providers import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from tools import MemoryStore
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.unit.agent_runtime.support import fixed_categories, make_runtime, make_stores
 
 
-class _Script:
+class _Script(ListsNoModels):
     def __init__(self, *responses: ChatResponse) -> None:
         self._responses = list(responses)
 
@@ -53,11 +54,12 @@ async def dump() -> str:
 
 
 async def _run(tmp_path: Path, provider: _Script, *, spill_dir: Path | None = None, **profile: Any) -> list[dict]:
+    client = provider_client(provider)
     stores = make_stores(tmp_path)
     stores.profiles.save(AgentProfile(id="p", name="P", provider="script", model="m", **profile))
     factory = AgentFactory(
         profiles=stores.profiles, skills=stores.skills, tool_categories=fixed_categories(), base_tools=[lookup, dump],
-        memory=MemoryStore(tmp_path / "memory.json"), get_client=lambda _name: provider,
+        memory=MemoryStore(tmp_path / "memory.json"), get_client=lambda _name: client,
     )
     runtime = make_runtime(stores, factory=factory, spill_dir=spill_dir or tmp_path)
     try:

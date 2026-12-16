@@ -24,7 +24,9 @@ from tools import CustomToolRegistry, MemoryStore
 from tests.no_integrations import no_integrations
 from tests.unit.server.support import FakeIntegrationService, app_config
 
-from ._support import Harness, ScriptedClient
+from tests.provider_clients import provider_client
+
+from ._support import Harness, ScriptedApi
 
 
 
@@ -52,7 +54,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     files = ConversationFiles(state / "conversations")
     artifacts = ArtifactStore(state / "artifacts", home)
 
-    client = ScriptedClient()
+    api = ScriptedApi()
     categories_by_id = {}
 
     async def categories(*_args):
@@ -61,13 +63,13 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     routines = RoutineStore(tmp_path / "routines", default_timezone="UTC", delete_history=files.delete_conversation)
     memory = MemoryStore(state / "memory.json")
     catalog = ToolCatalog(
-        container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: h.client),
+        container_home=home, current_browser=_no_browser, browser_config=BrowserToolsConfig(), fetch_dir=home, conversations_dir=files.root, conversation_id=current_conversation_id, publish=publish_current, vision=VisionModel(settings, lambda _name: provider_client(h.api)),
         memory=memory, custom_tools=CustomToolRegistry(state / "registry.json", home / "scripts"), planning_tools=make_routine_tools(routines, profiles),
         custom_tools_enabled=lambda: False, desktop=None, invoke=FakeIntegrationService().invoke,
     )
     factory = AgentFactory(
         profiles=profiles, skills=skills, tool_categories=categories, base_tools=catalog.base_tools,
-        memory=memory, get_client=lambda _name: h.client,
+        memory=memory, get_client=lambda _name: provider_client(h.api),
     )
     goals = GoalStore(files.root)
 
@@ -104,7 +106,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
         spill_dir=state, extensions=[GoalRunExtension(goals, enabled=lambda: True)],
     )
     h = Harness(
-        manager, client, home,
+        manager, api, home,
         routines,
         app_config(state, home), goals, factory, settings, profiles, skills, files, artifacts, memory, categories_by_id,
     )

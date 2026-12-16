@@ -1,5 +1,3 @@
-from unittest.mock import MagicMock
-
 import pytest
 
 from agent_runtime import AgentFactory
@@ -12,6 +10,9 @@ from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import MemoryStore
 
+from providers import FakeApi
+
+from tests.provider_clients import provider_client
 from tests.unit.tool_catalog.support import make_catalog
 
 
@@ -32,7 +33,7 @@ def routine_store(tmp_path) -> RoutineStore:
 
 @pytest.fixture
 def vision(tmp_path) -> VisionModel:
-    return VisionModel(SettingsFile(tmp_path), lambda _name: MagicMock())
+    return VisionModel(SettingsFile(tmp_path), lambda _name: provider_client(FakeApi()))
 
 
 @pytest.fixture
@@ -49,5 +50,5 @@ def categories(catalog):
 def factory(tmp_path, profiles, skills, catalog) -> AgentFactory:
     return AgentFactory(
         profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
-        memory=MemoryStore(tmp_path / "memory.json"), get_client=lambda _name: MagicMock(),
+        memory=MemoryStore(tmp_path / "memory.json"), get_client=lambda _name: provider_client(FakeApi()),
     )

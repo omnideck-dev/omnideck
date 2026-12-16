@@ -9,7 +9,7 @@ from settings import SettingsReader
 from .._client import ProviderClient
 from ._catalog import ProviderCatalog, provider_available
 from ._connect import connect
-from ._fake import FakeClient
+from ._fake import FakeApi
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class ConnectedProviders:
         settings: The user's settings, which list the direct providers and
             the switches that turn providers on.
         sockets_dir: Folder holding each brokered provider's socket.
-        use_fake: Answer every provider name with the scripted fake client.
+        use_fake: Answer every provider name with the scripted fake format API.
     """
 
     def __init__(self, settings: SettingsReader, *, sockets_dir: Path, use_fake: bool) -> None:
@@ -64,8 +64,8 @@ class ConnectedProviders:
         return str(self._settings.load().get("default_agent") or "omnideck")
 
     def _fake_client(self, provider_name: str) -> ProviderClient:
-        fake = FakeClient(ProviderCatalog[provider_name].request_format, default_profile=self._default_agent)
-        logger.info("Using FakeClient for %r", provider_name)
+        fake = FakeApi(ProviderCatalog[provider_name].request_format, default_profile=self._default_agent)
+        logger.info("Using FakeApi for %r", provider_name)
         return ProviderClient(fake, {fake.request_format: fake})
 
     def _create_client(self, provider_name: str) -> ProviderClient:

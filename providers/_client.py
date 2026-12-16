@@ -1,10 +1,13 @@
 """The client for one connected provider."""
 
+import logging
 from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any, Protocol
 
 from ._model_info import ModelInfo, request_thinking_level
 from ._types import ChatDelta, ChatResponse, ProviderError, RequestFormat
+
+logger = logging.getLogger(__name__)
 
 _THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
@@ -65,6 +68,13 @@ class ProviderClient:
     async def list_models(self) -> list[ModelInfo]:
         """Return the provider's models, each with its request format."""
         return await self._models.list_models()
+
+    async def find_model(self, model: str) -> ModelInfo | None:
+        try:
+            return await self._listed_model(model)
+        except ProviderError:
+            logger.debug("Could not list models while looking up %s", model, exc_info=True)
+            return None
 
     async def chat(
         self,
@@ -131,6 +141,9 @@ class ProviderClient:
     async def _model_details(self, model: str) -> ModelInfo | None:
         if len(self._apis) == 1:
             return ModelInfo.from_listing(model, next(iter(self._apis)), {})
+        return await self._listed_model(model)
+
+    async def _listed_model(self, model: str) -> ModelInfo | None:
         models = await self._models.list_models()
         return next((candidate for candidate in models if candidate.name == model), None)
 

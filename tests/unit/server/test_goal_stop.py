@@ -10,13 +10,14 @@ from agents import AgentProfile
 from goals import GoalStore
 
 from tests.unit.goals.support import create, scheduled, waiting
-from tests.unit.server.held_reply_client import HeldReplyClient
+from tests.unit.server.held_reply_api import HeldReplyApi
+from tests.provider_clients import provider_client
 from tests.unit.server.support import StubProviders
 
 
 @pytest.fixture
-def model() -> HeldReplyClient:
-    return HeldReplyClient(held=True)
+def model() -> HeldReplyApi:
+    return HeldReplyApi(held=True)
 
 
 @pytest.fixture
@@ -25,7 +26,8 @@ def start(start_server, settings, profiles, model):
     settings.save({"default_agent": "assistant", "goals_enabled": True})
 
     async def start_app():
-        return await start_server(providers=StubProviders(provider_for=lambda _name: model))
+        model_client = provider_client(model)
+        return await start_server(providers=StubProviders(client_for=lambda _name: model_client))
 
     yield start_app
     model.release.set()

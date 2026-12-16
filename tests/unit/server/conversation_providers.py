@@ -10,7 +10,8 @@ from agents import AgentProfile, AgentProfileStore
 from providers import ChatMessage, ChatResponse
 from settings import SettingsFile
 
-from tests.held_client import HeldClient
+from tests.held_api import HeldApi
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.unit.server.support import StubProviders
 
 AGENT_PROVIDER = "fake"
@@ -54,7 +55,7 @@ def completion(records: list[dict]) -> str:
     )
 
 
-class TitleModel:
+class TitleModel(ListsNoModels):
     """Answers every title request with ``title`` and keeps the messages it received."""
 
     def __init__(self, title: str = "A Snappy Title", error: Exception | None = None) -> None:
@@ -69,9 +70,9 @@ class TitleModel:
         return ChatResponse(message=ChatMessage(content=self.title), done_reason="stop")
 
 
-def model_providers(agent: HeldClient, titles: TitleModel | None = None) -> StubProviders:
+def model_providers(agent: HeldApi, titles: TitleModel | None = None) -> StubProviders:
     """Providers that answer the test agent with ``agent`` and title requests with ``titles``."""
-    models: dict[str, Any] = {AGENT_PROVIDER: agent}
+    clients = {AGENT_PROVIDER: provider_client(agent)}
     if titles is not None:
-        models[TITLE_PROVIDER] = titles
-    return StubProviders(provider_for=models.__getitem__)
+        clients[TITLE_PROVIDER] = provider_client(titles)
+    return StubProviders(client_for=clients.__getitem__)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock
+from typing import Any
 
 import pytest
 
@@ -14,23 +14,24 @@ from conversations import ConversationHistory
 from agent_runtime import AgentRunRequest, AgentRuntime
 from agents import AgentProfile, AgentProfileStore
 from goals import GoalRunExtension, GoalStep, GoalStore, GoalWorkSource
-from providers import FakeClient
+from providers import FakeApi
 
 from tests.e2e._protocol import call_tool, fail, say, spawn
-from tests.recording_client import RecordingClient
+from tests.provider_clients import ListsNoModels
+from tests.recording_api import RecordingApi
 from tests.unit.goals.support import choose, claim_wake, completed, conversation_files, failed, make_factory, make_runtime
 
 GOAL_TOOLS = {"read_goal", "read_goal_history", "update_goal", "update_goal_questions", "choose_next_action"}
 
 
-PROVIDER: dict[str, MagicMock] = {}
+PROVIDER: dict[str, Any] = {}
 
 
 @pytest.fixture(autouse=True)
 def _profile_and_provider(tmp_path):
     AgentProfileStore(tmp_path / "agent_profiles").save(AgentProfile(id="profile-1", name="Test", provider="ollama", model="test-model",
                                     system_prompt="test", skills=[]))
-    PROVIDER["current"] = FakeClient()
+    PROVIDER["current"] = FakeApi()
     yield
     PROVIDER.clear()
 
@@ -40,15 +41,13 @@ def store(tmp_path) -> GoalStore:
     return GoalStore(tmp_path / "goals")
 
 
-class Script:
-    """A provider that answers each model call from a list and records what it was sent."""
+class Script(ListsNoModels):
+    """A format API that answers each model call from a list and records what it was sent."""
 
     def __init__(self, monkeypatch, *steps):
         self.steps = list(steps)
         self.calls: list[list[dict]] = []
-        provider = MagicMock()
-        provider.chat_stream = self.chat_stream
-        PROVIDER["current"] = provider
+        PROVIDER["current"] = self
 
     def add(self, *steps):
         self.steps.extend(steps)
@@ -96,7 +95,7 @@ def goal_events(tmp_path, conversation_id: str) -> list[dict]:
 
 
 async def tools_for_chat_turn(tmp_path, store, conversation_id, enabled=lambda: True) -> set[str]:
-    provider = RecordingClient()
+    provider = RecordingApi()
     PROVIDER["current"] = provider
     runtime = runtime_for(tmp_path, store, enabled)
     try:
@@ -108,7 +107,7 @@ async def tools_for_chat_turn(tmp_path, store, conversation_id, enabled=lambda: 
 
 async def test_goal_tools_and_fresh_state_belong_only_to_owning_root(tmp_path, store):
     goal = store.create("runner-goal-tools", "Organize household appointments")
-    provider = RecordingClient()
+    provider = RecordingApi()
     PROVIDER["current"] = provider
     prompt = (
         call_tool("read_goal")
@@ -170,7 +169,7 @@ async def test_chat_turn_gets_no_goal_tools_while_goals_are_off(tmp_path, store)
 
 async def test_wake_run_is_stopped_while_goals_are_off(tmp_path, store):
     goal = store.create("runner-wake-off", "Arrange appointments")
-    provider = RecordingClient()
+    provider = RecordingApi()
     PROVIDER["current"] = provider
     runtime = runtime_for(tmp_path, store, enabled=lambda: False)
     try:

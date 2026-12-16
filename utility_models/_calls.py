@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-from providers import ModelInfo, ProviderClient, find_model
+from providers import ModelInfo, ProviderClient
 from settings import SettingsReader
 
 UtilityModel = Literal["vision", "compaction", "title"]
@@ -80,7 +80,7 @@ async def prepare_utility_call(
     think = bool(current.get(spec.think_key))
 
     client = get_client(provider_name)
-    model_info = await find_model(client, model)
+    model_info = await client.find_model(model)
     if model_info is None:
         if options.get("num_predict") is None and options.get("max_tokens") is None:
             options["num_predict"] = spec.output_cap

@@ -4,7 +4,7 @@ import json
 
 from events import APP_TEXT_PREFIX
 from providers import ChatResponse
-from tests.unit.agent_core._execution_inputs import fake_client
+from tests.unit.agent_core._execution_inputs import fake_api
 from tests.e2e._protocol import bash, say
 
 
@@ -24,7 +24,7 @@ async def read_goal() -> str:
 
 async def reply(messages: list[dict], tools=None) -> ChatResponse:
     final = None
-    async for chunk in fake_client().chat_stream(model="m", messages=messages, tools=tools):
+    async for chunk in fake_api().chat_stream(model="m", messages=messages, tools=tools):
         if isinstance(chunk, ChatResponse):
             final = chunk
     assert final is not None

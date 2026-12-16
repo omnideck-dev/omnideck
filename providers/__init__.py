@@ -3,7 +3,7 @@
 from ._apis import ChatCompletionsApi, MessagesApi, OllamaApi, ResponsesApi
 from ._catalog import (
     ConnectedProviders,
-    FakeClient,
+    FakeApi,
     FieldRule,
     Provider,
     ProviderCatalog,
@@ -14,7 +14,6 @@ from ._catalog import (
 )
 from ._client import FormatApi, ModelLister, ProviderClient
 from ._model_info import ModelInfo
-from ._model_lookup import find_model
 from ._types import (
     ChatDelta,
     ChatMessage,
@@ -32,7 +31,7 @@ __all__ = [
     "ChatMessage",
     "ChatResponse",
     "ConnectedProviders",
-    "FakeClient",
+    "FakeApi",
     "FieldRule",
     "FormatApi",
     "MessagesApi",
@@ -51,6 +50,5 @@ __all__ = [
     "ToolCallFunction",
     "available_providers",
     "connect",
-    "find_model",
     "provider_available",
 ]

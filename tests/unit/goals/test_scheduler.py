@@ -16,7 +16,8 @@ from goals import GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
 from providers import ProviderError
-from tests.held_client import HeldClient
+from tests.held_api import HeldApi
+from tests.provider_clients import ListsNoModels
 from tests.short_waits import short_waits
 from tests.unit.goals.support import choose, conversation_files, create, due_goals, failed, make_runtime, scheduled, with_plan
 
@@ -106,7 +107,7 @@ async def test_wake_run_names_the_step_in_progress(tmp_path: Path, store: GoalSt
 
 async def test_busy_chat_keeps_the_wake_and_runs_once_when_free(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
-    provider = HeldClient()
+    provider = HeldApi()
     runtime = goal_runtime(tmp_path, store, enabled=lambda: False, provider=provider)
     log = RunLog(runtime)
     scheduler = make_scheduler(store, runtime)
@@ -195,7 +196,7 @@ async def test_scheduler_does_not_claim_due_goals_while_goals_are_off(tmp_path: 
 
 async def test_continue_chosen_during_a_run_runs_again_after_it(tmp_path: Path, store: GoalStore) -> None:
     goal = with_plan(store, create(store, "goal-chat"))
-    provider = HeldClient()
+    provider = HeldApi()
     runtime = goal_runtime(tmp_path, store, provider=provider)
     log = RunLog(runtime)
     scheduler = make_scheduler(store, runtime)
@@ -223,7 +224,7 @@ async def test_continue_chosen_during_a_run_runs_again_after_it(tmp_path: Path, 
 
 async def test_shutdown_leaves_claim_for_recovery_to_rerun_the_wake(tmp_path: Path, store: GoalStore) -> None:
     goal = create(store, "goal-chat")
-    provider = HeldClient()
+    provider = HeldApi()
     runtime = goal_runtime(tmp_path, store, provider=provider)
     await make_scheduler(store, runtime).tick()
     await provider.waiting(goal.conversation_id)
@@ -254,7 +255,7 @@ async def test_recover_then_run_tells_the_agent_it_was_interrupted(tmp_path: Pat
         await runtime.close()
 
 
-class UnavailableClient:
+class UnavailableApi(ListsNoModels):
     async def chat_stream(self, **_kwargs):
         raise ProviderError("Provider unavailable")
         yield
@@ -262,7 +263,7 @@ class UnavailableClient:
 
 async def test_failed_run_sets_error_and_is_not_retried_by_itself(tmp_path: Path, store: GoalStore, time_machine) -> None:
     goal = create(store, "goal-chat")
-    runtime = goal_runtime(tmp_path, store, provider=UnavailableClient())
+    runtime = goal_runtime(tmp_path, store, provider=UnavailableApi())
     log = RunLog(runtime)
     scheduler = make_scheduler(store, runtime)
     try:

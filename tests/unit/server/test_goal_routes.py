@@ -15,7 +15,8 @@ from goals import GoalStep, GoalStore
 from settings import SettingsFile
 
 from tests.unit.goals.support import ask, choose, claim_wake, completed, failed, scheduled, with_plan
-from tests.unit.server.held_reply_client import HeldReplyClient
+from tests.unit.server.held_reply_api import HeldReplyApi
+from tests.provider_clients import provider_client
 from tests.unit.server.support import ActivityStream, StubProviders
 
 BASE = "/api/conversations/sessions/chat-1/goal"
@@ -27,8 +28,8 @@ def set_goals(settings: SettingsFile, on: bool) -> None:
 
 
 @pytest.fixture
-def model() -> HeldReplyClient:
-    return HeldReplyClient()
+def model() -> HeldReplyApi:
+    return HeldReplyApi()
 
 
 @pytest.fixture
@@ -37,7 +38,8 @@ def start(start_server, settings, profiles, model):
     settings.save({"default_agent": "test", "goals_enabled": True})
 
     async def start_app(**dependencies):
-        return await start_server(providers=StubProviders(provider_for=lambda _name: model), **dependencies)
+        model_client = provider_client(model)
+        return await start_server(providers=StubProviders(client_for=lambda _name: model_client), **dependencies)
 
     yield start_app
     model.release.set()

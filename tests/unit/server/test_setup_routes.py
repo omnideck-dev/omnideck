@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
-
 import pytest
 
 from agents import AgentProfile
@@ -13,6 +11,7 @@ from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
 from providers import ModelInfo
 
+from tests.provider_clients import listing_client
 from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
@@ -43,7 +42,7 @@ def _seed_welcome(vc_dir: Path, conversation_files: ConversationFiles, artifacts
 
 
 async def _complete(start_server) -> dict:
-    client = await start_server(providers=StubProviders(lambda _name: object()))
+    client = await start_server(providers=StubProviders(lambda _name: listing_client()))
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 200
     return await response.json()
@@ -71,24 +70,18 @@ async def test_repeated_setup_completion_does_not_offer_welcome_content(start_se
 
 
 async def test_unconfigured_provider_fails_setup_without_marking_it_complete(start_server, settings) -> None:
-    def provider_for(name: str):
+    def client_for(name: str):
         raise ValueError(f"Provider {name!r} is not configured")
 
-    client = await start_server(providers=StubProviders(provider_for))
+    client = await start_server(providers=StubProviders(client_for))
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 400
     assert settings.load()["setup_complete"] is False
 
 
-def _listing(*models: ModelInfo) -> MagicMock:
-    client = MagicMock()
-    client.list_models = AsyncMock(return_value=list(models))
-    return client
-
-
 async def test_setup_saves_no_context_size(start_server, profiles) -> None:
     profiles.save(AgentProfile(id="helper", name="Helper", context_window=32_000))
-    client_for_model = _listing(ModelInfo(
+    client_for_model = listing_client(ModelInfo(
         name="test-model", request_format="ollama", context_window=131_072,
         inference_controls=["temperature", "context_window"],
     ))
@@ -105,7 +98,7 @@ async def test_setup_saves_no_context_size(start_server, profiles) -> None:
 
 async def test_setup_leaves_utility_thinking_unset_for_a_model_that_requires_it(start_server, settings) -> None:
     vision = ModelInfo(name="vision-model", request_format="ollama", thinking_required=True)
-    client = await start_server(providers=StubProviders(lambda _name: _listing(vision)))
+    client = await start_server(providers=StubProviders(lambda _name: listing_client(vision)))
 
     response = await client.post("/api/setup/complete", json={**COMPLETE, "vision_model": "vision-model"})
 
