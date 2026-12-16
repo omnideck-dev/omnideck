@@ -44,6 +44,8 @@ export default function FilePreview({ item }) {
         isImageFile,
         isPdf,
         pdfSrc,
+        isAudio,
+        audioSrc,
         iframeSrc,
         imageSrc,
         handleDownload,
@@ -110,7 +112,7 @@ export default function FilePreview({ item }) {
                             </button>
                         </div>
                     )}
-                    {!showToggle && !isPdf && !isImageFile && (
+                    {!showToggle && !isPdf && !isImageFile && !isAudio && (
                         <div className={styles.toggle} data-testid="file-view-source-only">
                             <button className={`${styles.toggleBtn} ${styles.toggleBtnActive}`}>
                                 <SourceIcon size={12} /> Source
@@ -169,9 +171,11 @@ export default function FilePreview({ item }) {
                     isHtml={isHtml}
                     isImageFile={isImageFile}
                     isPdf={isPdf}
+                    isAudio={isAudio}
                     iframeSrc={iframeSrc}
                     pdfSrc={pdfSrc}
                     imageSrc={imageSrc}
+                    audioSrc={audioSrc}
                 />
             </div>
         </div>
