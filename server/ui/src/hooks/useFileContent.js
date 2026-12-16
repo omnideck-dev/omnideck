@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
-import { hasPreviewToggle, isImageFile, isPdfFile } from '../utils/fileTypes.js';
+import { hasPreviewToggle, isAudioFile, isImageFile, isPdfFile } from '../utils/fileTypes.js';
 import { containerFileUrl } from '../utils/containerFileUrl.js';
 import * as fileWatch from '../utils/fileWatchStore.js';
 import copyToClipboard from '../utils/copyToClipboard.js';
@@ -51,6 +51,8 @@ export default function useFileContent(item) {
 
     const isImage = isImageFile(content_type, filename);
     const isPdf = isPdfFile(content_type, filename);
+    const isAudio = isAudioFile(content_type, filename);
+    const isBinary = isImage || isPdf || isAudio;
     // Fall back to the extension like every other type check, so a file
     // restored from its path alone (no content_type) still renders as HTML.
     const isHtml = content_type === 'text/html' || (!!filename && /\.html?$/i.test(filename));
@@ -61,11 +63,10 @@ export default function useFileContent(item) {
     const showToggle = isHtml || isMarkdown;
 
     const text = useMemo(() => {
-        // Don't decode binary content (images, PDFs) as text
-        if (isImage || isPdf) return null;
+        if (isBinary) return null;
         if (content) return _decodeText(content);
         return fetchedText;
-    }, [content, fetchedText, isImage, isPdf]);
+    }, [content, fetchedText, isBinary]);
 
     // The source view is an edit view: `draft` is the editable buffer. It mirrors
     // the on-disk text until the user types, and re-syncs whenever the text
@@ -77,7 +78,7 @@ export default function useFileContent(item) {
 
     // Save is offered only for real disk-backed files (a path with no inline
     // base64). Inline snapshots have nowhere to write back to.
-    const canSave = !isImage && !isPdf && !!path && !content;
+    const canSave = !isBinary && !!path && !content;
     const isDirty = draft != null && draft !== text;
 
     const save = useCallback(async () => {
@@ -105,9 +106,8 @@ export default function useFileContent(item) {
         }
     }, [canSave, draft, fileUrl, content_type, watchKey]);
 
-    // Fetch remote text content (not for images or PDFs). Re-runs on refresh.
     useEffect(() => {
-        if (isImage || isPdf || content || !path) return;
+        if (isBinary || content || !path) return;
         let cancelled = false;
         fetch(_bust(fileUrl, version)).then(r => {
             if (!r.ok) throw new Error(`Failed to load ${path}: ${r.status}`);
@@ -118,7 +118,7 @@ export default function useFileContent(item) {
             if (!cancelled) setFetchedText(`Error loading file: ${err.message}`);
         });
         return () => { cancelled = true; };
-    }, [content, path, fileUrl, isImage, isPdf, version]);
+    }, [content, path, fileUrl, isBinary, version]);
 
     // Watch the disk-backed file for changes, independent of how it's rendered.
     // The stale flag lives in the shared store so every preview of this file
@@ -189,14 +189,25 @@ export default function useFileContent(item) {
         return _bust(fileUrl, version);
     }, [isImage, content, path, fileUrl, version]);
 
+    const audioSrc = useMemo(() => {
+        if (!isAudio) return null;
+        if (path) return _bust(fileUrl, version);
+        if (content) {
+            const blob = new Blob([base64Bytes(content)], { type: content_type || 'audio/mpeg' });
+            return URL.createObjectURL(blob);
+        }
+        return null;
+    }, [isAudio, path, fileUrl, content, content_type, version]);
+
     useEffect(() => {
         return () => {
             if (iframeSrc && iframeSrc.startsWith('blob:')) URL.revokeObjectURL(iframeSrc);
             if (pdfSrc && pdfSrc.startsWith('blob:')) URL.revokeObjectURL(pdfSrc);
+            if (audioSrc && audioSrc.startsWith('blob:')) URL.revokeObjectURL(audioSrc);
         };
-    }, [iframeSrc, pdfSrc]);
+    }, [iframeSrc, pdfSrc, audioSrc]);
 
-    const canCopy = !isImage && !isPdf && !!text;
+    const canCopy = !isBinary && !!text;
 
     const handleCopy = useCallback(async () => {
         if (!text) return false;
@@ -237,6 +248,8 @@ export default function useFileContent(item) {
         isImageFile: isImage,
         isPdf,
         pdfSrc,
+        isAudio,
+        audioSrc,
         iframeSrc,
         imageSrc,
         handleDownload,
