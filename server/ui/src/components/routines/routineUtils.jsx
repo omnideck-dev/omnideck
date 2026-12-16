@@ -76,6 +76,21 @@ export function formatTimeUntil(timestamp) {
     return `in ${diffDay}d`;
 }
 
+export function formatScheduledTime(timestamp, timeZone) {
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return '';
+    const options = {
+        year: 'numeric', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    };
+    try {
+        return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date);
+    } catch {
+        return new Intl.DateTimeFormat(undefined, options).format(date);
+    }
+}
+
 const _DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function _isNum(s) {

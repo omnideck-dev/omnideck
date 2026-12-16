@@ -66,12 +66,17 @@ export default function useRoutines(panelOpen) {
 
     const pauseRoutine = useCallback(async (routineId) => {
         await fetch(`/api/routines/${routineId}/pause`, { method: 'POST' });
-        setRoutines(prev => prev.map(g => g.id === routineId ? { ...g, status: 'paused' } : g));
+        setRoutines(prev => prev.map(g => g.id === routineId
+            ? { ...g, status: 'paused', next_run_at: null }
+            : g));
     }, []);
 
     const resumeRoutine = useCallback(async (routineId) => {
-        await fetch(`/api/routines/${routineId}/resume`, { method: 'POST' });
-        setRoutines(prev => prev.map(g => g.id === routineId ? { ...g, status: 'active' } : g));
+        const res = await fetch(`/api/routines/${routineId}/resume`, { method: 'POST' });
+        const { next_run_at: nextRunAt = null } = await res.json().catch(() => ({}));
+        setRoutines(prev => prev.map(g => g.id === routineId
+            ? { ...g, status: 'active', next_run_at: nextRunAt }
+            : g));
     }, []);
 
     const triggerRoutine = useCallback(async (routineId) => {
