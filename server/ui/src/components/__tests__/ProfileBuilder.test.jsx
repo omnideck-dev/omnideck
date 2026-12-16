@@ -116,6 +116,34 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(section.queryByText(/\b\d+\s+(words?|tokens?)\b/i)).not.toBeInTheDocument();
     });
 
+    it('explains that the default agent cannot be deleted without listing routines', () => {
+        renderBuilder({
+            deleteConflict: {
+                conflict: true,
+                error: 'default_agent_cannot_be_deleted',
+                message: 'Change the default in Settings → System before deleting it.',
+            },
+            onDismissDeleteConflict: vi.fn(),
+        });
+        const callout = screen.getByTestId('profile-delete-conflict');
+        expect(within(callout).getByText(/this is the default agent/i)).toBeInTheDocument();
+        expect(within(callout).getByText(/Change the default in Settings/)).toBeInTheDocument();
+        expect(within(callout).queryByText(/in use/i)).not.toBeInTheDocument();
+    });
+
+    it('still lists the routines when a delete is blocked by routine usage', () => {
+        renderBuilder({
+            deleteConflict: {
+                conflict: true,
+                usage: [{ routine_id: 'r1', routine_description: 'Daily digest' }],
+            },
+            onDismissDeleteConflict: vi.fn(),
+        });
+        const callout = screen.getByTestId('profile-delete-conflict');
+        expect(within(callout).getByText(/profile is in use/i)).toBeInTheDocument();
+        expect(within(callout).getByText('Daily digest')).toBeInTheDocument();
+    });
+
     it('lists skills from the library, not a hardcoded set', async () => {
         const user = userEvent.setup();
         renderBuilder();

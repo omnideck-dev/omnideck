@@ -34,6 +34,7 @@ export function AppSettingsProvider({ children }) {
         setupComplete,
         finishSetup,
         defaultProfileId,
+        setDefaultProfileId,
     }), [defaultProfileId, finishSetup, setupComplete]);
 
     return (

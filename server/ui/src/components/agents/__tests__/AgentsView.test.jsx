@@ -45,10 +45,12 @@ vi.mock('../../../utils/packs.js', async (importOriginal) => ({
 // assert which agent (or the unsaved draft) opened, plus a button that
 // simulates an edit by reporting dirty state up (drives the unsaved guard).
 vi.mock('../../ProfileBuilder.jsx', () => ({
-    default: ({ profile, onDirtyChange, onBack, onDuplicate }) => (
+    default: ({ profile, onDirtyChange, onBack, onDuplicate, onDelete, deleteConflict }) => (
         <div data-testid="profile-builder">
             <button data-testid="agent-detail-back" onClick={onBack}>Agents</button>
             {profile?.name}
+            <button type="button" data-testid="mock-delete" onClick={() => onDelete(profile.id)}>delete</button>
+            {deleteConflict && <span data-testid="mock-delete-conflict">{deleteConflict.error}</span>}
             <button type="button" data-testid="mock-edit" onClick={() => onDirtyChange?.(true)}>
                 edit
             </button>
@@ -167,6 +169,57 @@ test('a delete blocked by a routine surfaces a toast', async () => {
     fireEvent.click(del);
 
     expect(await screen.findByText(/used by 1 routine/)).toBeInTheDocument();
+});
+
+test('a delete blocked because the agent is the default shows the server message in a toast', async () => {
+    profilesHook.deleteProfile.mockResolvedValue({
+        conflict: true,
+        error: 'default_agent_cannot_be_deleted',
+        message: 'Pick a different default in Settings before deleting this one.',
+    });
+    renderView();
+    await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());
+
+    const row = screen.getByText('Researcher').closest('tr');
+    const del = within(row).getByTestId('agent-delete');
+    fireEvent.click(del);
+    fireEvent.click(del);
+
+    expect(await screen.findByText('Pick a different default in Settings before deleting this one.'))
+        .toBeInTheDocument();
+    expect(screen.queryByText(/used by 0 routine/)).not.toBeInTheDocument();
+});
+
+test('a default-agent delete block without a server message falls back to local wording', async () => {
+    profilesHook.deleteProfile.mockResolvedValue({
+        conflict: true,
+        error: 'default_agent_cannot_be_deleted',
+    });
+    renderView();
+    await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());
+
+    const row = screen.getByText('Researcher').closest('tr');
+    const del = within(row).getByTestId('agent-delete');
+    fireEvent.click(del);
+    fireEvent.click(del);
+
+    expect(await screen.findByText(/is the default agent/)).toBeInTheDocument();
+});
+
+test('deleting the default agent from its editor keeps the editor open and shows the conflict', async () => {
+    profilesHook.deleteProfile.mockResolvedValue({
+        conflict: true,
+        error: 'default_agent_cannot_be_deleted',
+        message: 'This profile is currently set as the default agent.',
+    });
+    renderView();
+    fireEvent.click(await screen.findByText('Researcher'));
+    fireEvent.click(await screen.findByTestId('mock-delete'));
+
+    expect(await screen.findByTestId('mock-delete-conflict'))
+        .toHaveTextContent('default_agent_cannot_be_deleted');
+    expect(profilesHook.deleteProfile).toHaveBeenCalledWith('p1');
+    expect(screen.getByTestId('profile-builder')).toHaveTextContent('Researcher');
 });
 
 test('row Duplicate calls duplicateProfile and stays on the list', async () => {
