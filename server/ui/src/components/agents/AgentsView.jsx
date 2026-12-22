@@ -15,6 +15,7 @@ import Select from '../primitives/Select.jsx';
 import SortableTable from '../primitives/SortableTable.jsx';
 import ExportProfileModal from './ExportProfileModal.jsx';
 import { AgentIcon } from './agentIcons.jsx';
+import { DEFAULT_AGENT_DELETE_ERROR } from './profileErrors.js';
 import styles from './AgentsView.module.css';
 
 // Sortable columns, also shown in the toolbar's sort select.
@@ -131,6 +132,14 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
     const deleteAgent = async (p) => {
         const result = await profilesHook.deleteProfile(p.id);
         if (result?.conflict) {
+            if (result.error === DEFAULT_AGENT_DELETE_ERROR) {
+                addToast(
+                    result.message
+                        || `“${p.name}” is the default agent. Choose another default in Settings → System, then delete it.`,
+                    { type: 'error', title: 'Can’t delete agent' },
+                );
+                return;
+            }
             const n = new Set((result.usage || []).map((u) => u.routine_id)).size;
             addToast(
                 `“${p.name}” is used by ${n} routine${n === 1 ? '' : 's'}. `
