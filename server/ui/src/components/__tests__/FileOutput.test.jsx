@@ -28,7 +28,7 @@ it('downloads a file it cannot preview when the card is tapped', () => {
 
 it('renders the buttons and tap action that file controls supply', () => {
     const open = vi.fn();
-    const controls = { card: { Actions: ({ item }) => <button>Send {item.filename}</button>, open } };
+    const controls = { card: { Actions: ({ item }) => <button type="button">Send {item.filename}</button>, open } };
     const item = { filename: 'notes.md', path: '/home/omnideck/notes.md', content_type: 'text/markdown' };
     render(<FileControlsProvider controls={controls}><FileOutput item={item} /></FileControlsProvider>);
     expect(screen.queryByTestId('file-download-btn')).not.toBeInTheDocument();

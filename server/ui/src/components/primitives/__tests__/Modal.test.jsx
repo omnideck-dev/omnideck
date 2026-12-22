@@ -17,7 +17,7 @@ test('contained layout is opt-in and preserves dismissal behavior', () => {
 test('renders its children inside the panel', () => {
     render(<Modal testId="m"><p>body</p></Modal>);
     const panel = screen.getByTestId('m');
-    expect(panel).toHaveAttribute('role', 'dialog');
+    expect(screen.getByRole('dialog')).toBe(panel);
     expect(panel).toContainElement(screen.getByText('body'));
 });
 
@@ -34,8 +34,7 @@ test('clicking the scrim dismisses, clicking the panel does not', () => {
     const panel = screen.getByTestId('m');
     fireEvent.click(screen.getByTestId('m'));
     expect(onClose).not.toHaveBeenCalled();
-    // The portaled scrim is the panel's parent; clicking it closes.
-    fireEvent.click(panel.parentElement);
+    fireEvent.click(panel.previousElementSibling);
     expect(onClose).toHaveBeenCalledTimes(1);
 });
 

@@ -39,14 +39,12 @@ export default function Modal({
     }, []);
 
     const modal = (
-        <div
-            className={styles.scrim}
-            onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
-        >
-            <div
+        <div className={styles.scrim}>
+            <div className={styles.backdrop} aria-hidden="true" onClick={() => onClose?.()} />
+            <dialog
+                open
                 ref={panelRef}
                 className={`${styles.modal} ${layout === 'contained' ? styles.contained : ''} ${className}`}
-                role="dialog"
                 aria-modal="true"
                 aria-labelledby={labelledBy}
                 tabIndex={-1}
@@ -54,7 +52,7 @@ export default function Modal({
                 data-testid={testId}
             >
                 {children}
-            </div>
+            </dialog>
         </div>
     );
 

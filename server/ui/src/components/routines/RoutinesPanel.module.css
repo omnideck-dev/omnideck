@@ -31,11 +31,20 @@
 }
 
 .item {
+    display: block;
+    width: 100%;
     padding: 8px 4px;
     border-bottom: 1px solid var(--border-subtle);
     cursor: pointer;
     border-radius: var(--radius-sm);
+    color: inherit;
+    letter-spacing: inherit;
+    text-align: left;
     transition: background 0.12s;
+}
+
+.item:active:not(:disabled) {
+    transform: none;
 }
 
 .item:hover {

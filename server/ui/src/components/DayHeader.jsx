@@ -11,7 +11,7 @@ export function dayLabel(value) {
 }
 
 export default function DayHeader({ timestamp }) {
-    return <div className={styles.day} data-testid="day-header" role="separator" aria-label={dayLabel(timestamp)}>
+    return <div className={styles.day} data-testid="day-header">
         <time dateTime={timestamp}>{dayLabel(timestamp)}</time>
     </div>;
 }

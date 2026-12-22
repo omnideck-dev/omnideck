@@ -95,6 +95,7 @@ export default function FilePreview({ item }) {
                     {showToggle && !isPdf && (
                         <div className={styles.toggle} data-testid="file-view-toggle">
                             <button
+                                type="button"
                                 className={`${styles.toggleBtn} ${viewMode === 'source' ? styles.toggleBtnActive : ''}`}
                                 onClick={() => setViewMode('source')}
                                 data-testid="file-view-source"
@@ -103,6 +104,7 @@ export default function FilePreview({ item }) {
                                 Source
                             </button>
                             <button
+                                type="button"
                                 className={`${styles.toggleBtn} ${viewMode === 'preview' ? styles.toggleBtnActive : ''}`}
                                 onClick={() => setViewMode('preview')}
                                 data-testid="file-view-preview"
@@ -114,7 +116,7 @@ export default function FilePreview({ item }) {
                     )}
                     {!showToggle && !isPdf && !isImageFile && !isAudio && (
                         <div className={styles.toggle} data-testid="file-view-source-only">
-                            <button className={`${styles.toggleBtn} ${styles.toggleBtnActive}`}>
+                            <button type="button" className={`${styles.toggleBtn} ${styles.toggleBtnActive}`}>
                                 <SourceIcon size={12} /> Source
                             </button>
                         </div>
@@ -136,6 +138,7 @@ export default function FilePreview({ item }) {
                     )}
                     {stale && (
                         <button
+                            type="button"
                             className={styles.refreshLink}
                             onClick={refresh}
                             title="File changed on disk — click to reload"

@@ -28,7 +28,7 @@ export default function GoalReopenDialog({ onSubmit, onClose }) {
             {error && <Callout tone="danger" title="Could not reopen the goal" description={error} />}
             <label className={styles.field}>
                 <span>Tell the agent what still needs doing.</span>
-                <textarea className={styles.textarea} value={text} onChange={(event) => setText(event.target.value)} disabled={saving} autoFocus />
+                <textarea className={styles.textarea} value={text} onChange={(event) => setText(event.target.value)} disabled={saving} />
             </label>
             <div className={styles.actions}>
                 <span className={styles.spacer} />

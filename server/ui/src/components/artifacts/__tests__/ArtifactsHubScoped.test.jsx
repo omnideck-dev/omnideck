@@ -64,7 +64,7 @@ test('selecting a present artifact asks the Desktop to open a View', async () =>
         />,
     );
     await waitFor(() => expect(screen.getByText('a.md')).toBeInTheDocument());
-    fireEvent.click(rowFor('a.md'));
+    fireEvent.click(within(rowFor('a.md')).getByRole('button', { name: /a\.md/ }));
     expect(onOpenArtifact).toHaveBeenCalledWith(A1);
 });
 

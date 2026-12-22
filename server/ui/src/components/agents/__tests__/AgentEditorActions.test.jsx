@@ -5,7 +5,7 @@ import AgentEditorActions from '../AgentEditorActions.jsx';
 
 function setup(props = {}) {
     const callbacks = { onDuplicate: vi.fn(), onExport: vi.fn(), onDelete: vi.fn().mockResolvedValue(undefined), ...props };
-    render(<><button>Before</button><AgentEditorActions {...callbacks} /><button>After</button></>);
+    render(<><button type="button">Before</button><AgentEditorActions {...callbacks} /><button type="button">After</button></>);
     return callbacks;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import useLatestRef from '../hooks/useLatestRef.js';
 import styles from './SplitHandle.module.css';
 
 /**
@@ -15,10 +16,8 @@ export default function SplitHandle({
     className = '',
 }) {
     const handleRef = useRef(null);
-    const onDragRef = useRef(onDrag);
-    const onDragEndRef = useRef(onDragEnd);
-    onDragRef.current = onDrag;
-    onDragEndRef.current = onDragEnd;
+    const onDragRef = useLatestRef(onDrag);
+    const onDragEndRef = useLatestRef(onDragEnd);
 
     useEffect(() => {
         const el = handleRef.current;
@@ -81,10 +80,9 @@ export default function SplitHandle({
     }, []);
 
     return (
-        <div
+        <hr
             ref={handleRef}
             className={`${styles.splitHandle} ${className}`.trim()}
-            role="separator"
             aria-orientation="vertical"
             aria-label="Resize tab groups"
         />

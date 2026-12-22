@@ -166,7 +166,8 @@ function HtmlPreview({ item }) {
                     status === 'loaded' ? styles.previewAssetLoaded : ''
                 }`}
                 src={containerFileUrl(item.path)}
-                title=""
+                title={`Preview of ${item.filename}`}
+                aria-hidden="true"
                 sandbox=""
                 loading="lazy"
                 tabIndex={-1}
@@ -379,6 +380,7 @@ export default function ArtifactsHubView({
                         </div>
                         <div className={styles.seg} role="tablist" aria-label="Layout">
                             <button
+                                type="button"
                                 className={layout === 'grid' ? styles.segOn : ''}
                                 onClick={() => setLayout('grid')}
                                 title="Grid" aria-label="Grid view" data-testid="layout-grid"
@@ -386,6 +388,7 @@ export default function ArtifactsHubView({
                                 <i className="bi bi-grid-3x3-gap" />
                             </button>
                             <button
+                                type="button"
                                 className={layout === 'table' ? styles.segOn : ''}
                                 onClick={() => setLayout('table')}
                                 title="Table" aria-label="Table view" data-testid="layout-table"
@@ -408,16 +411,13 @@ export default function ArtifactsHubView({
                                 <div
                                     key={a.id}
                                     className={`${styles.card} ${a.status === 'missing' ? styles.missing : ''}`}
-                                    onClick={() => {
-                                        if (a.status !== 'missing') onOpenArtifact?.(a);
-                                    }}
                                     data-testid="artifact-card"
                                 >
                                     <IconButton
                                         className={styles.del}
                                         title="Delete artifact"
                                         aria-label="Delete artifact"
-                                        onClick={(e) => { e.stopPropagation(); requestDelete(a); }}
+                                        onClick={() => requestDelete(a)}
                                         data-testid="artifact-delete"
                                     >
                                         <i className="bi bi-trash" />
@@ -425,19 +425,25 @@ export default function ArtifactsHubView({
                                     <div className={styles.cardTop}>
                                         <ArtifactThumb item={a} visible={viewVisible} />
                                     </div>
-                                    <div className={styles.cardMeta}>
-                                        <div className={styles.cardName} title={a.filename}>{a.filename}</div>
-                                        <div className={styles.cardRow}>
+                                    <button
+                                        type="button"
+                                        className={styles.cardMeta}
+                                        onClick={() => {
+                                            if (a.status !== 'missing') onOpenArtifact?.(a);
+                                        }}
+                                    >
+                                        <span className={styles.cardName} title={a.filename}>{a.filename}</span>
+                                        <span className={styles.cardRow}>
                                             <Badge>{fileExt(a.filename) || 'file'}</Badge>
                                             {a.status === 'missing'
                                                 ? <Badge variant="warning">missing</Badge>
                                                 : <span className={styles.when}>{timeAgo(a.created_at)}</span>}
-                                        </div>
-                                        <div className={styles.cardConv} title={a.conversation_title || 'Conversation deleted'}>
+                                        </span>
+                                        <span className={styles.cardConv} title={a.conversation_title || 'Conversation deleted'}>
                                             <i className="bi bi-chat-left-text" />
                                             {a.conversation_title || 'Conversation deleted'}
-                                        </div>
-                                    </div>
+                                        </span>
+                                    </button>
                                 </div>
                             ))}
                         </div>

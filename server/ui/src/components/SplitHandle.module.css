@@ -1,4 +1,8 @@
 .splitHandle {
+    height: auto;
+    margin: 0;
+    border-top: 0;
+    border-bottom: 0;
     width: 9px;
     cursor: col-resize;
     background: var(--canvas);

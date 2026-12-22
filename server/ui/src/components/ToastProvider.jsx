@@ -48,7 +48,7 @@ export function ToastProvider({ children }) {
     return (
         <ToastContext.Provider value={contextValue}>
             {children}
-            <div className={styles.toastViewport} role="region" aria-live="polite" aria-label="Notifications">
+            <section className={styles.toastViewport} aria-live="polite" aria-label="Notifications">
                 {toasts.map((t) => (
                     <div key={t.id} className={`${styles.toast} ${styles[t.type] || styles.info}`}>
                         <i className={`bi ${_ICONS[t.type] || _ICONS.info} ${styles.icon}`} />
@@ -66,7 +66,7 @@ export function ToastProvider({ children }) {
                         </button>
                     </div>
                 ))}
-            </div>
+            </section>
         </ToastContext.Provider>
     );
 }

@@ -35,7 +35,7 @@ const Button = forwardRef(function Button({
     return (
         <button
             ref={ref}
-            type={type}
+            type={type === 'submit' ? 'submit' : 'button'}
             className={cls}
             disabled={disabled || loading}
             aria-busy={loading || undefined}

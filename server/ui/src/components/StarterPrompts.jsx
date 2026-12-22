@@ -49,6 +49,7 @@ export default function StarterPrompts({
             <div className={styles.grid}>
                 {prompts.map((prompt) => (
                     <button
+                        type="button"
                         key={prompt.title}
                         className={styles.card}
                         onClick={() => onSelect(prompt.text)}

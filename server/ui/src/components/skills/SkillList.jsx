@@ -11,31 +11,32 @@ function metaText(skill, categories) {
 
 function SkillItem({ skill, categories, selected, onSelect, onExport }) {
     return (
-        <li
+        <div
             className={`${styles.item} ${selected ? styles.itemActive : ''}`}
-            onClick={() => onSelect(skill.id)}
-            role="button"
-            tabIndex={0}
             data-testid={`skill-item-${skill.id}`}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(skill.id); } }}
         >
-            <div className={styles.itemBody}>
+            <button
+                type="button"
+                className={styles.itemBody}
+                onClick={() => onSelect(skill.id)}
+                aria-current={selected ? 'true' : undefined}
+            >
                 <span className={styles.name}>{skill.name}</span>
                 {skill.description && <span className={styles.desc}>{skill.description}</span>}
-                <div className={styles.metaRow}>
+                <span className={styles.metaRow}>
                     <span className={styles.metaText}>{metaText(skill, categories)}</span>
-                </div>
-            </div>
+                </span>
+            </button>
             <IconButton
                 className={styles.exportBtn}
                 title="Export skill"
                 aria-label={`Export ${skill.name}`}
                 data-testid={`skill-export-${skill.id}`}
-                onClick={(e) => { e.stopPropagation(); onExport?.(skill.id); }}
+                onClick={() => onExport?.(skill.id)}
             >
                 <i className="bi bi-download" />
             </IconButton>
-        </li>
+        </div>
     );
 }
 
@@ -44,7 +45,7 @@ export default function SkillList({ skills, categories, selectedId, onSelect, on
         <div className={styles.panel}>
             <div className={styles.header}>
                 <span className={styles.headerLabel}>Skills</span>
-                <button className={styles.newBtn} onClick={onNew}>+ New</button>
+                <button type="button" className={styles.newBtn} onClick={onNew}>+ New</button>
             </div>
             <div className={styles.list}>
                 {skills.map((skill) => (

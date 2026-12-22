@@ -67,24 +67,29 @@ async function startFlow({ slug, reconnect, immediate, missing = false }) {
     return { connection, onComplete, onExit, load };
 }
 
+async function retrySavedConnection({ slug, reconnect, immediate }) {
+    const flow = await startFlow({ slug, reconnect, immediate });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(flow.load).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry loading connection' })); });
+    expect(flow.load).toHaveBeenCalledTimes(2);
+    expect(globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/start'))).toHaveLength(1);
+    expect(window.open).toHaveBeenCalledTimes(immediate ? 0 : 1);
+    return flow;
+}
+
 describe('OAuth saved-connection recovery', () => {
-    for (const reconnect of [false, true]) {
-        for (const immediate of [false, true]) {
-            it.each(PROVIDERS)(`retries only the saved connection for %s (reconnect=${reconnect}, immediate=${immediate})`, async slug => {
-                const { connection, onComplete, load } = await startFlow({ slug, reconnect, immediate });
-                await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-                expect(load).toHaveBeenCalledTimes(1);
-                await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry loading connection' })); });
-                expect(load).toHaveBeenCalledTimes(2);
-                expect(globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/start'))).toHaveLength(1);
-                expect(window.open).toHaveBeenCalledTimes(immediate ? 0 : 1);
-                if (reconnect) expect(onComplete).toHaveBeenCalledWith(connection);
-                else {
-                    expect(screen.getByText('Choose tools')).toBeInTheDocument();
-                    expect(onComplete).not.toHaveBeenCalled();
-                }
-            });
-        }
+    for (const immediate of [false, true]) {
+        it.each(PROVIDERS)(`retries only the saved connection for %s during setup (immediate=${immediate})`, async slug => {
+            const { onComplete } = await retrySavedConnection({ slug, reconnect: false, immediate });
+            expect(screen.getByText('Choose tools')).toBeInTheDocument();
+            expect(onComplete).not.toHaveBeenCalled();
+        });
+
+        it.each(PROVIDERS)(`retries only the saved connection for %s during reconnect (immediate=${immediate})`, async slug => {
+            const { connection, onComplete } = await retrySavedConnection({ slug, reconnect: true, immediate });
+            expect(onComplete).toHaveBeenCalledWith(connection);
+        });
     }
 
     it('retains the saved ID across missing records and repeated reload failures', async () => {

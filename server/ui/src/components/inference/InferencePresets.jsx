@@ -78,6 +78,7 @@ export default function InferencePresets({ provider, activePreset, onApply }) {
         <div className={styles.presetGrid}>
             {PRESET_IDS.map((id) => (
                 <button
+                    type="button"
                     key={id}
                     className={`${styles.presetBtn} ${activePreset === id ? styles.presetActive : ''}`}
                     onClick={() => onApply(id)}

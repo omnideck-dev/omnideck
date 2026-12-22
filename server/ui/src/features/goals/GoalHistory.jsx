@@ -103,16 +103,15 @@ export default function GoalHistory({ conversationId, goalId, revision, open, on
     }, [open, search, goalId, conversationId, revision]);
 
     const groups = groupHistory(page.entries);
-    let lastDay = null;
     return <details open={open} onToggle={(event) => onOpenChange(event.currentTarget.open)}>
         <summary className={styles.disclosure}>Goal history</summary>
         {open && <section className={styles.historyEntries} aria-label="Goal history entries">
             <SearchInput className={styles.historySearch} value={query} onChange={setQuery} ariaLabel="Search goal history" placeholder="Search goal history" />
             {error && <Callout tone="warning" title={error} />}
-            <ol className={styles.progress}>{groups.map((group) => {
+            <ol className={styles.progress}>{groups.map((group, index) => {
                 const day = new Date(group.created_at).toDateString();
-                const header = day !== lastDay ? <DayHeader timestamp={group.created_at} /> : null;
-                lastDay = day;
+                const previousDay = index > 0 ? new Date(groups[index - 1].created_at).toDateString() : null;
+                const header = day !== previousDay ? <DayHeader timestamp={group.created_at} /> : null;
                 return <li key={group.id} data-testid="goal-history-entry">
                     {header}
                     <div className={styles.historyLine}>
@@ -130,7 +129,7 @@ export default function GoalHistory({ conversationId, goalId, revision, open, on
                 </li>;
             })}</ol>
             {!busy && !error && !page.entries.length && <p className={styles.description}>{search ? 'No history matches this search.' : 'No history yet.'}</p>}
-            {busy && !page.entries.length && <p role="status" className={styles.description}>Loading history…</p>}
+            {busy && !page.entries.length && <output className={styles.description}>Loading history…</output>}
             {page.next_before && <Button variant="ghost" disabled={busy} onClick={() => load(page.next_before, generation.current)}>Load older entries</Button>}
         </section>}
     </details>;

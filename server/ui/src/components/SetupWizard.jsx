@@ -21,15 +21,14 @@ const OPENAI_COMPAT_DEFAULT_URL = 'http://localhost:1234/v1';
 
 function ProgressBar({ currentStep }) {
     return (
-        <div className={styles.progressBar} role="list" aria-label="Setup progress">
+        <ol className={styles.progressBar} aria-label="Setup progress">
             {STEPS.map((label, i) => {
                 const done = i < currentStep;
                 const active = i === currentStep;
                 return (
-                    <div
+                    <li
                         key={label}
                         className={styles.progressStep}
-                        role="listitem"
                         aria-label={`${label}${done ? ', completed' : active ? ', current step' : ''}`}
                     >
                         {i > 0 && (
@@ -44,10 +43,10 @@ function ProgressBar({ currentStep }) {
                         >
                             {i + 1}
                         </div>
-                    </div>
+                    </li>
                 );
             })}
-        </div>
+        </ol>
     );
 }
 
@@ -301,10 +300,10 @@ export default function SetupWizard({ onComplete }) {
 
     return (
         <div className={styles.overlay}>
-            <div
+            <dialog
+                open
                 ref={cardRef}
                 className={styles.card}
-                role="dialog"
                 aria-modal="true"
                 aria-labelledby={stepTitleId}
             >
@@ -606,7 +605,7 @@ export default function SetupWizard({ onComplete }) {
                         {saving ? 'Saving...' : buttonLabel}
                     </button>
                 </div>
-            </div>
+            </dialog>
         </div>
     );
 }

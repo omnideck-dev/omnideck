@@ -6,7 +6,6 @@ describe('DayHeader', () => {
     it('labels a day header with the day', () => {
         render(<DayHeader timestamp={new Date().toISOString()} />);
         expect(screen.getByTestId('day-header')).toHaveTextContent('Today');
-        expect(screen.getByRole('separator', { name: 'Today' })).toBeInTheDocument();
     });
 
     it('names yesterday and shows a date for older days', () => {

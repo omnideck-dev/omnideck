@@ -27,6 +27,33 @@
     color: var(--text-secondary);
 }
 
+.sortButton,
+.rowOpen {
+    border-radius: 0;
+    color: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: inherit;
+    white-space: inherit;
+    transition: none;
+}
+
+.sortButton:active:not(:disabled),
+.rowOpen:active:not(:disabled) {
+    transform: none;
+}
+
+.sortButton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+.rowOpen {
+    display: block;
+    width: 100%;
+}
+
 .caret {
     font-size: 9px;
     margin-left: 2px;
@@ -57,6 +84,7 @@
     transition: opacity 0.1s var(--ease);
 }
 
+.table tbody tr:focus-within .onHover,
 .table tbody tr:hover .onHover {
     opacity: 1;
 }

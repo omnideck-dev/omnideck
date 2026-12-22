@@ -144,6 +144,16 @@ describe('BrowserSaveModal', () => {
         }));
     });
 
+    it('moves focus to the name field when it appears', async () => {
+        mocks.previewBrowserState.mockResolvedValue({
+            browser_profile_id: null,
+            sites: [],
+        });
+        renderModal({ onClose: vi.fn() });
+
+        expect(await screen.findByLabelText('Profile name')).toHaveFocus();
+    });
+
     it('only allows a new profile when takeover started from Empty', async () => {
         mocks.previewBrowserState.mockResolvedValue({
             browser_profile_id: 'empty',

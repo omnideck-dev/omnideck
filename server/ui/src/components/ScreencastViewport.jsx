@@ -290,6 +290,8 @@ export default function ScreencastViewport({
     return (
         <div
             ref={viewportRef}
+            role="application"
+            aria-label="Browser"
             tabIndex={engaged ? 0 : -1}
             className={className}
             data-testid="browser-viewport"
@@ -298,7 +300,6 @@ export default function ScreencastViewport({
             <canvas
                 ref={canvasRef}
                 className={imgClassName}
-                aria-label="Browser"
                 data-testid="browser-frame"
                 hidden={!painted}
             />

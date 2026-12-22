@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useDesktopLayout from '../../desktop/useDesktopLayout.jsx';
@@ -50,16 +51,16 @@ let openGoalRef;
 
 function Shell() {
     const layout = useDesktopLayout({ initialView: CHAT });
-    layoutRef = layout;
+    useEffect(() => { layoutRef = layout; });
     return <DesktopViewRuntimeProvider desktopLayout={layout}>
-        <GoalsTestProvider goals={Object.values(GOALS)}><GoalDesktopEffects /><Content /></GoalsTestProvider>
+        <GoalsTestProvider goals={Object.values(GOALS)}><GoalDesktopEffects /><Content layout={layout} /></GoalsTestProvider>
     </DesktopViewRuntimeProvider>;
 }
 
-function Content() {
+function Content({ layout }) {
     const { openGoal } = useGoalDesktopActions();
-    openGoalRef = openGoal;
-    const view = layoutRef.model.openViewsById[GOAL_VIEW_ID];
+    useEffect(() => { openGoalRef = openGoal; });
+    const view = layout.model.openViewsById[GOAL_VIEW_ID];
     return view ? <GoalDesktopView view={view} /> : null;
 }
 

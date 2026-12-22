@@ -20,8 +20,8 @@ export default function SkillsTab({ initialSkillId, onOpenIntegration, selection
     const categories = useToolCategories();
     const [search, setSearch] = useState('');
     const [selectedId, setSelectedId] = useState(initialSkillId || null);
-    useEffect(() => { if (initialSkillId) { setDraft(null); setSelectedId(initialSkillId); } }, [initialSkillId, selectionRequest]);
     const [draft, setDraft] = useState(null);
+    useEffect(() => { if (initialSkillId) { setDraft(null); setSelectedId(initialSkillId); } }, [initialSkillId, selectionRequest]);
     const importInputRef = useRef(null);
 
     // Import a pack picked from disk. The response carries the freshly created
