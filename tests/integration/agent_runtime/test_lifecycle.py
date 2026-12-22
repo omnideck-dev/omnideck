@@ -12,7 +12,7 @@ from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, chat, collec
 
 
 @pytest.mark.parametrize("outcome", ["success", "stopped", "error"])
-async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_client, outcome):
+async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_server, aiohttp_client, outcome):
     h = harness
     release = asyncio.Event()
 
@@ -28,7 +28,7 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     h.api.plan("leaf", stream)
     if outcome == "success":
         h.api.plan("leaf", reply("finished"))
-    client = await aiohttp_client(app_for(h), headers=SAME_ORIGIN)
+    client = await aiohttp_client(await app_for(h, aiohttp_server), headers=SAME_ORIGIN)
     request = {"conversation_id": "contract", "profile_id": "leaf", "message": "work"}
     initial = await client.post("/api/chat", json=request)
     assert initial.status == 200

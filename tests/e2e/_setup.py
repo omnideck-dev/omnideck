@@ -16,7 +16,7 @@ import os
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e._fake_server import fake_llm_server
+from tests.fake_llm_server import fake_llm_server
 
 BASE_URL = os.environ.get("OMNIDECK_URL", "http://localhost:8080")
 

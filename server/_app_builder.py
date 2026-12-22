@@ -15,7 +15,7 @@ from browser import BrowserHost, BrowserProfileStore, BrowserRuntime, BrowserSes
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
-from providers import ProviderSource
+from providers import ConnectedProviders
 from routines import RoutineStore, TelegramNotifier, make_routine_tools
 from scheduling import Scheduler
 from server._aiohttp_app import create_app
@@ -31,7 +31,7 @@ from utility_models import VisionModel
 def build_app(
     config: AppConfig,
     *,
-    providers: ProviderSource,
+    providers: ConnectedProviders,
     integrations: IntegrationService,
     supervisor: SupervisorCall,
     integration_catalog: IntegrationCatalog,

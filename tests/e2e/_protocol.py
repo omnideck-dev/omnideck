@@ -1,7 +1,7 @@
 """Directive-protocol helpers for driving the FakeApi in e2e tests.
 
 The e2e suite connects the app to the fake model server in
-``tests.e2e._fake_server``. The fake reads these
+``tests.fake_llm_server``. The fake reads these
 directives out of the user message and performs the matching deterministic
 actions — calling the same real tools a model would — so chat-driven tests are
 fast and need no model.

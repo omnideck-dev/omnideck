@@ -1,7 +1,7 @@
 """Deterministic format API for tests.
 
 Unit and integration tests put ``FakeApi`` inside a ``ProviderClient``. The e2e
-suite serves the same replies over HTTP from ``tests.e2e._fake_server``, which
+suite serves the same replies over HTTP from ``tests.fake_llm_server``, which
 the app connects to as an OpenAI-compatible provider.
 
 Rather than guess intent from natural language, the fake reads an explicit

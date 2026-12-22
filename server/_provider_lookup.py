@@ -2,8 +2,8 @@
 
 from aiohttp import web
 
-from providers import ProviderSource
+from providers import ConnectedProviders
 
-PROVIDERS_KEY: web.AppKey[ProviderSource] = web.AppKey("providers")
+PROVIDERS_KEY: web.AppKey[ConnectedProviders] = web.AppKey("providers")
 
 __all__ = ["PROVIDERS_KEY"]

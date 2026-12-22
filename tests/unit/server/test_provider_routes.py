@@ -3,54 +3,69 @@
 from __future__ import annotations
 
 import pytest
+from aiohttp import web
 
-from providers import ModelInfo, ProviderError
-
-from tests.provider_clients import listing_client
-from tests.unit.server.support import FakeSupervisor, StubProviders
+from tests.fake_api import FakeApi
+from tests.fake_llm_server import chat_completions_app
+from tests.unit.server.support import FakeSupervisor, failing_app
 
 pytestmark = pytest.mark.unit
 
-# A wrong URL that lands on a reverse proxy returns an HTML error page; the
-# client hands the whole page back as the error string.
 _NGINX_404 = (
     "<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n"
     "<center><h1>404 Not Found</h1></center>\r\n"
     "<hr><center>nginx/1.24.0 (Ubuntu)</center>\r\n</body>\r\n</html>\r\n"
-    " (status code: 404)"
 )
 
 
-_LISTED = ModelInfo(name="gpt-test", request_format="openai_chat")
+@pytest.fixture
+def probe_message(start_server, aiohttp_server):
+    async def probe(status: int, body: str, content_type: str = "application/json") -> str:
+        server = await aiohttp_server(failing_app(status, body, content_type))
+        client = await start_server()
+        response = await client.post("/api/providers", json={"name": "ollama", "base_url": str(server.make_url("/"))})
+        assert response.status == 503
+        return (await response.json())["message"]
+
+    return probe
 
 
-async def _probe_message(start_server, error: str) -> str:
-    """The message a failed probe of a newly added direct provider reports."""
-    client = await start_server(providers=StubProviders(lambda _name: listing_client(_LISTED, error=ProviderError(error))))
-    response = await client.post("/api/providers", json={"name": "ollama", "base_url": "http://localhost:11434"})
-    assert response.status == 503
-    return (await response.json())["message"]
-
-
-async def test_html_error_page_collapses_to_one_line_with_its_status(start_server) -> None:
-    message = await _probe_message(start_server, _NGINX_404)
+async def test_html_error_page_collapses_to_one_line_with_its_status(probe_message) -> None:
+    message = await probe_message(404, _NGINX_404, "text/html")
     assert message == "The server returned an unexpected response (HTTP 404)."
 
 
-async def test_html_error_page_without_status_collapses(start_server) -> None:
-    message = await _probe_message(start_server, "<html><body>Bad Gateway</body></html>")
-    assert message == "The server returned an unexpected response."
+async def test_html_error_page_relayed_in_a_json_error_collapses(start_server, aiohttp_server) -> None:
+    server = await aiohttp_server(failing_app(
+        400, '{"error": {"message": "<html><body>Bad Gateway</body></html>"}}',
+    ))
+    client = await start_server()
+    response = await client.post(
+        "/api/providers", json={"name": "openai_compat", "base_url": str(server.make_url("/v1"))},
+    )
+    assert response.status == 503
+    assert (await response.json())["message"] == "The server returned an unexpected response."
 
 
-async def test_plain_error_message_passes_through(start_server) -> None:
-    assert await _probe_message(start_server, "Connection refused") == "Connection refused"
+async def test_plain_error_message_passes_through(probe_message) -> None:
+    assert await probe_message(400, '{"error": "Model store is locked"}') == "Model store is locked (status code: 400)"
 
 
-async def test_error_message_credentials_are_scrubbed(start_server) -> None:
-    message = await _probe_message(start_server, "auth failed for sk-abcdef0123456789 using Bearer sometoken")
+async def test_error_message_credentials_are_scrubbed(probe_message) -> None:
+    message = await probe_message(401, '{"error": "auth failed for sk-abcdef0123456789 using Bearer sometoken"}')
     assert "sk-abcdef0123456789" not in message
     assert "sk-***" in message
     assert "Bearer ***" in message
+
+
+@pytest.fixture
+async def openai_broker(sockets_dir):
+    sockets_dir.mkdir()
+    runner = web.AppRunner(chat_completions_app(FakeApi()))
+    await runner.setup()
+    await web.UnixSite(runner, str(sockets_dir / "llm_openai.sock")).start()
+    yield
+    await runner.cleanup()
 
 
 async def test_provider_list_reads_only_the_model_provider_domain(start_server) -> None:
@@ -64,9 +79,9 @@ async def test_provider_list_reads_only_the_model_provider_domain(start_server) 
     assert body["brokered_available"] is True
 
 
-async def test_brokered_provider_add_has_no_integration_permissions(start_server) -> None:
+async def test_brokered_provider_add_has_no_integration_permissions(start_server, openai_broker) -> None:
     supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"})
-    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: listing_client(_LISTED)))
+    client = await start_server(supervisor=supervisor)
     response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
     assert response.status == 201
     (verb, args), = supervisor.calls
@@ -86,12 +101,12 @@ async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(star
     assert body["brokered_available"] is False
 
 
-async def test_brokered_provider_update_uses_transactional_reconnect(start_server) -> None:
+async def test_brokered_provider_update_uses_transactional_reconnect(start_server, openai_broker) -> None:
     supervisor = FakeSupervisor(
         list={"connections": [{"id": "llm_openai", "slug": "llm_openai", "kind": "model_provider"}]},
         reconnect={"id": "llm_openai", "kind": "model_provider"},
     )
-    client = await start_server(supervisor=supervisor, providers=StubProviders(lambda _name: listing_client(_LISTED)))
+    client = await start_server(supervisor=supervisor)
     response = await client.patch("/api/providers/openai", json={"api_key": "sk-new"})
     assert response.status == 200
     assert supervisor.calls[-1] == (
@@ -101,28 +116,53 @@ async def test_brokered_provider_update_uses_transactional_reconnect(start_serve
     assert all(verb != "remove" for verb, _args in supervisor.calls)
 
 
-async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server, settings) -> None:
+async def test_add_aperture_normalizes_and_stores_a_direct_provider(start_server, aiohttp_server, settings) -> None:
     settings.save({"aperture_enabled": True})
-    providers = StubProviders(lambda _name: listing_client(_LISTED))
-    client = await start_server(providers=providers)
+    gateway = await aiohttp_server(chat_completions_app(
+        FakeApi(), {"gpt-test": {"supported_endpoints": ["/v1/chat/completions"]}},
+    ))
+    root = f"http://{gateway.host}:{gateway.port}"
+    client = await start_server()
 
-    response = await client.post("/api/providers", json={"name": "aperture", "base_url": "ai.example.ts.net/ui/chat"})
+    response = await client.post(
+        "/api/providers", json={"name": "aperture", "base_url": f"{gateway.host}:{gateway.port}/ui/chat"},
+    )
 
-    assert response.status == 201
-    assert (await response.json())["provider"]["base_url"] == "http://ai.example.ts.net"
-    assert settings.load()["direct_providers"] == {"aperture": {"base_url": "http://ai.example.ts.net"}}
-    assert "aperture" in providers.resets
+    assert response.status == 201, await response.text()
+    body = await response.json()
+    assert body["provider"]["base_url"] == root
+    assert [model["name"] for model in body["models"]] == ["gpt-test"]
+    assert settings.load()["direct_providers"] == {"aperture": {"base_url": root}}
 
 
-async def test_failed_aperture_add_reports_the_cleaned_address_it_tried(start_server, settings) -> None:
+async def test_failed_aperture_add_reports_the_cleaned_address_it_tried(start_server, aiohttp_server, settings) -> None:
     settings.save({"aperture_enabled": True})
-    client = await start_server(providers=StubProviders(lambda _name: listing_client(_LISTED, error=ProviderError("no models"))))
+    gateway = await aiohttp_server(failing_app(404, "no models"))
+    root = f"http://{gateway.host}:{gateway.port}"
+    client = await start_server()
 
-    response = await client.post("/api/providers", json={"name": "aperture", "base_url": "http://ai.example.ts.net/v1"})
+    response = await client.post("/api/providers", json={"name": "aperture", "base_url": f"{root}/v1"})
 
     assert response.status == 503
-    assert (await response.json())["base_url"] == "http://ai.example.ts.net"
+    assert (await response.json())["base_url"] == root
     assert settings.load()["direct_providers"] == {}
+
+
+async def test_adding_a_provider_again_lists_the_models_at_the_new_address(start_server, aiohttp_server, settings) -> None:
+    settings.save({"aperture_enabled": True})
+    client = await start_server()
+    listed = []
+    for model in ("old", "new"):
+        gateway = await aiohttp_server(chat_completions_app(
+            FakeApi(), {model: {"supported_endpoints": ["/v1/chat/completions"]}},
+        ))
+        response = await client.post(
+            "/api/providers", json={"name": "aperture", "base_url": f"http://{gateway.host}:{gateway.port}"},
+        )
+        assert response.status == 201, await response.text()
+        listed.append([found["name"] for found in (await response.json())["models"]])
+
+    assert listed == [["old"], ["new"]]
 
 
 async def test_add_aperture_rejects_api_keys(start_server, settings) -> None:

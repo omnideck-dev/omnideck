@@ -34,7 +34,7 @@ from agent_runtime import AgentRuntime
 from agents import AgentProfileStore
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
-from providers import ProviderSource
+from providers import ConnectedProviders
 from scheduling import Scheduler
 from server._agent_run_routes import register_agent_run_routes
 from server._agent_runtime import AGENT_RUNTIME_KEY
@@ -149,7 +149,7 @@ def create_app(
     skills: SkillStore,
     conversation_files: ConversationFiles,
     artifacts: ArtifactStore,
-    providers: ProviderSource,
+    providers: ConnectedProviders,
     integrations: IntegrationService,
     integration_catalog: IntegrationCatalog,
     external_url: str | None,

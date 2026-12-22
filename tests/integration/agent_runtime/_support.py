@@ -12,7 +12,7 @@ from pathlib import Path
 from agent_runtime import AgentFactory, AgentRuntime, AgentRunRequest
 from agents import AgentProfile, AgentProfileStore
 from artifacts import ArtifactStore
-from providers import ChatMessage, ChatResponse, ModelInfo, TokenUsage, ToolCall, ToolCallFunction
+from providers import ChatMessage, ChatResponse, ConnectedProviders, ModelInfo, TokenUsage, ToolCall, ToolCallFunction
 from agent_runtime import current_conversation_id
 from agent_core import get_execution_context
 from settings import SettingsFile
@@ -21,9 +21,8 @@ from tool_catalog import ToolCategory
 from tools import MemoryStore
 from conversations import ConversationFiles
 from goals import GoalStore
-from providers import ModelInfo
 from tests.fake_api import FakeApi
-from tests.provider_clients import provider_client
+from tests.fake_llm_server import MODEL_PROVIDER, chat_completions_app, fake_model_settings
 from tests.unit.server.support import FakeIntegrationService, supervisor_not_running
 from server import build_app
 from routines import RoutineStore
@@ -96,19 +95,6 @@ def fake_api():
     return FakeApi()
 
 
-class HarnessProviders:
-    """Hand a client around the harness's current fake API to every provider name the app asks for."""
-
-    def __init__(self, harness):
-        self._harness = harness
-
-    def get_client(self, _provider_name):
-        return provider_client(self._harness.api)
-
-    def reset_client(self, _provider_name=None):
-        pass
-
-
 class WrappedApi:
     """Observe a fake API's calls without changing what it returns."""
 
@@ -154,7 +140,7 @@ class Harness:
 
     def profile(self, identifier="leaf", **options):
         values = dict(
-            id=identifier, name=identifier.upper(), provider="scripted",
+            id=identifier, name=identifier.upper(), provider=MODEL_PROVIDER,
             model=identifier, system_prompt=f"system:{identifier}",
             allow_spawn=False, allow_load_skills=False,
             context_window=100_000, max_iterations=10,
@@ -188,13 +174,15 @@ class Harness:
         return [r.event for r in records]
 
 
-def app_for(h):
-    """The real application with its state in the harness folders and a client around the harness fake API for every model."""
+async def app_for(h, aiohttp_server):
+    """The real application with its state in the harness folders, connected to a server that answers with the harness fake API."""
+    model_server = await aiohttp_server(chat_completions_app(h.api), shutdown_timeout=0.1)
+    h.settings.save(fake_model_settings(str(model_server.make_url("/v1"))))
     config = h.config.model_copy(update={
         "routines": h.config.routines.model_copy(update={"routines_dir": str(h.home.parent / "routines")}),
     })
     return build_app(
-        config, providers=HarnessProviders(h), integrations=FakeIntegrationService(),
+        config, providers=ConnectedProviders(h.settings, sockets_dir=h.home.parent / "sockets"), integrations=FakeIntegrationService(),
         supervisor=supervisor_not_running, integration_catalog={}, external_url=None,
         ollama_host=None, routine_notifier=None,
     )

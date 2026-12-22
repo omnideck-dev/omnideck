@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from typing import Protocol
 
 from settings import SettingsReader
 
@@ -11,14 +10,6 @@ from ._catalog import ProviderCatalog, provider_available
 from ._connect import connect
 
 logger = logging.getLogger(__name__)
-
-
-class ProviderSource(Protocol):
-    """Hands out the client for each connected provider by name."""
-
-    def get_client(self, provider_name: str) -> ProviderClient: ...
-
-    def reset_client(self, provider_name: str | None = None) -> None: ...
 
 
 class ConnectedProviders:

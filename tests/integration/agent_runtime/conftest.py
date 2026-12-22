@@ -21,6 +21,7 @@ from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, MemoryStore
 
+from tests.fake_llm_server import MODEL_PROVIDER
 from tests.no_integrations import no_integrations
 from tests.unit.server.support import FakeIntegrationService, app_config
 
@@ -47,7 +48,7 @@ async def _open_harness(tmp_path, *, max_parallel_tools):
     home.mkdir()
     settings = SettingsFile(state)
     settings.save({
-        "compaction_provider": "scripted", "compaction_model": "summary", "compaction_options": {},
+        "compaction_provider": MODEL_PROVIDER, "compaction_model": "summary", "compaction_options": {},
     })
     profiles = AgentProfileStore(state / "agent_profiles")
     skills = SkillStore(state / "skills")

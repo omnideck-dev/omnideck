@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.unit.server.support import StubProviders
+from tests.fake_api import FakeApi
+from tests.fake_llm_server import MODEL_PROVIDER, chat_completions_app, fake_model_settings
 
 pytestmark = pytest.mark.unit
 
@@ -32,22 +33,37 @@ async def test_saving_settings_returns_the_output_limits(start_server) -> None:
     assert body["utility_output_caps"] == _OUTPUT_CAPS
 
 
-async def test_changing_direct_providers_forgets_every_cached_client(start_server) -> None:
-    providers = StubProviders()
-    client = await start_server(providers=providers)
+async def _model_names(client) -> list[str]:
+    response = await client.get(f"/api/models?provider={MODEL_PROVIDER}")
+    assert response.status == 200
+    return [model["name"] for model in (await response.json())["models"]]
 
-    response = await client.put(
-        "/api/settings", json={"direct_providers": {"ollama": {"base_url": "http://localhost:11434"}}},
-    )
+
+async def _model_server(aiohttp_server, models: dict[str, dict]) -> dict:
+    server = await aiohttp_server(chat_completions_app(FakeApi(), models))
+    return fake_model_settings(str(server.make_url("/v1")))
+
+
+async def test_changing_a_direct_provider_address_lists_the_models_at_the_new_one(
+    start_server, aiohttp_server, settings,
+) -> None:
+    settings.save(await _model_server(aiohttp_server, {"old": {}}))
+    client = await start_server()
+    assert await _model_names(client) == ["old"]
+
+    response = await client.put("/api/settings", json=await _model_server(aiohttp_server, {"new": {}}))
 
     assert response.status == 200
-    assert providers.resets == [None]
+    assert await _model_names(client) == ["new"]
 
 
-async def test_other_settings_keep_cached_clients(start_server) -> None:
-    providers = StubProviders()
-    client = await start_server(providers=providers)
+async def test_other_settings_keep_the_listed_models(start_server, aiohttp_server, settings) -> None:
+    models: dict[str, dict] = {"first": {}}
+    settings.save(await _model_server(aiohttp_server, models))
+    client = await start_server()
+    assert await _model_names(client) == ["first"]
+    models["second"] = {}
 
     assert (await client.put("/api/settings", json={"vision_model": "m"})).status == 200
 
-    assert providers.resets == []
+    assert await _model_names(client) == ["first"]

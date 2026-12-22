@@ -10,18 +10,17 @@ from agents import AgentProfile, AgentProfileStore
 from providers import ChatMessage, ChatResponse
 from settings import SettingsFile
 
-from tests.held_api import HeldApi
-from tests.provider_clients import ListsNoModels, provider_client
-from tests.unit.server.support import StubProviders
+from tests.fake_llm_server import MODEL_PROVIDER
+from tests.provider_clients import ListsNoModels
+from tests.unit.server.held_chats import HeldChats
 
-AGENT_PROVIDER = "fake"
-TITLE_PROVIDER = "titles"
+TITLE_MODEL = "small"
 CHAT = "/api/chat"
 
 
 def use_test_agent(settings: SettingsFile, profiles: AgentProfileStore, **fields: Any) -> None:
-    """Save an agent profile on the fake provider and make it the default agent."""
-    profiles.save(AgentProfile(id="test", name="Test", provider=AGENT_PROVIDER, model="fake-model"))
+    """Save an agent profile on the fake model server and make it the default agent."""
+    profiles.save(AgentProfile(id="test", name="Test", provider=MODEL_PROVIDER, model="fake-model"))
     settings.save({"default_agent": "test", **fields})
 
 
@@ -70,9 +69,14 @@ class TitleModel(ListsNoModels):
         return ChatResponse(message=ChatMessage(content=self.title), done_reason="stop")
 
 
-def model_providers(agent: HeldApi, titles: TitleModel | None = None) -> StubProviders:
-    """Providers that answer the test agent with ``agent`` and title requests with ``titles``."""
-    clients = {AGENT_PROVIDER: provider_client(agent)}
-    if titles is not None:
-        clients[TITLE_PROVIDER] = provider_client(titles)
-    return StubProviders(client_for=clients.__getitem__)
+class AgentAndTitleModels(ListsNoModels):
+    def __init__(self, agent: HeldChats, titles: TitleModel) -> None:
+        self._agent = agent
+        self._titles = titles
+
+    async def chat(self, *, model: str, **kwargs: Any) -> ChatResponse:
+        return await (self._titles if model == TITLE_MODEL else self._agent).chat(model=model, **kwargs)
+
+    async def chat_stream(self, **kwargs: Any):
+        async for chunk in self._agent.chat_stream(**kwargs):
+            yield chunk

@@ -22,21 +22,17 @@ def provider_client(api: FormatApi, request_format: RequestFormat | None = None)
 
 
 class ListedModels:
-    """A provider's model list that returns *models*, or raises *error*, and counts its cache clears."""
+    """A provider's model list that returns *models*."""
 
-    def __init__(self, *models: ModelInfo, error: Exception | None = None) -> None:
+    def __init__(self, *models: ModelInfo) -> None:
         self.models = list(models)
-        self.error = error
-        self.invalidations = 0
 
     async def list_models(self) -> list[ModelInfo]:
-        if self.error is not None:
-            raise self.error
         return list(self.models)
 
     def invalidate_model_cache(self) -> None:
-        self.invalidations += 1
+        return None
 
 
-def listing_client(*models: ModelInfo, error: Exception | None = None) -> ProviderClient:
-    return ProviderClient(ListedModels(*models, error=error), {})
+def listing_client(*models: ModelInfo) -> ProviderClient:
+    return ProviderClient(ListedModels(*models), {})

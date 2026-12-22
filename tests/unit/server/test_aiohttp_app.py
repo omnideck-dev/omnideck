@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from tests.held_api import HeldApi
 from tests.unit.server.conversation_providers import (
-    completion, model_providers, remaining_records, send_chat, use_test_agent,
+    completion, remaining_records, send_chat, use_test_agent,
 )
+from tests.unit.server.held_chats import HeldChats
 
 pytestmark = pytest.mark.unit
 
@@ -47,12 +47,13 @@ async def test_stop_without_a_conversation_id_returns_400(start_server, query) -
 
 async def test_stop_ends_the_conversation_run_the_runtime_owns(start_server, settings, profiles) -> None:
     use_test_agent(settings, profiles)
-    model = HeldApi()
-    client = await start_server(providers=model_providers(model))
+    model = HeldChats()
+    client = await start_server(model=model)
     run = await send_chat(client, "conversation-1")
-    await model.waiting("conversation-1")
+    await model.waiting("hello")
 
     response = await client.post("/api/chat/stop?conversation_id=conversation-1")
+    model.release("hello")
 
     assert response.status == 200
     assert completion(await remaining_records(run)) == "stopped"

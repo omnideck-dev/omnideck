@@ -7,10 +7,10 @@ import pytest
 
 from goals import GoalStore
 
-from tests.held_api import HeldApi
 from tests.unit.server.conversation_providers import (
-    completion, model_providers, next_record, remaining_records, send_chat, use_test_agent,
+    completion, next_record, remaining_records, send_chat, use_test_agent,
 )
+from tests.unit.server.held_chats import HeldChats
 from tests.unit.server.support import ActivityStream
 
 pytestmark = pytest.mark.unit
@@ -21,7 +21,7 @@ RUNS = ('run_started', 'run_finished')
 
 @pytest.fixture
 def model():
-    return HeldApi()
+    return HeldChats()
 
 
 @pytest.fixture
@@ -30,9 +30,10 @@ def start_app(start_server, settings, profiles, model):
     use_test_agent(settings, profiles)
 
     async def start():
-        return await start_server(providers=model_providers(model))
+        return await start_server(model=model)
 
-    return start
+    yield start
+    model.release_all()
 
 
 @pytest.fixture
@@ -53,7 +54,7 @@ async def _active_run(client, conversation_id: str) -> dict | None:
 async def test_activity_snapshot_starts_and_results_cover_independent_runs(client, model) -> None:
     one = await send_chat(client, 'one')
     first = await next_record(one)
-    await model.waiting('one')
+    await model.waiting('hello')
     stream = await _stream(client)
     assert await stream.next(skip=CHATS) == {'type': 'run_snapshot', 'runs': [
         {'conversation_id': 'one', 'run_id': first['run_id']},
@@ -63,13 +64,13 @@ async def test_activity_snapshot_starts_and_results_cover_independent_runs(clien
     assert await stream.next(skip=CHATS) == {'type': 'run_started', 'runs': [
         {'conversation_id': 'two', 'run_id': second['run_id']},
     ]}
-    model.release('two')
+    model.release('<<FAIL>>broken<<END>>')
     assert await stream.next(skip=CHATS) == {'type': 'run_finished', 'runs': [
         {'conversation_id': 'two', 'run_id': second['run_id']},
     ]}
     assert completion(await remaining_records(two)) == 'error'
     assert (await _active_run(client, 'one'))['run_id'] == first['run_id']
-    model.release('one')
+    model.release('hello')
     assert (await stream.next(skip=CHATS))['runs'][0]['run_id'] == first['run_id']
 
 
@@ -78,14 +79,14 @@ async def test_activity_disconnect_does_not_stop_runs_and_reconnect_has_no_histo
     assert await stream.next(skip=CHATS) == {'type': 'run_snapshot', 'runs': []}
     one = await send_chat(client, 'one')
     first = await next_record(one)
-    await model.waiting('one')
+    await model.waiting('hello')
     await stream.next(skip=CHATS)
     stream.close()
     await asyncio.sleep(0.05)
     assert (await _active_run(client, 'one'))['run_id'] == first['run_id']
     reconnect = await _stream(client)
     assert (await reconnect.next(skip=CHATS))['runs'][0]['run_id'] == first['run_id']
-    model.release('one')
+    model.release('hello')
     assert completion(await remaining_records(one)) == 'success'
     reconnect.close()
     fresh = await _stream(client)
@@ -97,8 +98,9 @@ async def test_activity_reports_a_run_stopped_while_the_model_answers(client, mo
     await stream.next(skip=CHATS)
     run = await send_chat(client, 'one')
     assert (await stream.next(skip=CHATS))['type'] == 'run_started'
-    await model.waiting('one')
+    await model.waiting('hello')
     assert (await client.post('/api/chat/stop?conversation_id=one')).status == 200
+    model.release('hello')
     assert (await stream.next(skip=CHATS))['type'] == 'run_finished'
     assert completion(await remaining_records(run)) == 'stopped'
 
@@ -142,7 +144,7 @@ async def test_goal_saves_send_goal_changed_with_the_whole_goal(start_app, goals
 async def test_nothing_goal_related_is_sent_while_goals_are_off(start_app, model, goals, settings) -> None:
     goals.create('chat', 'Plan the reunion')
     settings.save({'goals_enabled': False})
-    model.release('chat')
+    model.release('hello')
     client = await start_app()
     await remaining_records(await send_chat(client, 'chat'))
     stream = await _stream(client)

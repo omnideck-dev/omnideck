@@ -1,19 +1,25 @@
-"""A Chat Completions server that answers with the scripted fake model."""
+"""A Chat Completions server that answers with a test's fake format API."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import threading
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 from concurrent.futures import Future
 from contextlib import contextmanager
 from typing import Any
 
 from aiohttp import web
 
-from providers import ChatDelta, ChatResponse, ProviderError, TokenUsage, ToolCall
-from tests.fake_api import FAKE_MODELS, reply, stream_reply
+from providers import ChatDelta, ChatMessage, ChatResponse, ProviderError, TokenUsage, ToolCall
+from tests.fake_api import FAKE_MODELS, FakeApi
+
+MODEL_PROVIDER = "openai_compat"
+
+
+def fake_model_settings(url: str) -> dict[str, Any]:
+    return {"direct_providers": {MODEL_PROVIDER: {"base_url": url}}}
 
 
 def _text(content: object) -> object:
@@ -26,8 +32,20 @@ def _messages(body: dict[str, Any]) -> list[dict[str, Any]]:
     return [{**message, "content": _text(message.get("content"))} for message in body.get("messages") or []]
 
 
-def _tool_names(body: dict[str, Any]) -> set[str]:
-    return {tool["function"]["name"] for tool in body.get("tools") or []}
+def _named_tool(name: str) -> Callable[..., None]:
+    def tool() -> None:
+        return None
+
+    tool.__name__ = name
+    return tool
+
+
+def _request(body: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "model": str(body.get("model", "")),
+        "messages": _messages(body),
+        "tools": [_named_tool(tool["function"]["name"]) for tool in body.get("tools") or []],
+    }
 
 
 def _wire_tool_calls(calls: list[ToolCall]) -> list[dict[str, Any]]:
@@ -70,40 +88,28 @@ def _error(message: str) -> web.Response:
     return web.json_response({"error": {"message": message, "type": "fake_error"}}, status=400)
 
 
-async def _models(_request: web.Request) -> web.Response:
+def _wire_message(message: ChatMessage) -> dict[str, Any]:
+    wire: dict[str, Any] = {"role": "assistant", "content": message.content}
+    if message.thinking:
+        wire["reasoning_content"] = message.thinking
+    if message.tool_calls:
+        wire["tool_calls"] = _wire_tool_calls(message.tool_calls)
+    return wire
+
+
+async def _complete(api: Any, asked: dict[str, Any]) -> web.Response:
+    try:
+        response = await api.chat(**asked)
+    except (ProviderError, RuntimeError) as exc:
+        return _error(str(exc))
     return web.json_response({
-        "object": "list",
-        "data": [
-            {"id": name, "object": "model", "created": 0, "owned_by": "fake", **metadata}
-            for name, metadata in FAKE_MODELS.items()
-        ],
+        "id": "chatcmpl-fake",
+        "object": "chat.completion",
+        "created": 0,
+        "model": asked["model"],
+        "choices": [{"index": 0, "message": _wire_message(response.message), "finish_reason": _finish_reason(response)}],
+        "usage": _wire_usage(response.usage),
     })
-
-
-async def _completions(request: web.Request) -> web.StreamResponse:
-    body = await request.json()
-    model = str(body.get("model", ""))
-    messages = _messages(body)
-    tools = _tool_names(body)
-    if not body.get("stream"):
-        try:
-            response = reply(messages, tools)
-        except (ProviderError, RuntimeError) as exc:
-            return _error(str(exc))
-        message: dict[str, Any] = {"role": "assistant", "content": response.message.content}
-        if response.message.thinking:
-            message["reasoning_content"] = response.message.thinking
-        if response.message.tool_calls:
-            message["tool_calls"] = _wire_tool_calls(response.message.tool_calls)
-        return web.json_response({
-            "id": "chatcmpl-fake",
-            "object": "chat.completion",
-            "created": 0,
-            "model": model,
-            "choices": [{"index": 0, "message": message, "finish_reason": _finish_reason(response)}],
-            "usage": _wire_usage(response.usage),
-        })
-    return await _stream(request, model, stream_reply(messages, tools))
 
 
 async def _stream(
@@ -122,16 +128,20 @@ async def _stream(
         await stream.write(f"data: {json.dumps(data)}\n\n".encode())
 
     item: ChatDelta | ChatResponse | None = first
+    streamed = False
     try:
         while item is not None:
             if isinstance(item, ChatDelta):
+                streamed = True
                 delta = {"content": item.content} if item.content else {}
                 if item.thinking:
                     delta["reasoning_content"] = item.thinking
                 await send(_chunk(model, delta))
             else:
-                if item.message.tool_calls:
-                    await send(_chunk(model, {"tool_calls": _wire_tool_calls(item.message.tool_calls)}))
+                message = _wire_message(item.message)
+                if streamed:
+                    message = {key: value for key, value in message.items() if key == "tool_calls"}
+                await send(_chunk(model, message))
                 await send(_chunk(model, {}, _finish_reason(item)))
                 if usage := _wire_usage(item.usage):
                     await send({"id": "chatcmpl-fake", "object": "chat.completion.chunk", "created": 0,
@@ -145,10 +155,26 @@ async def _stream(
     return stream
 
 
-def _app() -> web.Application:
+def chat_completions_app(api: Any, models: Mapping[str, dict[str, Any]] = FAKE_MODELS) -> web.Application:
+    async def list_models(_request: web.Request) -> web.Response:
+        return web.json_response({
+            "object": "list",
+            "data": [
+                {"id": name, "object": "model", "created": 0, "owned_by": "fake", **metadata}
+                for name, metadata in models.items()
+            ],
+        })
+
+    async def complete(request: web.Request) -> web.StreamResponse:
+        body = await request.json()
+        asked = _request(body)
+        if body.get("stream"):
+            return await _stream(request, asked["model"], api.chat_stream(**asked))
+        return await _complete(api, asked)
+
     app = web.Application(client_max_size=64 * 1024 * 1024)
-    app.router.add_get("/v1/models", _models)
-    app.router.add_post("/v1/chat/completions", _completions)
+    app.router.add_get("/v1/models", list_models)
+    app.router.add_post("/v1/chat/completions", complete)
     return app
 
 
@@ -158,7 +184,7 @@ def fake_llm_server() -> Iterator[str]:
     ready: Future[tuple[str, asyncio.AbstractEventLoop, asyncio.Event]] = Future()
 
     async def serve() -> None:
-        runner = web.AppRunner(_app())
+        runner = web.AppRunner(chat_completions_app(FakeApi()))
         await runner.setup()
         site = web.TCPSite(runner, "127.0.0.1", 0)
         await site.start()

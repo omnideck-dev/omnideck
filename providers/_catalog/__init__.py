@@ -8,14 +8,13 @@ from ._catalog import (
     provider_available,
 )
 from ._connect import connect
-from ._registry import ConnectedProviders, ProviderSource
+from ._registry import ConnectedProviders
 
 __all__ = [
     "ConnectedProviders",
     "FieldRule",
     "Provider",
     "ProviderCatalog",
-    "ProviderSource",
     "available_providers",
     "connect",
     "provider_available",

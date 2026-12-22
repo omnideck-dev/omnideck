@@ -9,14 +9,22 @@ from agents import AgentProfile
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
 from migrations import WELCOME_CONVERSATION_ID, WELCOME_DASHBOARD_FILENAME
-from providers import ModelInfo
 
-from tests.provider_clients import listing_client
-from tests.unit.server.support import StubProviders
+from tests.fake_ollama import ollama_app
 
 pytestmark = pytest.mark.unit
 
 COMPLETE = {"provider": "ollama", "main_model": "test-model"}
+MODELS = {
+    "test-model": {"capabilities": ["completion"], "model_info": {"llama.context_length": 131_072}},
+    "gpt-oss:20b": {"capabilities": ["completion", "thinking"], "model_info": {}},
+}
+
+
+@pytest.fixture
+async def ollama(aiohttp_server, settings) -> None:
+    server = await aiohttp_server(ollama_app(MODELS))
+    settings.save({"direct_providers": {"ollama": {"base_url": str(server.make_url("/"))}}})
 
 
 async def test_setup_defaults_returns_the_given_ollama_host(start_server) -> None:
@@ -42,13 +50,13 @@ def _seed_welcome(vc_dir: Path, conversation_files: ConversationFiles, artifacts
 
 
 async def _complete(start_server) -> dict:
-    client = await start_server(providers=StubProviders(lambda _name: listing_client()))
+    client = await start_server()
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 200
     return await response.json()
 
 
-async def test_first_setup_completion_offers_the_welcome_dashboard(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+async def test_first_setup_completion_offers_the_welcome_dashboard(start_server, ollama, vc_dir: Path, conversation_files, artifacts, settings) -> None:
     _seed_welcome(vc_dir, conversation_files, artifacts)
     body = await _complete(start_server)
     assert body["setup_complete"] is True
@@ -57,35 +65,28 @@ async def test_first_setup_completion_offers_the_welcome_dashboard(start_server,
     assert settings.load()["title_model"] == "test-model"
 
 
-async def test_welcome_is_not_offered_once_its_conversation_is_archived(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+async def test_welcome_is_not_offered_once_its_conversation_is_archived(start_server, ollama, vc_dir: Path, conversation_files, artifacts, settings) -> None:
     _seed_welcome(vc_dir, conversation_files, artifacts)
     conversation_files.archive_conversation(WELCOME_CONVERSATION_ID)
     assert (await _complete(start_server))["welcome"] is None
 
 
-async def test_repeated_setup_completion_does_not_offer_welcome_content(start_server, vc_dir: Path, conversation_files, artifacts, settings) -> None:
+async def test_repeated_setup_completion_does_not_offer_welcome_content(start_server, ollama, vc_dir: Path, conversation_files, artifacts, settings) -> None:
     _seed_welcome(vc_dir, conversation_files, artifacts)
     settings.save({"setup_complete": True})
     assert (await _complete(start_server))["welcome"] is None
 
 
 async def test_unconfigured_provider_fails_setup_without_marking_it_complete(start_server, settings) -> None:
-    def client_for(name: str):
-        raise ValueError(f"Provider {name!r} is not configured")
-
-    client = await start_server(providers=StubProviders(client_for))
+    client = await start_server()
     response = await client.post("/api/setup/complete", json=COMPLETE)
     assert response.status == 400
     assert settings.load()["setup_complete"] is False
 
 
-async def test_setup_saves_no_context_size(start_server, profiles) -> None:
+async def test_setup_saves_no_context_size(start_server, ollama, profiles) -> None:
     profiles.save(AgentProfile(id="helper", name="Helper", context_window=32_000))
-    client_for_model = listing_client(ModelInfo(
-        name="test-model", request_format="ollama", context_window=131_072,
-        inference_controls=["temperature", "context_window"],
-    ))
-    client = await start_server(providers=StubProviders(lambda _name: client_for_model))
+    client = await start_server()
 
     response = await client.post("/api/setup/complete", json=COMPLETE)
 
@@ -96,15 +97,14 @@ async def test_setup_saves_no_context_size(start_server, profiles) -> None:
     assert saved.context_window is None
 
 
-async def test_setup_leaves_utility_thinking_unset_for_a_model_that_requires_it(start_server, settings) -> None:
-    vision = ModelInfo(name="vision-model", request_format="ollama", thinking_required=True)
-    client = await start_server(providers=StubProviders(lambda _name: listing_client(vision)))
+async def test_setup_leaves_utility_thinking_unset_for_a_model_that_requires_it(start_server, ollama, settings) -> None:
+    client = await start_server()
 
-    response = await client.post("/api/setup/complete", json={**COMPLETE, "vision_model": "vision-model"})
+    response = await client.post("/api/setup/complete", json={**COMPLETE, "vision_model": "gpt-oss:20b"})
 
     assert response.status == 200
     saved = settings.load()
-    assert saved["vision_model"] == "vision-model"
+    assert saved["vision_model"] == "gpt-oss:20b"
     assert saved["vision_think"] is False
     assert saved["vision_options"] == {}
     assert saved["compaction_think"] is False

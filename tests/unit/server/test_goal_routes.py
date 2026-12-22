@@ -14,10 +14,10 @@ from agents import AgentProfile, AgentProfileStore
 from goals import GoalStep, GoalStore
 from settings import SettingsFile
 
+from tests.fake_llm_server import MODEL_PROVIDER
 from tests.unit.goals.support import ask, choose, claim_wake, completed, failed, scheduled, with_plan
 from tests.unit.server.held_reply_api import HeldReplyApi
-from tests.provider_clients import provider_client
-from tests.unit.server.support import ActivityStream, StubProviders
+from tests.unit.server.support import ActivityStream
 
 BASE = "/api/conversations/sessions/chat-1/goal"
 OBJECTIVE = "Find a dentist and book an appointment"
@@ -34,12 +34,11 @@ def model() -> HeldReplyApi:
 
 @pytest.fixture
 def start(start_server, settings, profiles, model):
-    profiles.save(AgentProfile(id="test", name="Test", provider="fake", model="test-model"))
+    profiles.save(AgentProfile(id="test", name="Test", provider=MODEL_PROVIDER, model="test-model"))
     settings.save({"default_agent": "test", "goals_enabled": True})
 
     async def start_app(**dependencies):
-        model_client = provider_client(model)
-        return await start_server(providers=StubProviders(client_for=lambda _name: model_client), **dependencies)
+        return await start_server(model=model, **dependencies)
 
     yield start_app
     model.release.set()
@@ -331,7 +330,7 @@ async def test_control_with_an_expected_revision_is_refused_as_unknown(start, co
 def only_these_agents(profiles: AgentProfileStore, *ids):
     profiles.delete("test")
     for agent_id in ids:
-        profiles.save(AgentProfile(id=agent_id, name=agent_id, provider="fake", model="fake"))
+        profiles.save(AgentProfile(id=agent_id, name=agent_id, provider=MODEL_PROVIDER, model="fake"))
 
 
 async def assigned_and_paused(client) -> dict:
@@ -599,7 +598,7 @@ async def test_removed_or_agent_only_fields_are_rejected_by_assignment_and_edit(
 
 
 async def test_answers_with_no_profile_use_the_chat_saved_profile(start, model, profiles, conversation_files):
-    profiles.save(AgentProfile(id="helper", name="Helper", provider="fake", model="helper-model"))
+    profiles.save(AgentProfile(id="helper", name="Helper", provider=MODEL_PROVIDER, model="helper-model"))
     setup, goal = saved_assignment(conversation_files)
     conversation_files.save_conversation_profile("chat-1", "helper")
     goal = setup.claim_for_turn(goal.id, "turn")
