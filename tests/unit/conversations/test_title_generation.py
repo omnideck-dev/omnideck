@@ -159,3 +159,16 @@ async def test_title_sends_a_set_max_output(tmp_path):
     )
 
     assert request["max_tokens"] == 400
+
+
+@pytest.mark.parametrize(("model_limit", "title_options", "sent"), [
+    (32, {}, 32),
+    (1024, {"num_predict": 4096}, 1024),
+])
+async def test_title_output_never_exceeds_the_limit_the_provider_lists(tmp_path, model_limit, title_options, sent):
+    request = await _title_request(
+        tmp_path, "anthropic", "claude-sonnet-4-5", {"max_output_tokens": model_limit},
+        title_settings={"title_options": title_options},
+    )
+
+    assert request["max_tokens"] == sent

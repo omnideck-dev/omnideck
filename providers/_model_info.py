@@ -51,6 +51,9 @@ _PARAMETER_CONTROLS = {
 }
 
 _UNKNOWN_MESSAGES_OUTPUT_TOKENS = 16_384
+_MIN_THINKING_BUDGET_OUTPUT_TOKENS = 2048
+
+_THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
 THINKING_BUDGETS = {
     "minimal": 1024,
@@ -71,7 +74,6 @@ OPTION_CONTROLS = {
     "repeat_penalty": "repeat_penalty",
     "num_ctx": "context_window",
     "num_predict": "num_predict",
-    "max_tokens": "num_predict",
     "reasoning_effort": "reasoning_effort",
     "thinking_budget": "thinking_budget",
 }
@@ -147,19 +149,16 @@ class ModelInfo(BaseModel):
             control = discovered.get("thinking_control") or control
             levels = discovered.get("thinking_levels") or levels
             required = bool(discovered.get("thinking_required", required))
+        context_window = count("context_window")
         controls = inference_controls(
             request_format,
             supports_thinking,
             control,
             model_id=name,
             supported_parameters=discovered.get("supported_parameters"),
+            context_window=context_window,
+            is_cloud=fields.get("is_cloud", False),
         )
-        context_window = count("context_window")
-        if context_window is None:
-            if "context_window" not in controls:
-                controls.append("context_window")
-        elif fields.get("is_cloud"):
-            controls = [control for control in controls if control != "context_window"]
         max_output_tokens = count("max_output_tokens")
         known_default = _thinking_default(name, control, levels, discovered.get("thinking_default"))
         return cls(
@@ -190,35 +189,43 @@ class ModelInfo(BaseModel):
             **fields,
         )
 
-    def accepted_options(self, options: Mapping[str, Any], *, think: bool) -> dict[str, Any]:
-        accepted = {
+    def request_settings(self, options: Mapping[str, Any], *, think: bool) -> tuple[bool, dict[str, Any]]:
+        thinks = self.thinking_required or (think and self.supports_thinking)
+        settings = {
             key: value
             for key, value in options.items()
             if value is not None
+            and key not in _THINKING_LEVEL_OPTIONS
             and (control := OPTION_CONTROLS.get(key)) is not None
-            and request_control_supported(self, control, think=think)
+            and request_control_supported(self, control, think=thinks)
         }
-        levels = self.thinking_levels
-        if levels and accepted.get("reasoning_effort") not in (None, *levels):
-            accepted.pop("reasoning_effort")
-        return accepted
+        level = request_thinking_level(self, options, think=thinks)
+        if level and self.thinking_control and request_control_supported(self, self.thinking_control):
+            settings[self.thinking_control] = level
+        context_window = self.run_context_window(settings.get("num_ctx"))
+        if context_window and request_control_supported(self, "context_window"):
+            settings["num_ctx"] = context_window
+        max_output = self._request_max_output(
+            settings.pop("num_predict", None), has_thinking_budget="thinking_budget" in settings,
+        )
+        if max_output is not None:
+            settings["num_predict"] = max_output
+        return thinks, settings
+
+    def _request_max_output(self, chosen: int | None, *, has_thinking_budget: bool) -> int | None:
+        if chosen is not None and chosen < 1 and self.request_format != "ollama":
+            chosen = None
+        max_output = self.default_output_tokens if chosen is None else chosen
+        if max_output is None:
+            return None
+        if has_thinking_budget:
+            max_output = max(max_output, _MIN_THINKING_BUDGET_OUTPUT_TOKENS)
+        return min(max_output, self.max_output_tokens) if self.max_output_tokens else max_output
 
     def run_context_window(self, chosen: int | None) -> int | None:
         if chosen and request_control_supported(self, "context_window"):
             return chosen
         return self.context_window
-
-    def with_output_cap(self, options: Mapping[str, Any], cap: int, *, think: bool) -> dict[str, Any]:
-        capped = {key: value for key, value in options.items() if value is not None}
-        model_cap = self.max_output_tokens
-        for key in ("num_predict", "max_tokens"):
-            if model_cap and isinstance(capped.get(key), (int, float)):
-                capped[key] = min(capped[key], model_cap)
-        if "num_predict" in capped or "max_tokens" in capped:
-            return capped
-        if not self.request_thinks(capped, think=think):
-            capped["num_predict"] = min(cap, model_cap) if model_cap else cap
-        return capped
 
     def request_thinks(self, options: Mapping[str, Any], *, think: bool) -> bool:
         """Return whether this model will think for one request."""
@@ -272,6 +279,8 @@ def inference_controls(
     *,
     model_id: str | None = None,
     supported_parameters: list[str] | None = None,
+    context_window: int | None = None,
+    is_cloud: bool = False,
 ) -> list[str]:
     controls = list(_FORMAT_CONTROLS[request_format])
     if supports_thinking:
@@ -304,6 +313,11 @@ def inference_controls(
             controls = [control for control in controls if control not in unsupported]
     if model_id and _NO_SAMPLING_FAMILY in model_slug(model_id).lower():
         controls = [control for control in controls if control not in _SAMPLING_CONTROLS]
+    if context_window is None:
+        if "context_window" not in controls:
+            controls.append("context_window")
+    elif is_cloud:
+        controls = [control for control in controls if control != "context_window"]
     return controls
 
 
@@ -316,27 +330,6 @@ def request_control_supported(
     if think and control in (model.thinking_excluded_controls or ()):
         return False
     return model.inference_controls is None or control in model.inference_controls
-
-
-
-
-
-
-def request_sampling(
-    model: ModelInfo,
-    options: Mapping[str, Any],
-    *,
-    think: bool,
-) -> dict[str, Any]:
-    """Return the sampling values one request may send to this model."""
-    accepted = model.accepted_options(options, think=think)
-    return {key: accepted[key] for key in _SAMPLING_CONTROLS if key in accepted}
-
-
-
-
-
-
 
 
 def reasoning_efforts(model_id: str) -> list[str]:

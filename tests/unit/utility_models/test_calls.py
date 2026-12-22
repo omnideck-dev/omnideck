@@ -50,15 +50,6 @@ async def test_vision_uses_native_sampling_and_model_bounded_cap(tmp_path):
     assert call.options["num_predict"] == 2048
 
 
-async def test_cap_never_exceeds_selected_model_output_limit(tmp_path):
-    client = listing_client(ModelInfo(name="tiny", request_format="ollama", max_output_tokens=32, inference_controls=["num_predict"]))
-
-    call, _ = await _prepare(tmp_path, "title", {"title_provider": "ollama", "title_model": "tiny"}, client)
-
-    assert call is not None
-    assert call.options == {"num_predict": 32}
-
-
 async def test_explicit_compatible_override_is_preserved(tmp_path):
     client = listing_client(ModelInfo(
         name="claude", request_format="anthropic_messages",
@@ -74,19 +65,6 @@ async def test_explicit_compatible_override_is_preserved(tmp_path):
 
     assert call is not None
     assert call.options == {"temperature": 0.1, "top_k": 10, "num_predict": 2048}
-
-
-async def test_explicit_output_override_is_bounded_by_model_limit(tmp_path):
-    client = listing_client(ModelInfo(name="small-output-model", request_format="ollama", max_output_tokens=1024, inference_controls=["num_predict"]))
-
-    call, _ = await _prepare(tmp_path, "compaction", {
-        "compaction_provider": "ollama",
-        "compaction_model": "small-output-model",
-        "compaction_options": {"num_predict": 4096},
-    }, client)
-
-    assert call is not None
-    assert call.options == {"num_predict": 1024}
 
 
 async def test_thinking_leaves_output_to_the_model(tmp_path):

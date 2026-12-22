@@ -81,15 +81,13 @@ async def prepare_utility_call(
 
     client = get_client(provider_name)
     model_info = await client.find_model(model)
-    if model_info is None:
-        if options.get("num_predict") is None and options.get("max_tokens") is None:
-            options["num_predict"] = spec.output_cap
-        return UtilityCall(client, model, options, think, None)
-    if spec.lowest_thinking and not think and model_info.request_thinks(options, think=False):
+    if model_info and spec.lowest_thinking and not think and model_info.request_thinks(options, think=False):
         think = True
         lowest = model_info.lowest_thinking_level()
         if model_info.thinking_control and lowest:
             options[model_info.thinking_control] = lowest
-    capped = model_info.with_output_cap(options, spec.output_cap, think=think)
-    return UtilityCall(client, model, capped, think, model_info)
+    thinks = model_info is not None and model_info.request_thinks(options, think=think)
+    if options.get("num_predict") is None and not thinks:
+        options["num_predict"] = spec.output_cap
+    return UtilityCall(client, model, options, think, model_info)
 

@@ -19,11 +19,7 @@ if TYPE_CHECKING:
     from openai import Omit
     from openai.types.responses import Response, ResponseUsage
 
-from .._model_info import (
-    ModelInfo,
-    discovered_metadata,
-    request_sampling,
-)
+from .._model_info import ModelInfo, discovered_metadata
 from .._types import (
     ChatDelta,
     ChatMessage,
@@ -46,6 +42,8 @@ _DONE_REASON_MAP: dict[str, str] = {
     "incomplete": "length",
     "failed": "stop",
 }
+
+_OPTION_FIELDS = {"num_predict": "max_output_tokens", "temperature": "temperature", "top_p": "top_p"}
 
 
 class ResponsesApi:
@@ -91,7 +89,6 @@ class ResponsesApi:
         tools: list[Callable[..., Any]] | None,
         options: dict[str, Any] | None,
         think: bool,
-        model_info: ModelInfo,
     ) -> dict[str, Any]:
         """Build kwargs dict for the OpenAI Responses API."""
         opts = options or {}
@@ -104,10 +101,7 @@ class ResponsesApi:
         }
         if instructions:
             kwargs["instructions"] = instructions
-        max_tokens = opts.get("num_predict") or opts.get("max_tokens")
-        if max_tokens:
-            kwargs["max_output_tokens"] = max_tokens
-        kwargs.update(request_sampling(model_info, opts, think=think))
+        kwargs.update({name: opts[key] for key, name in _OPTION_FIELDS.items() if key in opts})
         if tools:
             kwargs["tools"] = _convert_tools(tools)
         reasoning: dict[str, str] = {}
@@ -132,7 +126,7 @@ class ResponsesApi:
         model_info: ModelInfo,
     ) -> ChatResponse:
         """Send a request via the Responses API and return a normalized response."""
-        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
+        kwargs = self._build_kwargs(model, messages, tools, options, think)
         try:
             response = await self._client.responses.create(**kwargs)
         except Exception as exc:
@@ -150,7 +144,7 @@ class ResponsesApi:
         model_info: ModelInfo,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
-        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
+        kwargs = self._build_kwargs(model, messages, tools, options, think)
         kwargs["stream"] = True
 
         content_parts: list[str] = []

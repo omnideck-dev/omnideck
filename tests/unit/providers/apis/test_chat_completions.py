@@ -638,3 +638,24 @@ async def test_listed_prices_become_dollars_per_million_tokens(tmp_path: Path) -
     assert (free.input_price, free.output_price) == (0.0, 0.0)
     assert (routed.input_price, routed.output_price) == (None, None)
     assert (unpriced.input_price, unpriced.output_price) == (None, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("chosen", "sent"), [(999_999, 128_000), (-1, None)])
+async def test_streamed_request_sends_max_output_up_to_the_model_maximum(
+    tmp_path: Path, chosen: int, sent: int | None,
+):
+    bodies, send = _openai_server(max_tokens_error=None)
+    client = client_for(tmp_path, "openai_compat")
+
+    with patch.object(httpx2.AsyncClient, "send", send):
+        async for _ in client.chat_stream(
+            model="gpt-5-nano",
+            messages=[{"role": "user", "content": "hi"}],
+            options={"num_predict": chosen},
+            model_info=ModelInfo.from_listing("gpt-5-nano", "openai_chat", {}),
+        ):
+            pass
+
+    [body] = bodies
+    assert body.get("max_tokens") == sent

@@ -4,12 +4,10 @@ import logging
 from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any, Protocol
 
-from ._model_info import ModelInfo, request_thinking_level
+from ._model_info import ModelInfo
 from ._types import ChatDelta, ChatResponse, ProviderError, RequestFormat
 
 logger = logging.getLogger(__name__)
-
-_THINKING_LEVEL_OPTIONS = ("reasoning_effort", "thinking_budget")
 
 
 class ModelLister(Protocol):
@@ -88,7 +86,7 @@ class ProviderClient:
     ) -> ChatResponse:
         """Send a chat request and return a normalized response."""
         api, info = await self._route(model, model_info)
-        think, options = _request_settings(info, options or {}, think)
+        think, options = info.request_settings(options or {}, think=think)
         return await api.chat(
             model=model,
             messages=messages,
@@ -110,7 +108,7 @@ class ProviderClient:
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
         api, info = await self._route(model, model_info)
-        think, options = _request_settings(info, options or {}, think)
+        think, options = info.request_settings(options or {}, think=think)
         async for event in api.chat_stream(
             model=model,
             messages=messages,
@@ -146,12 +144,3 @@ class ProviderClient:
     async def _listed_model(self, model: str) -> ModelInfo | None:
         models = await self._models.list_models()
         return next((candidate for candidate in models if candidate.name == model), None)
-
-
-def _request_settings(info: ModelInfo, options: Mapping[str, Any], think: bool) -> tuple[bool, dict[str, Any]]:
-    thinks = info.thinking_required or (think and info.supports_thinking)
-    resolved = {key: value for key, value in options.items() if key not in _THINKING_LEVEL_OPTIONS}
-    level = request_thinking_level(info, options, think=thinks)
-    if level and info.thinking_control:
-        resolved[info.thinking_control] = level
-    return thinks, info.accepted_options(resolved, think=thinks)

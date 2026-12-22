@@ -374,3 +374,25 @@ async def test_listed_cloud_models_hide_the_context_size_setting(tmp_path: Path)
     assert [
         "context_window" in (result[name].inference_controls or []) for name in names
     ] == [False, False, False, True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("listed", "chosen", "sent"), [
+    ({"max_output_tokens": 4096}, 999_999, 4096),
+    ({"max_output_tokens": 4096}, -1, -1),
+    ({}, 999_999, 999_999),
+    ({}, -1, -1),
+])
+async def test_chosen_max_output_is_sent_up_to_the_model_maximum(
+    tmp_path: Path, listed: dict[str, Any], chosen: int, sent: int,
+):
+    client = AsyncMock()
+    client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
+    await _provider(tmp_path, client).chat(
+        model="llama3.2",
+        messages=[{"role": "user", "content": "hi"}],
+        options={"num_predict": chosen},
+        model_info=ModelInfo.from_listing("llama3.2", "ollama", listed),
+    )
+
+    assert client.chat.call_args.kwargs["options"] == {"num_predict": sent}

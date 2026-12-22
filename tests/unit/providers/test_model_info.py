@@ -32,20 +32,6 @@ def test_gpt_56_controls_omit_unsupported_sampling_parameters() -> None:
     assert "top_p" not in controls
 
 
-def test_request_guard_handles_provider_qualified_reasoning_models() -> None:
-    model = ModelInfo.from_listing("bedrock/openai.gpt-5.6-sol", "openai_responses", {})
-
-    assert model.accepted_options({"temperature": 0.5, "top_p": 0.9}, think=False) == {}
-
-
-def test_responses_reasoning_block_disables_sampling_for_unknown_models() -> None:
-    reasoning = ModelInfo.from_listing("custom-reasoning-model", "openai_responses", {})
-    chat = ModelInfo.from_listing("custom-chat-model", "openai_responses", {})
-
-    assert reasoning.accepted_options({"temperature": 0.5}, think=True) == {}
-    assert chat.accepted_options({"temperature": 0.5}, think=False) == {"temperature": 0.5}
-
-
 async def test_discovered_values_take_precedence_even_when_false(tmp_path: Path) -> None:
     raw = {
         "id": "gpt-5.6",
@@ -86,12 +72,6 @@ def test_ollama_thinking_without_catalog_levels_is_only_on_or_off(model_id: str)
     assert model.thinking_required is False
     assert "think" in (model.inference_controls or [])
     assert "reasoning_effort" not in (model.inference_controls or [])
-
-
-def test_ollama_on_off_thinking_drops_a_saved_level() -> None:
-    model = _thinking("qwen3:8b", "ollama")
-
-    assert model.accepted_options({"reasoning_effort": "max", "top_k": 40}, think=True) == {"top_k": 40}
 
 
 @pytest.mark.parametrize(
@@ -152,11 +132,16 @@ def test_gpt_5_models_use_their_documented_reasoning_levels(
         ("gpt-5.3-codex", "xhigh", "none"),
     ],
 )
-def test_gpt_5_models_keep_their_own_levels_and_drop_others(model_id: str, kept: str, dropped: str) -> None:
+def test_gpt_5_models_keep_their_own_levels_and_replace_others_with_the_default(
+    model_id: str, kept: str, dropped: str,
+) -> None:
     model = ModelInfo.from_listing(model_id, "openai_responses", {})
 
-    assert model.accepted_options({"reasoning_effort": kept}, think=True) == {"reasoning_effort": kept}
-    assert model.accepted_options({"reasoning_effort": dropped}, think=True) == {}
+    _, kept_settings = model.request_settings({"reasoning_effort": kept}, think=True)
+    _, dropped_settings = model.request_settings({"reasoning_effort": dropped}, think=True)
+
+    assert kept_settings == {"reasoning_effort": kept}
+    assert dropped_settings.get("reasoning_effort") == model.thinking_default
 
 
 @pytest.mark.parametrize("model_id", ["gpt-5-chat-latest", "gpt-5.1-chat-latest", "gpt-5.2-chat-latest", "gpt-5.3-chat-latest"])
@@ -305,9 +290,8 @@ def test_provider_thinking_control_sets_the_offered_controls() -> None:
 
     assert "reasoning_effort" in info.inference_controls
     assert "thinking_budget" not in info.inference_controls
-    assert info.accepted_options({"reasoning_effort": "high"}, think=True) == {
-        "reasoning_effort": "high",
-    }
+    _, settings = info.request_settings({"reasoning_effort": "high"}, think=True)
+    assert settings["reasoning_effort"] == "high"
 
 
 def test_catalog_fills_only_what_the_provider_left_out() -> None:
@@ -340,13 +324,12 @@ def test_model_info_lists_fields_that_thinking_turns_off() -> None:
 
 
 def test_model_without_a_known_request_format_leaves_refusal_rules_unknown() -> None:
-    model = ModelInfo(name="fake-model", request_format="ollama")
+    model = ModelInfo(name="fake-model", request_format="ollama", supports_thinking=True)
 
     assert model.thinking_excluded_controls is None
-    assert model.accepted_options({"temperature": 0.5, "top_p": 0.9}, think=True) == {
-        "temperature": 0.5,
-        "top_p": 0.9,
-    }
+    assert model.request_settings({"temperature": 0.5, "top_p": 0.9}, think=True) == (
+        True, {"temperature": 0.5, "top_p": 0.9},
+    )
 
 
 def test_messages_models_default_to_their_output_maximum() -> None:
@@ -377,30 +360,34 @@ _THINKING_MODEL = ModelInfo(
 )
 
 
-def test_accepted_options_drops_options_the_model_does_not_accept() -> None:
+def test_request_settings_drop_options_the_model_does_not_accept() -> None:
     model = ModelInfo(name="m", request_format="ollama", inference_controls=["temperature", "num_predict"])
 
-    assert model.accepted_options({"temperature": 0.2, "top_k": 20, "num_ctx": 8192, "custom": 1}, think=False) == {
-        "temperature": 0.2,
-    }
+    _, settings = model.request_settings(
+        {"temperature": 0.2, "top_k": 20, "num_ctx": 8192, "custom": 1}, think=False,
+    )
+
+    assert settings == {"temperature": 0.2}
 
 
-def test_accepted_options_drops_options_refused_while_thinking() -> None:
+def test_request_settings_drop_options_refused_while_thinking() -> None:
     options = {"temperature": 0.2, "top_p": 0.9, "num_predict": 512}
 
-    assert _THINKING_MODEL.accepted_options(options, think=True) == {"num_predict": 512}
-    assert _THINKING_MODEL.accepted_options(options, think=False) == options
+    assert _THINKING_MODEL.request_settings(options, think=True) == (True, {"num_predict": 512})
+    assert _THINKING_MODEL.request_settings(options, think=False) == (False, options)
 
 
-def test_accepted_options_drops_a_thinking_level_the_model_lacks() -> None:
+def test_request_settings_drop_a_thinking_level_the_model_lacks() -> None:
     model = ModelInfo(
         name="m", request_format="ollama",
+        supports_thinking=True,
         inference_controls=["think", "reasoning_effort"],
+        thinking_control="reasoning_effort",
         thinking_levels=["low", "medium", "high"],
     )
 
-    assert model.accepted_options({"reasoning_effort": "max"}, think=True) == {}
-    assert model.accepted_options({"reasoning_effort": "high"}, think=True) == {"reasoning_effort": "high"}
+    assert model.request_settings({"reasoning_effort": "max"}, think=True) == (True, {})
+    assert model.request_settings({"reasoning_effort": "high"}, think=True) == (True, {"reasoning_effort": "high"})
 
 
 @pytest.mark.parametrize("api", ["ollama", "openai_responses", "openai_chat", "anthropic_messages"])

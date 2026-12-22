@@ -16,11 +16,7 @@ if TYPE_CHECKING:
     from openai.types import CompletionUsage, Model
     from openai.types.chat import ChatCompletion
 
-from .._model_info import (
-    ModelInfo,
-    discovered_metadata,
-    request_sampling,
-)
+from .._model_info import ModelInfo, discovered_metadata
 from .._types import (
     ChatDelta,
     ChatMessage,
@@ -97,8 +93,6 @@ class ChatCompletionsApi:
         messages: list[dict[str, Any]],
         tools: list[Callable[..., Any]] | None,
         options: dict[str, Any] | None,
-        think: bool,
-        model_info: ModelInfo,
     ) -> dict[str, Any]:
         """Build kwargs dict for the OpenAI chat completions API."""
         opts = options or {}
@@ -106,15 +100,11 @@ class ChatCompletionsApi:
             "model": model,
             "messages": _convert_messages_for_openai(messages),
         }
-        max_tokens = opts.get("num_predict") or opts.get("max_tokens")
-        if max_tokens:
+        if max_tokens := opts.get("num_predict"):
             limit_name = "max_completion_tokens" if model in self._completion_token_models else "max_tokens"
             kwargs[limit_name] = max_tokens
-        sampling = request_sampling(model_info, opts, think=think)
-        extra_body = {
-            name: sampling.pop(key) for key, name in _EXTRA_BODY_SAMPLING.items() if key in sampling
-        }
-        kwargs.update(sampling)
+        kwargs.update({key: opts[key] for key in ("temperature", "top_p") if key in opts})
+        extra_body = {name: opts[key] for key, name in _EXTRA_BODY_SAMPLING.items() if key in opts}
         if extra_body:
             kwargs["extra_body"] = extra_body
         if tools:
@@ -137,7 +127,7 @@ class ChatCompletionsApi:
         model_info: ModelInfo,
     ) -> ChatResponse:
         """Send a chat request via OpenAI and return a normalized response."""
-        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
+        kwargs = self._build_kwargs(model, messages, tools, options)
         try:
             try:
                 response = await self._client.chat.completions.create(**kwargs, stream=False)
@@ -160,7 +150,7 @@ class ChatCompletionsApi:
         model_info: ModelInfo,
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
-        kwargs = self._build_kwargs(model, messages, tools, options, think, model_info)
+        kwargs = self._build_kwargs(model, messages, tools, options)
         kwargs["stream"] = True
         # Request usage in the last chunk; some compat servers silently ignore this.
         kwargs["stream_options"] = {"include_usage": True}

@@ -94,7 +94,7 @@ class MessagesApi:
         kwargs: dict[str, Any] = {
             "model": model,
             "messages": converted,
-            "max_tokens": opts.get("num_predict") or opts.get("max_tokens") or model_info.default_output_tokens,
+            "max_tokens": opts.get("num_predict"),
         }
         if system_prompt:
             kwargs["system"] = system_prompt
@@ -112,11 +112,9 @@ class MessagesApi:
                 if effort:
                     kwargs["output_config"] = {"effort": effort}
             elif budget:
-                max_tok = max(kwargs["max_tokens"], 2048)
-                kwargs["max_tokens"] = max_tok
                 kwargs["thinking"] = {
                     "type": "enabled",
-                    "budget_tokens": min(max_tok // 2, budget),
+                    "budget_tokens": min(kwargs["max_tokens"] // 2, budget),
                 }
 
         # Automatic prompt caching — Anthropic places a cache breakpoint at

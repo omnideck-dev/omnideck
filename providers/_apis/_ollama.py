@@ -14,7 +14,7 @@ from rich.text import Text
 
 from tool_schemas import SchemaTool, callable_to_json_schema
 
-from .._model_info import ModelInfo, request_control_supported
+from .._model_info import ModelInfo
 from .._types import (
     ChatDelta,
     ChatMessage,
@@ -42,14 +42,10 @@ def _build_ollama_kwargs(
     tools: list[Callable[..., Any]] | None,
     options: dict[str, Any] | None,
     think: bool,
-    info: ModelInfo,
 ) -> dict[str, Any]:
     """Build kwargs dict for the Ollama chat API."""
-    clean_options = info.accepted_options(options or {}, think=think)
-    context_window = info.run_context_window(clean_options.get("num_ctx"))
-    if context_window and request_control_supported(info, "context_window"):
-        clean_options["num_ctx"] = context_window
-    thinking_level = clean_options.pop("reasoning_effort", None)
+    request_options = dict(options or {})
+    thinking_level = request_options.pop("reasoning_effort", None)
     effective_think = thinking_level or think
     kwargs: dict[str, Any] = {
         "model": model,
@@ -59,8 +55,8 @@ def _build_ollama_kwargs(
     }
     if tools:
         kwargs["tools"] = [tool.definition() if isinstance(tool, SchemaTool) else callable_to_json_schema(tool) for tool in tools]
-    if clean_options:
-        kwargs["options"] = clean_options
+    if request_options:
+        kwargs["options"] = request_options
     return kwargs
 
 
@@ -102,7 +98,7 @@ class OllamaApi:
     ) -> ChatResponse:
         """Send a chat request via Ollama and normalize the response."""
         kwargs = _build_ollama_kwargs(
-            model, messages, tools, options, think, model_info,
+            model, messages, tools, options, think,
         )
 
         try:
@@ -163,7 +159,7 @@ class OllamaApi:
     ) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
         """Stream token deltas followed by a final ChatResponse."""
         kwargs = _build_ollama_kwargs(
-            model, messages, tools, options, think, model_info,
+            model, messages, tools, options, think,
         )
 
         try:

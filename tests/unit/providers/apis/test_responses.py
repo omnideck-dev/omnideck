@@ -660,3 +660,24 @@ async def test_empty_thinking_off_on_an_automatic_model_sends_no_reasoning(tmp_p
     kwargs = await _empty_thinking_request(tmp_path, "gpt-5.6", think=False)
 
     assert "reasoning" not in kwargs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("model", "chosen", "sent"), [
+    ("gpt-5.6-luna", 4096, 4096),
+    ("gpt-5.6-luna", 999_999, 128_000),
+    ("gpt-5.6-luna", -1, None),
+    ("custom-chat-model", 999_999, 999_999),
+])
+async def test_chosen_max_output_is_sent_up_to_the_model_maximum(
+    tmp_path: Path, model: str, chosen: int, sent: int | None,
+):
+    client = _client()
+    await _provider(tmp_path, client).chat(
+        model=model,
+        messages=[{"role": "user", "content": "hi"}],
+        options={"num_predict": chosen},
+        model_info=ModelInfo.from_listing(model, "openai_responses", {}),
+    )
+
+    assert client.responses.create.call_args.kwargs.get("max_output_tokens") == sent

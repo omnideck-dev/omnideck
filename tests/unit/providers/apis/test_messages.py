@@ -305,10 +305,18 @@ async def test_empty_max_output_sends_16384_when_the_model_maximum_is_unknown(tm
     assert request["max_tokens"] == 16_384
 
 
-async def test_typed_max_output_is_sent_unchanged(tmp_path: Path) -> None:
-    request = await _request(tmp_path, "claude-sonnet-4-5", {"num_predict": 100_000}, False)
+@pytest.mark.parametrize(("model", "chosen", "sent"), [
+    ("claude-sonnet-4-5", 50_000, 50_000),
+    ("claude-sonnet-4-5", 999_999, 64_000),
+    ("claude-sonnet-4-5", -1, 64_000),
+    ("kimi-k3", 999_999, 999_999),
+])
+async def test_chosen_max_output_is_sent_up_to_the_model_maximum(
+    tmp_path: Path, model: str, chosen: int, sent: int,
+) -> None:
+    request = await _request(tmp_path, model, {"num_predict": chosen}, False)
 
-    assert request["max_tokens"] == 100_000
+    assert request["max_tokens"] == sent
 
 
 @pytest.mark.parametrize(
