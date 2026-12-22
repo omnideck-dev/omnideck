@@ -10,7 +10,7 @@ import AgentNetworkView from '../AgentNetworkView.jsx';
 vi.mock('../../../components/AgentNetwork.jsx', () => ({
     default: ({ onSelectAgent }) => (
         <div data-testid="agent-network">
-            <button onClick={() => onSelectAgent('child-1')}>Select child</button>
+            <button type="button" onClick={() => onSelectAgent('child-1')}>Select child</button>
         </div>
     ),
 }));
@@ -20,7 +20,7 @@ vi.mock('../../../components/AgentActivityView.jsx', () => ({
         <div data-testid="agent-activity-view">
             {agentId}
             {availableViews.map((view) => (
-                <button key={view} onClick={() => onOpenView(view)}>{view}</button>
+                <button type="button" key={view} onClick={() => onOpenView(view)}>{view}</button>
             ))}
         </div>
     ),

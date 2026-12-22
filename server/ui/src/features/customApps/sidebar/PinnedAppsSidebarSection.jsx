@@ -38,7 +38,16 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
         (app) => !pinnedSlugs.has(app.slug),
     );
     const pinnedIds = pinnedApps.map((app) => app.slug);
-    const reorder = useSidebarReorder({
+    const {
+        announcement,
+        consumeClick,
+        containerRef,
+        draggingId,
+        moveItem,
+        onItemKeyDown,
+        onItemPointerDown,
+        registerItem,
+    } = useSidebarReorder({
         ids: pinnedIds,
         onReorder: customApps.reorderPinnedApps,
     });
@@ -89,15 +98,15 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
                 </div>
             )}
 
-            <div ref={reorder.containerRef} className={styles.pinnedList}>
+            <div ref={containerRef} className={styles.pinnedList}>
                 {pinnedApps.map((app) => {
                     const active = navigationTarget?.kind === 'custom-app'
                         && navigationTarget.appSlug === app.slug;
-                    const dragging = reorder.draggingId === app.slug;
+                    const dragging = draggingId === app.slug;
                     return (
                         <div
                             key={app.slug}
-                            ref={(element) => reorder.registerItem(app.slug, element)}
+                            ref={(element) => registerItem(app.slug, element)}
                             className={[
                                 styles.pinnedItem,
                                 active ? styles.active : '',
@@ -113,13 +122,13 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
                                     styles.pinnedApp,
                                 ].filter(Boolean).join(' ')}
                                 onPointerDown={(event) => (
-                                    reorder.onItemPointerDown(app.slug, app.title, event)
+                                    onItemPointerDown(app.slug, app.title, event)
                                 )}
                                 onKeyDown={(event) => (
-                                    reorder.onItemKeyDown(app.slug, app.title, event)
+                                    onItemKeyDown(app.slug, app.title, event)
                                 )}
                                 onClick={(event) => {
-                                    if (reorder.consumeClick(app.slug, event)) return;
+                                    if (consumeClick(app.slug, event)) return;
                                     if (active) navigation.openChat();
                                     else navigation.openCustomApp(app.slug);
                                 }}
@@ -158,9 +167,9 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
                 })}
             </div>
 
-            <span className={styles.srOnly} role="status" aria-live="polite">
-                {reorder.announcement}
-            </span>
+            <output className={styles.srOnly} aria-live="polite">
+                {announcement}
+            </output>
 
             {!collapsed && pickerOpen && (
                 <div
@@ -205,11 +214,11 @@ export default function PinnedAppsSidebarSection({ collapsed }) {
                         && pinnedIds.indexOf(itemMenu.id) < pinnedIds.length - 1
                     }
                     onMoveUp={() => {
-                        reorder.moveItem(itemMenu.id, -1, itemMenu.label);
+                        moveItem(itemMenu.id, -1, itemMenu.label);
                         closeItemMenu();
                     }}
                     onMoveDown={() => {
-                        reorder.moveItem(itemMenu.id, 1, itemMenu.label);
+                        moveItem(itemMenu.id, 1, itemMenu.label);
                         closeItemMenu();
                     }}
                     onUnpin={() => {

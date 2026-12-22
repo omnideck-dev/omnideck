@@ -82,7 +82,7 @@ export default function CustomAppDesktopView({ view, visible }) {
         // Conversation owns draft formatting; this adapter supplies only the
         // source identity and source-authored payload.
         composeFromSource({
-            title: app.title,
+            title: app?.title,
             text,
             context,
         });

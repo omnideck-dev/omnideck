@@ -80,8 +80,8 @@ describe('goal detail view', () => {
         setup();
         const plan = await screen.findByRole('region', { name: 'Plan' });
         const bar = within(plan).getByRole('progressbar', { name: 'Plan progress' });
-        expect(bar).toHaveAttribute('aria-valuenow', '2');
-        expect(bar).toHaveAttribute('aria-valuemax', '4');
+        expect(bar.value).toBe(50);
+        expect(bar.max).toBe(100);
         expect(plan).toHaveTextContent('2 of 4');
         const now = within(plan).getByText('Now');
         expect(now.closest('li')).toHaveTextContent('Combine calendars');

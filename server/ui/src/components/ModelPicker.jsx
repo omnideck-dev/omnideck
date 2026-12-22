@@ -265,10 +265,11 @@ export default function ModelPicker({
     } : undefined;
 
     const popoverNode = open && provs.length > 0 ? (
-        <div
+        <dialog
+            open
             ref={popoverRef}
             className={`${styles.popover} ${inline ? styles.popoverInline : ''} ${popoverPos?.placement === 'above' ? styles.popoverAbove : ''}`}
-            role="listbox"
+            aria-label="Models"
             data-testid="model-picker-popover"
             style={popoverStyle}
         >
@@ -345,7 +346,7 @@ export default function ModelPicker({
                     );
                 })}
             </div>
-        </div>
+        </dialog>
     ) : null;
 
     return (
@@ -356,7 +357,7 @@ export default function ModelPicker({
                 className={`${styles.trigger} ${open ? styles.triggerOpen : ''} ${selectedModel ? '' : styles.triggerEmpty} ${inline ? styles.triggerInline : ''} ${popoverPos?.placement === 'above' ? styles.triggerOpenAbove : ''}`}
                 onClick={handleOpenToggle}
                 disabled={!provs.length}
-                aria-haspopup="listbox"
+                aria-haspopup="dialog"
                 aria-expanded={open}
                 data-testid="model-picker-trigger"
                 data-selected-provider={selectedProvider || ''}

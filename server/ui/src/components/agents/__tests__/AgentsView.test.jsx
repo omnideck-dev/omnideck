@@ -47,7 +47,7 @@ vi.mock('../../../utils/packs.js', async (importOriginal) => ({
 vi.mock('../../ProfileBuilder.jsx', () => ({
     default: ({ profile, onDirtyChange, onBack, onDuplicate }) => (
         <div data-testid="profile-builder">
-            <button data-testid="agent-detail-back" onClick={onBack}>Agents</button>
+            <button type="button" data-testid="agent-detail-back" onClick={onBack}>Agents</button>
             {profile?.name}
             <button type="button" data-testid="mock-edit" onClick={() => onDirtyChange?.(true)}>
                 edit

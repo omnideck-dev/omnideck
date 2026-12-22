@@ -45,6 +45,7 @@ function AudioPlayer() {
                 data-testid="audio-player-media"
             />
             <button
+                type="button"
                 className={`${styles.button} ${paused ? styles.paused : ''}`}
                 onClick={handleToggle}
                 title={paused ? 'Resume' : 'Pause'}

@@ -20,7 +20,9 @@ const waiting = {
 const items = [{ conversation_id: 'a' }, { conversation_id: 'b' }];
 
 function wrapper(goals, enabled = true) {
-    return ({ children }) => <GoalsTestProvider goals={goals} enabled={enabled}>{children}</GoalsTestProvider>;
+    return function Wrapper({ children }) {
+        return <GoalsTestProvider goals={goals} enabled={enabled}>{children}</GoalsTestProvider>;
+    };
 }
 
 describe('goal helpers for the conversation list', () => {

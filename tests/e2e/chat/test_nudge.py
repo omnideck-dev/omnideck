@@ -29,7 +29,7 @@ def test_nudge_sends_correct_agent_id(page: Page):
         assert response.request.post_data_json["agent_id"] == activity.agent_id
         assert response.request.post_data_json["message"] == "hey focus on the API"
         held.release()
-        expect(page.locator("[role='region'][aria-label='Notifications']")).not_to_contain_text("sent")
+        expect(page.get_by_role("region", name="Notifications")).not_to_contain_text("sent")
         expect(activity.root).to_contain_text("hey focus on the API", timeout=15_000)
         network.back_to_chat()
         chat.wait_streaming(timeout=15_000)
@@ -59,7 +59,7 @@ def test_nudge_shows_error_toast_on_409(page: Page):
             nudge_input.press("Enter")
         assert sent.value.status == 409
         assert sent.value.json() == {"error": "No active turn for this conversation."}
-        expect(page.locator("[role='region'][aria-label='Notifications']")).to_contain_text("no longer running")
+        expect(page.get_by_role("region", name="Notifications")).to_contain_text("no longer running")
     finally:
         if captured:
             delete_conversation(captured["conversation_id"])

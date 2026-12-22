@@ -1,4 +1,7 @@
 .card {
+    position: relative;
+    isolation: isolate;
+    pointer-events: none;
     background: var(--canvas);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -30,6 +33,37 @@
     text-overflow: ellipsis;
     flex: 1;
     color: var(--text-primary);
+}
+
+.open {
+    min-width: 0;
+    pointer-events: auto;
+    border-radius: 0;
+    letter-spacing: inherit;
+    line-height: inherit;
+    text-align: left;
+    transition: none;
+}
+
+.open::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: var(--radius-lg);
+}
+
+.open:active:not(:disabled) {
+    transform: none;
+}
+
+.open:focus-visible {
+    box-shadow: none;
+}
+
+.open:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
 }
 
 /* Browser thumbnail */

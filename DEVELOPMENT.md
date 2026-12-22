@@ -92,7 +92,7 @@ to run an image it already built and pulled by digest.
 ## Code Quality
 
 ```sh
-just lint       # Ruff + ESLint correctness checks
+just lint       # Ruff + Oxlint correctness checks
 just typecheck  # mypy + typed React event boundary
 just tool-docs  # agent tool schema/docstring contract
 just format     # ruff fix + format
@@ -100,7 +100,8 @@ just check      # fast non-mutating agent gate
 ```
 
 The gate is deliberately narrow: Ruff blocks syntax/name errors and high-confidence
-bug patterns; ESLint blocks JavaScript runtime errors and Rules-of-Hooks violations.
+bug patterns; Oxlint blocks JavaScript runtime errors, React hook and render-purity
+mistakes, and accessibility problems in the web UI.
 Mypy covers production Python except optional hardware/runtime code, migrations, and
 legacy broker internals; the JavaScript UI's strongly typed event boundary is checked
 by TypeScript.

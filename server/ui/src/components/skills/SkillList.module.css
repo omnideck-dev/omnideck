@@ -65,6 +65,8 @@
 .list::-webkit-scrollbar-track { background: transparent; }
 
 .item {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -92,6 +94,30 @@
     gap: 0.15rem;
     min-width: 0;
     flex: 1;
+    border-radius: 0;
+    color: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+}
+
+.itemBody::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+.itemBody:active:not(:disabled) {
+    transform: none;
+}
+
+.itemBody:focus-visible {
+    box-shadow: none;
+}
+
+.itemBody:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
 }
 
 /* Row export affordance — quiet until the row is hovered or focused within. */

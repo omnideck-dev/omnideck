@@ -9,8 +9,9 @@ import styles from './RowDeleteButton.module.css';
  */
 export default function RowDeleteButton({ onConfirm, title = 'Delete', 'data-testid': testid }) {
     return (
-        <span className={styles.wrap} onClick={(e) => e.stopPropagation()}>
+        <span className={styles.wrap}>
             <ConfirmButton
+                onClick={(e) => e.stopPropagation()}
                 icon="bi-trash3"
                 confirmLabel="Confirm?"
                 title={title}

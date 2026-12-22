@@ -44,9 +44,7 @@ function PlanCell({ goal }) {
     const { done, total } = planProgress(goal);
     if (!total) return <span className={styles.muted}>—</span>;
     return <span className={styles.plan}>
-        <span className={styles.bar} role="progressbar" aria-label="Plan progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-            <span className={styles.barFill} style={{ width: `${Math.round((done / total) * 100)}%` }} />
-        </span>
+        <progress className={styles.bar} aria-label="Plan progress" value={Math.round((done / total) * 100)} max={100} />
         <span className={styles.count}>{done} of {total}</span>
     </span>;
 }

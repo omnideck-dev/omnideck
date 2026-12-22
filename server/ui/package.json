@@ -9,7 +9,7 @@
     "pretest": "npm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest --watch",
-    "lint": "eslint src",
+    "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck"
   },
@@ -46,17 +46,14 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.19",
-    "@eslint/js": "^10.0.1",
     "@testing-library/jest-dom": "^6.5.0",
     "@testing-library/react": "^14.2.1",
     "@testing-library/user-event": "^14.5.1",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^5.2.0",
-    "eslint": "^10.8.1",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.11.0",
     "jsdom": "^24.1.0",
+    "oxlint": "^1.98.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vitest": "^4.1.12"

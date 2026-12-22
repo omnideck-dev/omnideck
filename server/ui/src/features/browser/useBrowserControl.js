@@ -139,9 +139,7 @@ export default function useBrowserControl({
     const framesRef = useRef({}); // mirror of framesByTab, for blob-url revocation
     const thumbAtRef = useRef({}); // per-tab timestamp of the last thumbnail refresh
     // Live frames bypass React entirely; the viewport subscribes to this.
-    const frameBusRef = useRef(null);
-    if (frameBusRef.current === null) frameBusRef.current = createFrameBus();
-    const frameBus = frameBusRef.current;
+    const [frameBus] = useState(createFrameBus);
 
     // One socket per mounted, enabled control surface. User and conversation
     // Browser views may therefore each have an independent live connection.

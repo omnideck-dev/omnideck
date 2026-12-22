@@ -50,9 +50,9 @@ export function ConversationMenu({ convo, rect, folders, deleting, onClose, onTo
             ref={ref}
             className={styles.menu}
             role="menu"
+            tabIndex={-1}
             data-testid="recent-menu"
             style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
-            onClick={(e) => e.stopPropagation()}
         >
             <button
                 type="button"
@@ -186,9 +186,9 @@ export function FolderMenu({ rect, onClose, onChangeIcon, onRename, onDelete }) 
             ref={ref}
             className={styles.menu}
             role="menu"
+            tabIndex={-1}
             data-testid="recent-folder-menu"
             style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
-            onClick={(e) => e.stopPropagation()}
         >
             <button
                 type="button"

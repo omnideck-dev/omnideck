@@ -5,7 +5,7 @@ import {
     within,
 } from '@testing-library/react';
 import {
-    afterEach, expect, it, vi,
+    expect, it, vi,
 } from 'vitest';
 import { createDesktopViewActions } from '../desktopViewActions.js';
 import { DESKTOP_TAB_GROUP_IDS } from '../desktopLayoutReducer.js';

@@ -22,9 +22,11 @@ function ToolCallRow({ name, args }) {
 
     return (
         <>
-            <div
+            <button
+                type="button"
                 className={`${styles.tool}${open ? ` ${styles.toolOpen}` : ''}`}
                 onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
                 data-testid="activity-tool-call"
             >
                 <span className={styles.chev} aria-hidden="true">▶</span>
@@ -47,7 +49,7 @@ function ToolCallRow({ name, args }) {
                     ) : null}
                     <span className={styles.punct}>)</span>
                 </span>
-            </div>
+            </button>
             {open && (
                 <div className={styles.toolDetail} data-testid="activity-tool-detail">
                     <div className={styles.sectionLabel}>args</div>

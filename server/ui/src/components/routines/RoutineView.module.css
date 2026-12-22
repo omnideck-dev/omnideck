@@ -136,6 +136,8 @@
 /* ── Run items ── */
 
 .runItem {
+    position: relative;
+    isolation: isolate;
     padding: 10px 14px;
     display: flex;
     align-items: center;
@@ -143,6 +145,38 @@
     border-bottom: 1px solid var(--border-subtle);
     cursor: pointer;
     transition: background 0.12s;
+}
+
+.runSelect {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 0;
+    color: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+}
+
+.runSelect::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+.runSelect:active:not(:disabled) {
+    transform: none;
+}
+
+.runSelect:focus-visible {
+    box-shadow: none;
+}
+
+.runSelect:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
 }
 
 .runItem:hover {
@@ -160,12 +194,14 @@
 }
 
 .runLabel {
+    display: block;
     font-size: 12px;
     font-weight: 500;
     margin-bottom: 2px;
 }
 
 .runTime {
+    display: block;
     font-size: 10px;
     opacity: 0.5;
 }
@@ -193,13 +229,22 @@
 /* ── Task definition items ── */
 
 .taskDefItem {
+    width: 100%;
     padding: 12px 14px;
     display: flex;
     align-items: flex-start;
     gap: 8px;
     border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    color: inherit;
+    letter-spacing: inherit;
+    text-align: left;
     cursor: pointer;
     transition: background 0.12s;
+}
+
+.taskDefItem:active:not(:disabled) {
+    transform: none;
 }
 
 .taskDefItem:hover {
@@ -250,6 +295,7 @@
 }
 
 .taskDefMeta {
+    display: block;
     font-size: 10px;
     color: var(--text-tertiary);
 }

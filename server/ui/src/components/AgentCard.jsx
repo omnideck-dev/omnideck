@@ -16,16 +16,12 @@ function AgentCard({ agent, workspace, onClick }) {
         : 0;
 
     return (
-        <div
-            className={styles.card}
-            onClick={() => onClick(agent.id)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && onClick(agent.id)}
-        >
+        <div className={styles.card}>
             <div className={styles.header}>
                 <StatusDot status={agent.status} />
-                <span className={styles.name}>{formatAgentName(agent.name)}</span>
+                <button type="button" className={`${styles.name} ${styles.open}`} onClick={() => onClick(agent.id)}>
+                    {formatAgentName(agent.name)}
+                </button>
             </div>
 
             {(() => {
