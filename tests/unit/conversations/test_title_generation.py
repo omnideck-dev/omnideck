@@ -8,15 +8,12 @@ from conversations import generate_conversation_title
 from providers import (
     ChatMessage,
     ChatResponse,
-    MessagesApi,
     ModelInfo,
-    ProviderClient,
     RequestFormat,
-    ResponsesApi,
 )
 from settings import SettingsFile
 
-from tests.provider_clients import ListsNoModels, provider_client
+from tests.provider_clients import ListsNoModels, client_for, provider_client
 
 pytestmark = pytest.mark.unit
 
@@ -76,45 +73,33 @@ class _MessagesStream:
         )
 
 
-class _Models:
-    def __init__(self, model: ModelInfo) -> None:
-        self._model = model
-
-    async def list_models(self) -> list[ModelInfo]:
-        return [self._model]
-
-    def invalidate_model_cache(self) -> None:
-        pass
-
-
 async def _title_request(
-    tmp_path, model: str, request_format: RequestFormat, listed: dict[str, Any] | None = None,
+    tmp_path, provider: str, model: str, listed: dict[str, Any] | None = None,
     title_settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     requests: list[dict[str, Any]] = []
-    if request_format == "anthropic_messages":
-        sdk = SimpleNamespace(messages=SimpleNamespace(stream=lambda **kwargs: _MessagesStream(requests, kwargs)))
-        with patch("anthropic.AsyncAnthropic", return_value=sdk):
-            api: Any = MessagesApi()
-    else:
-        sdk = AsyncMock()
-        sdk.responses.create.side_effect = lambda **kwargs: requests.append(kwargs) or SimpleNamespace(
-            output=[], status="completed", usage=None,
-        )
-        with patch("openai.AsyncOpenAI", return_value=sdk):
-            api = ResponsesApi()
-    client = ProviderClient(_Models(ModelInfo.from_listing(model, request_format, listed or {})), {request_format: api})
+    sdk = AsyncMock()
+    sdk.models.list.return_value = SimpleNamespace(
+        data=[SimpleNamespace(id=model, model_dump=lambda: {"id": model, **(listed or {})})],
+    )
+    sdk.messages = SimpleNamespace(stream=lambda **kwargs: _MessagesStream(requests, kwargs))
+    sdk.responses.create.side_effect = lambda **kwargs: requests.append(kwargs) or SimpleNamespace(
+        output=[], status="completed", usage=None,
+    )
     settings = SettingsFile(tmp_path)
-    settings.save({"title_provider": "p", "title_model": model, **(title_settings or {})})
+    settings.save({"title_provider": provider, "title_model": model, **(title_settings or {})})
 
-    await generate_conversation_title("Plan a trip", settings=settings, get_client=lambda _: client)
+    with patch("anthropic.AsyncAnthropic", return_value=sdk), patch("openai.AsyncOpenAI", return_value=sdk):
+        await generate_conversation_title(
+            "Plan a trip", settings=settings, get_client=lambda name: client_for(tmp_path, name),
+        )
 
     [request] = requests
     return request
 
 
 async def test_opus_5_5_title_thinks_at_its_lowest_level_with_its_default_output_limit(tmp_path):
-    request = await _title_request(tmp_path, "claude-opus-5-5", "anthropic_messages")
+    request = await _title_request(tmp_path, "anthropic", "claude-opus-5-5")
 
     assert request["thinking"] == {"type": "adaptive"}
     assert request["output_config"] == {"effort": "low"}
@@ -122,7 +107,7 @@ async def test_opus_5_5_title_thinks_at_its_lowest_level_with_its_default_output
 
 
 async def test_gpt_5_6_title_turns_reasoning_off_and_keeps_the_small_cap(tmp_path):
-    request = await _title_request(tmp_path, "gpt-5.6", "openai_responses")
+    request = await _title_request(tmp_path, "openai", "gpt-5.6")
 
     assert request["reasoning"]["effort"] == "none"
     assert request["max_output_tokens"] == 50
@@ -136,14 +121,14 @@ async def test_gpt_5_6_title_turns_reasoning_off_and_keeps_the_small_cap(tmp_pat
     ("gpt-5.5", "none", 50),
 ])
 async def test_gpt_5_title_sends_the_lowest_level_the_model_lists(tmp_path, model, effort, output_cap):
-    request = await _title_request(tmp_path, model, "openai_responses")
+    request = await _title_request(tmp_path, "openai", model)
 
     assert request["reasoning"]["effort"] == effort
     assert request.get("max_output_tokens") == output_cap
 
 
 async def test_sonnet_4_5_title_does_not_think_and_keeps_the_small_cap(tmp_path):
-    request = await _title_request(tmp_path, "claude-sonnet-4-5", "anthropic_messages")
+    request = await _title_request(tmp_path, "anthropic", "claude-sonnet-4-5")
 
     assert "thinking" not in request
     assert request["max_tokens"] == 50
@@ -151,7 +136,7 @@ async def test_sonnet_4_5_title_does_not_think_and_keeps_the_small_cap(tmp_path)
 
 async def test_title_picks_the_lowest_level_when_the_provider_lists_levels_out_of_order(tmp_path):
     request = await _title_request(
-        tmp_path, "gpt-5.6", "openai_responses", {"thinking_levels": ["high", "medium", "low"]},
+        tmp_path, "openai", "gpt-5.6", {"thinking_levels": ["high", "medium", "low"]},
     )
 
     assert request["reasoning"]["effort"] == "low"
@@ -160,7 +145,7 @@ async def test_title_picks_the_lowest_level_when_the_provider_lists_levels_out_o
 
 async def test_sonnet_4_5_title_thinks_at_a_set_budget_with_room_for_the_answer(tmp_path):
     request = await _title_request(
-        tmp_path, "claude-sonnet-4-5", "anthropic_messages",
+        tmp_path, "anthropic", "claude-sonnet-4-5",
         title_settings={"title_think": True, "title_options": {"thinking_budget": "minimal"}},
     )
 
@@ -170,7 +155,7 @@ async def test_sonnet_4_5_title_thinks_at_a_set_budget_with_room_for_the_answer(
 
 async def test_title_sends_a_set_max_output(tmp_path):
     request = await _title_request(
-        tmp_path, "claude-sonnet-4-5", "anthropic_messages", title_settings={"title_options": {"num_predict": 400}},
+        tmp_path, "anthropic", "claude-sonnet-4-5", title_settings={"title_options": {"num_predict": 400}},
     )
 
     assert request["max_tokens"] == 400

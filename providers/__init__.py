@@ -1,13 +1,11 @@
 """Talk to the services that provide LLMs: shared types, model details, request formats and the provider catalog."""
 
-from ._apis import ChatCompletionsApi, MessagesApi, OllamaApi, ResponsesApi
 from ._catalog import (
     ConnectedProviders,
     FieldRule,
     Provider,
     ProviderCatalog,
     available_providers,
-    connect,
     provider_available,
 )
 from ._client import FormatApi, ModelLister, ProviderClient
@@ -24,27 +22,22 @@ from ._types import (
 )
 
 __all__ = [
-    "ChatCompletionsApi",
     "ChatDelta",
     "ChatMessage",
     "ChatResponse",
     "ConnectedProviders",
     "FieldRule",
     "FormatApi",
-    "MessagesApi",
     "ModelInfo",
     "ModelLister",
-    "OllamaApi",
     "Provider",
     "ProviderCatalog",
     "ProviderClient",
     "ProviderError",
     "RequestFormat",
-    "ResponsesApi",
     "TokenUsage",
     "ToolCall",
     "ToolCallFunction",
     "available_providers",
-    "connect",
     "provider_available",
 ]

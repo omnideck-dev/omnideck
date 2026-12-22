@@ -1,8 +1,9 @@
-"""Tests for ChatCompletionsApi message conversion, normalization, and caching."""
+"""Tests for Chat Completions message conversion, normalization, and caching."""
 
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,11 +12,11 @@ import httpx2
 import pytest
 from openai.types import Model
 
-from providers import ChatCompletionsApi, ModelInfo, ProviderClient, ProviderError
+from providers import ModelInfo, ProviderClient, ProviderError
+
+from tests.provider_clients import client_for
 
 pytestmark = pytest.mark.unit
-
-MODEL_INFO = ModelInfo.from_listing("m", "openai_chat", {})
 
 
 @dataclass
@@ -64,21 +65,21 @@ def _client() -> MagicMock:
     return client
 
 
-def _provider(client: Any) -> Any:
+def _provider(tmp_path: Path, client: MagicMock) -> ProviderClient:
     with patch("openai.AsyncOpenAI", return_value=client):
-        return ChatCompletionsApi()
+        return client_for(tmp_path, "openai_compat")
 
 
-async def _convert_messages_for_openai(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def _convert_messages_for_openai(tmp_path: Path, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     client = _client()
-    await _provider(client).chat(model="m", messages=messages, model_info=MODEL_INFO)
+    await _provider(tmp_path, client).chat(model="m", messages=messages)
     return client.chat.completions.create.call_args.kwargs["messages"]
 
 
-async def _normalize_response(raw: Any):
+async def _normalize_response(tmp_path: Path, raw: Any):
     client = _client()
     client.chat.completions.create.return_value = raw
-    return await _provider(client).chat(model="m", messages=[{"role": "user", "content": "hi"}], model_info=MODEL_INFO)
+    return await _provider(tmp_path, client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
 
 
 async def _async_iter(items):
@@ -97,41 +98,41 @@ def _tool_call_chunk(index: int, tool_call: dict[str, str]) -> SimpleNamespace:
     return SimpleNamespace(usage=None, choices=[SimpleNamespace(finish_reason=None, delta=delta)])
 
 
-async def _build_tool_calls(tc_accum: dict[int, dict[str, str]]):
+async def _build_tool_calls(tmp_path: Path, tc_accum: dict[int, dict[str, str]]):
     client = _client()
     client.chat.completions.create.return_value = _async_iter(
         [_tool_call_chunk(index, tool_call) for index, tool_call in tc_accum.items()]
     )
-    chunks = [chunk async for chunk in _provider(client).chat_stream(model="m", messages=[], model_info=MODEL_INFO)]
+    chunks = [chunk async for chunk in _provider(tmp_path, client).chat_stream(model="m", messages=[])]
     return chunks[-1].message.tool_calls
 
 
-async def _wrap_error(exc: Exception) -> ProviderError:
+async def _wrap_error(tmp_path: Path, exc: Exception) -> ProviderError:
     client = _client()
     client.chat.completions.create.side_effect = exc
     with pytest.raises(ProviderError) as caught:
-        await _provider(client).chat(model="m", messages=[{"role": "user", "content": "hi"}], model_info=MODEL_INFO)
+        await _provider(tmp_path, client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
     return caught.value
 
 
 @pytest.mark.asyncio
-async def test_convert_user_message_passes_through():
+async def test_convert_user_message_passes_through(tmp_path: Path):
     """User messages are returned unchanged."""
     msgs = [{"role": "user", "content": "hello"}]
-    result = await _convert_messages_for_openai(msgs)
+    result = await _convert_messages_for_openai(tmp_path, msgs)
     assert result == msgs
 
 
 @pytest.mark.asyncio
-async def test_convert_assistant_message_without_tool_calls_passes_through():
+async def test_convert_assistant_message_without_tool_calls_passes_through(tmp_path: Path):
     """Plain assistant messages need no conversion."""
     msgs = [{"role": "assistant", "content": "hi"}]
-    result = await _convert_messages_for_openai(msgs)
+    result = await _convert_messages_for_openai(tmp_path, msgs)
     assert result == msgs
 
 
 @pytest.mark.asyncio
-async def test_convert_tool_call_arguments_serialized_to_json_string():
+async def test_convert_tool_call_arguments_serialized_to_json_string(tmp_path: Path):
     """dict arguments must become a JSON string for OpenAI."""
     msgs = [
         {
@@ -145,7 +146,7 @@ async def test_convert_tool_call_arguments_serialized_to_json_string():
             ],
         }
     ]
-    result = await _convert_messages_for_openai(msgs)
+    result = await _convert_messages_for_openai(tmp_path, msgs)
     tc = result[0]["tool_calls"][0]
     assert tc["type"] == "function"
     assert tc["id"] == "call_1"
@@ -154,7 +155,7 @@ async def test_convert_tool_call_arguments_serialized_to_json_string():
 
 
 @pytest.mark.asyncio
-async def test_convert_tool_call_arguments_already_string_preserved():
+async def test_convert_tool_call_arguments_already_string_preserved(tmp_path: Path):
     """If arguments are already a string, they pass through as-is."""
     msgs = [
         {
@@ -167,12 +168,12 @@ async def test_convert_tool_call_arguments_already_string_preserved():
             ],
         }
     ]
-    result = await _convert_messages_for_openai(msgs)
+    result = await _convert_messages_for_openai(tmp_path, msgs)
     assert result[0]["tool_calls"][0]["function"]["arguments"] == '{"k": "v"}'
 
 
 @pytest.mark.asyncio
-async def test_convert_multiple_tool_calls():
+async def test_convert_multiple_tool_calls(tmp_path: Path):
     """Multiple tool calls in one message are all converted."""
     msgs = [
         {
@@ -183,7 +184,7 @@ async def test_convert_multiple_tool_calls():
             ],
         }
     ]
-    result = await _convert_messages_for_openai(msgs)
+    result = await _convert_messages_for_openai(tmp_path, msgs)
     args0 = json.loads(result[0]["tool_calls"][0]["function"]["arguments"])
     args1 = json.loads(result[0]["tool_calls"][1]["function"]["arguments"])
     assert args0 == {"x": 1}
@@ -191,10 +192,10 @@ async def test_convert_multiple_tool_calls():
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_valid_json_arguments():
+async def test_build_tool_calls_valid_json_arguments(tmp_path: Path):
     """Accumulated JSON string is parsed into a dict."""
     accum = {0: {"id": "call_1", "name": "search", "arguments": '{"q": "hello"}'}}
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert len(result) == 1
     assert result[0].id == "call_1"
@@ -203,41 +204,41 @@ async def test_build_tool_calls_valid_json_arguments():
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_invalid_json_arguments_becomes_empty_dict():
+async def test_build_tool_calls_invalid_json_arguments_becomes_empty_dict(tmp_path: Path):
     """If arguments can't be parsed, fall back to empty dict."""
     accum = {0: {"id": "x", "name": "fn", "arguments": "not-json{"}}
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert result[0].function.arguments == {}
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_empty_accum_returns_none():
+async def test_build_tool_calls_empty_accum_returns_none(tmp_path: Path):
     """Empty accumulator produces None (no tool calls)."""
-    result = await _build_tool_calls({})
+    result = await _build_tool_calls(tmp_path, {})
     assert result is None
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_ordered_by_index():
+async def test_build_tool_calls_ordered_by_index(tmp_path: Path):
     """Tool calls are produced in index order."""
     accum = {
         0: {"id": "first", "name": "f1", "arguments": "{}"},
         1: {"id": "second", "name": "f2", "arguments": "{}"},
     }
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert result[0].id == "first"
     assert result[1].id == "second"
 
 
 @pytest.mark.asyncio
-async def test_normalize_content_only():
+async def test_normalize_content_only(tmp_path: Path):
     raw = _FakeResponse(
         choices=[_FakeChoice(message=_FakeMessage(content="hello"), finish_reason="stop")],
         usage=_FakeUsage(prompt_tokens=10, completion_tokens=5),
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.content == "hello"
     assert result.message.tool_calls is None
     assert result.usage.prompt_tokens == 10
@@ -247,7 +248,7 @@ async def test_normalize_content_only():
 
 
 @pytest.mark.asyncio
-async def test_normalize_tool_calls():
+async def test_normalize_tool_calls(tmp_path: Path):
     tc = _FakeToolCall(
         id="call_1",
         function=_FakeFunction(name="search", arguments='{"q": "test"}'),
@@ -255,7 +256,7 @@ async def test_normalize_tool_calls():
     raw = _FakeResponse(
         choices=[_FakeChoice(message=_FakeMessage(tool_calls=[tc]), finish_reason="tool_calls")],
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.tool_calls is not None
     assert len(result.message.tool_calls) == 1
     assert result.message.tool_calls[0].id == "call_1"
@@ -265,32 +266,32 @@ async def test_normalize_tool_calls():
 
 
 @pytest.mark.asyncio
-async def test_normalize_invalid_tool_call_arguments_become_empty():
+async def test_normalize_invalid_tool_call_arguments_become_empty(tmp_path: Path):
     tc = _FakeToolCall(id="x", function=_FakeFunction(name="fn", arguments="bad{"))
     raw = _FakeResponse(choices=[_FakeChoice(message=_FakeMessage(tool_calls=[tc]))])
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.tool_calls[0].function.arguments == {}
 
 
 @pytest.mark.asyncio
-async def test_normalize_finish_reason_mapped():
+async def test_normalize_finish_reason_mapped(tmp_path: Path):
     raw = _FakeResponse(choices=[_FakeChoice(message=_FakeMessage(content="hi"), finish_reason="length")])
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.done_reason == "length"
 
 
 @pytest.mark.asyncio
-async def test_normalize_no_usage():
+async def test_normalize_no_usage(tmp_path: Path):
     raw = _FakeResponse(choices=[_FakeChoice(message=_FakeMessage(content="hi"))], usage=None)
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.usage.prompt_tokens == 0
     assert result.usage.completion_tokens == 0
 
 
 @pytest.mark.asyncio
-async def test_wrap_generic_exception_not_retryable():
+async def test_wrap_generic_exception_not_retryable(tmp_path: Path):
     exc = RuntimeError("something failed")
-    result = await _wrap_error(exc)
+    result = await _wrap_error(tmp_path, exc)
     assert isinstance(result, ProviderError)
     assert result.retryable is False
     assert result.status_code is None
@@ -304,22 +305,22 @@ def _model(model_id: str) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_model_cache_first_call_fetches_from_client():
+async def test_model_cache_first_call_fetches_from_client(tmp_path: Path):
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("gpt-4"), _model("gpt-3.5-turbo")])
 
-    result = await _provider(client).list_models()
+    result = await _provider(tmp_path, client).list_models()
 
     assert [m.name for m in result] == ["gpt-4", "gpt-3.5-turbo"]
     assert all(isinstance(m, ModelInfo) for m in result)
 
 
 @pytest.mark.asyncio
-async def test_model_cache_hit_skips_client():
+async def test_model_cache_hit_skips_client(tmp_path: Path):
     """A fresh cached result is returned without calling the client again."""
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("gpt-4")])
-    provider = _provider(client)
+    provider = _provider(tmp_path, client)
 
     await provider.list_models()
     result = await provider.list_models()
@@ -329,11 +330,11 @@ async def test_model_cache_hit_skips_client():
 
 
 @pytest.mark.asyncio
-async def test_model_cache_invalidate_then_fetch():
+async def test_model_cache_invalidate_then_fetch(tmp_path: Path):
     """After invalidation, next list_models call fetches fresh data."""
     client = _client()
     client.models.list.return_value = MagicMock(data=[_model("old-model")])
-    provider = _provider(client)
+    provider = _provider(tmp_path, client)
     await provider.list_models()
 
     provider.invalidate_model_cache()
@@ -345,7 +346,7 @@ async def test_model_cache_invalidate_then_fetch():
 
 
 @pytest.mark.asyncio
-async def test_sampling_follows_the_provider_parameter_list() -> None:
+async def test_sampling_follows_the_provider_parameter_list(tmp_path: Path) -> None:
     messages = [{"role": "user", "content": "hi"}]
     listed_client = _client()
     unlisted_client = _client()
@@ -353,10 +354,10 @@ async def test_sampling_follows_the_provider_parameter_list() -> None:
         "supported_parameters": ["temperature", "max_tokens"],
     })
 
-    await _provider(listed_client).chat(
+    await _provider(tmp_path, listed_client).chat(
         model="openai/gpt-5.4", messages=messages, options={"temperature": 0.3}, model_info=listed_info,
     )
-    await _provider(unlisted_client).chat(
+    await _provider(tmp_path, unlisted_client).chat(
         model="gpt-5.4", messages=messages, options={"temperature": 0.3},
         model_info=ModelInfo.from_listing("gpt-5.4", "openai_chat", {}),
     )
@@ -370,7 +371,7 @@ def _openrouter_model(model_id: str, supported_parameters: list[str]) -> SimpleN
 
 
 @pytest.mark.asyncio
-async def test_listed_top_k_and_repetition_penalty_become_controls() -> None:
+async def test_listed_top_k_and_repetition_penalty_become_controls(tmp_path: Path) -> None:
     client = _client()
     client.models.list.return_value = MagicMock(data=[
         _openrouter_model("meta-llama/llama-3.3-70b-instruct", [
@@ -379,20 +380,20 @@ async def test_listed_top_k_and_repetition_penalty_become_controls() -> None:
         _openrouter_model("openai/gpt-4o", ["temperature", "top_p", "max_tokens"]),
     ])
 
-    listed, unlisted = await _provider(client).list_models()
+    listed, unlisted = await _provider(tmp_path, client).list_models()
 
     assert {"top_k", "repeat_penalty"} <= set(listed.inference_controls or [])
     assert not {"top_k", "repeat_penalty"} & set(unlisted.inference_controls or [])
 
 
 @pytest.mark.asyncio
-async def test_vllm_max_model_len_is_the_context_size() -> None:
+async def test_vllm_max_model_len_is_the_context_size(tmp_path: Path) -> None:
     client = _client()
     client.models.list.return_value = MagicMock(data=[Model.model_validate({
         "id": "Qwen/Qwen3-8B", "object": "model", "created": 0, "owned_by": "vllm", "max_model_len": 32_768,
     })])
 
-    [model] = await _provider(client).list_models()
+    [model] = await _provider(tmp_path, client).list_models()
 
     assert model.context_window == 32_768
     assert "context_window" not in (model.inference_controls or [])
@@ -406,7 +407,7 @@ def test_chat_models_without_a_parameter_list_omit_top_k_and_repeat_penalty() ->
 
 
 @pytest.mark.asyncio
-async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> None:
+async def test_listed_top_k_and_repetition_penalty_reach_the_request_body(tmp_path: Path) -> None:
     messages = [{"role": "user", "content": "hi"}]
     options = {"temperature": 0.3, "top_k": 40, "repeat_penalty": 1.1}
     listed_client = _client()
@@ -415,10 +416,10 @@ async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> N
         "supported_parameters": ["temperature", "top_k", "repetition_penalty"],
     })
 
-    await _provider(listed_client).chat(
+    await _provider(tmp_path, listed_client).chat(
         model=listed_info.name, messages=messages, options=options, model_info=listed_info,
     )
-    await _provider(unlisted_client).chat(
+    await _provider(tmp_path, unlisted_client).chat(
         model="gpt-4o", messages=messages, options=options,
         model_info=ModelInfo.from_listing("gpt-4o", "openai_chat", {}),
     )
@@ -432,10 +433,9 @@ async def test_listed_top_k_and_repetition_penalty_reach_the_request_body() -> N
     assert unlisted_kwargs["temperature"] == 0.3
 
 
-async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
+async def _empty_thinking_request(tmp_path: Path, model: str, think: bool) -> dict[str, Any]:
     client = _client()
-    api = _provider(client)
-    await ProviderClient(api, {"openai_chat": api}).chat(
+    await _provider(tmp_path, client).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options={},
@@ -447,25 +447,24 @@ async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("think", [False, True])
-async def test_empty_thinking_sends_the_known_default_effort(think: bool):
-    kwargs = await _empty_thinking_request("us.moonshotai.kimi-k3", think=think)
+async def test_empty_thinking_sends_the_known_default_effort(tmp_path: Path, think: bool):
+    kwargs = await _empty_thinking_request(tmp_path, "us.moonshotai.kimi-k3", think=think)
 
     assert kwargs["reasoning_effort"] == "max"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("think", [False, True])
-async def test_empty_thinking_on_an_automatic_model_sends_no_effort(think: bool):
-    kwargs = await _empty_thinking_request("gpt-5.6", think=think)
+async def test_empty_thinking_on_an_automatic_model_sends_no_effort(tmp_path: Path, think: bool):
+    kwargs = await _empty_thinking_request(tmp_path, "gpt-5.6", think=think)
 
     assert "reasoning_effort" not in kwargs
 
 
 @pytest.mark.asyncio
-async def test_a_chosen_level_wins_over_the_default():
+async def test_a_chosen_level_wins_over_the_default(tmp_path: Path):
     client = _client()
-    api = _provider(client)
-    await ProviderClient(api, {"openai_chat": api}).chat(
+    await _provider(tmp_path, client).chat(
         model="us.moonshotai.kimi-k3",
         messages=[{"role": "user", "content": "hi"}],
         options={"reasoning_effort": "low"},
@@ -533,9 +532,9 @@ def _openai_server(max_tokens_error: dict[str, object] | None) -> tuple[list[dic
     return bodies, send
 
 
-async def _chat(api: ChatCompletionsApi, send: _Send) -> str | None:
+async def _chat(client: ProviderClient, send: _Send) -> str | None:
     with patch.object(httpx2.AsyncClient, "send", send):
-        response = await api.chat(
+        response = await client.chat(
             model="gpt-5-nano",
             messages=[{"role": "user", "content": "hi"}],
             options={"num_predict": 50},
@@ -545,10 +544,10 @@ async def _chat(api: ChatCompletionsApi, send: _Send) -> str | None:
 
 
 @pytest.mark.asyncio
-async def test_output_limit_is_sent_as_max_tokens():
+async def test_output_limit_is_sent_as_max_tokens(tmp_path: Path):
     bodies, send = _openai_server(max_tokens_error=None)
 
-    assert await _chat(ChatCompletionsApi(base_url="http://server/v1"), send) == "hi"
+    assert await _chat(client_for(tmp_path, "openai_compat"), send) == "hi"
 
     [body] = bodies
     assert body["max_tokens"] == 50
@@ -556,10 +555,10 @@ async def test_output_limit_is_sent_as_max_tokens():
 
 
 @pytest.mark.asyncio
-async def test_rejected_max_tokens_is_resent_as_max_completion_tokens():
+async def test_rejected_max_tokens_is_resent_as_max_completion_tokens(tmp_path: Path):
     bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
 
-    assert await _chat(ChatCompletionsApi(base_url="http://server/v1"), send) == "hi"
+    assert await _chat(client_for(tmp_path, "openai_compat"), send) == "hi"
 
     first, second = bodies
     assert first["max_tokens"] == 50
@@ -568,12 +567,12 @@ async def test_rejected_max_tokens_is_resent_as_max_completion_tokens():
 
 
 @pytest.mark.asyncio
-async def test_a_model_that_rejected_max_tokens_gets_max_completion_tokens_first_next_time():
+async def test_a_model_that_rejected_max_tokens_gets_max_completion_tokens_first_next_time(tmp_path: Path):
     bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
-    api = ChatCompletionsApi(base_url="http://server/v1")
+    client = client_for(tmp_path, "openai_compat")
 
-    await _chat(api, send)
-    await _chat(api, send)
+    await _chat(client, send)
+    await _chat(client, send)
 
     assert len(bodies) == 3
     assert bodies[2]["max_completion_tokens"] == 50
@@ -581,14 +580,14 @@ async def test_a_model_that_rejected_max_tokens_gets_max_completion_tokens_first
 
 
 @pytest.mark.asyncio
-async def test_rejected_max_tokens_is_resent_when_streaming():
+async def test_rejected_max_tokens_is_resent_when_streaming(tmp_path: Path):
     bodies, send = _openai_server(max_tokens_error=_UNSUPPORTED_MAX_TOKENS)
-    api = ChatCompletionsApi(base_url="http://server/v1")
+    client = client_for(tmp_path, "openai_compat")
 
     with patch.object(httpx2.AsyncClient, "send", send):
         chunks = [
             chunk
-            async for chunk in api.chat_stream(
+            async for chunk in client.chat_stream(
                 model="gpt-5-nano",
                 messages=[{"role": "user", "content": "hi"}],
                 options={"num_predict": 50},
@@ -604,18 +603,18 @@ async def test_rejected_max_tokens_is_resent_when_streaming():
 
 
 @pytest.mark.asyncio
-async def test_other_bad_requests_are_not_resent():
+async def test_other_bad_requests_are_not_resent(tmp_path: Path):
     bodies, send = _openai_server(max_tokens_error=_OUTPUT_LIMIT_REACHED)
 
     with pytest.raises(ProviderError) as caught:
-        await _chat(ChatCompletionsApi(base_url="http://server/v1"), send)
+        await _chat(client_for(tmp_path, "openai_compat"), send)
 
     assert caught.value.status_code == 400
     assert len(bodies) == 1
 
 
 @pytest.mark.asyncio
-async def test_listed_prices_become_dollars_per_million_tokens() -> None:
+async def test_listed_prices_become_dollars_per_million_tokens(tmp_path: Path) -> None:
     client = _client()
     client.models.list.return_value = MagicMock(data=[
         Model.model_validate({
@@ -633,7 +632,7 @@ async def test_listed_prices_become_dollars_per_million_tokens() -> None:
         Model.model_validate({"id": "local-model", "object": "model", "created": 0, "owned_by": "vllm"}),
     ])
 
-    priced, free, routed, unpriced = await _provider(client).list_models()
+    priced, free, routed, unpriced = await _provider(tmp_path, client).list_models()
 
     assert (priced.input_price, priced.output_price) == (1.0, 5.0)
     assert (free.input_price, free.output_price) == (0.0, 0.0)

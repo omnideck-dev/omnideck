@@ -1,16 +1,17 @@
-"""Tests for OllamaApi response normalization, errors, and model listing."""
+"""Tests for Ollama response normalization, errors, and model listing."""
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ModelInfo, OllamaApi, ProviderClient, ProviderError
+from providers import ModelInfo, ProviderClient, ProviderError
+
+from tests.provider_clients import client_for
 
 pytestmark = pytest.mark.unit
-
-MODEL_INFO = ModelInfo.from_listing("m", "ollama", {})
 
 
 @dataclass
@@ -50,38 +51,36 @@ async def _async_iter(items):
         yield item
 
 
-def _provider(client: Any) -> Any:
+def _provider(tmp_path: Path, client: AsyncMock) -> ProviderClient:
     with patch("ollama.AsyncClient", return_value=client):
-        return OllamaApi()
+        return client_for(tmp_path, "ollama")
 
 
-async def _normalize_response(raw: _FakeOllamaResponse):
+async def _normalize_response(tmp_path: Path, raw: _FakeOllamaResponse):
     client = AsyncMock()
     client.chat.return_value = _async_iter([raw])
-    return await _provider(client).chat(
-        model="m", messages=[{"role": "user", "content": "hi"}], model_info=MODEL_INFO,
+    return await _provider(tmp_path, client).chat(
+        model="m", messages=[{"role": "user", "content": "hi"}],
     )
 
 
-async def _wrap_ollama_error(exc: Exception) -> ProviderError:
+async def _wrap_ollama_error(tmp_path: Path, exc: Exception) -> ProviderError:
     client = AsyncMock()
     client.chat.side_effect = exc
     with pytest.raises(ProviderError) as caught:
-        await _provider(client).chat(
-        model="m", messages=[{"role": "user", "content": "hi"}], model_info=MODEL_INFO,
-    )
+        await _provider(tmp_path, client).chat(model="m", messages=[{"role": "user", "content": "hi"}])
     assert caught.value.__cause__ is exc
     return caught.value
 
 
 @pytest.mark.asyncio
-async def test_normalize_content_only():
+async def test_normalize_content_only(tmp_path: Path):
     raw = _FakeOllamaResponse(
         message=_FakeMessage(content="hello"),
         prompt_eval_count=100,
         eval_count=50,
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.content == "hello"
     assert result.message.thinking is None
     assert result.message.tool_calls is None
@@ -91,21 +90,21 @@ async def test_normalize_content_only():
 
 
 @pytest.mark.asyncio
-async def test_normalize_thinking():
+async def test_normalize_thinking(tmp_path: Path):
     raw = _FakeOllamaResponse(
         message=_FakeMessage(content="answer", thinking="reasoning"),
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.thinking == "reasoning"
 
 
 @pytest.mark.asyncio
-async def test_normalize_tool_calls():
+async def test_normalize_tool_calls(tmp_path: Path):
     tc = _FakeToolCall(_FakeFunc(name="search", arguments={"q": "test"}))
     raw = _FakeOllamaResponse(
         message=_FakeMessage(tool_calls=[tc]),
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.tool_calls is not None
     assert len(result.message.tool_calls) == 1
     assert result.message.tool_calls[0].function.name == "search"
@@ -114,33 +113,33 @@ async def test_normalize_tool_calls():
 
 
 @pytest.mark.asyncio
-async def test_normalize_done_reason():
+async def test_normalize_done_reason(tmp_path: Path):
     raw = _FakeOllamaResponse(done_reason="stop")
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.done_reason == "stop"
 
 
 @pytest.mark.asyncio
-async def test_normalize_zero_token_counts():
+async def test_normalize_zero_token_counts(tmp_path: Path):
     raw = _FakeOllamaResponse(prompt_eval_count=0, eval_count=0)
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.usage.prompt_tokens == 0
     assert result.usage.completion_tokens == 0
 
 
 @pytest.mark.asyncio
-async def test_normalize_none_token_counts():
+async def test_normalize_none_token_counts(tmp_path: Path):
     """Ollama may return None for token counts on empty responses."""
     raw = _FakeOllamaResponse()
     raw.prompt_eval_count = None  # type: ignore[assignment]
     raw.eval_count = None  # type: ignore[assignment]
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.usage.prompt_tokens == 0
     assert result.usage.completion_tokens == 0
 
 
 @pytest.mark.asyncio
-async def test_chat_delegates_to_client():
+async def test_chat_delegates_to_client(tmp_path: Path):
     """Provider.chat calls the underlying AsyncClient.chat and normalizes."""
     chunk1 = _FakeOllamaResponse(message=_FakeMessage(content="response "))
     chunk2 = _FakeOllamaResponse(message=_FakeMessage(content="text"))
@@ -151,12 +150,11 @@ async def test_chat_delegates_to_client():
     )
     client = AsyncMock()
     client.chat.return_value = _async_iter([chunk1, chunk2, final])
-    provider = _provider(client)
+    provider = _provider(tmp_path, client)
 
     result = await provider.chat(
         model="test-model",
         messages=[{"role": "user", "content": "hi"}],
-        model_info=ModelInfo.from_listing("test-model", "ollama", {}),
     )
 
     client.chat.assert_called_once()
@@ -168,40 +166,40 @@ async def test_chat_delegates_to_client():
 
 
 @pytest.mark.asyncio
-async def test_wrap_response_error_400_not_retryable():
+async def test_wrap_response_error_400_not_retryable(tmp_path: Path):
     """Client errors like 400 should not be retried."""
     from ollama import ResponseError
 
     exc = ResponseError("does not support thinking", status_code=400)
-    wrapped = await _wrap_ollama_error(exc)
+    wrapped = await _wrap_ollama_error(tmp_path, exc)
     assert wrapped.retryable is False
     assert wrapped.status_code == 400
 
 
 @pytest.mark.asyncio
-async def test_wrap_response_error_500_retryable():
+async def test_wrap_response_error_500_retryable(tmp_path: Path):
     """Server errors like 500 should be retried."""
     from ollama import ResponseError
 
     exc = ResponseError("internal server error", status_code=500)
-    wrapped = await _wrap_ollama_error(exc)
+    wrapped = await _wrap_ollama_error(tmp_path, exc)
     assert wrapped.retryable is True
     assert wrapped.status_code == 500
 
 
 @pytest.mark.asyncio
-async def test_wrap_connection_error_retryable():
+async def test_wrap_connection_error_retryable(tmp_path: Path):
     """Non-HTTP errors (connection issues) should be retried."""
     exc = ConnectionError("refused")
-    wrapped = await _wrap_ollama_error(exc)
+    wrapped = await _wrap_ollama_error(tmp_path, exc)
     assert wrapped.retryable is True
     assert wrapped.status_code is None
 
 
 @pytest.mark.asyncio
-async def test_list_models():
+async def test_list_models(tmp_path: Path):
     client = AsyncMock()
-    provider = _provider(client)
+    provider = _provider(tmp_path, client)
     model1 = MagicMock()
     model1.model = "llama3:8b"
     model1.details = MagicMock(parameter_size="8B", quantization_level="Q4_K_M", family="llama")
@@ -227,6 +225,7 @@ async def test_list_models():
 
 
 async def _ollama_request(
+    tmp_path: Path,
     options: dict[str, Any] | None,
     think: bool,
     model: str = "gpt-oss:20b",
@@ -234,8 +233,7 @@ async def _ollama_request(
 ) -> dict[str, Any]:
     client = AsyncMock()
     client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
-    api = _provider(client)
-    await ProviderClient(api, {"ollama": api}).chat(
+    await _provider(tmp_path, client).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options=options,
@@ -246,30 +244,30 @@ async def _ollama_request(
 
 
 @pytest.mark.asyncio
-async def test_graded_thinking_uses_top_level_think_parameter():
-    kwargs = await _ollama_request({"reasoning_effort": "high", "temperature": 0.2}, think=True)
+async def test_graded_thinking_uses_top_level_think_parameter(tmp_path: Path):
+    kwargs = await _ollama_request(tmp_path, {"reasoning_effort": "high", "temperature": 0.2}, think=True)
 
     assert kwargs["think"] == "high"
     assert kwargs["options"] == {"temperature": 0.2}
 
 
 @pytest.mark.asyncio
-async def test_required_thinking_without_a_level_sends_the_default_level():
-    kwargs = await _ollama_request(None, think=False)
+async def test_required_thinking_without_a_level_sends_the_default_level(tmp_path: Path):
+    kwargs = await _ollama_request(tmp_path, None, think=False)
 
     assert kwargs["think"] == "medium"
 
 
 @pytest.mark.asyncio
-async def test_thinking_model_without_levels_sends_true_when_thinking_is_on():
-    kwargs = await _ollama_request(None, think=True, model="qwen3:8b")
+async def test_thinking_model_without_levels_sends_true_when_thinking_is_on(tmp_path: Path):
+    kwargs = await _ollama_request(tmp_path, None, think=True, model="qwen3:8b")
 
     assert kwargs["think"] is True
 
 
 @pytest.mark.asyncio
-async def test_model_without_thinking_never_thinks():
-    kwargs = await _ollama_request(None, think=True, model="llama3.2", supports_thinking=False)
+async def test_model_without_thinking_never_thinks(tmp_path: Path):
+    kwargs = await _ollama_request(tmp_path, None, think=True, model="llama3.2", supports_thinking=False)
 
     assert kwargs["think"] is False
 
@@ -277,23 +275,23 @@ async def test_model_without_thinking_never_thinks():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["qwen3:8b", "kimi-k2.5:cloud"])
 @pytest.mark.parametrize("level", ["low", "medium", "max"])
-async def test_on_off_thinking_model_receives_true_instead_of_a_saved_level(model: str, level: str):
-    kwargs = await _ollama_request({"reasoning_effort": level, "temperature": 0.2}, think=True, model=model)
+async def test_on_off_thinking_model_receives_true_instead_of_a_saved_level(tmp_path: Path, model: str, level: str):
+    kwargs = await _ollama_request(tmp_path, {"reasoning_effort": level, "temperature": 0.2}, think=True, model=model)
 
     assert kwargs["think"] is True
     assert kwargs["options"] == {"temperature": 0.2}
 
 
 @pytest.mark.asyncio
-async def test_on_off_thinking_model_receives_false_when_thinking_is_off():
-    kwargs = await _ollama_request({"reasoning_effort": "high"}, think=False, model="qwen3:8b")
+async def test_on_off_thinking_model_receives_false_when_thinking_is_off(tmp_path: Path):
+    kwargs = await _ollama_request(tmp_path, {"reasoning_effort": "high"}, think=False, model="qwen3:8b")
 
     assert kwargs["think"] is False
     assert "options" not in kwargs
 
 
 @pytest.mark.asyncio
-async def test_thinking_model_without_catalog_levels_lists_no_levels():
+async def test_thinking_model_without_catalog_levels_lists_no_levels(tmp_path: Path):
     client = AsyncMock()
     client.list.return_value = MagicMock(models=[MagicMock(model="qwen3:8b", details=None)])
     client.show.return_value = MagicMock(
@@ -301,7 +299,7 @@ async def test_thinking_model_without_catalog_levels_lists_no_levels():
         modelinfo={"qwen3.context_length": 40960},
     )
 
-    result = await _provider(client).list_models()
+    result = await _provider(tmp_path, client).list_models()
 
     assert result[0].supports_thinking is True
     assert result[0].thinking_control is None
@@ -312,7 +310,7 @@ async def test_thinking_model_without_catalog_levels_lists_no_levels():
 
 
 @pytest.mark.asyncio
-async def test_gpt_oss_exposes_required_thinking_levels():
+async def test_gpt_oss_exposes_required_thinking_levels(tmp_path: Path):
     client = AsyncMock()
     client.list.return_value = MagicMock(models=[MagicMock(model="gpt-oss:20b", details=None)])
     client.show.return_value = MagicMock(
@@ -320,7 +318,7 @@ async def test_gpt_oss_exposes_required_thinking_levels():
         modelinfo={"gptoss.context_length": 131072},
     )
 
-    result = await _provider(client).list_models()
+    result = await _provider(tmp_path, client).list_models()
 
     assert result[0].thinking_control == "reasoning_effort"
     assert result[0].thinking_levels == ["low", "medium", "high"]
@@ -328,10 +326,10 @@ async def test_gpt_oss_exposes_required_thinking_levels():
     assert "reasoning_effort" in (result[0].inference_controls or [])
 
 
-async def _context_request(model: str, options: dict[str, Any] | None) -> dict[str, Any]:
+async def _context_request(tmp_path: Path, model: str, options: dict[str, Any] | None) -> dict[str, Any]:
     client = AsyncMock()
     client.chat.return_value = _async_iter([_FakeOllamaResponse(message=_FakeMessage(content="ok"))])
-    await _provider(client).chat(
+    await _provider(tmp_path, client).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options=options,
@@ -343,34 +341,34 @@ async def _context_request(model: str, options: dict[str, Any] | None) -> dict[s
 
 
 @pytest.mark.asyncio
-async def test_empty_context_size_sends_the_model_context_window():
-    kwargs = await _context_request("llama3.2:latest", None)
+async def test_empty_context_size_sends_the_model_context_window(tmp_path: Path):
+    kwargs = await _context_request(tmp_path, "llama3.2:latest", None)
 
     assert kwargs["options"] == {"num_ctx": 131_072}
 
 
 @pytest.mark.asyncio
-async def test_chosen_context_size_is_sent():
-    kwargs = await _context_request("llama3.2:latest", {"num_ctx": 8192})
+async def test_chosen_context_size_is_sent(tmp_path: Path):
+    kwargs = await _context_request(tmp_path, "llama3.2:latest", {"num_ctx": 8192})
 
     assert kwargs["options"] == {"num_ctx": 8192}
 
 
 @pytest.mark.asyncio
-async def test_cloud_model_gets_no_context_size():
-    kwargs = await _context_request("kimi-k2.5:cloud", {"num_ctx": 8192})
+async def test_cloud_model_gets_no_context_size(tmp_path: Path):
+    kwargs = await _context_request(tmp_path, "kimi-k2.5:cloud", {"num_ctx": 8192})
 
     assert "options" not in kwargs
 
 
 @pytest.mark.asyncio
-async def test_listed_cloud_models_hide_the_context_size_setting():
+async def test_listed_cloud_models_hide_the_context_size_setting(tmp_path: Path):
     names = ["kimi-k2.5:cloud", "gemma4:31b-cloud", "deepseek-v4.1-flash:1017-cloud", "qwen3:8b"]
     client = AsyncMock()
     client.list.return_value = MagicMock(models=[MagicMock(model=name, details=None) for name in names])
     client.show.return_value = MagicMock(capabilities=["completion"], modelinfo={"llama.context_length": 262_144})
 
-    result = {model.name: model for model in await _provider(client).list_models()}
+    result = {model.name: model for model in await _provider(tmp_path, client).list_models()}
 
     assert [result[name].is_cloud for name in names] == [True, True, True, False]
     assert [

@@ -7,7 +7,6 @@ from ._catalog import (
     available_providers,
     provider_available,
 )
-from ._connect import connect
 from ._registry import ConnectedProviders
 
 __all__ = [
@@ -16,6 +15,5 @@ __all__ = [
     "Provider",
     "ProviderCatalog",
     "available_providers",
-    "connect",
     "provider_available",
 ]

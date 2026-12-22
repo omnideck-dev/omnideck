@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import httpx2
 import pytest
 
-from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError, connect
+from providers import ModelInfo, ProviderCatalog, ProviderClient, ProviderError
+
+from tests.provider_clients import client_for
 
 pytestmark = pytest.mark.unit
 
@@ -102,37 +105,37 @@ class _Gateway:
         return _Response(self.payload)
 
 
-def _aperture() -> ProviderClient:
-    return connect(ProviderCatalog["aperture"], base_url=GATEWAY)
+def _aperture(tmp_path: Path) -> ProviderClient:
+    return client_for(tmp_path, "aperture")
 
 
-async def _models(payload: Any) -> dict[str, ModelInfo]:
+async def _models(tmp_path: Path, payload: Any) -> dict[str, ModelInfo]:
     with patch("aiohttp.ClientSession", _Gateway(payload)):
-        return {model.name: model for model in await _aperture().list_models()}
+        return {model.name: model for model in await _aperture(tmp_path).list_models()}
 
 
-async def _list_error(payload: Any) -> str:
+async def _list_error(tmp_path: Path, payload: Any) -> str:
     with pytest.raises(ProviderError) as caught:
-        await _models(payload)
+        await _models(tmp_path, payload)
     return str(caught.value)
 
 
-async def test_each_model_uses_the_best_endpoint_it_supports() -> None:
-    served = await _models(_payload())
+async def test_each_model_uses_the_best_endpoint_it_supports(tmp_path: Path) -> None:
+    served = await _models(tmp_path, _payload())
 
     assert served["cheap-anthropic/claude-haiku-5-5"].request_format == "anthropic_messages"
     assert served["openai/gpt-5.4"].request_format == "openai_responses"
     assert served["bedrock-open-weight/us.moonshotai.kimi-k3"].request_format == "openai_chat"
 
 
-async def test_models_with_only_unsupported_endpoints_are_hidden() -> None:
-    served = await _models(_payload())
+async def test_models_with_only_unsupported_endpoints_are_hidden(tmp_path: Path) -> None:
+    served = await _models(tmp_path, _payload())
 
     assert "gemini/gemini-3" not in served
 
 
-async def test_each_upstream_of_one_model_is_its_own_model_with_its_own_limits() -> None:
-    served = await _models(_payload())
+async def test_each_upstream_of_one_model_is_its_own_model_with_its_own_limits(tmp_path: Path) -> None:
+    served = await _models(tmp_path, _payload())
 
     cheap = served["cheap-anthropic/claude-haiku-5-5"]
     expensive = served["expensive-anthropic/claude-haiku-5-5"]
@@ -143,8 +146,8 @@ async def test_each_upstream_of_one_model_is_its_own_model_with_its_own_limits()
     assert cheap.wire_api == "Anthropic Messages"
 
 
-async def test_each_upstream_of_one_model_keeps_its_own_format() -> None:
-    served = await _models({
+async def test_each_upstream_of_one_model_keeps_its_own_format(tmp_path: Path) -> None:
+    served = await _models(tmp_path, {
         "data": [
             _entry("gpt-5.4", "chat-only", ["/v1/chat/completions"]),
             _entry("gpt-5.4", "full", ["/v1/responses", "/v1/chat/completions"]),
@@ -155,31 +158,31 @@ async def test_each_upstream_of_one_model_keeps_its_own_format() -> None:
     assert served["full/gpt-5.4"].request_format == "openai_responses"
 
 
-async def test_entry_without_a_provider_id_keeps_its_bare_id() -> None:
+async def test_entry_without_a_provider_id_keeps_its_bare_id(tmp_path: Path) -> None:
     entry = _entry("company-model", "internal", ["/v1/chat/completions"])
     del entry["metadata"]
 
-    served = await _models({"data": [entry]})
+    served = await _models(tmp_path, {"data": [entry]})
 
     assert list(served) == ["company-model"]
     assert served["company-model"].display_name == "company-model"
 
 
-async def test_entry_without_endpoints_defaults_to_chat_completions() -> None:
-    served = await _models({"data": [_entry("company-model", "internal", None)]})
+async def test_entry_without_endpoints_defaults_to_chat_completions(tmp_path: Path) -> None:
+    served = await _models(tmp_path, {"data": [_entry("company-model", "internal", None)]})
 
     assert served["internal/company-model"].request_format == "openai_chat"
 
 
-async def test_upstreams_that_need_the_callers_own_key_are_hidden() -> None:
+async def test_upstreams_that_need_the_callers_own_key_are_hidden(tmp_path: Path) -> None:
     passthrough = _entry("gpt-5.4", "passthrough", ["/v1/responses"])
     passthrough["metadata"]["provider"]["requires_client_auth"] = True
 
-    assert "did not return any models" in await _list_error({"data": [passthrough]})
+    assert "did not return any models" in await _list_error(tmp_path, {"data": [passthrough]})
 
 
-async def test_malformed_entries_are_skipped() -> None:
-    served = await _models({
+async def test_malformed_entries_are_skipped(tmp_path: Path) -> None:
+    served = await _models(tmp_path, {
         "data": [
             "not-an-object",
             {"supported_endpoints": ["/v1/messages"]},
@@ -191,8 +194,8 @@ async def test_malformed_entries_are_skipped() -> None:
     assert list(served) == ["openai/gpt-5.4"]
 
 
-async def test_model_list_fills_missing_details_from_the_known_model_catalog() -> None:
-    served = await _models({
+async def test_model_list_fills_missing_details_from_the_known_model_catalog(tmp_path: Path) -> None:
+    served = await _models(tmp_path, {
         "data": [_entry("gpt-5.6-luna", "openai", ["/v1/responses", "/v1/chat/completions"])],
     })
 
@@ -208,8 +211,8 @@ async def test_model_list_fills_missing_details_from_the_known_model_catalog() -
     assert "temperature" not in model.inference_controls
 
 
-async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
-    served = await _models({"data": [_entry("claude-sonnet-5-5", "anthropic", ["/v1/messages"])]})
+async def test_anthropic_model_gets_anthropic_thinking_levels(tmp_path: Path) -> None:
+    served = await _models(tmp_path, {"data": [_entry("claude-sonnet-5-5", "anthropic", ["/v1/messages"])]})
 
     model = served["anthropic/claude-sonnet-5-5"]
     assert model.request_format == "anthropic_messages"
@@ -219,7 +222,7 @@ async def test_anthropic_model_gets_anthropic_thinking_levels() -> None:
 
 
 @pytest.mark.parametrize("request_format", ["openai_responses", "openai_chat", "anthropic_messages"])
-async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> None:
+async def test_requests_are_left_unsigned_for_aperture(tmp_path: Path, request_format: str) -> None:
     sent: list[httpx2.Request] = []
 
     async def send(client: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
@@ -233,7 +236,7 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
         ),
         patch.object(httpx2.AsyncClient, "send", send),
     ):
-        client = _aperture()
+        client = _aperture(tmp_path)
         with pytest.raises(ProviderError):
             await client.chat(
                 model="m",
@@ -251,7 +254,7 @@ async def test_requests_are_left_unsigned_for_aperture(request_format: str) -> N
     ("upstream", "endpoint"),
     [("openai", "/v1/responses"), ("openai-chat", "/v1/chat/completions")],
 )
-async def test_request_sends_the_name_pinned_to_its_upstream(upstream: str, endpoint: str) -> None:
+async def test_request_sends_the_name_pinned_to_its_upstream(tmp_path: Path, upstream: str, endpoint: str) -> None:
     payload = {"data": [_entry("gpt-5.4", upstream, [endpoint])]}
     sent: list[httpx2.Request] = []
 
@@ -260,7 +263,7 @@ async def test_request_sends_the_name_pinned_to_its_upstream(upstream: str, endp
         return httpx2.Response(400, json={"error": {"message": "stop here"}}, request=request)
 
     with patch("aiohttp.ClientSession", _Gateway(payload)), patch.object(httpx2.AsyncClient, "send", send):
-        client = _aperture()
+        client = _aperture(tmp_path)
         with pytest.raises(ProviderError):
             await client.chat(model=f"{upstream}/gpt-5.4", messages=[{"role": "user", "content": "hi"}])
 
@@ -269,20 +272,20 @@ async def test_request_sends_the_name_pinned_to_its_upstream(upstream: str, endp
     assert json.loads(request.content)["model"] == f"{upstream}/gpt-5.4"
 
 
-async def test_discovery_reads_only_the_model_list() -> None:
+async def test_discovery_reads_only_the_model_list(tmp_path: Path) -> None:
     gateway = _Gateway(_payload())
 
     with patch("aiohttp.ClientSession", gateway):
-        await _aperture().list_models()
+        await _aperture(tmp_path).list_models()
 
     assert gateway.urls == [f"{GATEWAY}/v1/models"]
 
 
-async def test_list_models_discovers_once_and_invalidation_refreshes() -> None:
+async def test_list_models_discovers_once_and_invalidation_refreshes(tmp_path: Path) -> None:
     gateway = _Gateway(_payload())
 
     with patch("aiohttp.ClientSession", gateway):
-        client = _aperture()
+        client = _aperture(tmp_path)
         first = await client.list_models()
         second = await client.list_models()
         discovered = len(gateway.urls)
@@ -294,8 +297,8 @@ async def test_list_models_discovers_once_and_invalidation_refreshes() -> None:
     assert len(gateway.urls) == 2
 
 
-async def test_reachable_gateway_without_supported_models_is_clear() -> None:
-    message = await _list_error({
+async def test_reachable_gateway_without_supported_models_is_clear(tmp_path: Path) -> None:
+    message = await _list_error(tmp_path, {
         "data": [_entry("gemini-3", "gemini", ["/v1beta/models/gemini-3:generateContent"])],
     })
 
@@ -303,13 +306,13 @@ async def test_reachable_gateway_without_supported_models_is_clear() -> None:
     assert "/v1beta/models/gemini-3:generateContent" in message
 
 
-async def test_identity_without_granted_models_is_clear() -> None:
-    assert "no granted models" in await _list_error({"object": "list", "data": []})
+async def test_identity_without_granted_models_is_clear(tmp_path: Path) -> None:
+    assert "no granted models" in await _list_error(tmp_path, {"object": "list", "data": []})
 
 
 @pytest.mark.parametrize("payload", [{"providers": []}, ["gpt-5.4"]])
-async def test_unexpected_catalog_is_clear(payload: Any) -> None:
-    assert "unexpected model catalog" in await _list_error(payload)
+async def test_unexpected_catalog_is_clear(tmp_path: Path, payload: Any) -> None:
+    assert "unexpected model catalog" in await _list_error(tmp_path, payload)
 
 
 @pytest.mark.parametrize(

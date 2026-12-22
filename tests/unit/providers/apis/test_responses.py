@@ -1,17 +1,18 @@
-"""Tests for ResponsesApi streaming, message conversion, and normalization."""
+"""Tests for Responses streaming, message conversion, and normalization."""
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import ChatResponse, ModelInfo, ProviderClient, ResponsesApi
+from providers import ChatResponse, ModelInfo, ProviderClient
+
+from tests.provider_clients import client_for
 
 pytestmark = pytest.mark.unit
-
-MODEL_INFO = ModelInfo.from_listing("m", "openai_responses", {})
 
 
 @dataclass
@@ -78,26 +79,26 @@ def _client(response: Any = None) -> AsyncMock:
     return client
 
 
-def _provider(client: Any) -> Any:
+def _provider(tmp_path: Path, client: AsyncMock) -> ProviderClient:
     with patch("openai.AsyncOpenAI", return_value=client):
-        return ResponsesApi()
+        return client_for(tmp_path, "openai")
 
 
-async def _convert_messages(messages: list[dict[str, Any]]) -> tuple[str | None, list[dict[str, Any]]]:
+async def _convert_messages(tmp_path: Path, messages: list[dict[str, Any]]) -> tuple[str | None, list[dict[str, Any]]]:
     client = _client()
-    await _provider(client).chat(model="m", messages=messages, model_info=MODEL_INFO)
+    await _provider(tmp_path, client).chat(model="m", messages=messages)
     kwargs = client.responses.create.call_args.kwargs
     return kwargs.get("instructions"), kwargs["input"]
 
 
-async def _normalize_response(raw: Any) -> ChatResponse:
-    return await _provider(_client(raw)).chat(
-        model="m", messages=[{"role": "user", "content": "hi"}], model_info=MODEL_INFO,
+async def _normalize_response(tmp_path: Path, raw: Any) -> ChatResponse:
+    return await _provider(tmp_path, _client(raw)).chat(
+        model="m", messages=[{"role": "user", "content": "hi"}],
     )
 
 
-async def _extract_usage(usage: Any):
-    return (await _normalize_response(_FakeResponse(usage=usage))).usage
+async def _extract_usage(tmp_path: Path, usage: Any):
+    return (await _normalize_response(tmp_path, _FakeResponse(usage=usage))).usage
 
 
 async def _stream(events: list[Any]):
@@ -105,36 +106,36 @@ async def _stream(events: list[Any]):
         yield event
 
 
-async def _build_tool_calls(tc_accum: dict[int, dict[str, str]]):
+async def _build_tool_calls(tmp_path: Path, tc_accum: dict[int, dict[str, str]]):
     events = []
     for index, tool_call in tc_accum.items():
         item = _FakeItem(type="function_call", id=tool_call["id"], call_id=tool_call["call_id"], name=tool_call["name"])
         events.append(_FakeEvent(type="response.output_item.added", output_index=index, item=item))
         events.append(_FakeEvent(type="response.function_call_arguments.delta", delta=tool_call["arguments"], output_index=index))
     events.append(_FakeEvent(type="response.completed", response=_FakeResponse()))
-    provider = _provider(_client(_stream(events)))
-    chunks = [chunk async for chunk in provider.chat_stream(model="m", messages=[], model_info=MODEL_INFO)]
+    provider = _provider(tmp_path, _client(_stream(events)))
+    chunks = [chunk async for chunk in provider.chat_stream(model="m", messages=[])]
     return chunks[-1].message.tool_calls
 
 
 @pytest.mark.asyncio
-async def test_convert_system_becomes_instructions():
+async def test_convert_system_becomes_instructions(tmp_path: Path):
     msgs = [{"role": "system", "content": "You are helpful."}]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions == "You are helpful."
     assert items == []
 
 
 @pytest.mark.asyncio
-async def test_convert_user_message_passes_through():
+async def test_convert_user_message_passes_through(tmp_path: Path):
     msgs = [{"role": "user", "content": "hello"}]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions is None
     assert items == [{"role": "user", "content": "hello"}]
 
 
 @pytest.mark.asyncio
-async def test_convert_user_with_images():
+async def test_convert_user_with_images(tmp_path: Path):
     msgs = [
         {
             "role": "user",
@@ -142,7 +143,7 @@ async def test_convert_user_with_images():
             "images": [{"media_type": "image/png", "data": "abc123"}],
         }
     ]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions is None
     assert items[0]["role"] == "user"
     assert isinstance(items[0]["content"], list)
@@ -151,9 +152,9 @@ async def test_convert_user_with_images():
 
 
 @pytest.mark.asyncio
-async def test_convert_assistant_with_content():
+async def test_convert_assistant_with_content(tmp_path: Path):
     msgs = [{"role": "assistant", "content": "I'll help."}]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions is None
     assert items[0]["type"] == "message"
     assert items[0]["role"] == "assistant"
@@ -161,7 +162,7 @@ async def test_convert_assistant_with_content():
 
 
 @pytest.mark.asyncio
-async def test_convert_assistant_with_tool_calls():
+async def test_convert_assistant_with_tool_calls(tmp_path: Path):
     msgs = [
         {
             "role": "assistant",
@@ -173,7 +174,7 @@ async def test_convert_assistant_with_tool_calls():
             ],
         }
     ]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions is None
     assert items[0]["type"] == "function_call"
     assert items[0]["call_id"] == "call_abc"
@@ -182,9 +183,9 @@ async def test_convert_assistant_with_tool_calls():
 
 
 @pytest.mark.asyncio
-async def test_convert_tool_result():
+async def test_convert_tool_result(tmp_path: Path):
     msgs = [{"role": "tool", "tool_call_id": "call_1", "content": "result"}]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert instructions is None
     assert items[0]["type"] == "function_call_output"
     assert items[0]["call_id"] == "call_1"
@@ -192,16 +193,16 @@ async def test_convert_tool_result():
 
 
 @pytest.mark.asyncio
-async def test_convert_tool_result_dict_content():
+async def test_convert_tool_result_dict_content(tmp_path: Path):
     msgs = [{"role": "tool", "tool_call_id": "call_2", "content": {"k": "v"}}]
-    instructions, items = await _convert_messages(msgs)
+    instructions, items = await _convert_messages(tmp_path, msgs)
     assert items[0]["output"] == '{"k": "v"}'
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_valid_arguments():
+async def test_build_tool_calls_valid_arguments(tmp_path: Path):
     accum = {0: {"id": "fc_abc", "call_id": "call_abc", "name": "search", "arguments": '{"q": "hello"}'}}
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert len(result) == 1
     assert result[0].id == "call_abc"
@@ -210,45 +211,45 @@ async def test_build_tool_calls_valid_arguments():
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_falls_back_to_id_when_call_id_empty():
+async def test_build_tool_calls_falls_back_to_id_when_call_id_empty(tmp_path: Path):
     accum = {0: {"id": "fc_xyz", "call_id": "", "name": "fn", "arguments": "{}"}}
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert result[0].id == "fc_xyz"
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_invalid_json_arguments():
+async def test_build_tool_calls_invalid_json_arguments(tmp_path: Path):
     accum = {0: {"id": "x", "call_id": "x", "name": "fn", "arguments": "bad{"}}
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert result[0].function.arguments == {}
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_empty_accum_returns_none():
-    assert await _build_tool_calls({}) is None
+async def test_build_tool_calls_empty_accum_returns_none(tmp_path: Path):
+    assert await _build_tool_calls(tmp_path, {}) is None
 
 
 @pytest.mark.asyncio
-async def test_build_tool_calls_multiple_ordered():
+async def test_build_tool_calls_multiple_ordered(tmp_path: Path):
     accum = {
         0: {"id": "a", "call_id": "ca", "name": "f1", "arguments": "{}"},
         1: {"id": "b", "call_id": "cb", "name": "f2", "arguments": "{}"},
     }
-    result = await _build_tool_calls(accum)
+    result = await _build_tool_calls(tmp_path, accum)
     assert result is not None
     assert result[0].id == "ca"
     assert result[1].id == "cb"
 
 
 @pytest.mark.asyncio
-async def test_normalize_content_only():
+async def test_normalize_content_only(tmp_path: Path):
     raw = _FakeResponse(
         output=[_FakeOutputItem(type="message", content=[_FakeContentBlock(type="output_text", text="hello")])],
         usage=_FakeUsage(input_tokens=10, output_tokens=5),
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.content == "hello"
     assert result.message.tool_calls is None
     assert result.usage.prompt_tokens == 10
@@ -257,7 +258,7 @@ async def test_normalize_content_only():
 
 
 @pytest.mark.asyncio
-async def test_normalize_tool_calls():
+async def test_normalize_tool_calls(tmp_path: Path):
     raw = _FakeResponse(
         output=[
             _FakeOutputItem(
@@ -269,7 +270,7 @@ async def test_normalize_tool_calls():
         ],
         status="completed",
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.tool_calls is not None
     assert len(result.message.tool_calls) == 1
     assert result.message.tool_calls[0].id == "call_1"
@@ -279,19 +280,19 @@ async def test_normalize_tool_calls():
 
 
 @pytest.mark.asyncio
-async def test_normalize_reasoning_summary():
+async def test_normalize_reasoning_summary(tmp_path: Path):
     raw = _FakeResponse(
         output=[
             _FakeOutputItem(type="message", content=[_FakeContentBlock(type="output_text", text="answer")]),
             _FakeReasoning(type="reasoning", summary=[_FakeSummary(type="summary_text", text="thinking...")]),
         ],
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert "thinking..." in (result.message.thinking or "")
 
 
 @pytest.mark.asyncio
-async def test_normalize_invalid_tool_call_arguments():
+async def test_normalize_invalid_tool_call_arguments(tmp_path: Path):
     raw = _FakeResponse(
         output=[
             _FakeOutputItem(
@@ -302,37 +303,37 @@ async def test_normalize_invalid_tool_call_arguments():
             )
         ],
     )
-    result = await _normalize_response(raw)
+    result = await _normalize_response(tmp_path, raw)
     assert result.message.tool_calls[0].function.arguments == {}
 
 
 @pytest.mark.asyncio
-async def test_extract_usage_none():
-    result = await _extract_usage(None)
+async def test_extract_usage_none(tmp_path: Path):
+    result = await _extract_usage(tmp_path, None)
     assert result.prompt_tokens == 0
     assert result.completion_tokens == 0
     assert result.cache_read_tokens == 0
 
 
 @pytest.mark.asyncio
-async def test_extract_usage_basic():
+async def test_extract_usage_basic(tmp_path: Path):
     usage = _FakeUsage(input_tokens=100, output_tokens=50)
-    result = await _extract_usage(usage)
+    result = await _extract_usage(tmp_path, usage)
     assert result.prompt_tokens == 100
     assert result.completion_tokens == 50
 
 
 @pytest.mark.asyncio
-async def test_extract_usage_cached_tokens():
+async def test_extract_usage_cached_tokens(tmp_path: Path):
     details = MagicMock()
     details.cached_tokens = 25
     usage = _FakeUsage(input_tokens=100, output_tokens=50, input_tokens_details=details)
-    result = await _extract_usage(usage)
+    result = await _extract_usage(tmp_path, usage)
     assert result.cache_read_tokens == 25
 
 
 @pytest.mark.asyncio
-async def test_stream_arguments_preserved_when_delta_arrives_first():
+async def test_stream_arguments_preserved_when_delta_arrives_first(tmp_path: Path):
     """Simulate delta events arriving before output_item.added.
 
     This is the exact scenario the bug fix addresses.  If the API or a
@@ -379,7 +380,7 @@ async def test_stream_arguments_preserved_when_delta_arrives_first():
         for ev in events:
             yield ev
 
-    provider = _provider(_client(_fake_stream()))
+    provider = _provider(tmp_path, _client(_fake_stream()))
 
     deltas = []
     final: ChatResponse | None = None
@@ -387,7 +388,6 @@ async def test_stream_arguments_preserved_when_delta_arrives_first():
         model="gpt-4o",
         messages=[{"role": "user", "content": "weather in Paris?"}],
         tools=[],
-        model_info=MODEL_INFO,
     ):
         if isinstance(chunk, ChatResponse):
             final = chunk
@@ -404,7 +404,7 @@ async def test_stream_arguments_preserved_when_delta_arrives_first():
 
 
 @pytest.mark.asyncio
-async def test_stream_arguments_preserved_when_partial_delta_before_added():
+async def test_stream_arguments_preserved_when_partial_delta_before_added(tmp_path: Path):
     """Even a single partial delta before output_item.added must survive."""
     item = _FakeItem(type="function_call", id="fc_x", call_id="call_x", name="search")
 
@@ -439,14 +439,13 @@ async def test_stream_arguments_preserved_when_partial_delta_before_added():
         for ev in events:
             yield ev
 
-    provider = _provider(_client(_fake_stream()))
+    provider = _provider(tmp_path, _client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(
         model="gpt-4o",
         messages=[{"role": "user", "content": "search"}],
         tools=[],
-        model_info=MODEL_INFO,
     ):
         if isinstance(chunk, ChatResponse):
             final = chunk
@@ -457,7 +456,7 @@ async def test_stream_arguments_preserved_when_partial_delta_before_added():
 
 
 @pytest.mark.asyncio
-async def test_stream_normal_order_still_works():
+async def test_stream_normal_order_still_works(tmp_path: Path):
     """The fix must not break the normal event order (added before delta)."""
     item = _FakeItem(type="function_call", id="fc_n", call_id="call_n", name="calc")
 
@@ -492,14 +491,13 @@ async def test_stream_normal_order_still_works():
         for ev in events:
             yield ev
 
-    provider = _provider(_client(_fake_stream()))
+    provider = _provider(tmp_path, _client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(
         model="gpt-4o",
         messages=[{"role": "user", "content": "2+2"}],
         tools=[],
-        model_info=MODEL_INFO,
     ):
         if isinstance(chunk, ChatResponse):
             final = chunk
@@ -511,7 +509,7 @@ async def test_stream_normal_order_still_works():
 
 
 @pytest.mark.asyncio
-async def test_stream_multiple_tool_calls_out_of_order():
+async def test_stream_multiple_tool_calls_out_of_order(tmp_path: Path):
     """Multiple tool calls with mixed event ordering must all be correct."""
     item0 = _FakeItem(type="function_call", id="fc_a", call_id="call_a", name="f1")
     item1 = _FakeItem(type="function_call", id="fc_b", call_id="call_b", name="f2")
@@ -553,14 +551,13 @@ async def test_stream_multiple_tool_calls_out_of_order():
         for ev in events:
             yield ev
 
-    provider = _provider(_client(_fake_stream()))
+    provider = _provider(tmp_path, _client(_fake_stream()))
 
     final: ChatResponse | None = None
     async for chunk in provider.chat_stream(
         model="gpt-4o",
         messages=[{"role": "user", "content": "multi"}],
         tools=[],
-        model_info=MODEL_INFO,
     ):
         if isinstance(chunk, ChatResponse):
             final = chunk
@@ -572,29 +569,31 @@ async def test_stream_multiple_tool_calls_out_of_order():
     assert final.message.tool_calls[1].function.arguments == {"y": 2}
 
 
-async def _sampling_request(model: str, think: bool) -> dict[str, Any]:
+async def _sampling_request(
+    tmp_path: Path, model: str, think: bool, listed: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     client = _client()
-    await _provider(client).chat(
+    await _provider(tmp_path, client).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options={"temperature": 0.7, "top_p": 0.9},
         think=think,
-        model_info=ModelInfo.from_listing(model, "openai_responses", {}),
+        model_info=ModelInfo.from_listing(model, "openai_responses", listed or {}),
     )
     return client.responses.create.call_args.kwargs
 
 
 @pytest.mark.asyncio
-async def test_provider_qualified_gpt_sol_drops_sampling():
-    kwargs = await _sampling_request("bedrock/openai.gpt-5.6-sol", think=False)
+async def test_provider_qualified_gpt_sol_drops_sampling(tmp_path: Path):
+    kwargs = await _sampling_request(tmp_path, "bedrock/openai.gpt-5.6-sol", think=False)
 
     assert "temperature" not in kwargs
     assert "top_p" not in kwargs
 
 
 @pytest.mark.asyncio
-async def test_reasoning_request_drops_sampling_for_unknown_model():
-    kwargs = await _sampling_request("custom-reasoning-model", think=True)
+async def test_reasoning_request_drops_sampling_for_unknown_model(tmp_path: Path):
+    kwargs = await _sampling_request(tmp_path, "custom-reasoning-model", think=True, listed={"supports_thinking": True})
 
     assert "temperature" not in kwargs
     assert "top_p" not in kwargs
@@ -602,9 +601,9 @@ async def test_reasoning_request_drops_sampling_for_unknown_model():
 
 
 @pytest.mark.asyncio
-async def test_reasoning_request_asks_for_auto_summary():
+async def test_reasoning_request_asks_for_auto_summary(tmp_path: Path):
     client = _client()
-    await _provider(client).chat(
+    await _provider(tmp_path, client).chat(
         model="gpt-5.6-luna",
         messages=[{"role": "user", "content": "hi"}],
         options={"reasoning_effort": "high"},
@@ -616,17 +615,16 @@ async def test_reasoning_request_asks_for_auto_summary():
 
 
 @pytest.mark.asyncio
-async def test_unknown_non_reasoning_model_keeps_sampling():
-    kwargs = await _sampling_request("custom-chat-model", think=False)
+async def test_unknown_non_reasoning_model_keeps_sampling(tmp_path: Path):
+    kwargs = await _sampling_request(tmp_path, "custom-chat-model", think=False)
 
     assert kwargs["temperature"] == 0.7
     assert kwargs["top_p"] == 0.9
 
 
-async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
+async def _empty_thinking_request(tmp_path: Path, model: str, think: bool) -> dict[str, Any]:
     client = _client()
-    api = _provider(client)
-    await ProviderClient(api, {"openai_responses": api}).chat(
+    await _provider(tmp_path, client).chat(
         model=model,
         messages=[{"role": "user", "content": "hi"}],
         options={},
@@ -637,28 +635,28 @@ async def _empty_thinking_request(model: str, think: bool) -> dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_empty_thinking_sends_the_known_default_effort():
-    kwargs = await _empty_thinking_request("gpt-6-sol", think=False)
+async def test_empty_thinking_sends_the_known_default_effort(tmp_path: Path):
+    kwargs = await _empty_thinking_request(tmp_path, "gpt-6-sol", think=False)
 
     assert kwargs["reasoning"] == {"effort": "medium"}
 
 
 @pytest.mark.asyncio
-async def test_empty_thinking_with_thinking_on_sends_the_default_and_asks_for_a_summary():
-    kwargs = await _empty_thinking_request("gpt-6-sol", think=True)
+async def test_empty_thinking_with_thinking_on_sends_the_default_and_asks_for_a_summary(tmp_path: Path):
+    kwargs = await _empty_thinking_request(tmp_path, "gpt-6-sol", think=True)
 
     assert kwargs["reasoning"] == {"effort": "medium", "summary": "auto"}
 
 
 @pytest.mark.asyncio
-async def test_empty_thinking_on_an_automatic_model_sends_no_effort():
-    kwargs = await _empty_thinking_request("gpt-5.6", think=True)
+async def test_empty_thinking_on_an_automatic_model_sends_no_effort(tmp_path: Path):
+    kwargs = await _empty_thinking_request(tmp_path, "gpt-5.6", think=True)
 
     assert kwargs["reasoning"] == {"summary": "auto"}
 
 
 @pytest.mark.asyncio
-async def test_empty_thinking_off_on_an_automatic_model_sends_no_reasoning():
-    kwargs = await _empty_thinking_request("gpt-5.6", think=False)
+async def test_empty_thinking_off_on_an_automatic_model_sends_no_reasoning(tmp_path: Path):
+    kwargs = await _empty_thinking_request(tmp_path, "gpt-5.6", think=False)
 
     assert "reasoning" not in kwargs

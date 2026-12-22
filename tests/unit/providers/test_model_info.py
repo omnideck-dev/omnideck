@@ -1,14 +1,14 @@
 """Tests for shared provider model metadata resolution."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from providers import (
-    ChatCompletionsApi,
-    ModelInfo,
-)
+from providers import ModelInfo
+
+from tests.provider_clients import client_for
 
 pytestmark = pytest.mark.unit
 
@@ -46,7 +46,7 @@ def test_responses_reasoning_block_disables_sampling_for_unknown_models() -> Non
     assert chat.accepted_options({"temperature": 0.5}, think=False) == {"temperature": 0.5}
 
 
-async def test_discovered_values_take_precedence_even_when_false() -> None:
+async def test_discovered_values_take_precedence_even_when_false(tmp_path: Path) -> None:
     raw = {
         "id": "gpt-5.6",
         "metadata": {
@@ -60,9 +60,7 @@ async def test_discovered_values_take_precedence_even_when_false() -> None:
         data=[SimpleNamespace(id=raw["id"], model_dump=lambda: raw)],
     ))
     with patch("openai.AsyncOpenAI", return_value=client):
-        api = ChatCompletionsApi()
-
-    [model] = await api.list_models()
+        [model] = await client_for(tmp_path, "openai_compat").list_models()
 
     assert model.context_window == 42
     assert model.supports_images is False
