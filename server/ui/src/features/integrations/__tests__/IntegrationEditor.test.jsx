@@ -126,7 +126,7 @@ describe('IntegrationEditor', () => {
         render(<IntegrationEditor {...p} />);
         openTools();
         expect(p.onClearSaveError).toHaveBeenCalledOnce();
-        const toggle = screen.getByRole('button', { name: 'Email 1 of 2' });
+        const toggle = screen.getByRole('button', { name: /^Email ?1 of 2$/ });
         fireEvent.click(toggle);
         expect(toggle).toHaveAttribute('aria-expanded', 'false');
         fireEvent.change(screen.getByRole('searchbox', { name: 'Search tools' }), { target: { value: 'Send' } });

@@ -4,9 +4,9 @@ const FileControlsContext = createContext(null);
 
 export function FileControlsProvider({ controls, children }) {
     return (
-        <FileControlsContext.Provider value={controls}>
+        <FileControlsContext value={controls}>
             {children}
-        </FileControlsContext.Provider>
+        </FileControlsContext>
     );
 }
 

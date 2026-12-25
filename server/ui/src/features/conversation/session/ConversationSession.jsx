@@ -244,17 +244,17 @@ export function ConversationSessionProvider({ children }) {
     ]);
 
     return (
-        <ActiveConversationIdContext.Provider
+        <ActiveConversationIdContext
             value={session.activeConversationId}
         >
-            <SavedConversationIdContext.Provider value={session.savedConversationId}>
-                <ConversationSessionStateContext.Provider value={state}>
-                    <ConversationSessionCommandsContext.Provider value={commands}>
+            <SavedConversationIdContext value={session.savedConversationId}>
+                <ConversationSessionStateContext value={state}>
+                    <ConversationSessionCommandsContext value={commands}>
                         {children}
-                    </ConversationSessionCommandsContext.Provider>
-                </ConversationSessionStateContext.Provider>
-            </SavedConversationIdContext.Provider>
-        </ActiveConversationIdContext.Provider>
+                    </ConversationSessionCommandsContext>
+                </ConversationSessionStateContext>
+            </SavedConversationIdContext>
+        </ActiveConversationIdContext>
     );
 }
 

@@ -195,9 +195,9 @@ export function DesktopNavigationProvider({ children }) {
     ]);
 
     return (
-        <DesktopNavigationCommandsContext.Provider value={commands}>
+        <DesktopNavigationCommandsContext value={commands}>
             {children}
-        </DesktopNavigationCommandsContext.Provider>
+        </DesktopNavigationCommandsContext>
     );
 }
 

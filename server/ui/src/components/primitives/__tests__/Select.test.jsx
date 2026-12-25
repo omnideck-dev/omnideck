@@ -53,13 +53,13 @@ describe('Select', () => {
         render(<Select ariaLabel="Profile" options={options} value="omni" />);
         const trigger = screen.getByRole('combobox', { name: 'Profile' });
         const getComputedStyle = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
-            font: '12px "Roboto Mono"',
+            font: '12px Inter',
         });
 
         try {
             fireEvent.click(trigger);
             expect(document.querySelector('[role="listbox"]').style.font)
-                .toBe('12px "Roboto Mono"');
+                .toBe('12px Inter');
         } finally {
             getComputedStyle.mockRestore();
         }

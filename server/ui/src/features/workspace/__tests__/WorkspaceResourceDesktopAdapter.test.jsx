@@ -79,7 +79,7 @@ describe('WorkspaceResourceDesktopView', () => {
         });
         expect(mocks.renderedView).toHaveBeenCalledWith(
             expect.objectContaining({ visible: true }),
-            expect.anything(),
+            undefined,
         );
     });
 
@@ -95,7 +95,7 @@ describe('WorkspaceResourceDesktopView', () => {
         });
         expect(mocks.renderedView).toHaveBeenCalledWith(
             expect.objectContaining({ visible: true }),
-            expect.anything(),
+            undefined,
         );
     });
 
