@@ -36,7 +36,7 @@ select = [
     "ANN401",
     "PGH003",
     "PGH004",
-    # Unsafe calls, naive dates and leftover debugger calls.
+    # Unsafe calls, naive dates, and leftover debugger and print calls.
     "S102",
     "S113",
     "S301",
@@ -49,6 +49,7 @@ select = [
     "S607",
     "DTZ",
     "T10",
+    "T20",
     # Import order and current Python syntax.
     "I",
     "UP",
@@ -59,6 +60,8 @@ select = [
     "PIE",
     "RSE",
     "SIM",
+    # Commented-out code.
+    "ERA",
 ]
 ignore = [
     # These require contextual judgment and produce noise in this codebase.

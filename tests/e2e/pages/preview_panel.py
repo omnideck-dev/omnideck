@@ -20,7 +20,7 @@ class PreviewTabGroup:
 
     @property
     def split_handle(self) -> Locator:
-        return self.page.locator("[role='separator']")
+        return self.page.get_by_role("separator", name="Resize tab groups")
 
     @property
     def tab_bar(self) -> Locator:

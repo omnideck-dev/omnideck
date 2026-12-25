@@ -10,6 +10,12 @@
     z-index: var(--z-modal);
 }
 
+.backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
 /* Caller supplies header/body/footer; only the body scrolls in this layout. */
 .modal.contained {
     display: flex;

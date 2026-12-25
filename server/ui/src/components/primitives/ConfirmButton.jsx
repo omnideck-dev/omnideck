@@ -39,7 +39,9 @@ export default function ConfirmButton({
     const mounted = useRef(true);
     useEffect(() => () => { mounted.current = false; }, []);
 
-    const handleClick = useCallback(async () => {
+    const { onClick } = rest;
+    const handleClick = useCallback(async (event) => {
+        onClick?.(event);
         if (!confirming) {
             setConfirming(true);
             setTimeout(() => {
@@ -56,7 +58,7 @@ export default function ConfirmButton({
                 setConfirming(false);
             }
         }
-    }, [confirming, onConfirm, timeout]);
+    }, [confirming, onClick, onConfirm, timeout]);
 
     const text = busy ? (busyLabel ?? label) : confirming ? confirmLabel : label;
     const composedClass = [

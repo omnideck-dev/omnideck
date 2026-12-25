@@ -25,6 +25,20 @@ logger = logging.getLogger(__name__)
 VerbHandler = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
+async def _read_request(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> dict[str, Any] | None:
+    try:
+        return await read_frame(reader)
+    except asyncio.IncompleteReadError:
+        # Clean peer close: half-way through the next frame at EOF.
+        return None
+    except RpcError as exc:
+        # Frame-level decode failure (bad length, non-UTF-8, bad JSON).
+        # We haven't read a request id yet, so we send an unkeyed error
+        # frame and close — the stream is desynced and can't recover.
+        await write_frame(writer, {"error": {"code": exc.code, "message": exc.message}})
+        return None
+
+
 async def _serve_connection(
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
@@ -34,16 +48,8 @@ async def _serve_connection(
     try:
         while True:
             # --- read + parse the next request frame ---
-            try:
-                frame = await read_frame(reader)
-            except asyncio.IncompleteReadError:
-                # Clean peer close: half-way through the next frame at EOF.
-                return
-            except RpcError as exc:
-                # Frame-level decode failure (bad length, non-UTF-8, bad JSON).
-                # We haven't read a request id yet, so we send an unkeyed error
-                # frame and close — the stream is desynced and can't recover.
-                await write_frame(writer, {"error": {"code": exc.code, "message": exc.message}})
+            frame = await _read_request(reader, writer)
+            if frame is None:
                 return
 
             req_id = frame.get("id")

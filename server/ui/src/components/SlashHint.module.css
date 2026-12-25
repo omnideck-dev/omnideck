@@ -9,8 +9,12 @@
     background: transparent;
     color: var(--text-primary);
     font-size: var(--font-size-body);
+    letter-spacing: inherit;
+    text-align: left;
     cursor: pointer;
+    transition: none;
 }
+.option:active:not(:disabled) { transform: none; }
 .option.active { background: var(--surface); }
 .option:hover { background: var(--accent-muted); }
 .command { flex-shrink: 0; font-family: var(--font-code); font-size: var(--font-size-small); color: var(--accent); }

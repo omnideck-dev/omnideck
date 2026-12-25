@@ -78,10 +78,6 @@ MAX_NAME_LEN = 150
 # ---------------------------------------------------------------------------
 # JavaScript structured DOM traversal
 # ---------------------------------------------------------------------------
-# Executed through Document in a single evaluate() call. Accepts a params object:
-#   { fullPage: boolean }
-# Returns: { nodes: [...], viewport: { width, height, scroll_top, document_height } }
-#
 # Each interactive element is stamped with a data-ct-ref="N" attribute so
 # Document can resolve the emitted refs through their stamped attributes.
 #

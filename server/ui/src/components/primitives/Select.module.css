@@ -139,8 +139,15 @@
     border-radius: var(--radius-sm);
     color: var(--text-primary);
     font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
     cursor: pointer;
     user-select: none;
+    transition: none;
+}
+
+.option:active:not(:disabled) {
+    transform: none;
 }
 
 .optionActive {

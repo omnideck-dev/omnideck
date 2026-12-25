@@ -42,9 +42,11 @@ export default function SortableTable({
                         <th
                             key={col.key}
                             className={[col.sortable ? styles.sortable : '', col.headerClassName].filter(Boolean).join(' ')}
-                            onClick={col.sortable ? () => onSort?.(col.key) : undefined}
+                            aria-sort={col.sortable && sort?.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                         >
-                            {col.header}{col.sortable ? caret(col.key) : null}
+                            {col.sortable
+                                ? <button type="button" className={styles.sortButton} onClick={() => onSort?.(col.key)}>{col.header}{caret(col.key)}</button>
+                                : col.header}
                         </th>
                     ))}
                 </tr>
@@ -61,13 +63,27 @@ export default function SortableTable({
                             onClick={onRowClick ? () => onRowClick(row) : undefined}
                             data-testid={rowTestId}
                         >
-                            {columns.map((col) => (
-                                <td key={col.key} className={col.cellClassName}>
-                                    {col.revealOnHover
-                                        ? <span className={styles.onHover}>{col.render(row)}</span>
-                                        : col.render(row)}
-                                </td>
-                            ))}
+                            {columns.map((col, index) => {
+                                const content = col.revealOnHover
+                                    ? <span className={styles.onHover}>{col.render(row)}</span>
+                                    : col.render(row);
+                                return (
+                                    <td key={col.key} className={col.cellClassName}>
+                                        {index === 0 && onRowClick
+                                            ? (
+                                                <button
+                                                    type="button"
+                                                    className={styles.rowOpen}
+                                                    onClick={(event) => { event.stopPropagation(); onRowClick(row); }}
+                                                    aria-current={active ? 'true' : undefined}
+                                                >
+                                                    {content}
+                                                </button>
+                                            )
+                                            : content}
+                                    </td>
+                                );
+                            })}
                         </tr>
                     );
                 })}

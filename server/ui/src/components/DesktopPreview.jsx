@@ -19,6 +19,7 @@ function _buildVncUrl(interactive) {
 function ControlButton({ interactive, onToggle, className }) {
     return (
         <button
+            type="button"
             className={`${styles.controlBtn} ${interactive ? styles.controlBtnActive : ''} ${className || ''}`}
             onClick={(e) => { e.stopPropagation(); onToggle(); }}
             title={interactive ? 'Release control' : 'Take control'}
@@ -44,11 +45,13 @@ function DesktopLightbox({ interactive, onToggle, onClose }) {
     const vncUrl = _buildVncUrl(interactive);
 
     return createPortal(
-        <div className={styles.lightbox} onClick={interactive ? undefined : onClose}>
-            <div className={styles.lightboxPanel} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.lightbox}>
+            <div className={styles.lightboxBackdrop} aria-hidden="true" onClick={interactive ? undefined : onClose} />
+            <div className={styles.lightboxPanel}>
                 <div className={styles.lightboxHeader}>
                     <ControlButton interactive={interactive} onToggle={onToggle} />
                     <button
+                        type="button"
                         className={styles.lightboxCloseBtn}
                         onClick={onClose}
                         aria-label="Close"
@@ -103,6 +106,7 @@ export default function DesktopPreview({ visible, onClose, overlay }) {
             <div className={styles.inlineControls}>
                 <ControlButton interactive={interactive} onToggle={toggle} />
                 <button
+                    type="button"
                     className={styles.expandBtn}
                     onClick={() => setExpanded(true)}
                     aria-label="Open fullscreen"

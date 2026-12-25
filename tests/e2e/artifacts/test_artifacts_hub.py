@@ -87,7 +87,7 @@ def test_grid_mounts_only_previews_near_the_viewport(page: Page):
     ]
     try:
         produce(page, *files)
-        hub = ArtifactsHub(page).goto().search(prefix)
+        ArtifactsHub(page).goto().search(prefix)
         cards = page.get_by_test_id("artifact-card")
         expect(cards).to_have_count(len(names), timeout=8_000)
 
@@ -148,7 +148,7 @@ def test_inactive_artifacts_tab_releases_previews_but_retains_state(
 
 def test_fullscreen_chrome_does_not_cover_hub_controls(page: Page):
     """Shared fullscreen chrome reserves its own row above full-width controls."""
-    hub = ArtifactsHub(page).goto()
+    ArtifactsHub(page).goto()
     desktop = DesktopLayout(page)
     desktop.maximize("destination:artifacts")
 

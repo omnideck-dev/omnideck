@@ -6,6 +6,7 @@ import {
     useRef,
     useState,
 } from 'react';
+import useLatestRef from '../../../hooks/useLatestRef.js';
 import { useToast } from '../../../components/ToastProvider.jsx';
 import { useConversationCatalog } from '../catalog/ConversationCatalog.jsx';
 import { useAgentDispatch } from '../../agent/AgentState.jsx';
@@ -201,8 +202,7 @@ export function ConversationSessionProvider({ children }) {
         return loaded;
     }, [session.refreshActiveConversation]);
 
-    const activeConversationIdRef = useRef(session.activeConversationId);
-    activeConversationIdRef.current = session.activeConversationId;
+    const activeConversationIdRef = useLatestRef(session.activeConversationId);
     const followRuns = useCallback((effect) => {
         const started = effect.payload.runs.find((run) => run.conversationId === activeConversationIdRef.current);
         if (started) void refreshActiveConversation(started.runId);

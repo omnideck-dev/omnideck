@@ -105,7 +105,7 @@ test('selecting an artifact asks the Desktop to open its View', async () => {
     const onOpenArtifact = vi.fn();
     render(<ArtifactsHubView onOpenArtifact={onOpenArtifact} />);
     await waitFor(() => expect(screen.getByText('a.md')).toBeInTheDocument());
-    fireEvent.click(cardFor('a.md'));
+    fireEvent.click(within(cardFor('a.md')).getByRole('button', { name: /a\.md/ }));
     expect(onOpenArtifact).toHaveBeenCalledWith(ARTIFACTS[0]);
 });
 

@@ -9,6 +9,8 @@ export function canPreviewFile(contentType, filename) {
     if (contentType?.startsWith('image/')) return true;
     if (filename?.match(/\.(jpg|jpeg|png|gif|webp|svg|ico|bmp)$/i)) return true;
 
+    if (isAudioFile(contentType, filename)) return true;
+
     // PDF
     if (contentType === 'application/pdf') return true;
     if (filename?.match(/\.pdf$/i)) return true;
@@ -54,5 +56,13 @@ export function isImageFile(contentType, filename) {
 export function isPdfFile(contentType, filename) {
     if (contentType === 'application/pdf') return true;
     if (filename?.match(/\.pdf$/i)) return true;
+    return false;
+}
+
+const AUDIO_EXTENSIONS = /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|weba)$/i;
+
+export function isAudioFile(contentType, filename) {
+    if (contentType?.startsWith('audio/')) return true;
+    if (filename?.match(AUDIO_EXTENSIONS)) return true;
     return false;
 }

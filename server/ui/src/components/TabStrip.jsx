@@ -200,6 +200,7 @@ export default function TabStrip({
                                 }}
                             >
                                 <button
+                                    type="button"
                                     className={`${styles.tabSelection} ${isActive ? styles.tabActive : ''}`}
                                     onClick={() => onTabChange(tab.id)}
                                     onKeyDown={(event) => {
@@ -287,6 +288,7 @@ export default function TabStrip({
                                         )}
                                         {isClosable && (
                                             <button
+                                                type="button"
                                                 className={styles.tabClose}
                                                 onClick={(e) => {
                                                     e.stopPropagation();

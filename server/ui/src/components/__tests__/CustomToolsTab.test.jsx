@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
@@ -32,7 +33,8 @@ function _noContent() {
 
 let _dispatchAppEffect;
 function EffectControl() {
-    _dispatchAppEffect = useAppEffectDispatch();
+    const dispatch = useAppEffectDispatch();
+    useEffect(() => { _dispatchAppEffect = dispatch; });
     return null;
 }
 

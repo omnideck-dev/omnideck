@@ -1,6 +1,5 @@
 """Exact operation grants control agent-tool exposure."""
 
-from pathlib import Path
 
 import pytest
 

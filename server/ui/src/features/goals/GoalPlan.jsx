@@ -17,9 +17,7 @@ export default function GoalPlan({ goal }) {
     return <section className={styles.block} aria-label="Plan">
         <div className={styles.progressRow}>
             <h3 className={styles.label}>Plan</h3>
-            <span className={styles.bar} role="progressbar" aria-label="Plan progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-                <span className={styles.barFill} style={{ width: `${Math.round((done / total) * 100)}%` }} />
-            </span>
+            <progress className={styles.bar} aria-label="Plan progress" value={Math.round((done / total) * 100)} max={100} />
             <span className={styles.progressCount}>{done} of {total}</span>
         </div>
         <ol className={styles.plan}>{plan.map((step) => {

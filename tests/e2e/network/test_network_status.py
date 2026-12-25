@@ -13,11 +13,10 @@ the backend.
 
 import re
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import HeldCommand
-from tests.e2e._protocol import bash, fail, say, spawn
+from tests.e2e._protocol import fail, say, spawn
 from tests.e2e.pages import ChatView, NetworkView
 
 

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+import useLatestRef from './useLatestRef.js';
+
 const _defaultGetId = (item) => item.id;
 const _defaultTransform = (data) => data;
 
@@ -37,12 +39,9 @@ export default function useListPanel(endpoint, {
     const highlightTimerRef = useRef(null);
 
     // Store callbacks in refs so fetchItems doesn't depend on them
-    const getIdRef = useRef(getId);
-    const transformRef = useRef(transform);
-    const onFetchedRef = useRef(onFetched);
-    getIdRef.current = getId;
-    transformRef.current = transform;
-    onFetchedRef.current = onFetched;
+    const getIdRef = useLatestRef(getId);
+    const transformRef = useLatestRef(transform);
+    const onFetchedRef = useLatestRef(onFetched);
 
     const fetchItems = useCallback(async () => {
         const requestId = requestIdRef.current + 1;
@@ -78,7 +77,7 @@ export default function useListPanel(endpoint, {
                 setItems(fresh);
                 if (onFetchedRef.current) onFetchedRef.current(data);
             }
-        } catch (_) {
+        } catch {
             // ignore
         } finally {
             // A slower response for an obsolete filter must not clear the
@@ -103,11 +102,11 @@ export default function useListPanel(endpoint, {
             try {
                 const body = await resp.json();
                 if (body?.error) message = body.error;
-            } catch (_) {
+            } catch {
                 // Keep the status-based fallback for non-JSON error responses.
             }
             return { ok: false, status: resp.status, message };
-        } catch (_) {
+        } catch {
             return {
                 ok: false,
                 status: 0,

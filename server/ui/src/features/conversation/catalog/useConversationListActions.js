@@ -24,7 +24,7 @@ export default function useConversationListActions({ activeConversationId, onNew
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
             });
-        } catch (_) {
+        } catch {
             // The optimistic update already reflects the change; a failed
             // write surfaces on the next refetch rather than blocking the UI.
         }

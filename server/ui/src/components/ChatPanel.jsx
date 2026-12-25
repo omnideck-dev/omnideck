@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import ConversationControls from './ConversationControls.jsx';
 import ChatMessages from './ChatMessages.jsx';
 import ChatInput from './ChatInput.jsx';

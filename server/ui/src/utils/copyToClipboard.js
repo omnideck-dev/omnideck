@@ -27,7 +27,7 @@ export async function copyToClipboard(text) {
       document.execCommand('copy');
       document.body.removeChild(textarea);
       return true;
-    } catch (_error) {
+    } catch {
       return false;
     }
   };
@@ -36,7 +36,7 @@ export async function copyToClipboard(text) {
     const copied = await write();
     if (copied) return true;
     return fallback();
-  } catch (_error) {
+  } catch {
     return fallback();
   }
 }

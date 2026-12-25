@@ -42,7 +42,7 @@ describe('OperationPicker', () => {
         expect(screen.getByText('0 of 0 selected')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Select all', exact: true })).toBeDisabled();
         expect(screen.getByRole('checkbox', { name: 'Select all in Tools' })).toBeDisabled();
-        expect(screen.getByRole('checkbox', { name: 'Select all in Tools' })).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByRole('checkbox', { name: 'Select all in Tools' })).not.toBeChecked();
     });
 
     it('keeps MCP model descriptions out of rendering and search without changing metadata', () => {
@@ -170,9 +170,6 @@ describe('OperationPicker', () => {
 
         expect(screen.getAllByText('List messages')).toHaveLength(1);
         expect(screen.getByText('0 of 2 selected')).toBeInTheDocument();
-        expect(screen.getByRole('checkbox', { name: 'First 0 of 1' })).toHaveAttribute(
-            'aria-checked',
-            'false',
-        );
+        expect(screen.getByRole('checkbox', { name: 'First 0 of 1' })).not.toBeChecked();
     });
 });

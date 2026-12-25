@@ -24,3 +24,4 @@
 .emptyIcon { color: var(--text-tertiary); font-size: var(--font-size-heading); }
 .details .emptyTitle { margin: 0; color: var(--text-primary); font-family: var(--font-body); font-size: var(--font-size-ui); font-weight: 600; text-transform: none; }
 @container (max-width: 400px) { .details { padding: var(--sp-3); } }
+.loading { display: block; margin: 1em 0; }

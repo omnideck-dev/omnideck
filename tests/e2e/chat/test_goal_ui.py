@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._helpers import HeldCommand
-from tests.e2e._protocol import bash, say, slow
+from tests.e2e._protocol import say, slow
 from tests.e2e.pages import SettingsPage
 from tests.e2e.pages.goals_view import (
     choose, goal_conversation, read_goal, update_goal, update_questions, work_on,
@@ -289,7 +289,7 @@ def test_answers_during_active_goal_are_delivered_to_the_same_run(goal_ui):
     expect(view.questions).to_have_count(0)
     expect(page.get_by_role('button', name='Send answer', exact=True)).to_have_count(0)
     expect(page.get_by_test_id('chat-stop-btn')).to_be_visible()
-    expect(page.locator("[role='region'][aria-label='Notifications']")).not_to_contain_text('sent')
+    expect(page.get_by_role("region", name="Notifications")).not_to_contain_text('sent')
     expect(page.get_by_test_id('goal-question-answer').filter(has_text='Saturday')).to_be_visible(timeout=40000)
     expect(page.get_by_role('region', name="Queued for the agent's next step")).to_have_count(0)
     view.wait(lambda g: g['claim'] is None, timeout=25)

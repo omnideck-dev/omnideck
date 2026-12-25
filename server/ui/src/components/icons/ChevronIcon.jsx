@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function ChevronIcon({ size = 12, direction = 'down' }) {
   const rotation = direction === 'down' ? 0 : 180;
   return (

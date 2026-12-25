@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import styles from './AttachmentChip.module.css';
 
 const _CODE_EXT = new Set([

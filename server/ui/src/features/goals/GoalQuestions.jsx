@@ -35,7 +35,7 @@ export default function GoalQuestions({ state, disabled, paused, onSend }) {
     };
     return <section className={styles.questions} aria-label="Goal questions">
         <div className={styles.heading}>
-            {several ? <span className={styles.tabs} role="group" aria-label="Questions">
+            {several ? <fieldset className={styles.tabs} aria-label="Questions">
                 {questions.map((question, position) => {
                     const name = question.label || `Question ${position + 1}`;
                     const done = drafted(question.id);
@@ -49,7 +49,7 @@ export default function GoalQuestions({ state, disabled, paused, onSend }) {
                         <span className={styles.tabLabel}>{name}</span>
                     </button>;
                 })}
-            </span> : <span className={styles.single}><i className="bi bi-chat-left-text" aria-hidden="true" /> Question for you</span>}
+            </fieldset> : <span className={styles.single}><i className="bi bi-chat-left-text" aria-hidden="true" /> Question for you</span>}
             <span className={styles.navigation}>
                 {several && <>
                     <IconButton aria-label="Previous question" disabled={disabled} onClick={() => step(-1)}><i className="bi bi-chevron-left" aria-hidden="true" /></IconButton>
@@ -67,9 +67,9 @@ export default function GoalQuestions({ state, disabled, paused, onSend }) {
             placeholder={current.choices.length ? 'Or type your own answer' : 'Type your answer'}
             enterKeyHint={lastToAnswer ? 'send' : 'next'}
             onChange={(e) => setAnswer(e.target.value)} onKeyDown={onAnswerKeyDown} />
-        {stale && <p className={styles.notice} role="status">The question changed. Edit your draft or pick a choice to confirm your answer.</p>}
+        {stale && <output className={styles.notice}>The question changed. Edit your draft or pick a choice to confirm your answer.</output>}
         {!stale && staleQuestions.length > 0 && <div className={styles.review}>
-            <p className={styles.notice} role="status">Another drafted answer needs review because its question changed.</p>
+            <output className={styles.notice}>Another drafted answer needs review because its question changed.</output>
             <Button variant="ghost" onClick={() => select(staleQuestions[0].id)}>Review answer</Button>
         </div>}
         {paused && <p className={styles.notice}>Your answers will be saved. The goal stays paused until you resume it.</p>}

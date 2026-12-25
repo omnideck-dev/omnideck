@@ -270,14 +270,12 @@ def _parse_model_object(m: Model) -> ModelInfo:
     max_out: int | None = discovered.get("max_output_tokens")
     images: bool | None = discovered.get("supports_images")
 
-    # OpenRouter: top_provider.max_completion_tokens
     top_provider = getattr(m, "top_provider", None)
     if top_provider is not None:
         max_out = getattr(top_provider, "max_completion_tokens", None) or max_out
         if isinstance(top_provider, dict):
             max_out = top_provider.get("max_completion_tokens") or max_out
 
-    # OpenRouter: architecture.input_modalities
     arch = getattr(m, "architecture", None)
     if arch is not None:
         modalities = getattr(arch, "input_modalities", None)

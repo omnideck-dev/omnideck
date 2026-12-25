@@ -185,8 +185,6 @@ class ImapClient:
                 if typ != "OK":
                     msg = f"LIST failed: {typ} {data!r}"
                     raise RuntimeError(msg)
-                # imaplib returns data as a list of bytes lines, each like:
-                #   b'(\\HasNoChildren) "/" "INBOX"'
                 return [line for line in data if isinstance(line, bytes)]
 
             raw_lines = await asyncio.to_thread(self._with_reconnect, _op)

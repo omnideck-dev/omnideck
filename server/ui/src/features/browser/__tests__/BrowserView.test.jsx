@@ -59,12 +59,10 @@ const SESSION = {
     ],
 };
 
-let profilesCatalog;
-
 function BrowserProfilesTestProvider({ children }) {
-    profilesCatalog = useBrowserProfiles();
+    const catalog = useBrowserProfiles();
     return (
-        <BrowserProfilesCatalogProvider value={profilesCatalog}>
+        <BrowserProfilesCatalogProvider value={catalog}>
             {children}
         </BrowserProfilesCatalogProvider>
     );

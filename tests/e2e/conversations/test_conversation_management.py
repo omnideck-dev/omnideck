@@ -4,7 +4,6 @@ import time
 
 from playwright.sync_api import Page, expect
 
-from tests.e2e._protocol import say
 from tests.e2e._runtime import api, create_conversation, delete_conversation
 from tests.e2e.pages import ChatView, RecentConversations
 

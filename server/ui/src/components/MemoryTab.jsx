@@ -43,7 +43,7 @@ export default function MemoryTab() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ hidden: nowHidden }),
             });
-        } catch (_) {
+        } catch {
             // Revert local state if the request fails so the UI stays
             // truthful about what the backend will return next.
             setHiddenKeys((prev) => {

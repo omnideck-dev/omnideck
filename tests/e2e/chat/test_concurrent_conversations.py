@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 from tests.e2e._activity_relay import activity_relay
 from tests.e2e._api import ApiClient
 from tests.e2e._helpers import HeldCommand
-from tests.e2e._protocol import bash, fail, say, slow
+from tests.e2e._protocol import fail, say, slow
 from tests.e2e.pages import ChatView, RecentConversations
 from tests.e2e.pages.desktop_layout import DesktopLayout
 

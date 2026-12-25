@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import SettingsView from '../SettingsView.jsx';
 
 vi.mock('../../contexts/AppData.jsx', () => ({ useAppData: () => ({ features: {} }) }));
-vi.mock('../skills/SkillsTab.jsx', () => ({ default: ({ onOpenIntegration }) => {
+vi.mock('../skills/SkillsTab.jsx', () => ({ default: function MockSkillsTab({ onOpenIntegration }) {
     const [name, setName] = useState('Draft');
-    return <><input aria-label="Skill draft" value={name} onChange={e => setName(e.target.value)} /><button onClick={() => onOpenIntegration('work')}>Review in Integrations</button></>;
+    return <><input aria-label="Skill draft" value={name} onChange={e => setName(e.target.value)} /><button type="button" onClick={() => onOpenIntegration('work')}>Review in Integrations</button></>;
 } }));
 vi.mock('../../features/integrations/IntegrationsTab.jsx', () => ({ default: ({ initialConnectionId }) => <div data-testid="integration-target">{initialConnectionId}</div> }));
 

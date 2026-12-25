@@ -285,8 +285,9 @@ export default function useConversationSessionController({
     // before any re-render lands. The state below mirrors it purely so rendered
     // consumers (the sidebar's active-row highlight) update when it changes;
     // always flip both together via setConversationId, never the ref alone.
-    const conversationIdRef = useRef(_uuid());
-    const [activeConversationId, _setActiveConversationId] = useState(conversationIdRef.current);
+    const conversationIdRef = useRef(null);
+    const [activeConversationId, _setActiveConversationId] = useState(_uuid);
+    if (conversationIdRef.current === null) conversationIdRef.current = activeConversationId;
     const [savedConversationId, setSavedConversationId] = useState(null);
     const setConversationId = useCallback((id) => {
         conversationIdRef.current = id;

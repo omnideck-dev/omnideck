@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from typing import Any
 
 from aiohttp import web
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -207,6 +208,8 @@ async def handle_add_provider(request: web.Request) -> web.Response:
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
 
+    added: dict[str, Any] | None = None
+    previous: object = None
     if spec.api_key:
         # Brokered: create the llm_<name> integration in the vault.
         auth_blob: dict[str, str] = {"api_key": spec.api_key}
@@ -250,7 +253,7 @@ async def handle_add_provider(request: web.Request) -> web.Response:
     try:
         models = await request.app[PROVIDERS_KEY].get_client(name).list_models()
     except (ProviderError, ValueError) as exc:
-        if spec.api_key:
+        if added is not None:
             await request.app[SUPERVISOR_CALL_KEY]("remove", {"id": added["id"]})
         else:
             _restore_direct_provider(request, name, previous)

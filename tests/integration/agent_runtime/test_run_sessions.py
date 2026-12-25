@@ -6,13 +6,12 @@ import pytest
 
 from agent_runtime import AgentRunRequest, publish_current
 from events import AgentEvent, FileOutputPayload
-from providers import ChatResponse, TokenUsage
 from agent_core import get_execution_context
 from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 from tests.provider_clients import ListsNoModels
 
-from ._support import WrappedApi, fake_api
+from ._support import fake_api
 
 
 def use_fake(h, monkeypatch, client=None):

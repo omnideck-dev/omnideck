@@ -98,6 +98,7 @@
 }
 
 .groupHeader {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -107,12 +108,42 @@
     color: var(--text-secondary);
     background: transparent;
     border: 0;
+    border-radius: var(--radius-md);
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-transform: none;
     text-align: left;
     cursor: pointer;
+    transition: background 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease), box-shadow 150ms var(--ease), transform 60ms var(--ease);
 }
 
-.groupHeader:hover:not(:disabled) {
+.groupHeader:hover:not(:has(input:disabled)) {
     background: var(--accent-muted);
+}
+
+.groupHeader:active:not(:has(input:disabled)) {
+    transform: translateY(1px);
+}
+
+.groupHeader:has(input:focus-visible) {
+    box-shadow: var(--shadow-glow);
+}
+
+.groupHeader:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .groupCheck {

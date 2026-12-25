@@ -15,7 +15,7 @@ from goals import GoalStep, GoalStore
 from settings import SettingsFile
 
 from tests.fake_llm_server import MODEL_PROVIDER
-from tests.unit.goals.support import ask, choose, claim_wake, completed, failed, scheduled, with_plan
+from tests.unit.goals.support import ask, choose, completed, failed, scheduled, with_plan
 from tests.unit.server.held_reply_api import HeldReplyApi
 from tests.unit.server.support import ActivityStream
 

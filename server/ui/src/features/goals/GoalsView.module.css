@@ -14,8 +14,10 @@
 .objective { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); font-size: var(--font-size-small); }
 .plan { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 120px; }
-.bar { flex: 1; height: 4px; border-radius: var(--radius-sm); background: var(--border); overflow: hidden; }
-.barFill { display: block; height: 100%; background: var(--accent); }
+.bar { flex: 1; min-width: 0; width: auto; height: 4px; border: 0; border-radius: var(--radius-sm); background: var(--border); overflow: hidden; appearance: none; }
+.bar::-webkit-progress-bar { background: var(--border); }
+.bar::-webkit-progress-value { background: var(--accent); }
+.bar::-moz-progress-bar { background: var(--accent); }
 .count { color: var(--text-secondary); font-size: var(--font-size-small); white-space: nowrap; }
 .when { color: var(--text-tertiary); white-space: nowrap; }
 .muted { color: var(--text-tertiary); }

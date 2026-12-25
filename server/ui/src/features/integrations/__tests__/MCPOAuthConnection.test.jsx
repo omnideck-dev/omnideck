@@ -6,6 +6,7 @@ import SlackOAuthConnection from '../setup/connection-adapters/SlackOAuthConnect
 import { cancelIntegrationOAuth } from '../api/integrationsApi.js';
 
 const response = body => Promise.resolve({ ok: true, json: async () => body });
+const startRequestBody = () => JSON.parse(fetch.mock.calls.find(([url]) => url === '/api/integrations/mcp/oauth/start')[1].body);
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -38,15 +39,11 @@ describe('MCP connection setup', () => {
         const connected = vi.fn();
         const pending = vi.fn();
         vi.spyOn(window, 'open').mockReturnValue(null);
-        globalThis.fetch = vi.fn((url, options) => {
+        globalThis.fetch = vi.fn((url) => {
             if (url.includes('/connection-settings')) return response({ redirect_uri: 'http://localhost:9000/callback', manifest: { oauth_config: { pkce_enabled: true } } });
-            if (options?.method === 'POST') {
-                expect(url).toBe('/api/integrations/mcp/oauth/start');
-                expect(JSON.parse(options.body)).toEqual({ slug: 'slack', label: 'Slack', client_id: '123.456' });
-                return response({ state: 'mcp_attempt', status: 'pending', authorize_url: 'https://slack.com/authorize' });
-            }
-            expect(url).toBe('/api/integrations/oauth/status/mcp_attempt');
-            return response({ status: 'success', integration_id: 'slack_fixture' });
+            if (url === '/api/integrations/mcp/oauth/start') return response({ state: 'mcp_attempt', status: 'pending', authorize_url: 'https://slack.com/authorize' });
+            if (url === '/api/integrations/oauth/status/mcp_attempt') return response({ status: 'success', integration_id: 'slack_fixture' });
+            throw new Error(`Unexpected request: ${url}`);
         });
         render(<SlackOAuthConnection entry={{ id: 'slack', title: 'Slack' }} onBack={vi.fn()}
             onConnectedId={connected} onPendingOAuthChange={pending} />);
@@ -65,6 +62,8 @@ describe('MCP connection setup', () => {
         expect(screen.getByRole('link', { name: 'Open sign-in in a new tab' })).toHaveAttribute('href', 'https://slack.com/authorize');
         await act(async () => { await vi.advanceTimersByTimeAsync(700); });
         expect(connected).toHaveBeenCalledWith('slack_fixture');
+        expect(fetch).toHaveBeenCalledWith('/api/integrations/mcp/oauth/start', expect.objectContaining({ method: 'POST' }));
+        expect(startRequestBody()).toEqual({ slug: 'slack', label: 'Slack', client_id: '123.456' });
     });
 
     it('blocks sign-in when saved settings cannot be loaded', async () => {
@@ -98,12 +97,8 @@ describe('MCP connection setup', () => {
 
     it('reconnects Slack without changing its identity or selecting newly discovered tools', async () => {
         const connected = vi.fn();
-        globalThis.fetch = vi.fn((url, options) => {
-            if (url.includes('/connection-settings')) {
-                expect(url).toContain('connection_id=slack_existing');
-                return response({ redirect_uri: 'http://localhost:9000/callback', connection: { client_id: '123.456' } });
-            }
-            expect(JSON.parse(options.body)).toEqual({ slug: 'slack', label: 'Work Slack', reconnect_id: 'slack_existing', client_id: '123.456' });
+        globalThis.fetch = vi.fn((url) => {
+            if (url.includes('/connection-settings')) return response({ redirect_uri: 'http://localhost:9000/callback', connection: { client_id: '123.456' } });
             return response({ state: 'mcp_attempt', status: 'success', integration_id: 'slack_existing' });
         });
         render(<SlackOAuthConnection entry={{ id: 'slack', title: 'Slack' }}
@@ -114,6 +109,10 @@ describe('MCP connection setup', () => {
         expect(screen.getByLabelText(/Slack Client ID/)).toHaveValue('123.456');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); });
         expect(connected).toHaveBeenCalledWith('slack_existing');
+        const settingsUrls = fetch.mock.calls.map(([url]) => url).filter((url) => url.includes('/connection-settings'));
+        expect(settingsUrls).not.toHaveLength(0);
+        expect(settingsUrls.filter((url) => !url.includes('connection_id=slack_existing'))).toEqual([]);
+        expect(startRequestBody()).toEqual({ slug: 'slack', label: 'Work Slack', reconnect_id: 'slack_existing', client_id: '123.456' });
     });
 
     it('rejects tokens and malformed client IDs before sign-in', async () => {

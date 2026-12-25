@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,9 +56,10 @@ const LINKEDIN = {
 let profilesCatalog;
 
 function BrowserProfilesTestProvider({ children }) {
-    profilesCatalog = useBrowserProfiles();
+    const catalog = useBrowserProfiles();
+    useEffect(() => { profilesCatalog = catalog; });
     return (
-        <BrowserProfilesCatalogProvider value={profilesCatalog}>
+        <BrowserProfilesCatalogProvider value={catalog}>
             {children}
         </BrowserProfilesCatalogProvider>
     );

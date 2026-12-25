@@ -30,20 +30,23 @@ describe('activity message boundary', () => {
     });
 
     it.each([
-        'not json', 'null', '[]', '{}',
-        '{"type":"unknown","runs":[]}',
-        '{"type":"snapshot","runs":[]}',
-        '{"type":"run_snapshot","runs":null}',
-        '{"type":"run_snapshot","runs":[null]}',
-        '{"type":"run_started","runs":[{"conversation_id":"chat","run_id":3}]}',
-        '{"type":"run_finished","runs":[{"conversation_id":"","run_id":"run"}]}',
-        '{"type":"goal_snapshot","goals":null}',
-        '{"type":"goal_changed","conversation_id":"chat","goal":{"id":"g1"}}',
-        '{"type":"conversation_changed","conversation":{"conversation_id":""},"archived":false}',
-        '{"type":"conversation_changed","conversation":{"conversation_id":"chat"}}',
-        '{"type":"conversation_removed","conversation_id":7}',
-    ])('drops invalid or unknown message %s', (payload) => {
-        expect(() => decodeActivityMessage(payload)).toThrow();
+        ['not json', SyntaxError],
+        ['null', 'Invalid activity message'],
+        ['[]', 'Invalid activity message'],
+        ['{}', 'Unknown activity message'],
+        ['{"type":"unknown","runs":[]}', 'Unknown activity message'],
+        ['{"type":"snapshot","runs":[]}', 'Unknown activity message'],
+        ['{"type":"run_snapshot","runs":null}', 'Invalid activity runs'],
+        ['{"type":"run_snapshot","runs":[null]}', 'Invalid activity run'],
+        ['{"type":"run_started","runs":[{"conversation_id":"chat","run_id":3}]}', 'Invalid activity run'],
+        ['{"type":"run_finished","runs":[{"conversation_id":"","run_id":"run"}]}', 'Invalid activity run'],
+        ['{"type":"goal_snapshot","goals":null}', 'Invalid goal snapshot'],
+        ['{"type":"goal_changed","conversation_id":"chat","goal":{"id":"g1"}}', 'Invalid activity goal'],
+        ['{"type":"conversation_changed","conversation":{"conversation_id":""},"archived":false}', 'Invalid activity conversation'],
+        ['{"type":"conversation_changed","conversation":{"conversation_id":"chat"}}', 'Invalid conversation change'],
+        ['{"type":"conversation_removed","conversation_id":7}', 'Invalid conversation removal'],
+    ])('drops invalid or unknown message %s', (payload, error) => {
+        expect(() => decodeActivityMessage(payload)).toThrow(error);
     });
 });
 

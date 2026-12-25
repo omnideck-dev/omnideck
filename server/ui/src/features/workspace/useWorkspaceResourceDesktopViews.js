@@ -4,6 +4,7 @@ import {
     useRef,
 } from 'react';
 
+import useLatestRef from '../../hooks/useLatestRef.js';
 import { formatAgentName } from '../../utils/agentUtils.js';
 import { useAgentState } from '../agent/AgentState.jsx';
 import { useAppEffectSubscription } from '../app/AppEffects.jsx';
@@ -38,8 +39,7 @@ export default function useWorkspaceResourceDesktopViews({
     // App effects may fire between renders. Keeping the latest model in a ref
     // gives stable subscriptions access to current placement without making
     // the effect handlers depend on every drag, resize, or tab selection.
-    const modelRef = useRef(desktopModel);
-    modelRef.current = desktopModel;
+    const modelRef = useLatestRef(desktopModel);
 
     useEffect(() => {
         const restoredViews = desktopModel.openViews

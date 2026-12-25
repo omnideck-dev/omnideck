@@ -55,9 +55,9 @@ export default function Menu({
     return <Popover anchorRef={anchorRef} triggerRef={triggerRef} returnFocusRef={triggerRef} onClose={onClose}
         onOpen={focusInitial} width={width} align={align} placement={placement} maxHeight={maxHeight} gap={gap}
         className={styles.menu} testId={testId}>
-        <div id={id} role="menu" aria-label={label} className={styles.items} ref={contentRef} onKeyDown={onKeyDown}>
+        <div id={id} role="menu" tabIndex={-1} aria-label={label} className={styles.items} ref={contentRef} onKeyDown={onKeyDown}>
             {items.map((item) => <div key={item.id} className={styles.slot}>
-                {item.separatorBefore && <div role="separator" className={styles.separator} />}
+                {item.separatorBefore && <hr className={styles.separator} />}
                 {item.confirm
                     ? <ConfirmButton appearance="menuItem" role="menuitem" tabIndex={-1} label={item.label} icon={item.icon}
                         disabled={item.disabled} {...item.confirm} />

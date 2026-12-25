@@ -130,11 +130,10 @@ export default function PhoneConversationRow({
                     data-testid="phone-swipe-delete"
                 />
             </div>
-            <div
+            <button
+                type="button"
                 className={[styles.row, dragOffset === null ? styles.settling : ''].filter(Boolean).join(' ')}
                 style={offset ? { transform: `translateX(${offset}px)` } : undefined}
-                role="button"
-                tabIndex={0}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
@@ -159,16 +158,12 @@ export default function PhoneConversationRow({
                 </span>
                 {showAge && <span className={styles.age}>{relativeAge(convo.started_at)}</span>}
                 {(running || finished) && (
-                    <span
-                        className={styles.activity}
-                        role="img"
-                        aria-label={running ? 'Running' : 'Finished'}
-                        data-status={running ? 'running' : 'finished'}
-                    >
+                    <span className={styles.activity} data-status={running ? 'running' : 'finished'}>
                         {running ? <Spinner /> : <StatusDot status="complete" />}
+                        <span className={styles.srOnly}>{running ? 'Running' : 'Finished'}</span>
                     </span>
                 )}
-            </div>
+            </button>
         </div>
     );
 }

@@ -102,6 +102,20 @@
     object-fit: contain;
 }
 
+.audioContainer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    min-height: 200px;
+}
+
+.audio {
+    width: 100%;
+    max-width: 480px;
+    color-scheme: dark;
+}
+
 .statusText {
     padding: 20px;
     text-align: center;
@@ -140,4 +154,8 @@
 
 :global([data-theme="light"]) .markdownContent th {
     background: var(--border-subtle);
+}
+
+:global([data-theme="light"]) .audio {
+    color-scheme: light;
 }

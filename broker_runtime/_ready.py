@@ -8,7 +8,10 @@ Brokers must not write to stdout before calling this function; any pre-READY
 noise would be mistaken for the ready signal or for upstream data.
 """
 
+import sys
+
 
 def print_ready() -> None:
     """Emit the READY sentinel with an immediate flush."""
-    print("READY", flush=True)
+    sys.stdout.write("READY\n")
+    sys.stdout.flush()

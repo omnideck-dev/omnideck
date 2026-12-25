@@ -77,9 +77,8 @@ def test_delete_running_work_stops_processes_and_prevents_late_side_effects(page
                 else:
                     title = page.get_by_text("Run #1", exact=True)
                     expect(title).to_be_visible(timeout=10_000)
-                    header = title.locator("xpath=../..")
-                    header.get_by_title("Delete run").click()
-                    header.get_by_title("Click again to confirm").click()
+                    page.get_by_title("Delete run").click()
+                    page.get_by_title("Click again to confirm").click()
             assert deleted.value.status == 200
 
             # A successful delete response means work is gone, not just its row.

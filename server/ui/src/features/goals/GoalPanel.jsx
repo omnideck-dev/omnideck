@@ -69,7 +69,7 @@ export default function GoalPanel({ conversationId, profileId, isOffline = false
     if (!goal) return <section className={styles.goalView} aria-label="Goal details" data-testid="goal-details"><div className={styles.details}>
         {openChat && <div className={styles.viewToolbar}>{openChat}</div>}
         {error ? <Callout tone="warning" title="Could not load this goal" description={error} />
-            : !loaded ? <p role="status">Loading goal…</p>
+            : !loaded ? <output className={styles.loading}>Loading goal…</output>
                 : <div className={styles.empty}>
                     <i className={`bi bi-bullseye ${styles.emptyIcon}`} aria-hidden="true" />
                     <h3 className={styles.emptyTitle}>This chat has no goal</h3>
@@ -82,8 +82,7 @@ export default function GoalPanel({ conversationId, profileId, isOffline = false
     const status = goalStatus(goal);
     const reason = reasonLine(goal);
     const disabled = isOffline || Boolean(busy);
-    const futureWake = goal.next?.kind === 'wake' && Date.parse(goal.next.at) > Date.now();
-    const showRunNow = open && !goal.paused && !goal.running && futureWake;
+    const showRunNow = status.key === 'scheduled';
     const showRetry = open && !goal.paused && !goal.running && goal.next?.kind === 'error';
     const nextUp = !goal.running ? nextUpStep(goal) : '';
     const history = (detail?.earlier_goals || []).filter((item) => item.id !== goal.id);

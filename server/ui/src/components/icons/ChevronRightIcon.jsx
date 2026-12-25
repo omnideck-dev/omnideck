@@ -1,5 +1,3 @@
-import React from 'react';
-
 // A filled right-pointing chevron. Accepts a className so callers can apply
 // their own rotation/transition styling via CSS modules.
 export default function ChevronRightIcon({ className }) {

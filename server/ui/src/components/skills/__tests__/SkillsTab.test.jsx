@@ -133,7 +133,7 @@ describe('SkillsTab', () => {
     it('searches groups in the inline Add picker', async () => {
         const user = userEvent.setup();
         renderTab();
-        await user.click(await screen.findByTestId('skill-item-mailer'));
+        await user.click(within(await screen.findByTestId('skill-item-mailer')).getByRole('button', { name: /^Mailer/ }));
         await user.click(screen.getByRole('button', { name: 'Add' }));
         const dialog = screen.getByRole('dialog');
         await user.type(within(dialog).getByRole('searchbox'), 'coding');
@@ -145,7 +145,7 @@ describe('SkillsTab', () => {
         const user = userEvent.setup();
         renderTab();
         await waitFor(() => expect(screen.getByTestId('skill-item-coder')).toBeInTheDocument());
-        await user.click(screen.getByTestId('skill-item-coder'));
+        await user.click(within(screen.getByTestId('skill-item-coder')).getByRole('button', { name: /^Coder/ }));
         await waitFor(() => expect(screen.getByDisplayValue('Coder')).toBeInTheDocument());
         expect(screen.getByDisplayValue('Write code.')).toBeInTheDocument();
     });
@@ -153,7 +153,7 @@ describe('SkillsTab', () => {
     it('adds and removes tool groups in the skill draft and persists them on save', async () => {
         const user = userEvent.setup();
         renderTab();
-        await user.click(await screen.findByTestId('skill-item-coder'));
+        await user.click(within(await screen.findByTestId('skill-item-coder')).getByRole('button', { name: /^Coder/ }));
         expect(screen.getByTestId('selected-tool:coding')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Add' }));
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Email/ }));
@@ -168,7 +168,7 @@ describe('SkillsTab', () => {
     it('expands a selected row to show tools without a catalog tab', async () => {
         const user = userEvent.setup();
         renderTab();
-        await user.click(await screen.findByTestId('skill-item-coder'));
+        await user.click(within(await screen.findByTestId('skill-item-coder')).getByRole('button', { name: /^Coder/ }));
         const row = screen.getByTestId('selected-tool:coding');
         const toggle = within(row).getByRole('button', { name: 'Coding & Files', exact: true });
         expect(toggle).toHaveAttribute('aria-expanded', 'false');

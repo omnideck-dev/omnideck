@@ -55,7 +55,7 @@ export default function BrandTabs({
     };
 
     return (
-        <nav
+        <div
             className={[styles.tabs, className].filter(Boolean).join(' ')}
             aria-label={ariaLabel}
             role="tablist"
@@ -88,6 +88,6 @@ export default function BrandTabs({
                     </button>
                 );
             })}
-        </nav>
+        </div>
     );
 }

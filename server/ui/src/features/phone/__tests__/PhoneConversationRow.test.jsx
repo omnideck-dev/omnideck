@@ -137,6 +137,6 @@ describe('PhoneConversationRow', () => {
     it('labels the swipe action Unpin for a pinned chat and shows running work', () => {
         setup({ convo: { ...convo, pinned: true }, running: true });
         expect(screen.getByTestId('phone-swipe-pin')).toHaveTextContent('Unpin');
-        expect(screen.getByRole('img', { name: 'Running' })).toBeInTheDocument();
+        expect(screen.getByText('Running')).toBeInTheDocument();
     });
 });

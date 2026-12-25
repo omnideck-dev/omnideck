@@ -14,7 +14,7 @@ it('owns the list and detail layout without consumer style overrides', () => {
 });
 
 it('aligns the title and optional actions in a shared list header', () => {
-    render(<SplitPanel.Header actions={<button>Add</button>}>Providers · 2</SplitPanel.Header>);
+    render(<SplitPanel.Header actions={<button type="button">Add</button>}>Providers · 2</SplitPanel.Header>);
     expect(screen.getByText('Providers · 2').parentElement).toHaveClass(styles.header);
     expect(screen.getByRole('button', { name: 'Add' }).parentElement).toHaveClass(styles.header);
 });

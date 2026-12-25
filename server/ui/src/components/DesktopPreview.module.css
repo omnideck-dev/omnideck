@@ -77,6 +77,12 @@
   justify-content: center;
 }
 
+.lightboxBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
 .lightboxPanel {
   width: auto;
   height: auto;

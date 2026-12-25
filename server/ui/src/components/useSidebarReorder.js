@@ -5,6 +5,8 @@ import {
     useState,
 } from 'react';
 
+import useLatestRef from '../hooks/useLatestRef.js';
+
 export const SIDEBAR_DRAG_THRESHOLD = 4;
 
 function sameOrder(left, right) {
@@ -27,16 +29,13 @@ function movedOrder(ids, movingId, targetIndex) {
 export default function useSidebarReorder({ ids, onReorder }) {
     const containerRef = useRef(null);
     const itemElementsRef = useRef(new Map());
-    const idsRef = useRef(ids);
-    const onReorderRef = useRef(onReorder);
+    const idsRef = useLatestRef(ids);
+    const onReorderRef = useLatestRef(onReorder);
     const dragRef = useRef(null);
     const suppressedClickRef = useRef(null);
     const userSelectRef = useRef('');
     const [draggingId, setDraggingId] = useState(null);
     const [announcement, setAnnouncement] = useState('');
-
-    idsRef.current = ids;
-    onReorderRef.current = onReorder;
 
     const registerItem = useCallback((id, element) => {
         if (element) itemElementsRef.current.set(id, element);

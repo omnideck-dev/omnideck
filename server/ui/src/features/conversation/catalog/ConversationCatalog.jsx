@@ -20,7 +20,7 @@ async function _generateTitle(conversationId, firstMessage) {
         if (!resp.ok) return null;
         const data = await resp.json();
         return data.title || null;
-    } catch (_) {
+    } catch {
         return null;
     }
 }
@@ -69,7 +69,7 @@ export function ConversationCatalogProvider({ children }) {
             const folder = await resp.json();
             setFolders((prev) => [...prev, folder]);
             return folder;
-        } catch (_) {
+        } catch {
             return null;
         }
     }, []);
@@ -164,14 +164,14 @@ export function ConversationCatalogProvider({ children }) {
                 try {
                     const body = await resp.json();
                     if (body?.error) message = body.error;
-                } catch (_) {
+                } catch {
                     // Keep the status-based fallback for non-JSON error responses.
                 }
                 return { ok: false, status: resp.status, message };
             }
             setItems((prev) => prev.filter((c) => c.conversation_id !== conversationId));
             return { ok: true, status: resp.status, summary };
-        } catch (_) {
+        } catch {
             return {
                 ok: false,
                 status: 0,
@@ -192,7 +192,7 @@ export function ConversationCatalogProvider({ children }) {
             await fetch(`/api/conversations/sessions/${id}/unarchive`, {
                 method: 'POST',
             });
-        } catch (_) {
+        } catch {
             // Optimistic insert stands; a failed write surfaces on next reload.
         }
     }, [setItems]);

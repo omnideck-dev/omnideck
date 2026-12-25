@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function PaperclipIcon({ size = 20 }) {
   return (
     <svg

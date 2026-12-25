@@ -47,15 +47,18 @@ it('gives the file card an Open button in place of Download when the phone canno
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const onPreview = vi.fn();
     renderOnPhone(<FileOutput item={ZIP} onPreview={onPreview} />);
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toEqual([
+        screen.getByRole('button', { name: /site\.zip/ }),
+        screen.getByTestId('phone-file-open'),
+    ]);
     await userEvent.click(screen.getByTestId('phone-file-open'));
     expect(open).toHaveBeenCalledWith('/home/omnideck/site.zip', '_blank', 'noopener');
     expect(onPreview).not.toHaveBeenCalled();
     open.mockRestore();
 });
 
-it('gives a file with no saved copy no button when the phone cannot share', () => {
+it('gives a file with no saved copy no action button when the phone cannot share', () => {
     cannotShare();
     renderOnPhone(<FileOutput item={OLD} onPreview={vi.fn()} />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: /old\.zip/ })]);
 });

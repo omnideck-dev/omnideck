@@ -66,6 +66,7 @@ export default function MCPOAuthConnection({
             {oauth.error && <Callout tone="danger" title="Couldn’t connect" description={oauth.error.message} />}
             {settingsError && <Callout tone="danger" title="Connection settings unavailable" description="Close setup and try again." />}
             {['expired', 'cancelled'].includes(oauth.status) && <Callout tone="info" title="Sign-in ended" description="Connect again when you’re ready." />}
+            {oauth.status === 'denied' && <Callout tone="info" title="Sign-in declined" description="Sign-in was declined. Connect again when you’re ready." />}
         </ConnectionFrame>
     );
 }

@@ -67,14 +67,13 @@ export default function BrowserChrome({
                     <span className={styles.url} title={url}>{url}</span>
                 )}
                 {control && c.error && (
-                    <span
+                    <output
                         className={styles.controlError}
-                        role="status"
                         title={`Browser control unavailable: ${c.error}`}
                         data-testid="browser-control-error"
                     >
                         {c.error}
-                    </span>
+                    </output>
                 )}
                 {browserActions && (
                     <>

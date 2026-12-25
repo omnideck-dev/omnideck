@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function ThinkingIcon({ size = 18 }) {
   return (
     <svg

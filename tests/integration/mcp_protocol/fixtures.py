@@ -124,9 +124,14 @@ async def authorization_server():
         if request.method == "GET":
             return web.Response(text='<h1>Local test service</h1><form method="post" action="'
                                 + html.escape(str(request.rel_url), quote=True)
-                                + '"><button>Allow test access</button></form>', content_type="text/html")
+                                + '"><button>Allow test access</button>'
+                                + '<button name="decision" value="deny">Deny test access</button></form>',
+                                content_type="text/html")
         state["authorization"] = {key: request.query.getall(key) for key in request.query}
-        params = {"code": "fixture-code", "state": request.query["state"], "iss": state["origin"]}
+        if (await request.post()).get("decision") == "deny":
+            params = {"error": "access_denied", "state": request.query["state"], "iss": state["origin"]}
+        else:
+            params = {"code": "fixture-code", "state": request.query["state"], "iss": state["origin"]}
         raise web.HTTPFound(request.query["redirect_uri"] + "?" + urlencode(params))
 
     app.router.add_route("*", "/authorize", authorize)

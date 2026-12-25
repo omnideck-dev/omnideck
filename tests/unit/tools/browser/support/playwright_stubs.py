@@ -51,11 +51,11 @@ class _NavigationContext:
     async def __aenter__(self) -> "_NavigationContext":
         return self
 
-    async def __aexit__(self, exc_type, exc, tb) -> None:  # noqa: D401 - parity with Playwright context manager
+    async def __aexit__(self, exc_type, exc, tb) -> None:
         return None
 
     @property
-    def value(self) -> Awaitable[StubResponse]:  # noqa: D401 - Playwright returns awaitable response
+    def value(self) -> Awaitable[StubResponse]:
         async def _get() -> StubResponse:
             return StubResponse(self._page.url, 200)
 

@@ -31,7 +31,7 @@ function Harness({ anchorRect, flipThreshold, onOption = vi.fn(), onOpen }) {
                     width={380}
                     maxHeight={340}
                     flipThreshold={flipThreshold}
-                    role="dialog"
+                    as="dialog"
                     ariaLabel="Options"
                     testId="popover"
                 >
@@ -82,9 +82,9 @@ describe('Popover', () => {
             const triggerRef = useRef(null);
             const [open, setOpen] = useState(false);
             return <div ref={anchorRef}>
-                <button ref={triggerRef} onClick={() => setOpen(!open)}>Goal</button>
-                <button>Artifacts</button>
-                {open && <Popover anchorRef={anchorRef} triggerRef={triggerRef} onClose={() => setOpen(false)} role="region" ariaLabel="Goal details"><p>Plan</p></Popover>}
+                <button type="button" ref={triggerRef} onClick={() => setOpen(!open)}>Goal</button>
+                <button type="button">Artifacts</button>
+                {open && <Popover anchorRef={anchorRef} triggerRef={triggerRef} onClose={() => setOpen(false)} as="section" ariaLabel="Goal details"><p>Plan</p></Popover>}
             </div>;
         }
         render(<Composer />);

@@ -40,7 +40,7 @@ export default function ConversationControls({ anchorRef, agentName, turnCount, 
         <span ref={triggerRef} className={styles.detailsTrigger}>
             <IconButton aria-label="Conversation details" title="Conversation details" aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined} onClick={() => setExpanded((value) => !value)}><i className="bi bi-info-circle" aria-hidden="true" /></IconButton>
         </span>
-        {expanded && <Popover anchorRef={anchorRef} triggerRef={triggerRef} returnFocusRef={triggerRef} onClose={close} placement="bottom" align="end" maxWidth={420} maxHeight={360} className={styles.popover} role="region" ariaLabel="Conversation details">
+        {expanded && <Popover anchorRef={anchorRef} triggerRef={triggerRef} returnFocusRef={triggerRef} onClose={close} placement="bottom" align="end" maxWidth={420} maxHeight={360} className={styles.popover} as="section" ariaLabel="Conversation details">
             <div ref={detailsRef} tabIndex={-1} id={detailsId} className={styles.details}>
                 <div className={styles.heading}><h3>Conversation details</h3><IconButton aria-label="Close conversation details" onClick={() => { close(); triggerRef.current?.querySelector('button')?.focus(); }}><i className="bi bi-x-lg" aria-hidden="true" /></IconButton></div>
                 <p className={styles.metadata}><span data-testid="chat-agent">Agent: {agentName}</span>{turnCount > 0 && <span data-testid="chat-turns">{turnCount} turn{turnCount === 1 ? '' : 's'}</span>}</p>

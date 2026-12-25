@@ -101,9 +101,11 @@ export default function PhoneFileScreen({ item, backLabel, onBack, onOpenConvers
                         isHtml={file.isHtml}
                         isImageFile={file.isImageFile}
                         isPdf={file.isPdf}
+                        isAudio={file.isAudio}
                         iframeSrc={file.iframeSrc}
                         pdfSrc={file.pdfSrc}
                         imageSrc={file.imageSrc}
+                        audioSrc={file.audioSrc}
                         readOnly
                     />
                 )}

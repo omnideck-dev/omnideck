@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 import pytest
 from aiohttp import web
 
@@ -58,14 +62,26 @@ async def test_error_message_credentials_are_scrubbed(probe_message) -> None:
     assert "Bearer ***" in message
 
 
-@pytest.fixture
-async def openai_broker(sockets_dir):
+@asynccontextmanager
+async def _openai_broker(sockets_dir: Path, app: web.Application) -> AsyncIterator[None]:
     sockets_dir.mkdir()
-    runner = web.AppRunner(chat_completions_app(FakeApi()))
+    runner = web.AppRunner(app)
     await runner.setup()
     await web.UnixSite(runner, str(sockets_dir / "llm_openai.sock")).start()
     yield
     await runner.cleanup()
+
+
+@pytest.fixture
+async def openai_broker(sockets_dir):
+    async with _openai_broker(sockets_dir, chat_completions_app(FakeApi())):
+        yield
+
+
+@pytest.fixture
+async def rejecting_openai_broker(sockets_dir):
+    async with _openai_broker(sockets_dir, failing_app(401, '{"error": {"message": "Incorrect API key"}}')):
+        yield
 
 
 async def test_provider_list_reads_only_the_model_provider_domain(start_server) -> None:
@@ -89,6 +105,15 @@ async def test_brokered_provider_add_has_no_integration_permissions(start_server
     assert args["kind"] == "model_provider"
     assert "permissions" not in args
     assert "operation_grants" not in args
+
+
+async def test_brokered_provider_is_removed_when_its_probe_fails(start_server, rejecting_openai_broker) -> None:
+    supervisor = FakeSupervisor(add={"id": "llm_openai", "kind": "model_provider"}, remove={})
+    client = await start_server(supervisor=supervisor)
+    response = await client.post("/api/providers", json={"name": "openai", "api_key": "sk-test"})
+    assert response.status == 503
+    assert [verb for verb, _args in supervisor.calls] == ["add", "remove"]
+    assert supervisor.calls[-1] == ("remove", {"id": "llm_openai"})
 
 
 async def test_provider_list_keeps_direct_providers_when_supervisor_is_down(start_server, settings) -> None:

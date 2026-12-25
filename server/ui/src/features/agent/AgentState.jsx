@@ -108,7 +108,7 @@ function _agentReducer(state, action) {
             const { agentId, content, thinking } = action;
             const agent = state.agents[agentId];
             if (!agent) return state;
-            let log = [...agent.activityLog];
+            const log = [...agent.activityLog];
             const inflightActivityStart = agent.inflightActivityStart ?? log.length;
 
             const mergeOrAppend = (type, key, text) => {

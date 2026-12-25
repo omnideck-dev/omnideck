@@ -23,9 +23,10 @@ function ToolLabel({ title, description }) {
     const hideSoon = () => { hideTimer.current = setTimeout(close, 120); };
     useEffect(() => () => clearTimeout(hideTimer.current), []);
     return (
-        <li onMouseEnter={show} onMouseLeave={hideSoon}>
+        <li>
             <button ref={anchor} type="button" className={styles.label}
-                aria-describedby={open ? id : undefined} onFocus={show} onBlur={close} onClick={show}>
+                aria-describedby={open ? id : undefined} onFocus={show} onBlur={close} onClick={show}
+                onMouseEnter={show} onMouseLeave={hideSoon}>
                 <span className={styles.title}>{title}</span>
                 {description && <span className={styles.description}>{description}</span>}
             </button>

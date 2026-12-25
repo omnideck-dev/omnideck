@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import {
-    afterEach, describe, expect, it, vi,
+    describe, expect, it, vi,
 } from 'vitest';
 
 import { AppEffectsProvider } from '../../app/AppEffects.jsx';

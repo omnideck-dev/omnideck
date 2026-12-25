@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import useLatestRef from '../../hooks/useLatestRef.js';
 import RunDetail from './RunDetail.jsx';
 import TaskDetail from './TaskDetail.jsx';
 import { StatusIcon, formatTime, formatDuration, formatCron } from './routineUtils.jsx';
@@ -12,10 +13,8 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
     const [selectedRunId, setSelectedRunId] = useState(null);
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const lastDetailJson = useRef('');
-    const selectedRunRef = useRef(selectedRunId);
-    const selectedTaskRef = useRef(selectedTaskId);
-    selectedRunRef.current = selectedRunId;
-    selectedTaskRef.current = selectedTaskId;
+    const selectedRunRef = useLatestRef(selectedRunId);
+    const selectedTaskRef = useLatestRef(selectedTaskId);
 
     useEffect(() => {
         let active = true;
@@ -58,7 +57,7 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
             {/* Header */}
             <div className={styles.header}>
                 <div className={styles.backRow}>
-                    <button className={styles.backBtn} onClick={onBack}>&larr; Routines</button>
+                    <button type="button" className={styles.backBtn} onClick={onBack}>&larr; Routines</button>
                 </div>
                 <div className={styles.titleRow}>
                     <StatusIcon status={routine.status} size={12} />
@@ -92,10 +91,12 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
                 <div className={styles.leftPane}>
                     <div className={styles.tabBar}>
                         <button
+                            type="button"
                             className={`${styles.tab} ${tab === 'runs' ? styles.tabActive : ''}`}
                             onClick={() => setTab('runs')}
                         >Runs</button>
                         <button
+                            type="button"
                             className={`${styles.tab} ${tab === 'tasks' ? styles.tabActive : ''}`}
                             onClick={() => setTab('tasks')}
                         >Tasks</button>
@@ -108,22 +109,29 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
                                     <div
                                         key={run.id}
                                         className={`${styles.runItem} ${run.id === validSelectedRunId ? styles.selected : ''}`}
-                                        onClick={() => setSelectedRunId(run.id)}
                                     >
-                                        <StatusIcon status={run.status} />
-                                        <div className={styles.runInfo}>
-                                            <div className={styles.runLabel}>Run #{run.run_number}</div>
-                                            <div className={styles.runTime}>
-                                                {formatTime(run.created_at)}
-                                                {run.status === 'running' ? ' \u00B7 running' : ''}
-                                                {run.completed_at ? ` \u00B7 ${formatDuration(run.started_at, run.completed_at)}` : ''}
-                                                {run.status === 'failed' ? ' \u00B7 failed' : ''}
-                                            </div>
-                                        </div>
                                         <button
+                                            type="button"
+                                            className={styles.runSelect}
+                                            onClick={() => setSelectedRunId(run.id)}
+                                            aria-current={run.id === validSelectedRunId ? 'true' : undefined}
+                                        >
+                                            <StatusIcon status={run.status} />
+                                            <span className={styles.runInfo}>
+                                                <span className={styles.runLabel}>Run #{run.run_number}</span>
+                                                <span className={styles.runTime}>
+                                                    {formatTime(run.created_at)}
+                                                    {run.status === 'running' ? ' \u00B7 running' : ''}
+                                                    {run.completed_at ? ` \u00B7 ${formatDuration(run.started_at, run.completed_at)}` : ''}
+                                                    {run.status === 'failed' ? ' \u00B7 failed' : ''}
+                                                </span>
+                                            </span>
+                                        </button>
+                                        <button
+                                            type="button"
                                             className={styles.deleteRunBtn}
                                             title="Delete run"
-                                            onClick={e => { e.stopPropagation(); onDeleteRun(run.id); }}
+                                            onClick={() => onDeleteRun(run.id)}
                                         >&times;</button>
                                     </div>
                                 ))}
@@ -136,19 +144,21 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
                         {tab === 'tasks' && (
                             <>
                                 {detail?.tasks?.map((task, i) => (
-                                    <div
+                                    <button
+                                        type="button"
                                         key={task.id}
                                         className={`${styles.taskDefItem} ${task.id === selectedTaskId ? styles.selected : ''}`}
                                         onClick={() => setSelectedTaskId(task.id)}
+                                        aria-current={task.id === selectedTaskId ? 'true' : undefined}
                                     >
                                         <span className={styles.taskNum}>{i + 1}</span>
-                                        <div className={styles.taskDefInfo}>
-                                            <div className={styles.taskDefHeader}>
+                                        <span className={styles.taskDefInfo}>
+                                            <span className={styles.taskDefHeader}>
                                                 <span className={styles.taskDefName}>{task.description}</span>
                                                 <span className={styles.agentBadge}>{task.agent_profile_name || '—'}</span>
-                                            </div>
+                                            </span>
                                             {task.depends_on?.length > 0 ? (
-                                                <div className={styles.taskDefMeta}>
+                                                <span className={styles.taskDefMeta}>
                                                     <span className={styles.depArrow}>&larr;</span>
                                                     {task.depends_on.map((depId, j) => (
                                                         <span key={depId}>
@@ -156,12 +166,12 @@ export default function RoutineView({ routine, onBack, onDeleteRoutine, onDelete
                                                             <span className={styles.depName}>{taskMap[depId]?.description || depId}</span>
                                                         </span>
                                                     ))}
-                                                </div>
+                                                </span>
                                             ) : (
-                                                <div className={styles.taskDefMeta}>No dependencies</div>
+                                                <span className={styles.taskDefMeta}>No dependencies</span>
                                             )}
-                                        </div>
-                                    </div>
+                                        </span>
+                                    </button>
                                 ))}
                                 {(!detail?.tasks || detail.tasks.length === 0) && (
                                     <div className={styles.emptyMsg}>No tasks defined</div>

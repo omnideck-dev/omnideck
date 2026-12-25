@@ -242,7 +242,6 @@ export default function Select({
                     gap={4}
                     maxHeight={maxMenuHeight}
                     flipThreshold={160}
-                    role="presentation"
                     testId={menuTestId || (testId ? `${testId}-menu` : undefined)}
                     className={styles.popover}
                 >
@@ -258,12 +257,14 @@ export default function Select({
                             const selected = index === selectedIndex;
                             const active = index === activeIndex;
                             return (
-                                <div
+                                <button
+                                    type="button"
                                     ref={(node) => { optionRefs.current[index] = node; }}
                                     key={String(option.value)}
                                     id={optionIds[index]}
                                     className={`${styles.option} ${selected ? styles.optionSelected : ''} ${active ? styles.optionActive : ''} ${option.disabled ? styles.optionDisabled : ''}`}
                                     role="option"
+                                    tabIndex={-1}
                                     aria-selected={selected}
                                     aria-disabled={option.disabled || undefined}
                                     onMouseEnter={() => {
@@ -278,7 +279,7 @@ export default function Select({
                                     <span className={styles.check} aria-hidden="true">
                                         {selected ? '✓' : ''}
                                     </span>
-                                </div>
+                                </button>
                             );
                         })}
                     </div>

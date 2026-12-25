@@ -24,7 +24,7 @@ vi.mock('../components/ChatPanel.jsx', () => ({
             <span data-testid="chat-streaming">{isStreaming ? 'streaming' : 'idle'}</span>
             <span data-testid="chat-draft">{draft}</span>
             {networkAgentCount > 0 && (
-                <button data-testid="network-indicator" onClick={onOpenNetwork}>
+                <button type="button" data-testid="network-indicator" onClick={onOpenNetwork}>
                     {networkAgentCount} agents
                 </button>
             )}
@@ -60,14 +60,16 @@ vi.mock('../features/agent/AgentNetworkView.jsx', () => ({
     }) => selectedAgentId ? (
         <div data-testid="agent-activity-view">
             Activity View
-            <button data-testid="activity-back" onClick={onOpenOverview}>Back</button>
+            <button type="button" data-testid="activity-back" onClick={onOpenOverview}>Back</button>
             <button
+                type="button"
                 data-testid="activity-open-browser"
                 onClick={() => onOpenWorkspaceResource(selectedAgentId, 'browser')}
             >
                 Browser
             </button>
             <button
+                type="button"
                 data-testid="activity-open-terminal"
                 onClick={() => onOpenWorkspaceResource(selectedAgentId, 'terminal')}
             >
@@ -77,8 +79,8 @@ vi.mock('../features/agent/AgentNetworkView.jsx', () => ({
     ) : (
         <div data-testid="agent-network">
             Network Graph
-            <button data-testid="network-select-agent" onClick={() => onSelectAgent('s1')}>Select</button>
-            <button data-testid="network-close" onClick={onClose}>Close</button>
+            <button type="button" data-testid="network-select-agent" onClick={() => onSelectAgent('s1')}>Select</button>
+            <button type="button" data-testid="network-close" onClick={onClose}>Close</button>
         </div>
     ),
 }));
@@ -89,7 +91,7 @@ vi.mock('../components/Sidebar.jsx', async () => {
         useDesktopNavigationCommands,
     } = await import('../features/navigation/DesktopNavigation.jsx');
     return {
-        default: ({ onNewConversation, onLoadConversation }) => {
+        default: function MockSidebar({ onNewConversation, onLoadConversation }) {
             const navigationTarget = useCurrentNavigationTarget();
             const navigation = useDesktopNavigationCommands();
             const activeItem = [
@@ -105,13 +107,13 @@ vi.mock('../components/Sidebar.jsx', async () => {
                 <div data-testid="sidebar">
                     <span data-testid="sidebar-active-panel">{activeItem}</span>
                     Sidebar
-                    <button data-testid="open-settings" onClick={() => navigation.openSettings()}>Settings</button>
-                    <button data-testid="open-routines" onClick={() => navigation.openRoutines()}>Routines</button>
-                    <button data-testid="open-agents" onClick={() => navigation.openAgents()}>Agents</button>
-                    <button data-testid="open-apps" onClick={() => navigation.openApps()}>Apps</button>
-                    <button data-testid="close-panel" onClick={() => navigation.openChat()}>Close panel</button>
-                    <button data-testid="new-chat" onClick={onNewConversation}>New chat</button>
-                    <button data-testid="load-conversation" onClick={() => onLoadConversation('conv-1')}>Load</button>
+                    <button type="button" data-testid="open-settings" onClick={() => navigation.openSettings()}>Settings</button>
+                    <button type="button" data-testid="open-routines" onClick={() => navigation.openRoutines()}>Routines</button>
+                    <button type="button" data-testid="open-agents" onClick={() => navigation.openAgents()}>Agents</button>
+                    <button type="button" data-testid="open-apps" onClick={() => navigation.openApps()}>Apps</button>
+                    <button type="button" data-testid="close-panel" onClick={() => navigation.openChat()}>Close panel</button>
+                    <button type="button" data-testid="new-chat" onClick={onNewConversation}>New chat</button>
+                    <button type="button" data-testid="load-conversation" onClick={() => onLoadConversation('conv-1')}>Load</button>
                 </div>
             );
         },
@@ -136,10 +138,10 @@ vi.mock('../components/apps/AppsView.jsx', () => ({
     default: ({ onOpenApp }) => (
         <div data-testid="apps-view">
             Apps
-            <button data-testid="mock-open-app-full" onClick={() => onOpenApp({
+            <button type="button" data-testid="mock-open-app-full" onClick={() => onOpenApp({
                 slug: 'text-lab', title: 'Text Lab', icon: 'bi-fonts',
             })}>Open full</button>
-            <button data-testid="mock-open-notes" onClick={() => onOpenApp({
+            <button type="button" data-testid="mock-open-notes" onClick={() => onOpenApp({
                 slug: 'notes-lab', title: 'Notes Lab', icon: 'bi-journal',
             })}>Open Notes</button>
         </div>
@@ -153,7 +155,7 @@ vi.mock('../components/apps/CustomAppHost.jsx', () => ({
             data-visible={visible ? 'true' : 'false'}
         >
             {app.title}
-            <button data-testid="mock-workspace-compose" onClick={() => onComposeChat({
+            <button type="button" data-testid="mock-workspace-compose" onClick={() => onComposeChat({
                 text: 'Review this', context: { text: 'Draft' },
             })}>Compose</button>
         </div>
@@ -364,12 +366,10 @@ function viewHostFor(testId) {
     return screen.getByTestId(testId).closest('[data-view-id]');
 }
 
-function expectViewActive(testId, tabGroupId = null) {
+function expectViewActive(testId, tabGroupId) {
     const host = viewHostFor(testId);
     expect(host).toHaveAttribute('data-visible', 'true');
-    if (tabGroupId) {
-        expect(host).toHaveAttribute('data-tab-group-id', tabGroupId);
-    }
+    expect(host).toHaveAttribute('data-tab-group-id', tabGroupId);
     return host;
 }
 

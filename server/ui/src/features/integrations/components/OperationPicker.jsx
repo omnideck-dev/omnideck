@@ -145,17 +145,18 @@ export default function OperationPicker({
                     return (
                         <section className={styles.group} key={group.id}>
                             <div className={styles.groupHeading}>
-                            <button
-                                type="button"
-                                role="checkbox"
-                                aria-checked={allSelected ? true : selectedCount > 0 ? 'mixed' : false}
-                                className={`${styles.groupHeader} ${collapsible ? styles.groupSelection : ''}`}
-                                aria-label={collapsible ? `Select all in ${group.title}` : undefined}
-                                onClick={() => setGroup(group.operations, !allSelected)}
-                                disabled={disabled || selectableCount === 0}
-                                data-testid={`integration-tool-group-${group.id}`}
-                            >
-                                <span className={`${styles.groupCheck} ${selectedCount > 0 ? styles.groupCheckSelected : ''}`}>
+                            <label className={`${styles.groupHeader} ${collapsible ? styles.groupSelection : ''}`}>
+                                <input
+                                    type="checkbox"
+                                    className={styles.srOnly}
+                                    ref={(node) => { if (node) node.indeterminate = !allSelected && selectedCount > 0; }}
+                                    checked={allSelected}
+                                    aria-label={collapsible ? `Select all in ${group.title}` : undefined}
+                                    onChange={() => setGroup(group.operations, !allSelected)}
+                                    disabled={disabled || selectableCount === 0}
+                                    data-testid={`integration-tool-group-${group.id}`}
+                                />
+                                <span className={`${styles.groupCheck} ${selectedCount > 0 ? styles.groupCheckSelected : ''}`} aria-hidden="true">
                                     {allSelected ? <i className="bi bi-check-lg" />
                                         : selectedCount > 0 ? <i className="bi bi-dash-lg" /> : null}
                                 </span>
@@ -163,7 +164,7 @@ export default function OperationPicker({
                                     <span className={styles.groupTitle}>{group.title}</span>
                                     <span className={styles.groupCount}>{selectedCount} of {selectableCount}</span>
                                 </>}
-                            </button>
+                            </label>
                             {collapsible && (
                                 <button type="button" className={styles.groupToggle} aria-expanded={expanded}
                                     onClick={() => (normalizedQuery ? setSearchCollapsed : setCollapsed)(current => {

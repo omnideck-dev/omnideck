@@ -266,7 +266,6 @@ def create_app(
     # Task engine routes
     register_task_routes(app)
 
-    # Integrations (supervisor / brokers)
     register_integrations_routes(app, supervisor=supervisor, catalog=integration_catalog)
     register_oauth_routes(app, supervisor=supervisor, catalog=integration_catalog, external_url=external_url)
 
