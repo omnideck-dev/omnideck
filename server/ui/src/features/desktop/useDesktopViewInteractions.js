@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useAppEffectDispatch } from '../app/AppEffects.jsx';
 import { APP_EFFECT_TYPES } from '../app/appEffectTypes.js';
 import { createDesktopViewActions } from './desktopViewActions.js';
+import { useConfirmViewClose } from './DesktopViewCloseGuard.jsx';
 
 /**
  * Coordinates generic View gestures and lifecycle effects.
@@ -14,6 +15,7 @@ export default function useDesktopViewInteractions({
     desktopLayout,
 }) {
     const dispatchAppEffect = useAppEffectDispatch();
+    const confirmViewClose = useConfirmViewClose();
     const { model, commands } = desktopLayout;
 
     const handleSelectView = useCallback((tabGroupId, viewId) => {
@@ -34,8 +36,8 @@ export default function useDesktopViewInteractions({
     const handleCloseView = useCallback((tabGroupId, viewId) => {
         const view = model.openViewsById[viewId];
         if (!view) return;
-        closeManagedViews([view]);
-    }, [closeManagedViews, model.openViewsById]);
+        confirmViewClose([viewId], () => closeManagedViews([view]));
+    }, [closeManagedViews, confirmViewClose, model.openViewsById]);
 
     const handleMoveView = useCallback((viewId, targetTabGroupId) => {
         const view = model.openViewsById[viewId];
@@ -63,16 +65,18 @@ export default function useDesktopViewInteractions({
         const views = [...new Set(viewIds)]
             .map((viewId) => model.openViewsById[viewId])
             .filter((view) => view && view.closable !== false);
-        closeManagedViews(views);
-
         const activatedView = activateViewId
             ? model.openViewsById[activateViewId]
             : null;
-        if (activatedView) {
-            commands.selectView(tabGroupId, activateViewId);
-        }
+        confirmViewClose(views.map((view) => view.id), () => {
+            closeManagedViews(views);
+            if (activatedView) {
+                commands.selectView(tabGroupId, activateViewId);
+            }
+        });
     }, [
         closeManagedViews,
+        confirmViewClose,
         commands.selectView,
         model.openViewsById,
     ]);

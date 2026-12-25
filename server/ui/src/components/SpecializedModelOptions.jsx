@@ -1,15 +1,21 @@
+import { useEffect, useState } from 'react';
+
+import useSavedConfirmation from '../hooks/useSavedConfirmation.js';
 import ChevronRightIcon from './icons/ChevronRightIcon';
+import Button from './primitives/Button.jsx';
+import Callout from './primitives/Callout.jsx';
+import SaveStatus from './primitives/SaveStatus.jsx';
 import Select from './primitives/Select.jsx';
 import {
     ModelDetailsPending,
-    clampOutputTokens,
     isSupported,
     isUnsetThinkingChoice,
     thinkingMenu,
+    wholeTokens,
 } from './inference';
 import styles from './SystemSettings.module.css';
 
-const ROLE_LABELS = {
+export const ROLE_LABELS = {
     vision: 'Vision',
     compaction: 'Compaction',
     title: 'Title',
@@ -25,28 +31,80 @@ export default function SpecializedModelOptions({
     lowestThinkingWhenUnset = false,
     open,
     onToggle,
-    onPatch,
+    onSave,
+    onDirtyChange,
 }) {
-    const optionKey = `${role}_options`;
-    const thinkKey = `${role}_think`;
+    const [edits, setEdits] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState(null);
     const roleLabel = ROLE_LABELS[role];
     const hasThinkingLevels = capabilities.thinkingLevels.length > 0;
     const thinkingOptionField = capabilities.thinkingControl;
+    const stored = { ...options, think };
+    const draft = { ...stored, ...edits };
+    const isDirty = Object.keys(edits).some((name) => (edits[name] ?? null) !== (stored[name] ?? null));
+    const [showSaved, setShowSaved] = useSavedConfirmation(isDirty);
+    useEffect(() => {
+        onDirtyChange(role, isDirty);
+        return () => onDirtyChange(role, false);
+    }, [role, isDirty, onDirtyChange]);
     const thinkingLevelMenu = thinkingMenu(
         capabilities,
-        think,
-        options?.[thinkingOptionField],
+        draft.think,
+        draft[thinkingOptionField],
         { lowestWhenUnset: lowestThinkingWhenUnset },
     );
+    const edit = (changes) => setEdits((current) => ({ ...current, ...changes }));
     const setThinkingLevel = (value) => {
         const enabled = !isUnsetThinkingChoice(value);
-        const next = { ...(options || {}) };
-        if (thinkingOptionField) {
-            next[thinkingOptionField] = enabled ? value : null;
-        }
-        onPatch({ [thinkKey]: enabled, [optionKey]: next });
+        edit({
+            think: enabled,
+            ...(thinkingOptionField && { [thinkingOptionField]: enabled ? value : null }),
+        });
     };
-    const setOption = (name, value) => onPatch({ [optionKey]: { ...(options || {}), [name]: value } });
+    const withWholeTokens = (current) => {
+        const next = { ...current };
+        if ('num_ctx' in next) next.num_ctx = wholeTokens(next.num_ctx);
+        if ('num_predict' in next) next.num_predict = wholeTokens(next.num_predict, capabilities.maxOutputTokens);
+        return next;
+    };
+    const numberField = (name) => ({
+        className: styles.numberInput,
+        type: 'number',
+        step: 1,
+        min: 1,
+        value: draft[name] ?? '',
+        placeholder: 'Auto',
+        disabled: saving,
+        'data-testid': `${role}-option-${name}`,
+        onChange: (event) => {
+            const raw = event.target.value;
+            edit({ [name]: raw === '' ? null : Number(raw) });
+        },
+        onBlur: (event) => {
+            if (event.target.validity.badInput) event.target.value = '';
+            setEdits(withWholeTokens);
+        },
+    });
+    const save = async () => {
+        const submitted = withWholeTokens(edits);
+        const { think: nextThink, ...nextOptions } = { ...stored, ...submitted };
+        setEdits(submitted);
+        setSaving(true);
+        setSaveError(null);
+        const result = await onSave({ [`${role}_think`]: nextThink, [`${role}_options`]: nextOptions });
+        setSaving(false);
+        if (!result.ok) {
+            setSaveError(result.message);
+            return;
+        }
+        setEdits({});
+        setShowSaved(true);
+    };
+    const discard = () => {
+        setEdits({});
+        setSaveError(null);
+    };
     const showsThinking = isSupported('think', capabilities);
     const showsContext = isSupported('context_window', capabilities);
     const showsOutput = isSupported('num_predict', capabilities);
@@ -62,11 +120,13 @@ export default function SpecializedModelOptions({
                 type="button"
                 className={`${styles.groupDisclosure} ${open ? styles.groupDisclosureOpen : ''}`}
                 onClick={onToggle}
+                disabled={saving}
                 aria-expanded={open}
                 data-testid={`${role}-advanced-toggle`}
             >
                 <ChevronRightIcon className={styles.chev} />
                 Model settings
+                {!open && isDirty && <SaveStatus className={styles.disclosureStatus} dirty />}
             </button>
             {open && (
                 <div className={styles.groupBody} data-testid={`${role}-advanced-panel`}>
@@ -88,6 +148,7 @@ export default function SpecializedModelOptions({
                                 className={styles.roleSelect}
                                 value={thinkingLevelMenu.value}
                                 onChange={setThinkingLevel}
+                                disabled={saving}
                                 ariaLabel={`${roleLabel} thinking level`}
                                 options={thinkingLevelMenu.options}
                             />
@@ -103,20 +164,7 @@ export default function SpecializedModelOptions({
                                         : "This model doesn't report its context size. Enter your server's size."}
                                 </span>
                             </div>
-                            <input
-                                className={styles.numberInput}
-                                type="number"
-                                step={1}
-                                min={1}
-                                value={options?.num_ctx ?? ''}
-                                placeholder="Auto"
-                                aria-label={`${roleLabel} context window`}
-                                data-testid={`${role}-option-num_ctx`}
-                                onChange={(event) => {
-                                    const raw = event.target.value;
-                                    setOption('num_ctx', raw === '' ? null : Number(raw));
-                                }}
-                            />
+                            <input {...numberField('num_ctx')} aria-label={`${roleLabel} context window`} />
                         </div>
                     )}
                     {showsOutput && (
@@ -130,19 +178,31 @@ export default function SpecializedModelOptions({
                                 </span>
                             </div>
                             <input
-                                className={styles.numberInput}
-                                type="number"
-                                step={1}
-                                min={1}
+                                {...numberField('num_predict')}
                                 max={capabilities.maxOutputTokens || undefined}
-                                value={options?.num_predict ?? ''}
-                                placeholder="Auto"
                                 aria-label={`${roleLabel} max output`}
-                                data-testid={`${role}-option-num_predict`}
-                                onChange={(event) => setOption('num_predict', clampOutputTokens(event.target.value, capabilities))}
                             />
                         </div>
                     )}
+                    <div className={isDirty || showSaved || saveError ? styles.saveArea : undefined}>
+                        {saveError && (
+                            <Callout
+                                tone="danger"
+                                title="Couldn't save changes"
+                                description={saveError}
+                                onDismiss={() => setSaveError(null)}
+                            />
+                        )}
+                        <div className={styles.saveActions}>
+                            <SaveStatus dirty={isDirty} saved={showSaved} />
+                            {isDirty && (
+                                <>
+                                    <Button variant="ghost" disabled={saving} onClick={discard}>Discard</Button>
+                                    <Button variant="filled" loading={saving} loadingLabel="Saving…" onClick={save}>Save</Button>
+                                </>
+                            )}
+                        </div>
+                    </div>
                 </div>
             )}
         </>

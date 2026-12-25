@@ -65,6 +65,12 @@ export function clampOutputTokens(raw, capabilities) {
     return max && value > max ? max : value;
 }
 
+export function wholeTokens(value, max = null) {
+    const whole = Math.floor(value ?? 0);
+    if (whole < 1) return null;
+    return max && whole > max ? max : whole;
+}
+
 export function isSupported(field, capabilities) {
     return capabilities.controls.includes(field);
 }

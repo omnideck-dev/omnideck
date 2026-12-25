@@ -41,7 +41,7 @@ def test_vision_model_switch_resets_options(page: Page):
 
 
 def test_compaction_thinking_level_persists(page: Page):
-    """Turning compaction thinking on and back off saves each choice."""
+    """Turning compaction thinking on and back off persists after each Save."""
     original = page.request.get("/api/settings").json()
     page.request.put("/api/settings", data={
         "compaction_provider": "openai_compat",
@@ -53,22 +53,16 @@ def test_compaction_thinking_level_persists(page: Page):
     try:
         settings = SettingsPage(page).goto_system()
         settings.system.open_compaction_advanced()
-        with page.expect_response(
-            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
-        ) as saved:
-            page.get_by_role("combobox", name="Compaction thinking level").click()
-            page.locator('[role="option"][data-value="high"]').click()
-        assert saved.value.ok
+        page.get_by_role("combobox", name="Compaction thinking level").click()
+        page.locator('[role="option"][data-value="high"]').click()
+        settings.system.save_model_settings("compaction")
         stored = page.request.get("/api/settings").json()
         assert stored["compaction_think"] is True
         assert stored["compaction_options"]["reasoning_effort"] == "high"
 
-        with page.expect_response(
-            lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT",
-        ) as turned_off:
-            page.get_by_role("combobox", name="Compaction thinking level").click()
-            page.get_by_role("option").first.click()
-        assert turned_off.value.ok
+        page.get_by_role("combobox", name="Compaction thinking level").click()
+        page.get_by_role("option").first.click()
+        settings.system.save_model_settings("compaction")
         stored = page.request.get("/api/settings").json()
         assert stored["compaction_think"] is False
     finally:

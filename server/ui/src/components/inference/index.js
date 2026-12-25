@@ -9,4 +9,5 @@ export {
     resolveInferenceCapabilities,
     sanitizeProfileForModel,
     thinkingMenu,
+    wholeTokens,
 } from './inferenceConstants.js';

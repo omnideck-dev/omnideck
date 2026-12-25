@@ -1,6 +1,6 @@
 """E2E tests for system settings page."""
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import SettingsPage
 
@@ -99,8 +99,7 @@ def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: P
         page.locator('[role="option"][data-value="high"]').click()
         field = settings.system.title_option("num_predict")
         field.fill("400")
-        field.blur()
-        page.wait_for_timeout(300)
+        settings.system.save_model_settings("title")
 
         saved = page.request.get("/api/settings").json()
         assert saved["title_think"] is True
@@ -182,17 +181,18 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
 
     settings.system.open_vision_advanced()
 
+    puts = []
+    page.on("request", lambda request: puts.append(request) if request.method == "PUT" else None)
     level = page.get_by_role("combobox", name="Vision thinking level")
     level.click()
-    with _settings_saved(page):
-        page.locator('[role="option"][data-value="high"]').click()
-
-    # Change every option.
+    page.locator('[role="option"][data-value="high"]').click()
     for key, value in new_values.items():
         field = settings.system.vision_option(key)
-        with _settings_saved(page):
-            field.fill(str(value))
-        field.blur()
+        field.clear()
+        field.press_sequentially(str(value))
+    assert puts == []
+    settings.system.save_model_settings("vision")
+    assert len(puts) == 1
 
     saved = page.request.get("/api/settings").json()
     assert saved["vision_think"] is True, "vision_think did not persist"
@@ -201,12 +201,31 @@ def _change_vision_advanced_settings(page: Page, original: dict) -> None:
         actual = saved["vision_options"][key]
         assert actual == expected, f"{key} did not persist: got {actual!r}, expected {expected!r}"
 
-    # Restore.
-    level.click()
-    with _settings_saved(page):
-        page.get_by_role("option").first.click()
-    for key in new_values.keys() & original_opts.keys():
-        field = settings.system.vision_option(key)
-        with _settings_saved(page):
-            field.fill(str(original_opts[key]))
-        field.blur()
+
+def test_unsaved_model_settings_ask_before_leaving(page: Page):
+    original = page.request.get("/api/settings").json()
+    page.request.put("/api/settings", data={"vision_model": "kimi-k2.5:cloud", "vision_think": False, "vision_options": {}})
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_vision_advanced()
+        field = settings.system.vision_option("num_predict")
+        field.fill("4096")
+
+        page.get_by_test_id("settings-tab-skills").click()
+        page.get_by_role("button", name="Keep editing").click()
+        expect(field).to_have_value("4096")
+
+        page.get_by_test_id("close-view-tab-destination:settings").click()
+        page.get_by_role("button", name="Keep editing").click()
+        expect(field).to_have_value("4096")
+
+        page.get_by_test_id("close-view-tab-destination:settings").click()
+        page.get_by_role("button", name="Discard changes").click()
+        expect(page.get_by_test_id("settings-page")).to_have_count(0)
+        assert page.request.get("/api/settings").json()["vision_options"] == {}
+    finally:
+        page.request.put("/api/settings", data={
+            "vision_model": original["vision_model"],
+            "vision_think": original["vision_think"],
+            "vision_options": original["vision_options"],
+        })

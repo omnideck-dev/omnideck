@@ -79,6 +79,12 @@ class SystemTab:
     def title_model_picker(self) -> ModelPickerLocator:
         return ModelPickerLocator(self.page.get_by_test_id("title-model-picker"))
 
+    def save_model_settings(self, role: str) -> None:
+        """Press Save in one utility model's settings panel and wait until it is saved."""
+        panel = self.page.get_by_test_id(f"{role}-advanced-panel")
+        panel.get_by_role("button", name="Save").click()
+        panel.get_by_text("Changes saved").wait_for(state="visible")
+
     def open_vision_advanced(self) -> "SystemTab":
         self.page.get_by_test_id("vision-advanced-toggle").click()
         self.page.get_by_test_id("vision-advanced-panel").wait_for(state="visible")

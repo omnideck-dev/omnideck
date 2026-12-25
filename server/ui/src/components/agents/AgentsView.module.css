@@ -169,24 +169,3 @@
     overflow: hidden;
     display: flex;
 }
-
-/* unsaved-changes dialog — chrome comes from the Modal primitive; these
-   style only the contents (mirrors the delete-confirm dialog). */
-.dialogTitle {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: var(--sp-2);
-}
-
-.dialogBody {
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.5;
-}
-
-.dialogActions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    margin-top: var(--sp-5);
-}

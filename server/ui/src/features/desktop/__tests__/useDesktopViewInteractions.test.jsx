@@ -4,6 +4,7 @@ import {
 } from 'vitest';
 
 import { AppEffectsProvider } from '../../app/AppEffects.jsx';
+import { DesktopViewCloseGuardProvider } from '../DesktopViewCloseGuard.jsx';
 
 
 const { default: useDesktopViewInteractions } = await import(
@@ -32,7 +33,7 @@ function desktopLayout() {
 }
 
 const wrapper = ({ children }) => (
-    <AppEffectsProvider>{children}</AppEffectsProvider>
+    <AppEffectsProvider><DesktopViewCloseGuardProvider>{children}</DesktopViewCloseGuardProvider></AppEffectsProvider>
 );
 
 

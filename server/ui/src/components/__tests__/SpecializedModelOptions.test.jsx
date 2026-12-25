@@ -31,7 +31,8 @@ describe('SpecializedModelOptions thinking controls', () => {
                 options={{}}
                 open
                 onToggle={() => {}}
-                onPatch={() => {}}
+                onSave={() => {}}
+                onDirtyChange={() => {}}
             />,
         );
 
@@ -44,7 +45,7 @@ describe('SpecializedModelOptions thinking controls', () => {
 
     it('turns vision thinking on without a level for an on or off model', async () => {
         const user = userEvent.setup();
-        const onPatch = vi.fn();
+        const onSave = vi.fn().mockResolvedValue({ ok: true });
         render(
             <SpecializedModelOptions
                 role="vision"
@@ -61,7 +62,8 @@ describe('SpecializedModelOptions thinking controls', () => {
                 options={{ num_predict: 256 }}
                 open
                 onToggle={() => {}}
-                onPatch={onPatch}
+                onSave={onSave}
+                onDirtyChange={() => {}}
             />,
         );
 
@@ -69,8 +71,10 @@ describe('SpecializedModelOptions thinking controls', () => {
         await user.click(screen.getByRole('combobox', { name: 'Vision thinking level' }));
         expect(screen.getAllByRole('option').map((option) => option.dataset.value)).toEqual(['off', 'on']);
         await user.click(screen.getByRole('option', { name: 'On' }));
+        expect(onSave).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Save' }));
 
-        expect(onPatch).toHaveBeenCalledWith({ vision_think: true, vision_options: { num_predict: 256 } });
+        expect(onSave).toHaveBeenCalledWith({ vision_think: true, vision_options: { num_predict: 256 } });
     });
 
     it.each([
@@ -97,7 +101,8 @@ describe('SpecializedModelOptions thinking controls', () => {
                 options={{}}
                 open
                 onToggle={() => {}}
-                onPatch={() => {}}
+                onSave={() => {}}
+                onDirtyChange={() => {}}
             />,
         );
 
@@ -109,7 +114,7 @@ describe('SpecializedModelOptions thinking controls', () => {
 
     it('shows compaction no sampling fields and saves its thinking', async () => {
         const user = userEvent.setup();
-        const onPatch = vi.fn();
+        const onSave = vi.fn().mockResolvedValue({ ok: true });
         render(
             <SpecializedModelOptions
                 role="compaction"
@@ -128,7 +133,8 @@ describe('SpecializedModelOptions thinking controls', () => {
                 options={{}}
                 open
                 onToggle={() => {}}
-                onPatch={onPatch}
+                onSave={onSave}
+                onDirtyChange={() => {}}
             />,
         );
 
@@ -139,8 +145,10 @@ describe('SpecializedModelOptions thinking controls', () => {
         }
         await user.click(screen.getByRole('combobox', { name: 'Compaction thinking level' }));
         await user.click(screen.getByRole('option', { name: 'Extended' }));
+        expect(onSave).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Save' }));
 
-        expect(onPatch).toHaveBeenCalledWith({
+        expect(onSave).toHaveBeenCalledWith({
             compaction_think: true,
             compaction_options: { thinking_budget: 'extended' },
         });

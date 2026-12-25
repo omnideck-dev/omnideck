@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SystemSettings from '../SystemSettings.jsx';
 import { invalidateModelCache } from '../ModelPicker.jsx';
+import { ToastProvider } from '../ToastProvider.jsx';
 import { OmnideckHostProvider } from '../../features/app/OmnideckHost.jsx';
 
 const refreshFeatures = vi.fn();
@@ -71,7 +73,9 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={null}>
-                    <SystemSettings />
+                    <ToastProvider>
+                        <SystemSettings />
+                    </ToastProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -101,7 +105,9 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={null}>
-                    <SystemSettings />
+                    <ToastProvider>
+                        <SystemSettings />
+                    </ToastProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -131,7 +137,9 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={null}>
-                    <SystemSettings />
+                    <ToastProvider>
+                        <SystemSettings />
+                    </ToastProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -157,7 +165,7 @@ describe('SystemSettings', () => {
     });
 
     it('persists the opt-in Goals setting and refreshes feature availability', async () => {
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
         await screen.findByRole('switch', { name: 'Apps' });
         typeKeyCode();
         const toggle = await screen.findByRole('switch', { name: 'Goals' });
@@ -181,7 +189,9 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={host}>
-                    <SystemSettings />
+                    <ToastProvider>
+                        <SystemSettings />
+                    </ToastProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -205,25 +215,25 @@ describe('SystemSettings', () => {
     });
 
     it('hides an early access row by default and always shows experimental rows', async () => {
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Apps' })).toBeVisible();
         expect(screen.getByRole('switch', { name: 'Custom Tools' })).toBeVisible();
         expect(screen.queryByRole('switch', { name: 'Goals' })).not.toBeInTheDocument();
     });
 
     it('shows an early access row after the key code and remembers it', async () => {
-        const view = render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        const view = render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
         await screen.findByRole('switch', { name: 'Apps' });
         typeKeyCode();
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeVisible();
         view.unmount();
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeVisible();
     });
 
     it('shows an early access row while its setting is on', async () => {
         savedGoalsEnabled = true;
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeChecked();
     });
 
@@ -278,7 +288,9 @@ describe('SystemSettings', () => {
 
         render(
             <OmnideckHostProvider host={null}>
-                <SystemSettings />
+                <ToastProvider>
+                    <SystemSettings />
+                </ToastProvider>
             </OmnideckHostProvider>,
         );
 
@@ -335,7 +347,9 @@ describe('SystemSettings', () => {
 
         render(
             <OmnideckHostProvider host={null}>
-                <SystemSettings />
+                <ToastProvider>
+                    <SystemSettings />
+                </ToastProvider>
             </OmnideckHostProvider>,
         );
 
@@ -345,10 +359,15 @@ describe('SystemSettings', () => {
         expect(screen.getByTestId('compaction-advanced-panel'))
             .toHaveTextContent("Auto uses the model's full 131,072 tokens.");
 
-        fireEvent.change(field, { target: { value: '16384' } });
+        const user = userEvent.setup();
+        await user.clear(field);
+        await user.type(field, '16384');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(settings.compaction_options).toEqual({ num_ctx: 16384 }));
+        await screen.findByText('Changes saved');
 
-        fireEvent.change(field, { target: { value: '' } });
+        await user.clear(field);
+        await user.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(settings.compaction_options).toEqual({ num_ctx: null }));
     });
 
@@ -398,7 +417,9 @@ describe('SystemSettings', () => {
 
         render(
             <OmnideckHostProvider host={null}>
-                <SystemSettings />
+                <ToastProvider>
+                    <SystemSettings />
+                </ToastProvider>
             </OmnideckHostProvider>,
         );
 
@@ -459,7 +480,9 @@ describe('SystemSettings', () => {
 
         render(
             <OmnideckHostProvider host={null}>
-                <SystemSettings />
+                <ToastProvider>
+                    <SystemSettings />
+                </ToastProvider>
             </OmnideckHostProvider>,
         );
 
@@ -473,12 +496,11 @@ describe('SystemSettings', () => {
             'Lowest (default)', 'None', 'Low', 'Medium', 'High',
         ]);
         fireEvent.click(screen.getByRole('option', { name: 'Medium' }));
-        await waitFor(() => expect(settings.title_think).toBe(true));
-        expect(settings.title_options).toEqual({ reasoning_effort: 'medium' });
-
         fireEvent.change(screen.getByTestId('title-option-num_predict'), { target: { value: '400' } });
-        await waitFor(() => expect(settings.title_options).toEqual({ reasoning_effort: 'medium', num_predict: 400 }));
-        expect(saved).toHaveLength(2);
+        expect(saved).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await screen.findByText('Changes saved');
+        expect(saved).toEqual([{ title_think: true, title_options: { reasoning_effort: 'medium', num_predict: 400 } }]);
     });
 
     function renderUtilityModels({ settings, models }) {
@@ -498,32 +520,15 @@ describe('SystemSettings', () => {
         });
         render(
             <OmnideckHostProvider host={null}>
-                <SystemSettings />
+                <ToastProvider>
+                    <SystemSettings />
+                </ToastProvider>
             </OmnideckHostProvider>,
         );
         return saved;
     }
 
     const modelList = (models) => () => Promise.resolve({ ok: true, json: async () => ({ models }) });
-
-    it('limits a utility model Max Output to the model maximum', async () => {
-        const saved = renderUtilityModels({
-            settings: { vision_provider: 'ollama', vision_model: 'llava', vision_options: {} },
-            models: modelList([{
-                name: 'llava',
-                supports_images: true,
-                request_format: 'ollama',
-                inference_controls: ['num_predict', 'context_window'],
-                max_output_tokens: 16_384,
-            }]),
-        });
-
-        fireEvent.click(await screen.findByTestId('vision-advanced-toggle'));
-        expect(await screen.findByRole('spinbutton', { name: 'Vision context window' })).toBeInTheDocument();
-        fireEvent.change(screen.getByRole('spinbutton', { name: 'Vision max output' }), { target: { value: '999999' } });
-        await waitFor(() => expect(saved.current.vision_options).toEqual({ num_predict: 16_384 }));
-        expect(screen.getByRole('spinbutton', { name: 'Vision max output' })).toHaveValue(16_384);
-    });
 
     it('asks for a model when the utility model settings open without one', async () => {
         renderUtilityModels({ settings: {}, models: modelList([]) });
@@ -571,5 +576,201 @@ describe('SystemSettings', () => {
         fireEvent.click(await screen.findByTestId('compaction-advanced-toggle'));
         expect(await screen.findByText('This model has no settings to change here.')).toBeInTheDocument();
         expect(screen.queryByTestId('inference-details-pending')).not.toBeInTheDocument();
+    });
+
+    const LLAVA = {
+        name: 'llava',
+        supports_images: true,
+        supports_thinking: true,
+        request_format: 'ollama',
+        inference_controls: ['num_predict', 'context_window', 'think'],
+        thinking_when_unset: 'off',
+        max_output_tokens: 16_384,
+    };
+
+    async function openVisionSettings({ options = {}, reply } = {}) {
+        providersHook.providers = [{ name: 'ollama', label: 'Ollama' }];
+        const server = {
+            stored: {
+                setup_complete: true,
+                default_agent: 'omnideck',
+                custom_apps_enabled: false,
+                custom_tools_enabled: false,
+                vision_provider: 'ollama',
+                vision_model: 'llava',
+                vision_think: false,
+                vision_options: options,
+            },
+            puts: [],
+        };
+        const store = (patch) => {
+            server.stored = { ...server.stored, ...patch };
+            const snapshot = server.stored;
+            return { ok: true, json: async () => snapshot };
+        };
+        globalThis.fetch = vi.fn((url, init = {}) => {
+            if (url.startsWith('/api/models')) return modelList([LLAVA, { ...LLAVA, name: 'other-vision' }])();
+            if (url === '/api/settings' && init.method === 'PUT') {
+                const patch = JSON.parse(init.body);
+                server.puts.push(patch);
+                return reply ? reply(patch, store) : Promise.resolve(store(patch));
+            }
+            if (url === '/api/settings') return Promise.resolve({ ok: true, json: async () => server.stored });
+            if (url === '/api/profiles') {
+                return Promise.resolve({ ok: true, json: async () => [{ id: 'omnideck', name: 'Omnideck' }] });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        });
+        const user = userEvent.setup();
+        render(<OmnideckHostProvider host={null}><ToastProvider><SystemSettings /></ToastProvider></OmnideckHostProvider>);
+        await user.click(await screen.findByTestId('vision-advanced-toggle'));
+        const output = await screen.findByRole('spinbutton', { name: 'Vision max output' });
+        const context = screen.getByRole('spinbutton', { name: 'Vision context window' });
+        return { user, server, output, context };
+    }
+
+    function heldReplies() {
+        const waiting = [];
+        return {
+            waiting,
+            reply: (patch, store) => new Promise((resolve) => {
+                waiting.push(() => resolve(store(patch)));
+            }),
+        };
+    }
+
+    it('saves thinking, context window and max output in one request, only on Save', async () => {
+        const { user, server, output, context } = await openVisionSettings();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('combobox', { name: 'Vision thinking level' }));
+        await user.click(screen.getByRole('option', { name: 'On' }));
+        await user.type(context, '32768');
+        await user.type(output, '4096');
+        expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+        expect(server.puts).toEqual([]);
+
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByText('Changes saved')).toBeInTheDocument();
+        expect(server.puts).toEqual([
+            { vision_think: true, vision_options: { num_ctx: 32768, num_predict: 4096 } },
+        ]);
+        expect(output).toHaveValue(4096);
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    });
+
+    it('goes back to the saved values on Discard without a request', async () => {
+        const { user, server, output } = await openVisionSettings({ options: { num_predict: 512 } });
+        await user.clear(output);
+        await user.type(output, '4096');
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(output).toHaveValue(512);
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(server.puts).toEqual([]);
+    });
+
+    it.each([
+        ['the server refuses it', () => Promise.resolve({ ok: false, status: 500, json: async () => ({}) }), 'Try again.'],
+        ['the connection drops', () => Promise.reject(new TypeError('offline')), 'Check your connection and try again.'],
+    ])('keeps the typed values and shows an error when %s', async (_label, failure, advice) => {
+        let failing = true;
+        const { user, server, output } = await openVisionSettings({
+            reply: (patch, store) => (failing ? failure() : Promise.resolve(store(patch))),
+        });
+        await user.type(output, '4096');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        const error = await screen.findByRole('alert');
+        expect(error).toHaveTextContent("Couldn't save changes");
+        expect(error).toHaveTextContent(advice);
+        expect(output).toHaveValue(4096);
+        expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+
+        failing = false;
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByText('Changes saved')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(server.stored.vision_options).toEqual({ num_predict: 4096 });
+    });
+
+    it('keeps every digit typed while the reply to a switch is still on the way', async () => {
+        const { waiting, reply } = heldReplies();
+        const { user, output } = await openVisionSettings({ reply });
+        await user.click(screen.getByRole('switch', { name: 'Apps' }));
+        await user.type(output, '40');
+        await act(async () => waiting.shift()());
+        await user.type(output, '96');
+
+        expect(output).toHaveValue(4096);
+        expect(screen.getByRole('switch', { name: 'Apps' })).toBeChecked();
+    });
+
+    it('sends saves in order and never shows an older value while one is on the way', async () => {
+        const { waiting, reply } = heldReplies();
+        const { user, server } = await openVisionSettings({ reply });
+        const apps = screen.getByRole('switch', { name: 'Apps' });
+        await user.click(apps);
+        await user.click(apps);
+        expect(server.puts).toEqual([{ custom_apps_enabled: true }]);
+        expect(apps).not.toBeChecked();
+
+        await act(async () => waiting.shift()());
+        expect(apps).not.toBeChecked();
+        await waitFor(() => expect(server.puts).toEqual([
+            { custom_apps_enabled: true }, { custom_apps_enabled: false },
+        ]));
+        await act(async () => waiting.shift()());
+        expect(apps).not.toBeChecked();
+    });
+
+    it('flips a switch back and says so when its save fails', async () => {
+        const { user } = await openVisionSettings({
+            reply: () => Promise.resolve({ ok: false, status: 500, json: async () => ({}) }),
+        });
+        const apps = screen.getByRole('switch', { name: 'Apps' });
+        await user.click(apps);
+
+        expect(await screen.findByText("Couldn't save changes")).toBeInTheDocument();
+        expect(apps).not.toBeChecked();
+    });
+
+    it('drops unsaved changes when another model is picked', async () => {
+        const { user, server, output } = await openVisionSettings();
+        await user.type(output, '4096');
+        const picker = screen.getByTestId('vision-model-picker');
+        await user.click(within(picker).getByTestId('model-picker-trigger'));
+        await user.click(await screen.findByText('other-vision'));
+
+        await waitFor(() => expect(server.stored.vision_model).toBe('other-vision'));
+        expect(await screen.findByRole('spinbutton', { name: 'Vision max output' })).toHaveValue(null);
+        expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+        expect(server.puts).toEqual([{
+            vision_provider: 'ollama', vision_model: 'other-vision', vision_think: false, vision_options: {},
+        }]);
+    });
+
+    it.each([
+        ['999999', 16_384],
+        ['4.5', 4],
+        ['0', null],
+        ['-5', null],
+    ])('turns a typed max output of %s into %s on leaving the box', async (typed, settled) => {
+        const { user, output } = await openVisionSettings();
+        await user.type(output, typed);
+        expect(output).toHaveValue(Number(typed));
+        await user.tab();
+        expect(output).toHaveValue(settled);
+    });
+
+    it('keeps unsaved changes while the panel is collapsed and says so on its heading', async () => {
+        const { user, output } = await openVisionSettings();
+        await user.type(output, '4096');
+        const heading = screen.getByTestId('vision-advanced-toggle');
+        await user.click(heading);
+        expect(heading).toHaveTextContent('Unsaved changes');
+        await user.click(heading);
+        expect(screen.getByRole('spinbutton', { name: 'Vision max output' })).toHaveValue(4096);
     });
 });

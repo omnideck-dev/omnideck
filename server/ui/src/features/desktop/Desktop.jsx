@@ -16,6 +16,7 @@ import {
 import useGraphicalDesktopOverlay from
     '../remoteDesktop/useGraphicalDesktopOverlay.js';
 import DesktopDomainEffects from './DesktopDomainEffects.jsx';
+import { DesktopViewCloseGuardProvider } from './DesktopViewCloseGuard.jsx';
 import DesktopViewContent from './DesktopViewContent.jsx';
 import DesktopLayout from './DesktopLayout.jsx';
 import GlobalOverlays from './GlobalOverlays.jsx';
@@ -70,10 +71,12 @@ export default function Desktop() {
             <DesktopNavigationProvider>
                 <BrowserProfileLoadRequestProvider>
                     <DesktopDomainEffects />
-                    <DesktopShell
-                        desktopLayout={desktopLayout}
-                        desktopRestore={desktopRestore}
-                    />
+                    <DesktopViewCloseGuardProvider>
+                        <DesktopShell
+                            desktopLayout={desktopLayout}
+                            desktopRestore={desktopRestore}
+                        />
+                    </DesktopViewCloseGuardProvider>
                 </BrowserProfileLoadRequestProvider>
             </DesktopNavigationProvider>
         </DesktopViewRuntimeProvider>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAppData } from '../contexts/AppData.jsx';
+import useSettingsSaves from '../hooks/useSettingsSaves.js';
 import styles from './SystemSettings.module.css';
 import ModelPicker from './ModelPicker.jsx';
 import PackageIcon from './icons/PackageIcon';
@@ -11,8 +12,9 @@ import DownloadIcon from './icons/DownloadIcon';
 import SparkleIcon from './icons/SparkleIcon';
 import SoftwareUpdateStatus from './SoftwareUpdateStatus.jsx';
 import Select from './primitives/Select.jsx';
+import { useToast } from './ToastProvider.jsx';
 import { useIsHosted } from '../features/app/OmnideckHost.jsx';
-import SpecializedModelOptions from './SpecializedModelOptions.jsx';
+import SpecializedModelOptions, { ROLE_LABELS } from './SpecializedModelOptions.jsx';
 import { resolveInferenceCapabilities } from './inference';
 
 const EARLY_ACCESS_STORAGE_KEY = 'omnideck_early_access';
@@ -48,16 +50,36 @@ function useEarlyAccess() {
     return unlocked;
 }
 
-export default function SystemSettings() {
+const UTILITY_ROLES = ['vision', 'compaction', 'title'];
+const INITIAL_SETTINGS = { default_agent: 'omnideck' };
+
+function unsavedSubject(dirtyRoles) {
+    const names = UTILITY_ROLES.filter((role) => dirtyRoles[role]).map((role) => ROLE_LABELS[role]);
+    if (names.length === 0) return null;
+    const last = names.pop();
+    return `the ${names.length ? `${names.join(', ')} and ${last}` : last} model settings`;
+}
+
+export default function SystemSettings({ onUnsavedChange }) {
     const { providersHook, providerCatalogHook, refreshFeatures } = useAppData();
+    const { addToast } = useToast();
     const { providers } = providersHook;
     const [profiles, setProfiles] = useState([]);
-    const [settings, setSettings] = useState({ default_agent: 'omnideck' });
+    const { settings, setSavedSettings, saveSettings, updateSettings } = useSettingsSaves(INITIAL_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [visionAdvancedOpen, setVisionAdvancedOpen] = useState(false);
     const [compactionAdvancedOpen, setCompactionAdvancedOpen] = useState(false);
     const [titleAdvancedOpen, setTitleAdvancedOpen] = useState(false);
     const [resolvedModels, setResolvedModels] = useState({});
+    const [dirtyRoles, setDirtyRoles] = useState({});
+    const markRoleDirty = useCallback((role, dirty) => {
+        setDirtyRoles((prev) => ({ ...prev, [role]: dirty }));
+    }, []);
+    const unsaved = unsavedSubject(dirtyRoles);
+    useEffect(() => {
+        onUnsavedChange?.(unsaved);
+        return () => onUnsavedChange?.(null);
+    }, [unsaved, onUnsavedChange]);
     // Omnideck run from the command line, or opened in a plain browser, has no
     // installer behind it: there is nothing for these settings to act on, and
     // updating is done with the command line tool instead.
@@ -74,7 +96,7 @@ export default function SystemSettings() {
                 ]);
                 const settingsData = await settingsRes.json();
                 const profilesData = await profilesRes.json();
-                setSettings(settingsData);
+                setSavedSettings(settingsData);
                 setProfiles(profilesData);
             } catch {
                 // keep defaults on error
@@ -83,48 +105,36 @@ export default function SystemSettings() {
             }
         }
         init();
-    }, []);
+    }, [setSavedSettings]);
 
-    const updateSettings = useCallback(async (patch) => {
-        const previousValues = Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]]));
-        setSettings((prev) => ({ ...prev, ...patch }));
-        try {
-            const res = await fetch('/api/settings', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(patch),
-            });
-            if (res.ok) {
-                const updated = await res.json();
-                setSettings(updated);
-                if ('custom_apps_enabled' in patch || 'custom_tools_enabled' in patch || 'goals_enabled' in patch) {
-                    await refreshFeatures();
-                }
-                if ('aperture_enabled' in patch) {
-                    providerCatalogHook.refresh?.();
-                    providersHook.refresh?.();
-                }
-                return;
-            }
-        } catch {
-            // Restore the server-backed value below.
+    const applySettings = useCallback(async (patch) => {
+        const result = await updateSettings(patch);
+        if (!result.ok) {
+            addToast(result.message, { type: 'error', title: "Couldn't save changes" });
+            return;
         }
-        setSettings((prev) => ({ ...prev, ...previousValues }));
-    }, [providerCatalogHook, providersHook, refreshFeatures, settings]);
+        if ('custom_apps_enabled' in patch || 'custom_tools_enabled' in patch || 'goals_enabled' in patch) {
+            await refreshFeatures();
+        }
+        if ('aperture_enabled' in patch) {
+            providerCatalogHook.refresh?.();
+            providersHook.refresh?.();
+        }
+    }, [addToast, providerCatalogHook, providersHook, refreshFeatures, updateSettings]);
 
-    const updateSetting = useCallback((key, value) => updateSettings({ [key]: value }), [updateSettings]);
+    const updateSetting = useCallback((key, value) => applySettings({ [key]: value }), [applySettings]);
 
     // Update a (provider, model) pair atomically so they always stay in sync.
     const updateProviderModel = useCallback((role, provider, model, info) => {
         setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));
         if (settings[`${role}_provider`] === provider && settings[`${role}_model`] === model) return;
-        updateSettings({
+        applySettings({
             [`${role}_provider`]: provider || '',
             [`${role}_model`]: model || '',
             [`${role}_think`]: false,
             [`${role}_options`]: {},
         });
-    }, [settings, updateSettings]);
+    }, [settings, applySettings]);
 
     const handleModelResolved = useCallback((role, provider, model, info) => {
         setResolvedModels((prev) => ({ ...prev, [role]: { provider, model, info } }));
@@ -143,7 +153,7 @@ export default function SystemSettings() {
     );
 
     const roleCapabilities = useMemo(() => Object.fromEntries(
-        ['vision', 'compaction', 'title'].map((role) => {
+        UTILITY_ROLES.map((role) => {
             const provider = settings[`${role}_provider`] || providers[0]?.name || 'ollama';
             const resolved = resolvedModels[role];
             const info = resolved?.provider === provider && resolved?.model === settings[`${role}_model`]
@@ -320,6 +330,7 @@ export default function SystemSettings() {
                             />
                         </div>
                         <SpecializedModelOptions
+                            key={`${settings.vision_provider}/${settings.vision_model}`}
                             role="vision"
                             capabilities={roleCapabilities.vision}
                             modelChosen={Boolean(settings.vision_model)}
@@ -328,7 +339,8 @@ export default function SystemSettings() {
                             think={!!settings.vision_think}
                             open={visionAdvancedOpen}
                             onToggle={() => setVisionAdvancedOpen((value) => !value)}
-                            onPatch={updateSettings}
+                            onSave={saveSettings}
+                            onDirtyChange={markRoleDirty}
                         />
                     </div>
                 </section>
@@ -356,6 +368,7 @@ export default function SystemSettings() {
                             />
                         </div>
                         <SpecializedModelOptions
+                            key={`${settings.compaction_provider}/${settings.compaction_model}`}
                             role="compaction"
                             capabilities={roleCapabilities.compaction}
                             modelChosen={Boolean(settings.compaction_model)}
@@ -364,7 +377,8 @@ export default function SystemSettings() {
                             think={!!settings.compaction_think}
                             open={compactionAdvancedOpen}
                             onToggle={() => setCompactionAdvancedOpen((value) => !value)}
-                            onPatch={updateSettings}
+                            onSave={saveSettings}
+                            onDirtyChange={markRoleDirty}
                         />
                     </div>
                 </section>
@@ -392,6 +406,7 @@ export default function SystemSettings() {
                             />
                         </div>
                         <SpecializedModelOptions
+                            key={`${settings.title_provider}/${settings.title_model}`}
                             role="title"
                             capabilities={roleCapabilities.title}
                             modelChosen={Boolean(settings.title_model)}
@@ -401,7 +416,8 @@ export default function SystemSettings() {
                             lowestThinkingWhenUnset
                             open={titleAdvancedOpen}
                             onToggle={() => setTitleAdvancedOpen((value) => !value)}
-                            onPatch={updateSettings}
+                            onSave={saveSettings}
+                            onDirtyChange={markRoleDirty}
                         />
                     </div>
                 </section>

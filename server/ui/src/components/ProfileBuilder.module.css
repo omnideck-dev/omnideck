@@ -2,18 +2,10 @@
 .actionsBar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-5); border-bottom: 1px solid var(--border-subtle); }
 .actionsRight { display: contents; }
 .saveStatus { grid-column: 2; justify-self: end; }
-.saveStatus:empty { display: none; }
 .discardAction { grid-column: 3; }
 .saveAction { grid-column: 4; }
 .overflowAction { grid-column: 5; }
-.notCreated { color: var(--text-secondary); font-size: var(--font-size-small); }
-.saved, .pending { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--font-size-small); }
-.saved { color: var(--success); }
-.savedConfirmation { display: inline-flex; align-items: center; gap: var(--sp-2); animation: savedFade 3000ms var(--ease) forwards; }
-@keyframes savedFade { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .savedConfirmation { animation: none; } }
-.pending { color: var(--warning); }
-.pending > i { font-size: var(--font-size-label); }
+.pending { color: var(--warning); font-size: var(--font-size-small); }
 .calloutSlot { padding: var(--sp-3) var(--sp-5) 0; }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
 .formBody { border: 0; margin: 0; padding: var(--sp-6) var(--sp-8) var(--sp-12); min-width: 0; max-width: 784px; display: flex; flex-direction: column; gap: var(--sp-10); }

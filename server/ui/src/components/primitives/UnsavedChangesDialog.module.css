@@ -1,0 +1,18 @@
+.title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: var(--sp-2);
+}
+
+.body {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    margin-top: var(--sp-5);
+}

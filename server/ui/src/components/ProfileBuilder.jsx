@@ -4,6 +4,7 @@ import ModelPicker from './ModelPicker.jsx';
 import ToggleSwitch from './ToggleSwitch.jsx';
 import Button from './primitives/Button.jsx';
 import Callout from './primitives/Callout.jsx';
+import SaveStatus from './primitives/SaveStatus.jsx';
 import Select from './primitives/Select.jsx';
 import IconPickerPopover from './primitives/IconPickerPopover.jsx';
 import { AGENT_ICONS, AgentIcon, resolveAgentIcon } from './agents/agentIcons.jsx';
@@ -12,6 +13,7 @@ import { BrowserProfileIcon } from '../features/browser/browserIcons.jsx';
 import { EMPTY_BROWSER_PROFILE } from '../features/browser/browserProfileConstants.js';
 import { useBrowserProfilesCatalog } from '../features/browser/BrowserProfilesContext.jsx';
 import ToolSelection from './skills/ToolSelection.jsx';
+import useSavedConfirmation from '../hooks/useSavedConfirmation.js';
 import {
     InferenceSettings,
     resolveInferenceCapabilities,
@@ -41,7 +43,6 @@ export default function ProfileBuilder({
     const [baseline, setBaseline] = useState(null);
     const [saveError, setSaveError] = useState(null);
     const [saving, setSaving] = useState(false);
-    const [showSaved, setShowSaved] = useState(false);
     const [iconOpen, setIconOpen] = useState(false);
     const iconAnchor = useRef(null);
     const lastBrowser = useRef('default');
@@ -57,16 +58,8 @@ export default function ProfileBuilder({
     }, [profile]);
 
     const isDirty = useMemo(() => !!draft && !!baseline && JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
-    useEffect(() => setShowSaved(false), [profile?.id]);
-    useEffect(() => {
-        if (isDirty) {
-            setShowSaved(false);
-            return;
-        }
-        if (!showSaved) return;
-        const timer = setTimeout(() => setShowSaved(false), 3000);
-        return () => clearTimeout(timer);
-    }, [isDirty, showSaved]);
+    const [showSaved, setShowSaved] = useSavedConfirmation(isDirty);
+    useEffect(() => setShowSaved(false), [profile?.id, setShowSaved]);
     useEffect(() => {
         onDirtyChange?.(isDirty);
         return () => onDirtyChange?.(false);
@@ -117,11 +110,9 @@ export default function ProfileBuilder({
         <div className={styles.actionsBar}>
             <Button variant="ghost" onClick={onBack} disabled={saving} data-testid="agent-detail-back"><i className="bi bi-arrow-left" /> Agents</Button>
             <div className={styles.actionsRight}>
-                <output className={`${styles.saveStatus} ${isDirty ? styles.pending : draft._unsaved ? styles.notCreated : styles.saved}`}>
-                    {isDirty ? <><i className="bi bi-circle-fill" aria-hidden="true" />Unsaved changes</>
-                        : draft._unsaved ? 'Not created yet'
-                        : showSaved && <span className={styles.savedConfirmation}><i className="bi bi-check2" aria-hidden="true" />Changes saved</span>}
-                </output>
+                <SaveStatus className={styles.saveStatus} dirty={isDirty} saved={showSaved && !draft._unsaved}>
+                    {draft._unsaved ? 'Not created yet' : null}
+                </SaveStatus>
                 {isDirty && <Button className={styles.discardAction} variant="ghost" disabled={saving} onClick={discard}>Discard</Button>}
                 <Button className={styles.saveAction} variant="filled" loading={saving} loadingLabel={draft._unsaved ? 'Creating…' : 'Saving…'} onClick={handleSave}
                     aria-describedby={draft._unsaved && !draft.model ? 'agent-model-required' : undefined}

@@ -8,11 +8,11 @@ import ProfileBuilder from '../ProfileBuilder.jsx';
 import { useToast } from '../ToastProvider.jsx';
 import Button from '../primitives/Button.jsx';
 import IconButton from '../primitives/IconButton.jsx';
-import Modal from '../primitives/Modal.jsx';
 import RowDeleteButton from '../primitives/RowDeleteButton.jsx';
 import SearchInput from '../primitives/SearchInput.jsx';
 import Select from '../primitives/Select.jsx';
 import SortableTable from '../primitives/SortableTable.jsx';
+import UnsavedChangesDialog from '../primitives/UnsavedChangesDialog.jsx';
 import ExportProfileModal from './ExportProfileModal.jsx';
 import { AgentIcon } from './agentIcons.jsx';
 import styles from './AgentsView.module.css';
@@ -247,34 +247,12 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
         return (
             <div className={styles.view} data-testid="agents-view">
                 {pendingLeave && (
-                    <Modal
-                        onClose={() => setPendingLeave(null)}
-                        labelledBy="agent-unsaved-title"
-                        testId="agent-unsaved-warning"
-                    >
-                        <div className={styles.dialogTitle} id="agent-unsaved-title">
-                            Discard unsaved changes?
-                        </div>
-                        <div className={styles.dialogBody}>
-                            You&rsquo;ve edited this agent. Leaving now discards those changes.
-                        </div>
-                        <div className={styles.dialogActions}>
-                            <Button
-                                variant="ghost"
-                                onClick={() => setPendingLeave(null)}
-                                data-testid="agent-unsaved-keep"
-                            >
-                                Keep editing
-                            </Button>
-                            <Button
-                                variant="danger"
-                                onClick={() => { setPendingLeave(null); pendingLeave(); }}
-                                data-testid="agent-unsaved-discard"
-                            >
-                                Discard changes
-                            </Button>
-                        </div>
-                    </Modal>
+                    <UnsavedChangesDialog
+                        subject="this agent"
+                        testIdPrefix="agent-unsaved"
+                        onKeep={() => setPendingLeave(null)}
+                        onDiscard={() => { setPendingLeave(null); pendingLeave(); }}
+                    />
                 )}
                 <div className={styles.detailBody} data-testid="agent-detail">
                     <ProfileBuilder
