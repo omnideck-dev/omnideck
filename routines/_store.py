@@ -41,6 +41,7 @@ class RoutineStore:
         self._base = base_dir
         self._base.mkdir(parents=True, exist_ok=True)
         self._default_timezone = default_timezone
+        self._finished_runs: dict[Path, Run] = {}
 
     def _now(self) -> str:
         return datetime.now(UTC).isoformat()
@@ -69,6 +70,7 @@ class RoutineStore:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         tmp.replace(path)
+        self._finished_runs.pop(path, None)
 
     def _read_json(self, path: Path) -> dict[str, Any] | None:
         if not path.exists():
@@ -124,6 +126,8 @@ class RoutineStore:
         routine_dir = self._base / routine_id
         if routine_dir.exists():
             shutil.rmtree(routine_dir)
+        for path in [path for path in self._finished_runs if path.parent == runs_dir]:
+            del self._finished_runs[path]
         self._routine_path(routine_id).unlink(missing_ok=True)
 
     def _delete_execution_history(self, run_data: dict[str, Any]) -> None:
@@ -204,9 +208,15 @@ class RoutineStore:
             return []
         runs = []
         for p in runs_dir.glob("*.json"):
-            data = self._read_json(p)
-            if data:
-                runs.append(self._run_from_data(data))
+            run = self._finished_runs.get(p)
+            if run is None:
+                data = self._read_json(p)
+                if not data:
+                    continue
+                run = self._run_from_data(data)
+                if run.status in ("completed", "failed"):
+                    self._finished_runs[p] = run
+            runs.append(run)
         return sorted(runs, key=lambda r: r.run_number)
 
     def update_run_status(self, run_id: str) -> str:
@@ -264,6 +274,7 @@ class RoutineStore:
                     return
                 self._delete_execution_history(data)
                 run_path.unlink()
+                self._finished_runs.pop(run_path, None)
                 return
 
 
