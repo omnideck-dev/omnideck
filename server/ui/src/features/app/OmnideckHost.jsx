@@ -24,9 +24,9 @@ export function OmnideckHostProvider({ children, host }) {
         [host],
     );
     return (
-        <OmnideckHostContext.Provider value={value}>
+        <OmnideckHostContext value={value}>
             {children}
-        </OmnideckHostContext.Provider>
+        </OmnideckHostContext>
     );
 }
 

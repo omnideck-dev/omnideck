@@ -118,15 +118,15 @@ export function DesktopViewRuntimeProvider({ desktopLayout, children }) {
     ]);
 
     return (
-        <DesktopViewCatalogContext.Provider value={viewCatalog}>
-            <DesktopViewCommandsContext.Provider value={commands}>
-                <DesktopViewFocusContext.Provider value={viewFocus}>
-                    <DesktopViewVisibilityContext.Provider value={visibleIds}>
+        <DesktopViewCatalogContext value={viewCatalog}>
+            <DesktopViewCommandsContext value={commands}>
+                <DesktopViewFocusContext value={viewFocus}>
+                    <DesktopViewVisibilityContext value={visibleIds}>
                         {children}
-                    </DesktopViewVisibilityContext.Provider>
-                </DesktopViewFocusContext.Provider>
-            </DesktopViewCommandsContext.Provider>
-        </DesktopViewCatalogContext.Provider>
+                    </DesktopViewVisibilityContext>
+                </DesktopViewFocusContext>
+            </DesktopViewCommandsContext>
+        </DesktopViewCatalogContext>
     );
 }
 

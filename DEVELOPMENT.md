@@ -108,7 +108,7 @@ by TypeScript.
 
 ## Frontend (server/ui/)
 
-- React 18 with JSX (not TypeScript)
+- React 19 with JSX (not TypeScript)
 - Vite for bundling, Vitest for testing
 - CSS Modules (`*.module.css`)
 - Function components with hooks

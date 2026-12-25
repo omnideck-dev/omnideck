@@ -1,12 +1,13 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef } from 'react';
 
-const TextArea = forwardRef(function TextArea({
+export default function TextArea({
     maxHeight,
     minHeight = 0,
     grow = true,
     onGrownChange,
+    ref,
     ...rest
-}, ref) {
+}) {
     const inner = useRef(null);
     useImperativeHandle(ref, () => inner.current);
     useLayoutEffect(() => {
@@ -23,6 +24,4 @@ const TextArea = forwardRef(function TextArea({
         onGrownChange?.(height > minHeight);
     });
     return <textarea ref={inner} {...rest} />;
-});
-
-export default TextArea;
+}

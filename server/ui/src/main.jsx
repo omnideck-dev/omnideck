@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ToastProvider } from './components/ToastProvider.jsx';
 import { AppDataProvider } from './contexts/AppData.jsx';
@@ -25,20 +25,20 @@ document.head.appendChild(customStylesLink);
 const _originalFetch = window.fetch;
 window.fetch = csrfFetch(_originalFetch);
 
-const Root = isPhoneDevice()
-    ? lazy(() => import('./features/phone/PhoneApp.jsx'))
-    : lazy(() => import('./App.jsx'));
+const root = ReactDOM.createRoot(document.getElementById('root'));
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-    <React.StrictMode>
-        <ThemeProvider>
-            <ToastProvider>
-                <AppDataProvider>
-                    <Suspense fallback={null}>
-                        <Root />
-                    </Suspense>
-                </AppDataProvider>
-            </ToastProvider>
-        </ThemeProvider>
-    </React.StrictMode>
-);
+function render(app) {
+    root.render(
+        <React.StrictMode>
+            <ThemeProvider>
+                <ToastProvider>
+                    <AppDataProvider>{app}</AppDataProvider>
+                </ToastProvider>
+            </ThemeProvider>
+        </React.StrictMode>
+    );
+}
+
+const appModule = isPhoneDevice() ? import('./features/phone/PhoneApp.jsx') : import('./App.jsx');
+render(null);
+appModule.then(({ default: App }) => render(<App />));

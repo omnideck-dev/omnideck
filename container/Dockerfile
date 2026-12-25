@@ -4,7 +4,7 @@
 # Builds the React/Vite frontend into static assets. Node and the heavy
 # dev-dependency tree live only in this stage — the runtime image ships no
 # Node and no node_modules; just the built dist/ is copied across.
-FROM docker.io/node:20-bookworm-slim AS ui-builder
+FROM docker.io/node:24-bookworm-slim AS ui-builder
 WORKDIR /ui
 COPY server/ui/package.json server/ui/package-lock.json ./
 RUN npm ci

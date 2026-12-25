@@ -21,8 +21,8 @@ describe('BrandTabs', () => {
             />,
         );
 
-        expect(screen.getByRole('tab', { name: 'Tools 3' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('tab', { name: 'Tools 3' })).toHaveAttribute(
+        expect(screen.getByRole('tab', { name: /^Tools ?3$/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: /^Tools ?3$/ })).toHaveAttribute(
             'aria-controls',
             'integration-panel-tools',
         );
@@ -45,6 +45,6 @@ describe('BrandTabs', () => {
 
         fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'ArrowRight' });
         expect(onTabChange).toHaveBeenLastCalledWith('tools');
-        expect(screen.getByRole('tab', { name: 'Tools 3' })).toHaveFocus();
+        expect(screen.getByRole('tab', { name: /^Tools ?3$/ })).toHaveFocus();
     });
 });

@@ -34,11 +34,11 @@ export function AppDataProvider({ children }) {
         refreshFeatures,
     };
     return (
-        <AppDataContext.Provider value={value}>
+        <AppDataContext value={value}>
             <BrowserProfilesCatalogProvider value={browserProfilesHook}>
                 {children}
             </BrowserProfilesCatalogProvider>
-        </AppDataContext.Provider>
+        </AppDataContext>
     );
 }
 
