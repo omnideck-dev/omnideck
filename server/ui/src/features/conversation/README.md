@@ -51,7 +51,10 @@ the horizontal split ratio, floating placement, and fullscreen presentation.
 The focused View supplies the current navigation target. Each View has one
 stable host even when it moves between tab groups. Custom Apps and Workspace
 resources retain their domain data in their own owners and contribute
-serializable View descriptions to Desktop Layout. `App` assembles setup, these
+serializable View descriptions to Desktop Layout. A View adapter reports unsaved
+changes through `useReportUnsavedViewChanges`. `useDesktopViewInteractions` asks
+before a user closes such a View. Views closed by a feature through
+`useDesktopViewCommands` close without asking. `App` assembles setup, these
 state owners, and `Desktop`.
 
 Live data follows this path:

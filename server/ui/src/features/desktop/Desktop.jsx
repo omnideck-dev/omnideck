@@ -4,6 +4,7 @@ import {
 } from 'react';
 
 import { useAppData } from '../../contexts/AppData.jsx';
+import UnsavedChangesDialog from '../../components/primitives/UnsavedChangesDialog.jsx';
 import Sidebar from '../../components/Sidebar.jsx';
 import {
     useActiveConversationId,
@@ -16,7 +17,6 @@ import {
 import useGraphicalDesktopOverlay from
     '../remoteDesktop/useGraphicalDesktopOverlay.js';
 import DesktopDomainEffects from './DesktopDomainEffects.jsx';
-import { DesktopViewCloseGuardProvider } from './DesktopViewCloseGuard.jsx';
 import DesktopViewContent from './DesktopViewContent.jsx';
 import DesktopLayout from './DesktopLayout.jsx';
 import GlobalOverlays from './GlobalOverlays.jsx';
@@ -71,12 +71,10 @@ export default function Desktop() {
             <DesktopNavigationProvider>
                 <BrowserProfileLoadRequestProvider>
                     <DesktopDomainEffects />
-                    <DesktopViewCloseGuardProvider>
-                        <DesktopShell
-                            desktopLayout={desktopLayout}
-                            desktopRestore={desktopRestore}
-                        />
-                    </DesktopViewCloseGuardProvider>
+                    <DesktopShell
+                        desktopLayout={desktopLayout}
+                        desktopRestore={desktopRestore}
+                    />
                 </BrowserProfileLoadRequestProvider>
             </DesktopNavigationProvider>
         </DesktopViewRuntimeProvider>
@@ -115,6 +113,9 @@ function DesktopShell({ desktopLayout, desktopRestore }) {
         getViewActions,
         handleCloseView,
         handleSelectView,
+        pendingClose,
+        keepPendingViews,
+        discardPendingViews,
     } = useDesktopViewInteractions({
         desktopLayout,
     });
@@ -142,6 +143,14 @@ function DesktopShell({ desktopLayout, desktopRestore }) {
                 </div>
             </div>
 
+            {pendingClose && (
+                <UnsavedChangesDialog
+                    subject={pendingClose.subject}
+                    testIdPrefix="view-unsaved"
+                    onKeep={keepPendingViews}
+                    onDiscard={discardPendingViews}
+                />
+            )}
             <GlobalOverlays
                 userDesktopOpen={graphicalDesktop.open}
                 closeUserDesktop={graphicalDesktop.closeOverlay}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
 import SettingsView from '../../components/SettingsView.jsx';
-import { useUnsavedViewChanges } from '../desktop/DesktopViewCloseGuard.jsx';
+import { useReportUnsavedViewChanges } from '../desktop/DesktopViewRuntime.jsx';
 
 export default function SettingsDesktopView({ view }) {
     const target = view.identity?.navigationTarget;
     const [unsaved, setUnsaved] = useState(null);
-    useUnsavedViewChanges(view.id, unsaved);
+    useReportUnsavedViewChanges(view.id, unsaved);
     return (
         <SettingsView
             initialTab={target?.tab || 'skills'}

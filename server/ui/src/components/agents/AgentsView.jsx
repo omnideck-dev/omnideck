@@ -17,6 +17,8 @@ import ExportProfileModal from './ExportProfileModal.jsx';
 import { AgentIcon } from './agentIcons.jsx';
 import styles from './AgentsView.module.css';
 
+const UNSAVED_SUBJECT = 'this agent';
+
 // Sortable columns, also shown in the toolbar's sort select.
 const SORTS = {
     name: { label: 'Name', defaultDir: 'asc', value: (p) => (p.name || '').toLowerCase() },
@@ -31,7 +33,7 @@ const SORTS = {
  * through the shared profilesHook so chat and this view stay in sync. The
  * detail is the existing ProfileBuilder editor.
  */
-export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
+export default function AgentsView({ onOpenIntegration, onOpenSkill, onUnsavedChange }) {
     const { profilesHook, providersHook, skillsHook } = useAppData();
     const { providers } = providersHook;
     const { skills, addSkills } = skillsHook;
@@ -50,6 +52,10 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
     // navigation actions ask before discarding edits, including Duplicate.
     const [builderDirty, setBuilderDirty] = useState(false);
     const [pendingLeave, setPendingLeave] = useState(null);
+    useEffect(() => {
+        onUnsavedChange?.(builderDirty ? UNSAVED_SUBJECT : null);
+        return () => onUnsavedChange?.(null);
+    }, [builderDirty, onUnsavedChange]);
 
     // Drop any stale delete conflict when the open agent changes.
     useEffect(() => {
@@ -248,7 +254,7 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
             <div className={styles.view} data-testid="agents-view">
                 {pendingLeave && (
                     <UnsavedChangesDialog
-                        subject="this agent"
+                        subject={UNSAVED_SUBJECT}
                         testIdPrefix="agent-unsaved"
                         onKeep={() => setPendingLeave(null)}
                         onDiscard={() => { setPendingLeave(null); pendingLeave(); }}

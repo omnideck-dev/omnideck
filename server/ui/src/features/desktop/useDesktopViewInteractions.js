@@ -1,9 +1,11 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useAppEffectDispatch } from '../app/AppEffects.jsx';
 import { APP_EFFECT_TYPES } from '../app/appEffectTypes.js';
 import { createDesktopViewActions } from './desktopViewActions.js';
-import { useConfirmViewClose } from './DesktopViewCloseGuard.jsx';
+import { useUnsavedViewSubjects } from './DesktopViewRuntime.jsx';
+
+const SUBJECT_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 
 /**
  * Coordinates generic View gestures and lifecycle effects.
@@ -15,14 +17,18 @@ export default function useDesktopViewInteractions({
     desktopLayout,
 }) {
     const dispatchAppEffect = useAppEffectDispatch();
-    const confirmViewClose = useConfirmViewClose();
+    const unsavedSubjects = useUnsavedViewSubjects();
+    const [pendingClose, setPendingClose] = useState(null);
     const { model, commands } = desktopLayout;
 
     const handleSelectView = useCallback((tabGroupId, viewId) => {
         commands.selectView(tabGroupId, viewId);
     }, [commands.selectView]);
 
-    const closeManagedViews = useCallback((views) => {
+    const closeManagedViews = useCallback(({ viewIds, tabGroupId, activateViewId }) => {
+        const views = viewIds
+            .map((viewId) => model.openViewsById[viewId])
+            .filter(Boolean);
         if (!views.length) return;
         // Effect delivery is synchronous, so feature cascades observe the
         // descriptors before layout removes them.
@@ -31,13 +37,29 @@ export default function useDesktopViewInteractions({
             payload: { views },
         });
         commands.closeViews(views.map((view) => view.id));
-    }, [commands.closeViews, dispatchAppEffect]);
+        if (activateViewId && model.openViewsById[activateViewId]) {
+            commands.selectView(tabGroupId, activateViewId);
+        }
+    }, [commands.closeViews, commands.selectView, dispatchAppEffect, model.openViewsById]);
+
+    const requestClose = useCallback((request) => {
+        const subjects = unsavedSubjects(request.viewIds);
+        if (subjects.length) {
+            setPendingClose({ ...request, subject: SUBJECT_LIST.format(subjects) });
+        } else {
+            closeManagedViews(request);
+        }
+    }, [closeManagedViews, unsavedSubjects]);
+
+    const keepPendingViews = useCallback(() => setPendingClose(null), []);
+    const discardPendingViews = useCallback(() => {
+        setPendingClose(null);
+        closeManagedViews(pendingClose);
+    }, [closeManagedViews, pendingClose]);
 
     const handleCloseView = useCallback((tabGroupId, viewId) => {
-        const view = model.openViewsById[viewId];
-        if (!view) return;
-        confirmViewClose([viewId], () => closeManagedViews([view]));
-    }, [closeManagedViews, confirmViewClose, model.openViewsById]);
+        requestClose({ viewIds: [viewId], tabGroupId, activateViewId: null });
+    }, [requestClose]);
 
     const handleMoveView = useCallback((viewId, targetTabGroupId) => {
         const view = model.openViewsById[viewId];
@@ -57,30 +79,6 @@ export default function useDesktopViewInteractions({
         commands.enterFullscreen(viewId);
     }, [commands.enterFullscreen, model.openViewsById]);
 
-    const closeViewBatch = useCallback((
-        tabGroupId,
-        viewIds,
-        activateViewId = null,
-    ) => {
-        const views = [...new Set(viewIds)]
-            .map((viewId) => model.openViewsById[viewId])
-            .filter((view) => view && view.closable !== false);
-        const activatedView = activateViewId
-            ? model.openViewsById[activateViewId]
-            : null;
-        confirmViewClose(views.map((view) => view.id), () => {
-            closeManagedViews(views);
-            if (activatedView) {
-                commands.selectView(tabGroupId, activateViewId);
-            }
-        });
-    }, [
-        closeManagedViews,
-        confirmViewClose,
-        commands.selectView,
-        model.openViewsById,
-    ]);
-
     const handleCloseOtherViews = useCallback((tabGroupId, keepViewId) => {
         const tabGroup = model.tabGroups[tabGroupId];
         const viewIds = tabGroup.viewIds.filter(
@@ -89,8 +87,8 @@ export default function useDesktopViewInteractions({
                 && model.openViewsById[viewId]?.closable !== false
             ),
         );
-        closeViewBatch(tabGroupId, viewIds, keepViewId);
-    }, [closeViewBatch, model.openViewsById, model.tabGroups]);
+        requestClose({ viewIds, tabGroupId, activateViewId: keepViewId });
+    }, [requestClose, model.openViewsById, model.tabGroups]);
 
     const handleCloseViewsToRight = useCallback((tabGroupId, viewId) => {
         const tabGroup = model.tabGroups[tabGroupId];
@@ -106,8 +104,8 @@ export default function useDesktopViewInteractions({
         const activateViewId = viewIds.includes(tabGroup.activeViewId)
             ? viewId
             : null;
-        closeViewBatch(tabGroupId, viewIds, activateViewId);
-    }, [closeViewBatch, model.openViewsById, model.tabGroups]);
+        requestClose({ viewIds, tabGroupId, activateViewId });
+    }, [requestClose, model.openViewsById, model.tabGroups]);
 
     const viewActionCommands = useMemo(() => ({
         moveView: handleMoveView,
@@ -146,5 +144,8 @@ export default function useDesktopViewInteractions({
         getViewActions,
         handleCloseView,
         handleSelectView,
+        pendingClose,
+        keepPendingViews,
+        discardPendingViews,
     };
 }
