@@ -1,37 +1,11 @@
 import { useState } from 'react';
-import { formatCron, formatTime, formatTimeUntil, formatDuration } from './routineUtils.jsx';
+import { formatCron, formatTime, formatTimeUntil, formatDuration, formatScheduledTime } from './routineUtils.jsx';
 import TaskOutputModal from './TaskOutputModal.jsx';
 import Button from '../primitives/Button.jsx';
 import BrandTabs from '../primitives/BrandTabs.jsx';
 import ConfirmButton from '../primitives/ConfirmButton.jsx';
 import StatusDot from '../StatusDot.jsx';
 import styles from './RoutineDetailPanel.module.css';
-
-/**
- * Helper function to calculate next run from cron expression.
- * Supports basic cron patterns (minute hour * * *)
- */
-function getNextRun(cron) {
-    if (!cron) return null;
-
-    const now = new Date();
-    const next = new Date(now);
-
-    const parts = cron.split(' ');
-    if (parts.length >= 5) {
-        const minute = parts[0];
-        const hour = parts[1];
-
-        if (minute !== '*' && hour !== '*') {
-            next.setHours(parseInt(hour), parseInt(minute), 0, 0);
-            if (next <= now) {
-                next.setDate(next.getDate() + 1);
-            }
-            return next;
-        }
-    }
-    return null;
-}
 
 function routineDotStatus(status, isRunning) {
     if (isRunning || status === 'running') return 'running';
@@ -76,7 +50,7 @@ export default function RoutineDetailPanel({
     }
 
     const isPaused = routine.status === 'paused';
-    const nextRun = getNextRun(routine.cron);
+    const nextRun = routine.next_run_at;
 
     const handleRunNow = () => onTriggerRoutine(routine.id);
 
@@ -132,7 +106,14 @@ export default function RoutineDetailPanel({
                     <div className={styles.schedule}>
                         <span className={styles.cronChip}>{formatCron(routine.cron)}</span>
                         {routine.timezone && <span className={styles.timezone}>{routine.timezone}</span>}
-                        {nextRun && <span className={styles.nextRun}>Next: {formatTimeUntil(nextRun)}</span>}
+                        {nextRun && (
+                            <span
+                                className={styles.nextRun}
+                                title={formatScheduledTime(nextRun, routine.timezone)}
+                            >
+                                Next: {formatTimeUntil(nextRun)}
+                            </span>
+                        )}
                     </div>
                 )}
             </div>
