@@ -101,7 +101,6 @@ export default function SystemSettings() {
                     await refreshFeatures();
                 }
                 if ('aperture_enabled' in patch) {
-                    // The server hides Aperture from the provider list and catalog while it is off.
                     providerCatalogHook.refresh?.();
                     providersHook.refresh?.();
                 }
@@ -294,7 +293,6 @@ export default function SystemSettings() {
                 />
             </div>
 
-            {/* Utility models */}
             <div className={styles.sectionLabel}>Utility Models</div>
 
             <div className={styles.modelDefaults} data-testid="model-defaults-group">

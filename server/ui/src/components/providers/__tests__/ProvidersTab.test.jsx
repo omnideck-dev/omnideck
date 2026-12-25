@@ -83,7 +83,6 @@ describe('ProvidersTab catalog labels and icons', () => {
         expect(openrouter.querySelector('.bi-router')).toBeInTheDocument();
         expect(within(screen.getByTestId('provider-detail')).getByText('OpenRouter')).toBeInTheDocument();
 
-        // A kind the catalog leaves out keeps its server label and gets the generic icon.
         const aperture = screen.getByTestId('provider-row-aperture');
         expect(aperture).toHaveTextContent('Tailscale Aperture');
         expect(aperture.querySelector('.bi-plug')).toBeInTheDocument();

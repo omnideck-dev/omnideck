@@ -23,8 +23,6 @@ const STATUS_VIEW = {
     unreachable: { tone: 'warning', label: "Couldn't connect" },
 };
 
-// Prefer the label the provider list carries; the catalog supplies the icon.
-// A provider whose kind the catalog leaves out still gets a generic icon.
 function _meta(provider, catalog) {
     const entry = catalog.find(c => c.name === provider.name);
     return {

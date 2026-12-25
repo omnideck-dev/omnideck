@@ -32,11 +32,6 @@ const UNSET_THINKING_OPTIONS = {
 
 const LOWEST_THINKING_OPTION = { value: 'lowest', label: 'Lowest (default)' };
 
-/**
- * Resolve the controls for one provider/model pair from the model details the
- * server sends. Without details no model setting is offered, so nothing can
- * be set that the model might refuse.
- */
 export function resolveInferenceCapabilities(provider, modelInfo = null) {
     const api = modelInfo?.request_format || null;
     const controls = [...new Set(modelInfo?.inference_controls || [])];
@@ -98,14 +93,12 @@ export function isUnsetThinkingChoice(value) {
     return [...Object.values(UNSET_THINKING_OPTIONS), LOWEST_THINKING_OPTION].some((option) => option.value === value);
 }
 
-/** Whether a field can be set for this model with thinking on or off. */
 export function isAvailable(field, capabilities, think) {
     if (!isSupported(field, capabilities)) return false;
     const thinking = Boolean(think) || capabilities.thinkingRequired;
     return !(thinking && (capabilities.thinkingExcludedControls || []).includes(field));
 }
 
-/** Normalize a profile draft after selecting a different provider/model. */
 export function sanitizeProfileForModel(profile, capabilities) {
     const next = { ...profile, context_window: null };
     for (const field of MODEL_OPTION_FIELDS) next[field] = null;

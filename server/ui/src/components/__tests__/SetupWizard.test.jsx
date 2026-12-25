@@ -2,8 +2,7 @@
  * Provider-step UI coverage for the setup wizard.
  *
  * Verifies the conditional-field visibility on step 1: which input
- * fields show up when each provider option is selected, and that the
- * choices and labels come from the server's provider catalog. (The wizard's
+ * fields show up when each provider option is selected. (The wizard's
  * end-to-end flow is exercised by the autouse e2e fixture; these are
  * focused unit tests so the conditional logic stays covered without
  * needing wizard re-entry, which doesn't exist anymore.)

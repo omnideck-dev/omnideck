@@ -1,11 +1,3 @@
-/**
- * Coverage for the add-provider modal.
- *
- * The picker and the configure form both come from the server's provider
- * catalog: the cards list its entries in order, and each entry's base_url
- * and api_key values decide which fields the form shows.
- */
-
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 

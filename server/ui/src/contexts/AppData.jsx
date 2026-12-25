@@ -10,7 +10,7 @@ import { BrowserProfilesCatalogProvider } from '../features/browser/BrowserProfi
 
 /**
  * App-wide data that several panels need: agent profiles, Browser profiles,
- * providers, the catalog of provider kinds, skills, and feature flags. Provided once at the app root so
+ * providers, skills, and feature flags. Provided once at the app root so
  * callers don't have to prop-drill (or call the underlying hooks twice and
  * get separate copies of their state).
  */
@@ -45,7 +45,7 @@ export function AppDataProvider({ children }) {
     );
 }
 
-/** Returns shared profile, provider, provider catalog, skill, and feature state. Throws outside the provider. */
+/** Returns shared profile, provider, skill, and feature state. Throws outside the provider. */
 export function useAppData() {
     const value = useContext(AppDataContext);
     if (value === null) {

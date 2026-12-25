@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/**
- * The kinds of provider the user can add, in display order, with the
- * label, icon, and form fields for each. The server leaves out kinds that
- * are switched off, so refresh after changing a setting that gates one.
- */
 export default function useProviderCatalog() {
     const [catalog, setCatalog] = useState([]);
     const [loading, setLoading] = useState(true);

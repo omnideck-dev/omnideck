@@ -61,7 +61,6 @@ function ModelCard({ name, value, description, selected, onSelect }) {
     );
 }
 
-// Joins names as "A, B, or C".
 const _orList = new Intl.ListFormat('en', { style: 'long', type: 'disjunction' });
 
 export default function SetupWizard({ onComplete, providerCatalog }) {
@@ -92,7 +91,6 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
     const apertureEntry = catalog.find((c) => c.name === 'aperture');
     const compatEntry = catalog.find((c) => c.name === 'openai_compat');
     const cloudEntries = useMemo(() => catalog.filter((c) => c.api_key === 'required'), [catalog]);
-    // The first cloud provider stays selected until the user picks another.
     const cloudProvider = cloudChoice ?? cloudEntries[0]?.name ?? null;
     const cloudEntry = cloudEntries.find((c) => c.name === cloudProvider);
 
@@ -183,7 +181,6 @@ export default function SetupWizard({ onComplete, providerCatalog }) {
         if (selectedProvider === PROVIDER_CLOUD) {
             body.api_key = providerApiKey.trim();
         } else {
-            // A blank OpenAI-compatible URL falls back to the catalog's usual local address.
             const endpointUrl = providerUrl.trim()
                 || (selectedProvider === PROVIDER_OPENAI_COMPAT ? (compatEntry?.url_hint || '') : '');
             if (!endpointUrl) {

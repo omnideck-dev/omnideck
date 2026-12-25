@@ -48,7 +48,6 @@ describe('ProfileBuilder skill picker + autonomy', () => {
     let _originalFetch;
 
     beforeEach(() => {
-        // Model lists are cached per provider across renders; start each test clean.
         invalidateModelCache();
         _originalFetch = global.fetch;
         global.fetch = vi.fn(() => Promise.resolve({

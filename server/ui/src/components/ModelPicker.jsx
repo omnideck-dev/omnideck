@@ -75,8 +75,6 @@ function _formatPrice(model) {
  *  - selectedProvider: currently chosen provider name (or null/"" when unset).
  *  - selectedModel: currently chosen model name (or null/"" when unset).
  *  - onSelect: (provider, model) => void. Called when the user picks a row.
- *  - onModelResolved: optional (provider, model, ModelInfo|null) callback. When
- *    supplied, the selected model is resolved even while the picker is closed.
  *  - placeholder: trigger text when nothing is selected. Default "Choose a model…".
  *  - capability: optional filter — "vision" hides models without supports_images.
  *  - inline: portal the popover to ``document.body`` with fixed positioning
@@ -205,9 +203,6 @@ export default function ModelPicker({
         return () => { cancelled = true; };
     }, [activeTab, cacheRevision, open]);
 
-    // Editors need model capabilities before the user opens this picker. Load
-    // the selected provider's cached model list in the background and resolve
-    // the exact provider/model pair to its ModelInfo descriptor.
     useEffect(() => {
         if (!onModelResolved) return;
         if (!selectedProvider || !selectedModel) return;

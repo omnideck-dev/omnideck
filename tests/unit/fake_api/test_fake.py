@@ -4,7 +4,6 @@ import pytest
 
 from tests.unit.agent_core._execution_inputs import fake_api
 from providers import ChatResponse
-from tests.fake_api import FakeApi
 from tests.e2e._protocol import bash, call_tool, open_url, say, send_file, write_file
 
 pytestmark = pytest.mark.unit

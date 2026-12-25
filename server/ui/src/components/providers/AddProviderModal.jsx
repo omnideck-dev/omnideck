@@ -8,7 +8,7 @@ import styles from './AddProviderModal.module.css';
 import { providerAddError } from '../../utils/providerError.js';
 
 /**
- * Two-step modal: pick a provider from the server's catalog, then fill its
+ * Two-step modal: pick a provider from the catalog, then fill its
  * config form. Submitting POSTs to /api/providers — the server creates
  * the underlying entry (settings.direct_providers or vault integration),
  * probes the new provider, and returns its model list.
@@ -126,15 +126,12 @@ function CatalogStep({ providerCatalog, existingNames, onClose, onPick }) {
 /* ── Step 2: configure ─────────────────────────────────────────────── */
 
 function ConfigureStep({ entry, onBack, onClose, onAdded }) {
-    // The catalog entry says which fields this provider takes.
     const showUrl = entry.base_url !== 'none';
     const urlRequired = entry.base_url === 'required';
     const showKey = entry.api_key !== 'none';
     const keyRequired = entry.api_key === 'required';
     const keyOptional = entry.api_key === 'optional';
-    // Only Ollama has a host detected at install time.
     const isOllama = entry.name === 'ollama';
-    // Aperture gets its own wording: Tailscale handles access, and models are discovered.
     const isAperture = entry.name === 'aperture';
 
     const [baseUrl, setBaseUrl] = useState('');
