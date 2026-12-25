@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './ModelPicker.module.css';
+import { searchModels } from './modelSearch.js';
 
 // Module-level cache: provider name → models array.
 // Shared across every ModelPicker instance so switching tabs and
@@ -242,16 +243,11 @@ export default function ModelPicker({
         if (open && searchRef.current) searchRef.current.focus();
     }, [open]);
 
-    // Filter the active tab's models by query + optional capability.
-    const filtered = useMemo(() => {
-        let list = models;
-        if (capability === 'vision') list = list.filter((m) => m.supports_images);
-        if (query) {
-            const q = query.toLowerCase();
-            list = list.filter((m) => m.name.toLowerCase().includes(q));
-        }
-        return list;
-    }, [models, query, capability]);
+    const available = useMemo(
+        () => (capability === 'vision' ? models.filter((m) => m.supports_images) : models),
+        [models, capability],
+    );
+    const filtered = useMemo(() => searchModels(available, query), [available, query]);
 
     const handleOpenToggle = useCallback(() => {
         if (!provs.length) return;
@@ -350,7 +346,7 @@ export default function ModelPicker({
                 )}
                 {!loading && !error && filtered.length === 0 && (
                     <div className={styles.empty}>
-                        {query ? `No matches for "${query}"` : 'No models available'}
+                        {available.length ? `No matches for "${query.trim()}"` : 'No models available'}
                     </div>
                 )}
                 {!loading && !error && filtered.map((m) => {
