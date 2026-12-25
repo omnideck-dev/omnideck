@@ -214,6 +214,10 @@ def test_kimi_k3_matches_bedrock_ids_and_defaults_to_max_reasoning() -> None:
 @pytest.mark.parametrize(
     ("model", "required"),
     [
+        ("claude-opus-5-6", True),
+        ("claude-sonnet-5-6", True),
+        ("anthropic/claude-opus-5.6", True),
+        ("anthropic/claude-sonnet-5.6", True),
         ("claude-opus-5-5", True),
         ("claude-sonnet-5-5", True),
         ("claude-fable-5-2", True),

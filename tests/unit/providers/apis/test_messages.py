@@ -185,7 +185,13 @@ async def test_thinking_off_is_sent_to_claude_models_that_think_by_default(tmp_p
 
 @pytest.mark.parametrize(
     ("model", "effort"),
-    [("claude-opus-5-5", "medium"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "high")],
+    [
+        ("claude-opus-5-6", "medium"),
+        ("claude-sonnet-5-6", "medium"),
+        ("claude-opus-5-5", "medium"),
+        ("claude-sonnet-5-5", "high"),
+        ("claude-fable-5-2", "high"),
+    ],
 )
 async def test_claude_models_that_always_think_send_their_default_effort(tmp_path: Path, model: str, effort: str) -> None:
     request = await _request(tmp_path, model, {}, False)
