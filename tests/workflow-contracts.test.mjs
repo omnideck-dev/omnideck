@@ -93,6 +93,22 @@ test('pre-merge jobs are named for their verification responsibilities', () => {
   );
 });
 
+test('pull requests run e2e on a local image that is never published', () => {
+  const pullRequestE2eJob = publishWorkflow.slice(
+    publishWorkflow.indexOf('  pull-request-e2e-tests:'),
+    publishWorkflow.indexOf('  e2e-tests:'),
+  );
+
+  assert.match(pullRequestE2eJob, /name: End-to-end tests/);
+  assert.match(
+    pullRequestE2eJob,
+    /if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'/,
+  );
+  assert.match(pullRequestE2eJob, /load: true/);
+  assert.match(pullRequestE2eJob, /just e2e tests\/e2e\/ --browser-channel chrome/);
+  assert.doesNotMatch(pullRequestE2eJob, /push: true|secrets\.|packages: write|needs:/);
+});
+
 test('integration suites share the hosted browser job', () => {
   const integrationJob = publishWorkflow.slice(
     publishWorkflow.indexOf('  integration-tests:'),
