@@ -17,6 +17,7 @@ set dotenv-load
 UI_DIR  := "server/ui"
 _ctr    := "omnideck_virtual_computer"
 _image  := "omnideck:latest"
+_node_image := "docker.io/library/node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"
 
 # Default — show available commands
 default:
@@ -33,17 +34,13 @@ setup home_dir=`echo "$HOME/.omnideck"`:
     set -euo pipefail
     echo "🤖 Setting up OMNIDECK..."
 
-    command -v uv >/dev/null || { echo "❌ Install uv: curl -LsSf https://astral.sh/uv/install.sh | sh"; exit 1; }
-    command -v node >/dev/null || echo "⚠️  Node.js not installed — UI work will not work locally"
+    command -v uv >/dev/null || { echo "❌ Install uv: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh"; exit 1; }
 
     [ -d .venv ] && echo "📦 .venv exists — skipping" || uv venv .venv
     echo "📚 Installing Python deps..."
     uv sync --all-extras
 
-    if command -v node >/dev/null && command -v npm >/dev/null; then
-        echo "🎨 Installing UI deps..."
-        (cd {{UI_DIR}} && ([ -f package-lock.json ] && npm ci || npm install))
-    fi
+    just _ui-deps
 
     echo "🎭 Installing Playwright browsers..."
     uv run playwright install chromium
@@ -70,6 +67,16 @@ add-dev package:
 # Remove a dependency
 remove package:
     uv remove {{package}}
+
+# Run npm for the web UI in a container, for example: just npm install react@19.3.1
+[positional-arguments]
+npm *args:
+    @just _node {{ if args =~ '^(install|ci|uninstall|update|audit|outdated|view)( |$)' { "online" } else { "offline" } }} {{UI_DIR}} rw npm "$@"
+
+# Run pnpm for the desktop app in a container, for example: just pnpm install --frozen-lockfile
+[positional-arguments]
+pnpm *args:
+    @just _node online desktop rw corepack pnpm "$@"
 
 
 # =============================================================================
@@ -197,12 +204,13 @@ test-watch:
     PYTHONPATH=. uv run ptw tests/unit/
 
 # Run UI tests (Vitest)
-test-ui *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{UI_DIR}}
-    [ -d node_modules ] || ([ -f package-lock.json ] && npm ci || npm install)
-    if [ "$#" -eq 0 ]; then npm run test; else npm run test -- "$@"; fi
+[positional-arguments]
+test-ui *args: _ui-deps
+    @just npm run test -- "$@"
+
+# Run the desktop tests that need no virtual machine or desktop build
+test-desktop:
+    @just _node offline . ro env -C desktop node --run test:source
 
 # Spin up a throwaway container with fresh state for manual testing on :9090.
 # Ctrl-C tears it down. State is ephemeral — nothing persists after exit.
@@ -388,19 +396,19 @@ e2e *args:
 # =============================================================================
 
 # Lint Python and React for high-confidence correctness defects
-lint:
+lint: _ui-deps
     uv run --extra dev ruff check .
-    npm --prefix {{UI_DIR}} run lint
+    just npm run lint
 
 # Enforce the package structure rules: import-linter contracts in .importlinter and tests/architecture/
-architecture:
+architecture: _ui-deps
     uv run --extra dev lint-imports
     uv run --extra test pytest -p no:warnings -q tests/architecture/
 
 # Type check Python and the typed React event boundary
-typecheck:
+typecheck: _ui-deps
     uv run --extra dev mypy .
-    npm --prefix {{UI_DIR}} run typecheck
+    just npm run typecheck
 
 # Verify every registered agent tool has schema-ready Google documentation
 tool-docs:
@@ -408,12 +416,12 @@ tool-docs:
 
 # Verify the shared release-note contract and any outstanding fragments
 release-note-policy:
-    node --test tests/release-notes.test.mjs tests/weekly-app-release.test.mjs tests/publish-app-release.test.mjs
-    node scripts/release-notes.mjs validate-fragments
+    just _node offline . ro node --test tests/release-notes.test.mjs tests/weekly-app-release.test.mjs tests/publish-app-release.test.mjs
+    just _node offline . ro node scripts/release-notes.mjs validate-fragments
 
 # Verify CI event routing, bounded package setup, and hosted browser reuse
 workflow-policy:
-    node --test tests/workflow-contracts.test.mjs tests/container-engine.test.mjs
+    just _node offline . ro node --test tests/workflow-contracts.test.mjs tests/container-engine.test.mjs
 
 # Format (fix imports + format)
 format:
@@ -516,25 +524,37 @@ _install-python ctr:
     @bash scripts/container-engine.sh exec {{ctr}} uv pip install --system --no-cache --no-deps -e /opt/omnideck
     @echo "🐍 Python package refreshed in {{ctr}}"
 
-# Build the UI on the host, then copy dist/ into the container. The container
-# image ships no Node, so the build happens here and only the static assets are
-# pushed in. Reinstalls host deps only when the lockfile drifts from the stamp.
-_ui-build ctr:
+[positional-arguments]
+_node network folder access *command:
     #!/usr/bin/env bash
     set -euo pipefail
     engine=$(just _engine)
-    command -v npm >/dev/null || { echo "❌ Node.js/npm required on host to build the UI"; exit 1; }
+    run_args=(--rm -i --init --cap-drop=ALL --security-opt=no-new-privileges)
+    run_args+=(--user "$(id -u):$(id -g)" -e HOME=/tmp -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0)
+    [[ "$1" == online ]] || run_args+=(--network=none)
+    [[ "$engine" == docker ]] || run_args+=(--userns=keep-id)
+    [[ ! -f "$2/.env" ]] || run_args+=(-v "/dev/null:/work/.env:ro")
+    "$engine" run "${run_args[@]}" -v "$(realpath "$2"):/work:$3,z" -w /work {{_node_image}} "${@:4}"
+
+_ui-deps:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cd {{UI_DIR}}
-    lock_hash=$(sha256sum package-lock.json 2>/dev/null | cut -d" " -f1 || echo none)
-    stamp=node_modules/.deps-hash
-    if [ ! -f "$stamp" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$lock_hash" ]; then
-        echo "📦 Installing UI deps (lockfile changed)..."
-        if [ -f package-lock.json ]; then npm ci; else npm install; fi
-        echo "$lock_hash" > "$stamp"
+    if ! sha256sum --check --status node_modules/.deps-hash 2>/dev/null; then
+        echo "🎨 Installing UI deps..."
+        just npm ci
+        sha256sum package-lock.json > node_modules/.deps-hash
     fi
-    npm run build
+
+# Build the UI, then copy dist/ into the container. The container image ships
+# no Node, so only the static assets are pushed in.
+_ui-build ctr: _ui-deps
+    #!/usr/bin/env bash
+    set -euo pipefail
+    engine=$(just _engine)
+    just npm run build
     echo "📦 Copying dist/ into {{ctr}}..."
-    tar -cf - dist | "$engine" exec -i {{ctr}} tar -xf - -C /opt/omnideck/{{UI_DIR}}
+    tar -cf - -C {{UI_DIR}} dist | "$engine" exec -i {{ctr}} tar -xf - -C /opt/omnideck/{{UI_DIR}}
 
 # Restart through the single migration barrier with both services stopped.
 # Refresh the fixed entrypoint too, including for containers from older images.

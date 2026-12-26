@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compareVersions, nextVersion, requiredBump, planRelease, releaseBody, readRelease, verifyCi } from '../scripts/weekly-app-release.mjs';
 
 function fixture(t) {
-  const root = mkdtempSync(join(fileURLToPath(new URL('../', import.meta.url)), '.weekly-release-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'weekly-release-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const write = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };

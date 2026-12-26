@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.title="omnideck desktop Linux builder" \
       org.opencontainers.image.description="Pinned toolchain for Linux desktop checks and packaging" \
       org.opencontainers.image.source="https://github.com/omnideck-dev/omnideck/tree/main/desktop/containers/linux-builder"
 
-ARG PNPM_VERSION=11.20.0
+ARG PNPM_VERSION=11.21.0
 
 # The Node runtime is copied from the separately pinned Node base so the
 # desktop package manager matches the hosted workflow without installing a

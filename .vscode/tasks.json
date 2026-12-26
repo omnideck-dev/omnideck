@@ -38,7 +38,7 @@
             "command": "bash",
             "args": [
                 "-lc",
-                "cd server/ui && npm test"
+                "just test-ui"
             ],
             "group": "test",
             "problemMatcher": []
