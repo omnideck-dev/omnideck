@@ -345,3 +345,36 @@ async def test_skills_loaded_during_a_run_are_saved_to_the_conversation(stores) 
 
     await _run(stores, "runner-persist", call_tool("load_skill", name="Calendar"))
     assert stores.files.load_loaded_skills("runner-persist") == {"calendar"}
+
+
+@pytest.mark.parametrize("stop", [False, True])
+async def test_stalled_child_tool_releases_parent_unless_stopped(stores, stop):
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def blocked() -> str:
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+        return "unreachable"
+
+    factory = make_factory(stores, base_tools=[blocked])
+    runtime = make_runtime(stores, factory=factory, subagent_idle_timeout=0.25)
+    try:
+        message = spawn(call_tool("blocked"), "profile-1", "HELPER")
+        handle = await runtime.start(_request("stalled", message=message))
+        await asyncio.wait_for(entered.wait(), 3)
+        if stop:
+            handle.stop()
+        await asyncio.wait_for(handle.wait(), 3)
+        events = [record.event async for record in handle.events()]
+    finally:
+        await runtime.close()
+
+    assert cancelled.is_set()
+    ends = [e.payload.status for e in events if e.payload.type == "agent_completed"]
+    assert ends == (["stopped", "stopped"] if stop else ["error", "success"])
+    if not stop:
+        assert any(e.payload.type == "tool_result" and "HELPER made no progress" in e.payload.content for e in events)

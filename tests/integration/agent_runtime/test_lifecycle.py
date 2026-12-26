@@ -156,3 +156,46 @@ async def test_parallel_children_overlap_without_crossing_state_or_results(harne
         assert result.content == f"{spawned[result.tool_call_id]} answer"
     root_final = next(r for r in reversed(h.provider.requests) if r["model"] == "root")
     assert {m["content"] for m in root_final["messages"] if m["role"] == "tool"} == {"left answer", "right answer"}
+
+
+async def test_only_idle_descendants_time_out(harness, aiohttp_client):
+    h = harness
+    h.config.parallel = type(h.config.parallel)(enabled=True, subagent_idle_timeout=0.25)
+
+    async def stream(_request):
+        for _ in range(12):
+            await asyncio.sleep(0.05)
+            yield ChatDelta(content="progress ")
+        yield reply("finished")
+
+    async def stalled(_request):
+        await asyncio.sleep(1)
+        yield reply("late")
+
+    h.profile("root", allow_spawn=True)
+    h.profile("child", allow_spawn=True)
+    h.profile("busy")
+    h.profile("idle")
+    h.provider.plan("root",
+        reply(calls=[call("spawn_agent", instructions="delegate", profile="child", agent_name="CHILD")]),
+        reply("done"),
+    )
+    h.provider.plan("child",
+        reply(calls=[
+            call("spawn_agent", instructions="work", profile="busy", agent_name="BUSY"),
+            call("spawn_agent", instructions="wait", profile="idle", agent_name="IDLE"),
+        ]),
+        reply("recovered"),
+    )
+    h.provider.plan("busy", stream)
+    h.provider.plan("idle", stalled)
+    client = await aiohttp_client(app_for(h), headers=SAME_ORIGIN)
+    records = await chat(client, message="work", profile_id="root")
+    ends = [r["payload"] for r in records if r["payload"]["type"] == "agent_completed"]
+    assert [(p["agent_name"], p["status"]) for p in ends] == [
+        ("IDLE", "error"), ("BUSY", "success"), ("CHILD", "success"), ("ROOT", "success"),
+    ]
+    child = [r for r in h.provider.requests if r["model"] == "child"][-1]
+    results = [m["content"] for m in child["messages"] if m["role"] == "tool"]
+    assert "finished" in results
+    assert any("IDLE made no progress" in result for result in results)

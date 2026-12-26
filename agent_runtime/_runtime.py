@@ -113,6 +113,7 @@ class AgentRuntime:
         container_home: Path,
         max_parallel_tools: int,
         spill_dir: Path,
+        subagent_idle_timeout: float = 600,
         extensions: Sequence[RunExtension] = (),
     ) -> None:
         self._factory = factory
@@ -122,6 +123,7 @@ class AgentRuntime:
         self._runner = AgentRunner(
             factory=factory, conversation_files=conversations.files, settings=settings,
             browser_runtime=browser_runtime, container_home=container_home,
+            subagent_idle_timeout=subagent_idle_timeout,
             max_parallel_tools=max_parallel_tools, spill_dir=spill_dir,
         )
         self._extensions = tuple(extensions)

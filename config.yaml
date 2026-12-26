@@ -37,6 +37,7 @@ desktop:
 parallel:
   enabled: true
   max_concurrent: 4
+  subagent_idle_timeout: 600
 
 scheduling:
   poll_interval: 5
