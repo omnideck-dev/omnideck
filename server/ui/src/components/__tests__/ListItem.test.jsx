@@ -14,7 +14,7 @@ it('owns the card appearance and icon without consumer style overrides', () => {
     const onClick = vi.fn();
     render(<ListItem active icon={<i>mail</i>} name="Work account"
         description="2 tools selected" onClick={onClick} aria-current="true" />);
-    const row = screen.getByRole('button', { name: 'Work account 2 tools selected' });
+    const row = screen.getByRole('button', { name: /^Work account ?2 tools selected$/ });
     expect(row).toHaveClass(styles.item, styles.active);
     expect(row).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('mail').parentElement).toHaveAttribute('aria-hidden', 'true');

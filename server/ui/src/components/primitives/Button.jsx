@@ -1,4 +1,3 @@
-import { forwardRef } from 'react';
 import Spinner from './Spinner.jsx';
 import styles from './Button.module.css';
 
@@ -20,7 +19,7 @@ import styles from './Button.module.css';
  * `type` defaults to "button" so this primitive does not accidentally
  * submit forms when dropped into a <form>.
  */
-const Button = forwardRef(function Button({
+export default function Button({
     variant = 'outline',
     type = 'button',
     className,
@@ -29,8 +28,9 @@ const Button = forwardRef(function Button({
     loadingLabel = 'Loading…',
     disabled = false,
     wrap = false,
+    ref,
     ...rest
-}, ref) {
+}) {
     const cls = [styles.btn, styles[variant], wrap && styles.wrap, className].filter(Boolean).join(' ');
     return (
         <button
@@ -49,6 +49,4 @@ const Button = forwardRef(function Button({
             ) : children}
         </button>
     );
-});
-
-export default Button;
+}

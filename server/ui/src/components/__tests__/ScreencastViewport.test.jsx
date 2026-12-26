@@ -52,7 +52,7 @@ function setup({ capture, page, displayed }) {
     return { surface: view.getByTestId('browser-viewport'), sendInput, view, bus };
 }
 
-const mouse = (type, init) => new MouseEvent(type, { bubbles: true, ...init });
+const mouse = (type, init) => new PointerEvent(type, { bubbles: true, pointerId: 1, ...init });
 
 function pasteEvent(text) {
     const event = new Event('paste', { bubbles: true, cancelable: true });

@@ -50,8 +50,11 @@
   display: block;
 }
 
-.codeblockBody {
+.codeblock > .codeblockBody {
   margin: 0;
+}
+
+.codeblockBody {
   padding: var(--sp-3) var(--sp-4);
   font-family: var(--font-code);
   font-size: var(--font-size-small);

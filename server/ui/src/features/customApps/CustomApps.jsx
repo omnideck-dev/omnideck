@@ -104,7 +104,7 @@ export function CustomAppsProvider({ children }) {
         unpinApp,
     ]);
 
-    return <CustomAppsContext.Provider value={value}>{children}</CustomAppsContext.Provider>;
+    return <CustomAppsContext value={value}>{children}</CustomAppsContext>;
 }
 
 export function useCustomApps() {

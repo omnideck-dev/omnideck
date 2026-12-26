@@ -132,17 +132,17 @@ export function DesktopViewRuntimeProvider({ desktopLayout, children }) {
     }), []);
 
     return (
-        <DesktopViewCatalogContext.Provider value={viewCatalog}>
-            <DesktopViewCommandsContext.Provider value={commands}>
-                <DesktopViewFocusContext.Provider value={viewFocus}>
-                    <DesktopViewVisibilityContext.Provider value={visibleIds}>
-                        <DesktopViewUnsavedChangesContext.Provider value={unsavedChanges}>
+        <DesktopViewCatalogContext value={viewCatalog}>
+            <DesktopViewCommandsContext value={commands}>
+                <DesktopViewFocusContext value={viewFocus}>
+                    <DesktopViewVisibilityContext value={visibleIds}>
+                        <DesktopViewUnsavedChangesContext value={unsavedChanges}>
                             {children}
-                        </DesktopViewUnsavedChangesContext.Provider>
-                    </DesktopViewVisibilityContext.Provider>
-                </DesktopViewFocusContext.Provider>
-            </DesktopViewCommandsContext.Provider>
-        </DesktopViewCatalogContext.Provider>
+                        </DesktopViewUnsavedChangesContext>
+                    </DesktopViewVisibilityContext>
+                </DesktopViewFocusContext>
+            </DesktopViewCommandsContext>
+        </DesktopViewCatalogContext>
     );
 }
 

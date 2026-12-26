@@ -524,3 +524,49 @@ def test_delete_routine_cascades(store, history):
     assert store.delete_routine(routine.id) is None
     assert history.load_conversation_metadata("conv-xyz") == {}
     assert store.get_routine(routine.id) is None
+
+
+def _finish(store, run_id, status="completed"):
+    result = store.get_task_results(run_id)[0]
+    if status == "completed":
+        store.mark_task_result_completed(result.id, "done")
+    else:
+        store.mark_task_result_failed(result.id, "broken")
+    store.update_run_status(run_id)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", ["completed", "failed"])
+def test_finished_run_is_read_from_disk_once(tmp_path, store, status):
+    """Listing runs again does not open the file of a run that has finished."""
+    routine = store.create_routine("Report")
+    store.create_tasks(routine.id, [{"description": "T", "instruction": "I"}])
+    run = store.queue_run(routine.id)
+    _finish(store, run.id, status)
+    before = store.get_routine_runs(routine.id)
+
+    (tmp_path / "routines" / routine.id / "runs" / f"{run.id}.json").write_text("not json", encoding="utf-8")
+
+    assert before[0].status == status
+    assert store.get_routine_runs(routine.id) == before
+    assert store.get_ready_task_results() == []
+
+
+@pytest.mark.unit
+def test_listed_runs_follow_later_changes(store):
+    """Listing runs shows a run finishing, a new run and a deleted run."""
+    routine = store.create_routine("Report")
+    store.create_tasks(routine.id, [{"description": "T", "instruction": "I"}])
+    first = store.queue_run(routine.id)
+    assert [r.status for r in store.get_routine_runs(routine.id)] == ["pending"]
+
+    _finish(store, first.id)
+    assert [r.status for r in store.get_routine_runs(routine.id)] == ["completed"]
+
+    second = store.queue_run(routine.id)
+    assert [(r.id, r.status) for r in store.get_routine_runs(routine.id)] == [
+        (first.id, "completed"), (second.id, "pending"),
+    ]
+
+    store.delete_run(first.id)
+    assert [r.id for r in store.get_routine_runs(routine.id)] == [second.id]

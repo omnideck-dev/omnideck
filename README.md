@@ -290,7 +290,16 @@ Then point the CLI at your local image:
 omnideck install --image omnideck:latest
 ```
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for the dev workflow.
+To work on omnideck, install [just](https://just.systems), [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org) and Docker or Podman. Then run:
+
+```bash
+just setup    # install dependencies
+just build    # build the container image
+just dev      # start the app on http://localhost:8080
+just          # list every command
+```
+
+Set `OMNIDECK_GPU=1` to use your NVIDIA GPU. After you change that or `.env`, run `just stop`, then `just dev`.
 
 </details>
 

@@ -309,6 +309,7 @@ def test_agent_round_trip_export_then_import(page: Page, clean_stores):
 
     # Re-import the exact file the browser produced.
     agents.import_file(download.path())
+    expect(page.get_by_test_id("agents-list")).to_contain_text("RT Agent (imported)")
 
     profiles = page.request.get("/api/profiles?include_disabled=true").json()
     copies = [p for p in profiles if p["name"].startswith("RT Agent")]
@@ -342,6 +343,7 @@ def test_agent_round_trip_export_without_skills(page: Page, clean_stores):
     download = dl_info.value
 
     agents.import_file(download.path())
+    expect(page.get_by_test_id("agents-list")).to_contain_text("RT Bare Agent (imported)")
 
     profiles = page.request.get("/api/profiles?include_disabled=true").json()
     imported = next(

@@ -64,11 +64,11 @@ export function AppEffectsProvider({ children }) {
     }, []);
 
     return (
-        <AppEffectDispatchContext.Provider value={dispatchAppEffect}>
-            <AppEffectSubscriptionContext.Provider value={subscribe}>
+        <AppEffectDispatchContext value={dispatchAppEffect}>
+            <AppEffectSubscriptionContext value={subscribe}>
                 {children}
-            </AppEffectSubscriptionContext.Provider>
-        </AppEffectDispatchContext.Provider>
+            </AppEffectSubscriptionContext>
+        </AppEffectDispatchContext>
     );
 }
 

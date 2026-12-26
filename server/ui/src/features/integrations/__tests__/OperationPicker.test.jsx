@@ -66,7 +66,7 @@ describe('OperationPicker', () => {
 
     it('allows collapsing search results and restores the unfiltered expansion state', () => {
         render(<OperationPicker operations={OPERATIONS} groups={GROUPS} selectedIds={[]} collapsible />);
-        const toggle = () => screen.getByRole('button', { name: 'Email 0 of 2' });
+        const toggle = () => screen.getByRole('button', { name: /^Email ?0 of 2$/ });
         fireEvent.click(toggle());
         expect(screen.getByTestId('integration-tool-mail.list')).not.toBeVisible();
 
@@ -170,6 +170,6 @@ describe('OperationPicker', () => {
 
         expect(screen.getAllByText('List messages')).toHaveLength(1);
         expect(screen.getByText('0 of 2 selected')).toBeInTheDocument();
-        expect(screen.getByRole('checkbox', { name: 'First 0 of 1' })).not.toBeChecked();
+        expect(screen.getByRole('checkbox', { name: /^First ?0 of 1$/ })).not.toBeChecked();
     });
 });

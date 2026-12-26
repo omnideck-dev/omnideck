@@ -22,7 +22,7 @@ function setup(props = {}) {
 }
 
 function pointer(row, type, clientX = 0, clientY = 0) {
-    fireEvent(row, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY }));
+    fireEvent(row, new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }));
 }
 
 function drag(row, dx, dy = 0, { click = true } = {}) {

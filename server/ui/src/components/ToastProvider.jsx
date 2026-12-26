@@ -46,7 +46,7 @@ export function ToastProvider({ children }) {
     };
 
     return (
-        <ToastContext.Provider value={contextValue}>
+        <ToastContext value={contextValue}>
             {children}
             <section className={styles.toastViewport} aria-live="polite" aria-label="Notifications">
                 {toasts.map((t) => (
@@ -67,7 +67,7 @@ export function ToastProvider({ children }) {
                     </div>
                 ))}
             </section>
-        </ToastContext.Provider>
+        </ToastContext>
     );
 }
 

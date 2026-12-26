@@ -109,7 +109,7 @@ export function GoalsProvider({ children, enabled = false }) {
     const value = useMemo(() => ({
         enabled, goalsByConversation, detailsByConversation, loadGoal, mutateGoal, startRequest, clearStartRequest,
     }), [enabled, goalsByConversation, detailsByConversation, loadGoal, mutateGoal, startRequest, clearStartRequest]);
-    return <GoalsContext.Provider value={value}>{children}</GoalsContext.Provider>;
+    return <GoalsContext value={value}>{children}</GoalsContext>;
 }
 
 export function useGoals() {

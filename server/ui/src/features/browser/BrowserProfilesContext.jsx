@@ -4,9 +4,9 @@ const BrowserProfilesContext = createContext(null);
 
 export function BrowserProfilesCatalogProvider({ value, children }) {
     return (
-        <BrowserProfilesContext.Provider value={value}>
+        <BrowserProfilesContext value={value}>
             {children}
-        </BrowserProfilesContext.Provider>
+        </BrowserProfilesContext>
     );
 }
 

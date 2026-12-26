@@ -213,9 +213,9 @@ export function ConversationCatalogProvider({ children }) {
         setConversationFolder,
     };
     return (
-        <ConversationCatalogContext.Provider value={value}>
+        <ConversationCatalogContext value={value}>
             {children}
-        </ConversationCatalogContext.Provider>
+        </ConversationCatalogContext>
     );
 }
 

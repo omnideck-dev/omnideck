@@ -37,9 +37,9 @@ export function AppSettingsProvider({ children }) {
     }), [defaultProfileId, finishSetup, setupComplete]);
 
     return (
-        <AppSettingsContext.Provider value={value}>
+        <AppSettingsContext value={value}>
             {children}
-        </AppSettingsContext.Provider>
+        </AppSettingsContext>
     );
 }
 

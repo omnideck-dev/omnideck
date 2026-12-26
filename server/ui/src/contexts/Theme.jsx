@@ -28,7 +28,7 @@ export function ThemeProvider({ children }) {
         () => ({ dark, toggleTheme: () => setDark((d) => !d) }),
         [dark],
     );
-    return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+    return <ThemeContext value={value}>{children}</ThemeContext>;
 }
 
 /** Returns ``{dark, toggleTheme}``. Throws if used outside the provider. */

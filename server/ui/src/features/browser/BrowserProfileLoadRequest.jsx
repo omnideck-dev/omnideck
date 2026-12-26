@@ -29,9 +29,9 @@ export function BrowserProfileLoadRequestProvider({ children }) {
     const value = useMemo(() => ({ request, clearRequest }), [clearRequest, request]);
 
     return (
-        <BrowserProfileLoadRequestContext.Provider value={value}>
+        <BrowserProfileLoadRequestContext value={value}>
             {children}
-        </BrowserProfileLoadRequestContext.Provider>
+        </BrowserProfileLoadRequestContext>
     );
 }
 

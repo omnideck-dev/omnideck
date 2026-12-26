@@ -2,6 +2,7 @@
   "name": "agent-ui",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "prebuild": "npm run typecheck",
@@ -34,9 +35,9 @@
     "highlight.js": "^11.11.1",
     "katex": "^0.16.10",
     "psl": "^1.15.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-markdown": "^9.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "rehype-katex": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-breaks": "^3.0.0",
@@ -46,16 +47,17 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.19",
-    "@testing-library/jest-dom": "^6.5.0",
-    "@testing-library/react": "^14.2.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.5.1",
-    "@types/react": "^18.3.31",
-    "@types/react-dom": "^18.3.7",
-    "@vitejs/plugin-react": "^5.2.0",
-    "jsdom": "^24.1.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.0.2",
-    "vite": "^7.3.7",
-    "vitest": "^4.1.12"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

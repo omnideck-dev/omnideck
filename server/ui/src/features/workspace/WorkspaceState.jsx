@@ -143,11 +143,11 @@ const WorkspaceDispatchContext = createContext(null);
 export function WorkspaceProvider({ children }) {
     const [state, dispatch] = useReducer(workspaceReducer, INITIAL_STATE);
     return (
-        <WorkspaceStateContext.Provider value={state}>
-            <WorkspaceDispatchContext.Provider value={dispatch}>
+        <WorkspaceStateContext value={state}>
+            <WorkspaceDispatchContext value={dispatch}>
                 {children}
-            </WorkspaceDispatchContext.Provider>
-        </WorkspaceStateContext.Provider>
+            </WorkspaceDispatchContext>
+        </WorkspaceStateContext>
     );
 }
 

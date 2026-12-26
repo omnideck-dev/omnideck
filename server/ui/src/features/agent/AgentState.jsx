@@ -232,11 +232,11 @@ export function AgentProvider({ children }) {
     const [state, dispatch] = useReducer(_agentReducer, _INITIAL_STATE);
 
     return (
-        <AgentStateContext.Provider value={state}>
-            <AgentDispatchContext.Provider value={dispatch}>
+        <AgentStateContext value={state}>
+            <AgentDispatchContext value={dispatch}>
                 {children}
-            </AgentDispatchContext.Provider>
-        </AgentStateContext.Provider>
+            </AgentDispatchContext>
+        </AgentStateContext>
     );
 }
 

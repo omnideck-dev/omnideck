@@ -12,8 +12,8 @@ permissions:
   packages: write
 
 jobs:
-  # Verification runs in four parallel jobs on PRs and pushes. Images are only
-  # built and published on pushes after every pre-merge check passes.
+  # Verification runs in four parallel jobs on PRs and pushes, plus e2e on PRs.
+  # Images are only published on pushes after those four checks pass.
   python-unit-tests:
     name: Python unit tests
     runs-on: ubuntu-latest
@@ -113,6 +113,48 @@ jobs:
 
       - name: Run static analysis and policy checks
         run: just check
+
+  pull-request-e2e-tests:
+    name: End-to-end tests
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra test
+
+      - name: Verify hosted Chrome
+        run: google-chrome --version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the image without publishing it
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: container/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: omnideck:e2e
+          cache-from: type=gha,scope=linux/amd64
+
+      - name: Run e2e tests
+        env:
+          E2E_IMAGE: omnideck:e2e
+          E2E_SKIP_BUILD: "1"
+        run: just e2e tests/e2e/ --browser-channel chrome
 
   # Full-stack e2e against the image that was just built, by digest, before
   # any tag points at it — so a commit that fails here never becomes the image
