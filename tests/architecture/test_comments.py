@@ -54,8 +54,8 @@ def _css_comments(source: str) -> list[tuple[int, str]]:
 def _ui_comments(sources: dict[str, str]) -> dict[str, list[tuple[int, str]]]:
     scripts = [(name, source) for name, source in sources.items() if not name.endswith(".css")]
     found = subprocess.run(
-        ["node", "--input-type=module", "-e", PARSE_SCRIPT, str(UI)],
-        input=json.dumps(scripts), capture_output=True, text=True, check=True,
+        ["just", "_node", "offline", str(UI), "ro", "node", "--input-type=module", "-e", PARSE_SCRIPT, "/work"],
+        cwd=ROOT, input=json.dumps(scripts), capture_output=True, text=True, check=True,
     ).stdout
     comments = {
         name: [line for first, body in parsed for line in _comment_lines(first, body)]

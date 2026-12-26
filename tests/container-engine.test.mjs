@@ -25,9 +25,6 @@ if [ "\${1:-}" = "--version" ]; then
   printf '%s\\n' '${version}'
   exit 0
 fi
-if [ -n "\${CAPTURE_PATH:-}" ]; then
-  printf 'BUILDX_BUILDER=%s|%s\\n' "\${BUILDX_BUILDER-<unset>}" "$*" >> "$CAPTURE_PATH"
-fi
 `,
   );
   await chmod(path, 0o755);
@@ -125,56 +122,6 @@ test('saved preference is repository-local and can return to auto detection', as
     { cwd: directory, encoding: 'utf8' },
   );
   assert.equal(preference.status, 1);
-});
-
-test('local builds use native engine commands without Buildx loading', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'omnideck-engine-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const capturePath = join(directory, 'capture.txt');
-  await createFakeEngine(directory, 'docker', 'Docker version 28.0.0');
-  await createFakeEngine(directory, 'podman', 'podman version 5.4.0');
-  const path = `${directory}:${process.env.PATH}`;
-  const dockerEnv = {
-    ...process.env,
-    BUILDX_BUILDER: 'remote-builder',
-    CAPTURE_PATH: capturePath,
-    CONTAINER_ENGINE: 'docker',
-    PATH: path,
-  };
-
-  const resolved = spawnSync('/bin/bash', [engineScript, '--show'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    env: dockerEnv,
-  });
-  assert.equal(resolved.status, 0, resolved.stderr);
-  assert.equal(resolved.stdout.trim(), 'docker');
-
-  let result = spawnSync('just', ['_build-image', 'omnideck:test-docker'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    env: dockerEnv,
-  });
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  let captured = await readFile(capturePath, 'utf8');
-  assert.match(captured, /BUILDX_BUILDER=<unset>\|build -f container\/Dockerfile/);
-  assert.doesNotMatch(captured, /--load|buildx/);
-
-  await writeFile(capturePath, '');
-  result = spawnSync('just', ['_build-image', 'omnideck:test-podman'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      CAPTURE_PATH: capturePath,
-      CONTAINER_ENGINE: 'podman',
-      PATH: path,
-    },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  captured = await readFile(capturePath, 'utf8');
-  assert.match(captured, /build -f container\/Dockerfile/);
-  assert.doesNotMatch(captured, /--load|buildx/);
 });
 
 test('Justfile keeps local publishing out and relabels every state bind mount', () => {

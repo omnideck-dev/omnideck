@@ -4,58 +4,63 @@ version = "0.1.0"
 description = "A modern, extensible AI assistant platform with a responsive chat UI and Python backend."
 requires-python = ">=3.12"
 dependencies = [
-    "aiohttp>=3.14.4",
-    "pydantic",
-    "pyyaml",
+    "aiohttp==3.14.4",
+    "pydantic==2.13.5",
+    "pyyaml==6.0.3",
     "playwright==1.59.0",
-    "beautifulsoup4",
-    "ollama>=0.6",
-    "cachetools>=5.5.2",
-    "python-dotenv>=1.1.0",
-    "html2text>=2025.4.15",
-    "rich>=14.3.3",
-    "anthropic>=0.52.0",
-    "openai>=1.40.0,<2",
-    "croniter>=1.3",
-    "cryptography>=50.0.0",
-    "caldav>=3.2",
-    "icalendar>=7.3",
-    "niquests>=3.18",
-    "recurring-ical-events>=3.10",
-    "trafilatura>=2.0",
-    "google-auth>=2.30",
-    "google-auth-oauthlib>=1.2",
-    "google-api-python-client>=2.199",
-    "curl-cffi>=0.7",
+    "beautifulsoup4==4.13.4",
+    "ollama==0.6.1",
+    "cachetools==5.5.2",
+    "python-dotenv==1.1.0",
+    "html2text==2025.4.15",
+    "rich==14.3.3",
+    "anthropic==0.84.0",
+    "openai==1.109.1",
+    "croniter==6.2.2",
+    "cryptography==50.0.0",
+    "caldav==3.2.0",
+    "icalendar==7.3.3",
+    "niquests==3.18.6",
+    "recurring-ical-events==3.10.3",
+    "trafilatura==2.0.0",
+    "google-auth==2.50.0",
+    "google-auth-oauthlib==1.3.1",
+    "google-api-python-client==2.204.1",
+    "curl-cffi==0.15.0",
     "mcp==2.2.0",
-    "jsonschema>=4.26,<5",
-    "referencing>=0.37,<1",
+    "jsonschema==4.26.0",
+    "referencing==0.37.0",
 ]
 
 [project.optional-dependencies]
 test = [
-    "pytest>=7.0.0,<8.0.0",
-    "pytest-asyncio",
-    "pytest-aiohttp",
-    "pytest-watch",
-    "pytest-playwright",
-    "pytest-xdist",
-    "time-machine>=3.6.0",
+    "pytest==7.4.4",
+    "pytest-asyncio==0.23.8",
+    "pytest-aiohttp==1.1.0",
+    "pytest-watch==4.2.0",
+    "pytest-playwright==0.7.2",
+    "pytest-xdist==3.8.0",
+    "time-machine==3.6.0",
 ]
 dev = [
-    "ruff>=0.17.6",
-    "mypy",
-    "google-api-python-client-stubs",
-    "types-cachetools",
-    "types-croniter",
-    "types-oauthlib",
-    "types-PyYAML",
-    "types-jsonschema>=4.26.0.20261006",
-    "import-linter>=2.16",
+    "ruff==0.17.6",
+    "mypy==1.16.1",
+    "google-api-python-client-stubs==1.40.0",
+    "types-cachetools==6.0.0.20250525",
+    "types-croniter==6.2.4.20260711",
+    "types-oauthlib==3.3.0.20260724",
+    "types-PyYAML==6.0.12.20250516",
+    "types-jsonschema==4.26.0.20261006",
+    "import-linter==2.16",
 ]
 
 [tool.uv]
-# uv-specific settings can go here
+required-version = "==0.14.0"
+exclude-newer = "7 days"
+add-bounds = "exact"
+
+[tool.uv.audit]
+malware-check = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
@@ -79,7 +84,7 @@ log_level = "WARNING"
 
 
 [build-system]
-requires = ["setuptools>=65", "wheel"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

@@ -4,9 +4,9 @@
 # Builds the React/Vite frontend into static assets. Node and the heavy
 # dev-dependency tree live only in this stage — the runtime image ships no
 # Node and no node_modules; just the built dist/ is copied across.
-FROM docker.io/node:24-bookworm-slim AS ui-builder
+FROM docker.io/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS ui-builder
 WORKDIR /ui
-COPY server/ui/package.json server/ui/package-lock.json ./
+COPY server/ui/package.json server/ui/package-lock.json server/ui/.npmrc ./
 RUN npm ci
 COPY server/ui/ ./
 RUN npm run build
@@ -83,9 +83,7 @@ RUN mkdir -p /etc/apt/keyrings && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ── uv (fast Python package installer) ───────────────────────────────────────
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
-    cp /root/.local/bin/uv /usr/local/bin/uv && \
-    cp /root/.local/bin/uvx /usr/local/bin/uvx
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 
 # ── Python 3.12 setup ────────────────────────────────────────────────────────
 RUN python3.12 -m ensurepip --upgrade && \
@@ -96,7 +94,7 @@ RUN python3.12 -m ensurepip --upgrade && \
     printf '#!/bin/bash\nexec python3.12 -m pip "$@"\n' > /usr/local/bin/pip && \
     chmod +x /usr/local/bin/pip && \
     ln -sf /usr/local/bin/pip /usr/local/bin/pip3 && \
-    python3.12 -m pip install --no-cache-dir --upgrade pip
+    python3.12 -m pip install --no-cache-dir pip==26.3.1
 
 # ── Browser (browser automation) ─────────────────────────────────────────────
 # amd64: Google Chrome (used by Playwright channel="chrome").

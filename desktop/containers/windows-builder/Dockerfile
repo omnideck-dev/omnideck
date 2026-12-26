@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.title="omnideck desktop Windows builder" \
       org.opencontainers.image.description="Pinned cross-toolchain for local Windows desktop packaging" \
       org.opencontainers.image.source="https://github.com/omnideck-dev/omnideck/tree/main/desktop/containers/windows-builder"
 
-ARG PNPM_VERSION=11.20.0
+ARG PNPM_VERSION=11.21.0
 
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules

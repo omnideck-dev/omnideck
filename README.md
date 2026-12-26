@@ -290,7 +290,7 @@ Then point the CLI at your local image:
 omnideck install --image omnideck:latest
 ```
 
-To work on omnideck, install [just](https://just.systems), [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org) and Docker or Podman. Then run:
+To work on omnideck, install [just](https://just.systems), [uv](https://docs.astral.sh/uv/) and Docker or Podman. Then run:
 
 ```bash
 just setup    # install dependencies
