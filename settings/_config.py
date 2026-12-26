@@ -113,6 +113,7 @@ class ParallelConfig(BaseModel):
 
     enabled: bool = False
     max_concurrent: int = 4
+    subagent_idle_timeout: float = Field(default=600, gt=0, allow_inf_nan=False)
 
 
 class NotificationsConfig(BaseModel):

@@ -19,7 +19,7 @@ from agent_runtime import (
 )
 from providers import FakeProvider
 from tools import MemoryStore
-from tests.e2e._protocol import call_tool, provider_fail, say
+from tests.e2e._protocol import call_tool, provider_fail, say, spawn
 from tests.held_provider import HeldProvider
 from tests.short_waits import short_waits
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
@@ -109,6 +109,32 @@ async def test_a_run_uses_the_connections_from_when_it_started_and_the_next_run_
         gate.release.set()
         await runtime.close()
         await cache.close()
+
+
+async def test_stalled_child_preparation_returns_an_error_to_the_parent(stores):
+    preparing_child = False
+
+    async def tool_categories(_connections):
+        nonlocal preparing_child
+        if preparing_child:
+            await asyncio.Event().wait()
+        preparing_child = True
+        return {}
+
+    factory = AgentFactory(
+        profiles=stores.profiles, skills=stores.skills, tool_categories=tool_categories, base_tools=(),
+        memory=MemoryStore(stores.files.root.parent / "memory.json"), get_provider=lambda _: FakeProvider(),
+    )
+    runtime = make_runtime(stores, factory=factory, subagent_idle_timeout=0.25)
+    try:
+        handle = await runtime.start(_request(message=spawn(say("unused"), "assistant", "HELPER")))
+        await asyncio.wait_for(handle.wait(), 3)
+        records = await _collect_stream(handle.events())
+        results = [r.event.payload.content for r in records if r.event.payload.type == "tool_result"]
+        assert len(results) == 1 and "HELPER made no progress" in results[0]
+        assert runtime.active_for_conversation(CHAT) is None
+    finally:
+        await runtime.close()
 
 
 async def test_closing_a_subscription_leaves_the_run_running(stores) -> None:
