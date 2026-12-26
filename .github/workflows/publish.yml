@@ -163,6 +163,7 @@ jobs:
   # Playwright from the host. The image was built from this same commit, so its
   # baked source/deps/UI already match the checkout.
   e2e-tests:
+    name: End-to-end tests on the published image
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
