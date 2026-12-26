@@ -1,6 +1,6 @@
 import { containerFileUrl } from '../utils/containerFileUrl.js';
 import styles from './FileOutput.module.css';
-import { canPreviewFile } from '../utils/fileTypes.js';
+import { canPreviewFile, isSourceFile } from '../utils/fileTypes.js';
 import FileIcon from './icons/FileIcon.jsx';
 import ImageIcon from './icons/ImageIcon.jsx';
 import SourceIcon from './icons/SourceIcon.jsx';
@@ -13,7 +13,7 @@ function FileOutputIcon({ contentType, filename }) {
     if (contentType?.startsWith('image/') || filename?.match(/\.(jpg|jpeg|png|gif|webp|svg)$/i)) {
         return <ImageIcon size={16} />;
     }
-    if (contentType?.startsWith('text/') || filename?.match(/\.(js|jsx|ts|tsx|py|java|cpp|c|h|go|rs|rb|php|html|css|json|xml|yaml|yml|md|txt)$/i)) {
+    if (isSourceFile(contentType, filename)) {
         return <SourceIcon size={16} />;
     }
     return <FileIcon size={16} />;

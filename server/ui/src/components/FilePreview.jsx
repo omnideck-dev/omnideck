@@ -11,12 +11,13 @@ import FileContentRenderer from './FileContentRenderer.jsx';
 import FileDownloadButton from './FileDownloadButton.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import useFileContent from '../hooks/useFileContent.js';
+import { isSourceFile } from '../utils/fileTypes.js';
 
 function getFileIcon(contentType, filename) {
     if (contentType?.startsWith('image/') || filename?.match(/\.(jpg|jpeg|png|gif|webp|svg)$/i)) {
         return <ImageIcon size={14} />;
     }
-    if (contentType?.startsWith('text/') || filename?.match(/\.(js|jsx|ts|tsx|py|java|cpp|c|h|go|rs|rb|php|html|css|json|xml|yaml|yml|md|txt)$/i)) {
+    if (isSourceFile(contentType, filename)) {
         return <SourceIcon size={14} />;
     }
     return <FileIcon size={14} />;

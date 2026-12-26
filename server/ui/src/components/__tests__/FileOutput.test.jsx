@@ -5,6 +5,23 @@ import FileOutput from '../FileOutput.jsx';
 
 afterEach(() => vi.restoreAllMocks());
 
+const SOURCE_ICON_PATH = 'M4 5l-3 3';
+
+function iconPath(filename) {
+    const { container } = render(
+        <FileOutput item={{ filename, path: `/home/omnideck/${filename}`, content_type: 'application/octet-stream' }} />,
+    );
+    return container.querySelector('svg path').getAttribute('d');
+}
+
+it.each(['Makefile', 'Dockerfile', 'web.dockerfile'])('shows the source icon for %s', (filename) => {
+    expect(iconPath(filename)).toContain(SOURCE_ICON_PATH);
+});
+
+it('keeps the generic icon for an unknown binary file', () => {
+    expect(iconPath('archive.bin')).not.toContain(SOURCE_ICON_PATH);
+});
+
 it('downloads a file whose name contains URL punctuation', () => {
     let anchor;
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {

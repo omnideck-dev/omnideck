@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
-import { editorLanguageExtension } from '../utils/editorLanguage.js';
+import { editorIndentExtension, editorLanguageExtension } from '../utils/editorLanguage.js';
 import { useTheme } from '../contexts/Theme.jsx';
 import styles from './CodeEditor.module.css';
 
@@ -16,6 +16,8 @@ export default function CodeEditor({ value, onChange, filename, contentType, rea
         const exts = [EditorView.lineWrapping];
         const lang = editorLanguageExtension({ filename, contentType });
         if (lang) exts.push(lang);
+        const indent = editorIndentExtension({ filename });
+        if (indent) exts.push(indent);
         return exts;
     }, [filename, contentType]);
 
