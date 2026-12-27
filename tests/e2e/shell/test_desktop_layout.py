@@ -202,22 +202,24 @@ def test_overflow_controls_scroll_and_reveal_the_selected_tab(page: Page):
 
     left_scroll = page.get_by_test_id("desktop-tab-group-left-tab-bar-scroll-left")
     right_scroll = page.get_by_test_id("desktop-tab-group-left-tab-bar-scroll-right")
-    expect(left_scroll).to_be_visible()
-    expect(right_scroll).to_be_visible()
-
     tab_list = desktop.tab_list("left")
-    right_scroll.click()
-    page.wait_for_timeout(300)
+    page.wait_for_function(
+        "element => element.scrollLeft >= element.scrollWidth - element.clientWidth - 1",
+        arg=tab_list.element_handle(),
+    )
+    expect(left_scroll).to_be_enabled()
+    expect(right_scroll).to_be_disabled()
+
     scrolled_right = tab_list.evaluate("element => element.scrollLeft")
     assert scrolled_right > 0
     left_scroll.click()
-    page.wait_for_timeout(300)
+    expect(right_scroll).to_be_enabled()
     assert tab_list.evaluate("element => element.scrollLeft") < scrolled_right
 
     # Scroll away again, then select an off-screen tab without Playwright
     # helpfully scrolling it first. The tab component itself must reveal it.
     right_scroll.click()
-    page.wait_for_timeout(300)
+    expect(right_scroll).to_be_disabled()
     desktop.tab("destination:conversation").evaluate("element => element.click()")
     # The smooth scroll duration depends on distance. Wait for the first tab
     # to reach the start before checking its bounds.
