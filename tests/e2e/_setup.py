@@ -14,6 +14,9 @@ import json
 import os
 
 import pytest
+from playwright.sync_api import expect
+
+from tests.fake_llm_server import fake_llm_server
 
 BASE_URL = os.environ.get("OMNIDECK_URL", "http://localhost:8080")
 
@@ -81,12 +84,20 @@ def _pick_model(page, name_fragment):
 
 
 @pytest.fixture(scope="session")
-def first_run_page(browser, wizard_choices):
+def fake_llm_url():
+    """The ``/v1`` URL of this worker's scripted fake model server."""
+    with fake_llm_server() as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def first_run_page(browser, wizard_choices, fake_llm_url):
     """Drive the setup wizard once and keep its page open on the first desktop.
 
     Before setup, the browser holds a saved layout from an earlier install
-    that points at a conversation this server never had. Picks Ollama as
-    provider, kimi (cloud) as main model and qwen3.5 (cloud) as vision model.
+    that points at a conversation this server never had. Connects the fake
+    model server as the OpenAI-compatible provider, then picks kimi (cloud)
+    as main model and qwen3.5 (cloud) as vision model.
     Records the chosen names in wizard_choices so post-condition tests can
     verify persistence.
     """
@@ -111,15 +122,17 @@ def first_run_page(browser, wizard_choices):
 
     # Step 0: Welcome. Matched by role — the seeded welcome conversation puts the
     # same words in a sidebar item, which a plain text match would also pick up.
-    page.get_by_role("heading", name="Welcome to Omnideck").wait_for(
+    page.get_by_role("heading", name="Welcome to omnideck").wait_for(
         state="visible", timeout=10_000
     )
     page.get_by_role("button", name="Get Started").click()
 
-    # Step 1: Provider — pick Ollama with localhost URL (network=host)
     page.get_by_text("Choose your LLM provider").wait_for(state="visible")
-    page.get_by_text("Ollama (local)").click()
-    page.locator("#ollama-url").fill("http://localhost:11434")
+    compat = page.get_by_text("OpenAI-compatible", exact=True)
+    expect(page.get_by_text("Ollama", exact=True)).to_be_visible()
+    expect(page.get_by_text("Tailscale Aperture")).to_have_count(0)
+    compat.click()
+    page.locator("#compat-url").fill(fake_llm_url)
     page.get_by_role("button", name="Connect").click()
 
     # Step 2: Main Model
@@ -136,7 +149,7 @@ def first_run_page(browser, wizard_choices):
     # Step 4: Ready
     page.get_by_text("You're all set").wait_for(state="visible")
     page.get_by_role("button", name="Start Chatting").click()
-    page.get_by_role("heading", name="Welcome to Omnideck").wait_for(state="hidden")
+    page.get_by_role("heading", name="Welcome to omnideck").wait_for(state="hidden")
 
     # Wait for settings to persist before closing — the wizard's async
     # save can still be in-flight when the UI dismisses.

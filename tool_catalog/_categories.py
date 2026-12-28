@@ -19,7 +19,6 @@ from browser import Browser
 from events import Publish
 from integration_catalog import operation_descriptors
 from integrations import ConnectionSnapshot, InvokeOperation
-from providers import VisionModel
 from settings import BrowserToolsConfig
 from tools import (
     BrowserTools,
@@ -40,6 +39,7 @@ from tools import (
     replace_in_file,
     write_file,
 )
+from utility_models import VisionModel
 
 
 @dataclass(frozen=True)

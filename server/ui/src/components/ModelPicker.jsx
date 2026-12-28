@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './ModelPicker.module.css';
+import { searchModels } from './modelSearch.js';
 
 // Module-level cache: provider name → models array.
 // Shared across every ModelPicker instance so switching tabs and
@@ -46,6 +47,19 @@ function _formatCtx(tokens) {
     return String(tokens);
 }
 
+function _formatDollars(perMillion) {
+    if (Number.isInteger(perMillion)) return `$${perMillion}`;
+    if (perMillion < 0.01) return '<$0.01';
+    return `$${perMillion.toFixed(2)}`;
+}
+
+function _formatPrice(model) {
+    const { input_price: input, output_price: output } = model;
+    if (input == null || output == null) return null;
+    if (input === 0 && output === 0) return 'free';
+    return `${_formatDollars(input)} / ${_formatDollars(output)}`;
+}
+
 /**
  * Provider-aware model picker.
  *
@@ -74,6 +88,7 @@ export default function ModelPicker({
     selectedProvider,
     selectedModel,
     onSelect,
+    onModelResolved,
     placeholder = 'Choose a model…',
     capability,
     defaultOpen = false,
@@ -189,6 +204,21 @@ export default function ModelPicker({
         return () => { cancelled = true; };
     }, [activeTab, cacheRevision, open]);
 
+    useEffect(() => {
+        if (!onModelResolved) return;
+        if (!selectedProvider || !selectedModel) return;
+        let cancelled = false;
+        _fetchModels(selectedProvider)
+            .then((list) => {
+                if (!cancelled) {
+                    const model = list.find((candidate) => candidate.name === selectedModel) || null;
+                    if (model) onModelResolved(selectedProvider, selectedModel, model);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [selectedProvider, selectedModel, onModelResolved, cacheRevision]);
+
     // Close on click-outside / escape. The portaled popover lives outside
     // wrapperRef, so we check both wrapperRef (trigger) and popoverRef
     // (popover) — a click in either is "inside".
@@ -213,16 +243,11 @@ export default function ModelPicker({
         if (open && searchRef.current) searchRef.current.focus();
     }, [open]);
 
-    // Filter the active tab's models by query + optional capability.
-    const filtered = useMemo(() => {
-        let list = models;
-        if (capability === 'vision') list = list.filter((m) => m.supports_images);
-        if (query) {
-            const q = query.toLowerCase();
-            list = list.filter((m) => m.name.toLowerCase().includes(q));
-        }
-        return list;
-    }, [models, query, capability]);
+    const available = useMemo(
+        () => (capability === 'vision' ? models.filter((m) => m.supports_images) : models),
+        [models, capability],
+    );
+    const filtered = useMemo(() => searchModels(available, query), [available, query]);
 
     const handleOpenToggle = useCallback(() => {
         if (!provs.length) return;
@@ -240,8 +265,9 @@ export default function ModelPicker({
         // Pass through the full ModelInfo so parents can read context_window,
         // parameter_size, capabilities, etc. without re-fetching.
         onSelect?.(activeTab, model.name, model);
+        onModelResolved?.(activeTab, model.name, model);
         setOpen(false);
-    }, [onSelect, activeTab]);
+    }, [onSelect, onModelResolved, activeTab]);
 
     const handleRefresh = useCallback(() => {
         if (!activeTab || loading) return;
@@ -320,11 +346,12 @@ export default function ModelPicker({
                 )}
                 {!loading && !error && filtered.length === 0 && (
                     <div className={styles.empty}>
-                        {query ? `No matches for "${query}"` : 'No models available'}
+                        {available.length ? `No matches for "${query.trim()}"` : 'No models available'}
                     </div>
                 )}
                 {!loading && !error && filtered.map((m) => {
                     const ctx = _formatCtx(m.context_window);
+                    const price = _formatPrice(m);
                     const isSelected = m.name === selectedModel && activeTab === selectedProvider;
                     return (
                         <button
@@ -335,12 +362,14 @@ export default function ModelPicker({
                             data-testid="model-item"
                             data-model-name={m.name}
                         >
-                            <span className={styles.itemName}>{m.name}</span>
+                            <span className={styles.itemName}>{m.display_name || m.name}</span>
                             <span className={styles.badges}>
                                 {m.supports_thinking && <span className={styles.capBadge}>think</span>}
                                 {m.supports_images && <span className={styles.capBadge}>vision</span>}
+                                {m.wire_api && <span className={styles.badge}>{m.wire_api}</span>}
                                 {ctx && <span className={styles.badge}>{ctx}</span>}
                                 {m.parameter_size && <span className={styles.badge}>{m.parameter_size}</span>}
+                                {price && <span className={styles.badge} title="Input / output price per million tokens">{price}</span>}
                             </span>
                         </button>
                     );

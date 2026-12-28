@@ -7,6 +7,7 @@ import pytest
 from agent_core import ContextManager
 from events import AgentEvent, UserMessagePayload
 from agent_core import AgentCapabilities
+from providers import ChatMessage, ChatResponse, TokenUsage
 from tests.no_skills import no_skills
 from tests.unit.agent_core._execution_inputs import make_context, make_history
 
@@ -84,8 +85,8 @@ async def test_after_model_publishes_event():
         strategies=[], agent_name="test", compaction_threshold=0.75,
     )
 
-    sentinel = MagicMock()
-    assert await cm.after_model(sentinel, history, 3, "test") is sentinel
+    response = ChatResponse(message=ChatMessage(content="done"))
+    assert await cm.after_model(response, history, 3, "test") is response
 
     publish.assert_called_once()
     event = publish.call_args[0][0]
@@ -95,6 +96,30 @@ async def test_after_model_publishes_event():
     assert event.payload.iteration == 3
     assert event.payload.max_iterations == 10
     assert event.payload.compaction_threshold == 0.75
+
+
+@pytest.mark.asyncio
+@pytest.mark.unit
+async def test_after_model_prefers_provider_reported_token_usage():
+    history = make_history("tiny")
+    publish = MagicMock()
+    cm = ContextManager(
+        history=history,
+        agent_capabilities=_empty_state(),
+        context_limit=1_050_000,
+        publish=publish,
+        strategies=[], agent_name="test", compaction_threshold=0.75, max_iterations=10,
+    )
+    response = ChatResponse(
+        message=ChatMessage(content="done"),
+        usage=TokenUsage(prompt_tokens=12_345, completion_tokens=678),
+    )
+
+    await cm.after_model(response, history, 1, "test")
+
+    event = publish.call_args[0][0]
+    assert event.payload.context_used == 13_023
+    assert event.payload.context_limit == 1_050_000
 
 
 @pytest.mark.asyncio
@@ -111,7 +136,7 @@ async def test_after_model_emits_configured_compaction_threshold():
         strategies=[], agent_name="test", max_iterations=10,
     )
 
-    await cm.after_model(MagicMock(), history, 1, "test")
+    await cm.after_model(ChatResponse(message=ChatMessage(content="done")), history, 1, "test")
 
     event = publish.call_args[0][0]
     assert event.payload.compaction_threshold == 0.6

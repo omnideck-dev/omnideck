@@ -143,7 +143,7 @@ it('keeps Stop in the message box while an answer is ready in the card during a 
 it('keeps the message box for chat while a question shows', () => {
     render(<ChatInput onSend={vi.fn()} onSendAnswers={vi.fn()} goal={goal} conversationId="chat" />);
     expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveAttribute('placeholder', 'Type your answer');
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message Omnideck…');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message omnideck…');
 });
 
 it('sends a message while the agent works and keeps attaching off', async () => {

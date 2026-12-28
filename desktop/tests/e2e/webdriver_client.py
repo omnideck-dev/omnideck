@@ -822,7 +822,7 @@ def parse_args() -> argparse.Namespace:
         default="first-run",
     )
     parser.add_argument("--expected-port-conflict", type=int, default=2338)
-    parser.add_argument("--fixture-text", default="Welcome to Omnideck")
+    parser.add_argument("--fixture-text", default="Welcome to omnideck")
     parser.add_argument(
         "--hosted-selector",
         default='[data-testid="desktop-layout"], [role="dialog"][aria-labelledby="wizard-step-title"]',

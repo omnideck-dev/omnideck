@@ -1,23 +1,17 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ModelPicker from './ModelPicker.jsx';
+import Button from './primitives/Button.jsx';
 import Select from './primitives/Select.jsx';
 import styles from './SetupWizard.module.css';
+import { providerAddError } from '../utils/providerError.js';
 
 const STEPS = ['Welcome', 'Provider', 'Main Model', 'Vision Model', 'Ready'];
 
 // Internal provider keys
 const PROVIDER_OLLAMA = 'ollama';
+const PROVIDER_APERTURE = 'aperture';
 const PROVIDER_OPENAI_COMPAT = 'openai-compat';
 const PROVIDER_CLOUD = 'cloud';
-
-const PROVIDER_LABELS = {
-    openai: 'OpenAI API',
-    anthropic: 'Anthropic API',
-    openrouter: 'OpenRouter',
-    openai_compat: 'OpenAI-compatible',
-};
-
-const OPENAI_COMPAT_DEFAULT_URL = 'http://localhost:1234/v1';
 
 function ProgressBar({ currentStep }) {
     return (
@@ -50,7 +44,7 @@ function ProgressBar({ currentStep }) {
     );
 }
 
-function ModelCard({ name, value, description, model, selected, onSelect }) {
+function ModelCard({ name, value, description, selected, onSelect }) {
     return (
         <button
             className={`${styles.modelCard} ${selected ? styles.modelCardSelected : ''}`}
@@ -62,66 +56,63 @@ function ModelCard({ name, value, description, model, selected, onSelect }) {
             <div className={styles.modelInfo}>
                 <span className={styles.modelName}>{name}</span>
                 {description && <span className={styles.modelDesc}>{description}</span>}
-                {model && (
-                    <div className={styles.badges}>
-                        {model.parameter_size && (
-                            <span className={`${styles.badge} ${styles.badgeParams}`}>
-                                {model.parameter_size}
-                            </span>
-                        )}
-                        {model.quantization_level && (
-                            <span className={`${styles.badge} ${styles.badgeQuant}`}>
-                                {model.quantization_level}
-                            </span>
-                        )}
-                        {model.family && (
-                            <span className={`${styles.badge} ${styles.badgeFamily}`}>
-                                {model.family}
-                            </span>
-                        )}
-                        {model.is_cloud && (
-                            <span className={`${styles.badge} ${styles.badgeCloud}`}>cloud</span>
-                        )}
-                        {(model.capabilities || []).includes('vision') && (
-                            <span className={`${styles.badge} ${styles.badgeVision}`}>vision</span>
-                        )}
-                    </div>
-                )}
             </div>
         </button>
     );
 }
 
-export default function SetupWizard({ onComplete }) {
+const _orList = new Intl.ListFormat('en', { style: 'long', type: 'disjunction' });
+
+export default function SetupWizard({ onComplete, providerCatalog }) {
+    const {
+        catalog,
+        loading: catalogLoading,
+        error: catalogError,
+        refresh: refreshCatalog,
+    } = providerCatalog;
     const [step, setStep] = useState(0);
 
     // Provider step state
     const [selectedProvider, setSelectedProvider] = useState(null);
-    const [cloudProvider, setCloudProvider] = useState('anthropic');
-    const [providerUrl, setProviderUrl] = useState('');
-    const [providerApiKey, setProviderApiKey] = useState('');
+    const [cloudChoice, setCloudChoice] = useState(null);
+    const [providerUrls, setProviderUrls] = useState({});
+    const [providerKeys, setProviderKeys] = useState({});
     const [providerError, setProviderError] = useState(null);
     const [providerSaving, setProviderSaving] = useState(false);
     const [ollamaHost, setOllamaHost] = useState('');
 
-    // Model step state. The ModelPicker handles its own list fetching;
-    // we just track which model is picked and its metadata (for context_window).
     const [selectedMain, setSelectedMain] = useState(null);
-    const [mainModelMeta, setMainModelMeta] = useState(null);
     // undefined = not chosen yet; null = explicit skip; string = model name
     const [selectedVision, setSelectedVision] = useState(undefined);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
+
+    const ollamaEntry = catalog.find((c) => c.name === 'ollama');
+    const apertureEntry = catalog.find((c) => c.name === 'aperture');
+    const compatEntry = catalog.find((c) => c.name === 'openai_compat');
+    const cloudEntries = useMemo(() => catalog.filter((c) => c.api_key === 'required'), [catalog]);
+    const cloudProvider = cloudChoice ?? cloudEntries[0]?.name ?? null;
+    const cloudEntry = cloudEntries.find((c) => c.name === cloudProvider);
 
     // The provider name as stored in settings / on profiles ('ollama',
     // 'openai_compat', 'anthropic', 'openai', ...).
     const resolvedProviderName = useMemo(() => (
         selectedProvider === PROVIDER_CLOUD
             ? cloudProvider
+            : selectedProvider === PROVIDER_APERTURE
+                ? 'aperture'
             : selectedProvider === PROVIDER_OPENAI_COMPAT
                 ? 'openai_compat'
                 : 'ollama'
     ), [selectedProvider, cloudProvider]);
+    const resolvedProviderLabel = catalog.find((c) => c.name === resolvedProviderName)?.label
+        || resolvedProviderName;
+    const providerUrl = selectedProvider === PROVIDER_OLLAMA
+        ? (providerUrls[PROVIDER_OLLAMA] ?? ollamaHost)
+        : (providerUrls[selectedProvider] ?? '');
+    const providerApiKey = providerKeys[resolvedProviderName] ?? '';
+    const setProviderUrl = (value) => setProviderUrls((urls) => ({ ...urls, [selectedProvider]: value }));
+    const setProviderApiKey = (value) => setProviderKeys((keys) => ({ ...keys, [resolvedProviderName]: value }));
 
     // Refs for a11y
     const cardRef = useRef(null);
@@ -177,11 +168,6 @@ export default function SetupWizard({ onComplete }) {
         return () => { cancelled = true; };
     }, []);
 
-    useEffect(() => {
-        if (selectedProvider !== PROVIDER_OLLAMA || !ollamaHost) return;
-        setProviderUrl((current) => current.trim() ? current : ollamaHost);
-    }, [selectedProvider, ollamaHost]);
-
     // ── Provider step: create+probe via POST /api/providers ─────────
     // One server-side call. The server picks the storage (direct settings
     // entry vs. brokered vault integration) from the body shape, then
@@ -192,19 +178,26 @@ export default function SetupWizard({ onComplete }) {
         setProviderError(null);
 
         const body = { name: resolvedProviderName };
-        if (selectedProvider === PROVIDER_OLLAMA) {
-            const ollamaUrl = providerUrl.trim();
-            if (!ollamaUrl) {
-                setProviderError('Enter your Ollama server URL to continue.');
+        if (selectedProvider === PROVIDER_CLOUD) {
+            body.api_key = providerApiKey.trim();
+        } else {
+            const endpointUrl = providerUrl.trim()
+                || (selectedProvider === PROVIDER_OPENAI_COMPAT ? (compatEntry?.url_hint || '') : '');
+            if (!endpointUrl) {
+                setProviderError(
+                    selectedProvider === PROVIDER_APERTURE
+                        ? 'Enter your Aperture gateway URL to continue.'
+                        : selectedProvider === PROVIDER_OLLAMA
+                            ? 'Enter your Ollama server URL to continue.'
+                            : 'Enter your server URL to continue.'
+                );
                 setProviderSaving(false);
                 return;
             }
-            body.base_url = ollamaUrl;
-        } else if (selectedProvider === PROVIDER_OPENAI_COMPAT) {
-            body.base_url = providerUrl.trim() || OPENAI_COMPAT_DEFAULT_URL;
-            if (providerApiKey.trim()) body.api_key = providerApiKey.trim();
-        } else {
-            body.api_key = providerApiKey.trim();
+            body.base_url = endpointUrl;
+            if (selectedProvider === PROVIDER_OPENAI_COMPAT && providerApiKey.trim()) {
+                body.api_key = providerApiKey.trim();
+            }
         }
 
         try {
@@ -215,25 +208,16 @@ export default function SetupWizard({ onComplete }) {
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const message = data.message || data.error || `Failed to connect (${res.status})`;
-                if (selectedProvider === PROVIDER_OLLAMA && body.base_url && !message.includes(body.base_url)) {
-                    setProviderError(`${message} Tried ${body.base_url}.`);
-                } else {
-                    setProviderError(message);
-                }
+                setProviderError(providerAddError(data, `Failed to connect (${res.status})`));
                 return;
             }
             setStep((s) => s + 1);
         } catch (err) {
-            if (selectedProvider === PROVIDER_OLLAMA && body.base_url) {
-                setProviderError(`${err.message} Tried ${body.base_url}.`);
-            } else {
-                setProviderError(err.message);
-            }
+            setProviderError(err.message);
         } finally {
             setProviderSaving(false);
         }
-    }, [selectedProvider, resolvedProviderName, providerUrl, providerApiKey]);
+    }, [selectedProvider, resolvedProviderName, compatEntry, providerUrl, providerApiKey]);
 
     // ── Final save: server-side orchestration ───────────────────────
     const handleFinish = useCallback(async () => {
@@ -247,7 +231,6 @@ export default function SetupWizard({ onComplete }) {
                     provider: resolvedProviderName,
                     main_model: selectedMain,
                     vision_model: selectedVision,
-                    context_window: mainModelMeta?.context_window ?? null,
                 }),
             });
             if (!res.ok) {
@@ -264,7 +247,7 @@ export default function SetupWizard({ onComplete }) {
             setError(`Connection error: ${err.message}`);
             setSaving(false);
         }
-    }, [selectedMain, selectedVision, mainModelMeta, resolvedProviderName, onComplete]);
+    }, [selectedMain, selectedVision, resolvedProviderName, onComplete]);
 
     const canContinue =
         step === 0 ||
@@ -282,7 +265,6 @@ export default function SetupWizard({ onComplete }) {
     const handleBack = () => {
         if (step === 2) {
             setSelectedMain(null);
-            setMainModelMeta(null);
         }
         if (step === 3) {
             setSelectedVision(undefined);
@@ -318,7 +300,7 @@ export default function SetupWizard({ onComplete }) {
                             className={styles.title}
                             tabIndex={-1}
                         >
-                            Welcome to Omnideck
+                            Welcome to omnideck
                         </h1>
                         <p className={styles.subtitle}>
                             Let's get you set up. We'll connect to your LLM provider, then
@@ -342,34 +324,42 @@ export default function SetupWizard({ onComplete }) {
                             Connect to a local model server or a cloud API.
                         </p>
 
-                        <div className={styles.modelList}>
-                            {[
-                                {
-                                    key: PROVIDER_OLLAMA,
-                                    name: 'Ollama (local)',
-                                    desc: 'Run models on your own machine or in the cloud',
-                                },
-                                {
-                                    key: PROVIDER_OPENAI_COMPAT,
-                                    name: 'OpenAI-compatible endpoint',
-                                    desc: 'LM Studio, vLLM, Groq, Together AI, and others',
-                                },
-                                {
-                                    key: PROVIDER_CLOUD,
-                                    name: 'Cloud API',
-                                    desc: 'Anthropic, OpenAI, or OpenRouter',
-                                },
-                            ].map(({ key, name, desc }) => (
-                                <ModelCard
-                                    key={key}
-                                    name={name}
-                                    value={key}
-                                    description={desc}
-                                    selected={selectedProvider === key}
-                                    onSelect={(k) => { setSelectedProvider(k); setProviderError(null); }}
-                                />
-                            ))}
-                        </div>
+                        {catalog.length === 0 && catalogError ? (
+                            <>
+                                <div className={styles.providerError} role="alert">
+                                    Couldn't load providers. {catalogError}
+                                </div>
+                                <Button variant="ghost" className={styles.retryBtn} onClick={refreshCatalog}>
+                                    Try again
+                                </Button>
+                            </>
+                        ) : catalog.length === 0 && catalogLoading ? (
+                            <p className={styles.subtitle}>Loading providers…</p>
+                        ) : (
+                            <div className={styles.modelList}>
+                                {[
+                                    ollamaEntry && { key: PROVIDER_OLLAMA, entry: ollamaEntry },
+                                    apertureEntry && { key: PROVIDER_APERTURE, entry: apertureEntry },
+                                    compatEntry && { key: PROVIDER_OPENAI_COMPAT, entry: compatEntry },
+                                    cloudEntries.length > 0 && {
+                                        key: PROVIDER_CLOUD,
+                                        entry: {
+                                            label: 'Cloud API',
+                                            description: _orList.format(cloudEntries.map((c) => c.label)),
+                                        },
+                                    },
+                                ].filter(Boolean).map(({ key, entry }) => (
+                                    <ModelCard
+                                        key={key}
+                                        name={entry.label}
+                                        value={key}
+                                        description={entry.description}
+                                        selected={selectedProvider === key}
+                                        onSelect={(k) => { setSelectedProvider(k); setProviderError(null); }}
+                                    />
+                                ))}
+                            </div>
+                        )}
 
                         {/* Conditional fields */}
                         {selectedProvider === PROVIDER_OLLAMA && (
@@ -396,6 +386,29 @@ export default function SetupWizard({ onComplete }) {
                             </div>
                         )}
 
+                        {selectedProvider === PROVIDER_APERTURE && (
+                            <div className={styles.providerFields}>
+                                <div className={styles.field}>
+                                    <label htmlFor="aperture-url" className={styles.fieldLabel}>
+                                        Gateway URL
+                                    </label>
+                                    <input
+                                        id="aperture-url"
+                                        type="url"
+                                        className={styles.fieldInput}
+                                        value={providerUrl}
+                                        onChange={(e) => setProviderUrl(e.target.value)}
+                                        placeholder="http://aperture-hostname"
+                                        aria-describedby="aperture-url-hint"
+                                    />
+                                    <div id="aperture-url-hint" className={styles.fieldHint}>
+                                        No API key needed. Tailscale provides identity; omnideck discovers
+                                        granted models it can use and selects the API format automatically.
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {selectedProvider === PROVIDER_OPENAI_COMPAT && (
                             <div className={styles.providerFields}>
                                 <div className={styles.field}>
@@ -408,7 +421,7 @@ export default function SetupWizard({ onComplete }) {
                                         className={styles.fieldInput}
                                         value={providerUrl}
                                         onChange={(e) => setProviderUrl(e.target.value)}
-                                        placeholder="http://localhost:1234/v1"
+                                        placeholder={compatEntry?.url_hint || ''}
                                         aria-describedby="compat-url-hint"
                                     />
                                     <div id="compat-url-hint" className={styles.fieldHint}>
@@ -442,13 +455,9 @@ export default function SetupWizard({ onComplete }) {
                                         id="cloud-provider"
                                         className={styles.cloudSelect}
                                         value={cloudProvider}
-                                        onChange={setCloudProvider}
+                                        onChange={setCloudChoice}
                                         ariaLabelledBy="cloud-provider-label"
-                                        options={[
-                                            { value: 'anthropic', label: 'Anthropic' },
-                                            { value: 'openai', label: 'OpenAI' },
-                                            { value: 'openrouter', label: 'OpenRouter' },
-                                        ]}
+                                        options={cloudEntries.map((c) => ({ value: c.name, label: c.label }))}
                                     />
                                 </div>
                                 <div className={styles.field}>
@@ -461,7 +470,7 @@ export default function SetupWizard({ onComplete }) {
                                         className={styles.fieldInput}
                                         value={providerApiKey}
                                         onChange={(e) => setProviderApiKey(e.target.value)}
-                                        placeholder="sk-..."
+                                        placeholder={cloudEntry?.key_hint || ''}
                                         autoComplete="new-password"
                                         aria-describedby="cloud-key-hint"
                                     />
@@ -496,13 +505,10 @@ export default function SetupWizard({ onComplete }) {
                             profiles. You can change individual profiles later in Settings.
                         </p>
                         <ModelPicker
-                            providers={[{ name: resolvedProviderName, label: PROVIDER_LABELS[resolvedProviderName] || resolvedProviderName }]}
+                            providers={[{ name: resolvedProviderName, label: resolvedProviderLabel }]}
                             selectedProvider={resolvedProviderName}
                             selectedModel={selectedMain}
-                            onSelect={(_p, m, meta) => {
-                                setSelectedMain(m);
-                                setMainModelMeta(meta);
-                            }}
+                            onSelect={(_p, m) => setSelectedMain(m)}
                             placeholder="Choose a main model…"
                             defaultOpen
                             inline
@@ -527,7 +533,7 @@ export default function SetupWizard({ onComplete }) {
                         </p>
 
                         <ModelPicker
-                            providers={[{ name: resolvedProviderName, label: PROVIDER_LABELS[resolvedProviderName] || resolvedProviderName }]}
+                            providers={[{ name: resolvedProviderName, label: resolvedProviderLabel }]}
                             selectedProvider={resolvedProviderName}
                             selectedModel={selectedVision || null}
                             onSelect={(_p, m) => setSelectedVision(m)}
@@ -562,11 +568,7 @@ export default function SetupWizard({ onComplete }) {
                         <div className={styles.summary}>
                             <div className={styles.summaryRow}>
                                 <span className={styles.summaryLabel}>Provider</span>
-                                <span className={styles.summaryValue}>
-                                    {selectedProvider === PROVIDER_OLLAMA ? 'Ollama'
-                                        : selectedProvider === PROVIDER_OPENAI_COMPAT ? 'OpenAI-compatible'
-                                            : cloudProvider === 'anthropic' ? 'Anthropic' : 'OpenAI'}
-                                </span>
+                                <span className={styles.summaryValue}>{resolvedProviderLabel}</span>
                             </div>
                             <div className={styles.summaryRow}>
                                 <span className={styles.summaryLabel}>Main model</span>

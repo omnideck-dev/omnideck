@@ -173,9 +173,6 @@ class AppConfig(BaseModel):
 
 logger = logging.getLogger(__name__)
 
-# Ensure environment variables from a local .env file are available as early as possible
-# so that env-driven defaults (e.g., LLM_HOST) are read correctly even when configuration
-# is loaded during import time in other modules.
 load_dotenv()
 
 

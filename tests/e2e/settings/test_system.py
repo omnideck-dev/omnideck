@@ -1,6 +1,6 @@
 """E2E tests for system settings page."""
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import SettingsPage
 
@@ -88,6 +88,38 @@ def test_change_title_model(page: Page):
             picker.select(original)
 
 
+def test_title_thinking_and_max_output_persist_and_reset_on_model_switch(page: Page):
+    original = page.request.get("/api/settings").json()
+    page.request.put("/api/settings", data={"title_model": "kimi-k2.5:cloud", "title_think": False, "title_options": {}})
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_title_advanced()
+
+        page.get_by_role("combobox", name="Title thinking level").click()
+        page.locator('[role="option"][data-value="high"]').click()
+        field = settings.system.title_option("num_predict")
+        field.fill("400")
+        settings.system.save_model_settings("title")
+
+        saved = page.request.get("/api/settings").json()
+        assert saved["title_think"] is True
+        assert saved["title_options"] == {"reasoning_effort": "high", "num_predict": 400}
+
+        settings.system.title_model_picker.select_different("kimi-k2.5:cloud")
+        page.wait_for_timeout(500)
+
+        switched = page.request.get("/api/settings").json()
+        assert switched["title_model"] != "kimi-k2.5:cloud"
+        assert switched["title_think"] is False
+        assert switched["title_options"] == {}
+    finally:
+        page.request.put("/api/settings", data={
+            "title_model": original["title_model"],
+            "title_think": original.get("title_think", False),
+            "title_options": original.get("title_options", {}),
+        })
+
+
 def test_model_pickers_stay_inside_grouped_rows_at_zoom(page: Page):
     """Zoom must scroll the settings page instead of compressing model rows."""
     settings = SettingsPage(page).goto_system()
@@ -109,7 +141,6 @@ def test_model_pickers_stay_inside_grouped_rows_at_zoom(page: Page):
 
 
 def test_vision_advanced_defaults_load(page: Page):
-    """Advanced inference panel shows the migrated defaults on first open."""
     settings = SettingsPage(page).goto_system()
 
     server_settings = page.request.get("/api/settings").json()
@@ -127,45 +158,74 @@ def test_vision_advanced_defaults_load(page: Page):
 
 
 def test_change_vision_advanced_settings(page: Page):
-    """Every advanced field (Thinking + all four options) persists."""
-    settings = SettingsPage(page).goto_system()
-
+    """The thinking level and max output both persist."""
     original = page.request.get("/api/settings").json()
-    original_think = bool(original.get("vision_think"))
+    page.request.put("/api/settings", data={"vision_model": "kimi-k2.5:cloud"})
+    try:
+        _change_vision_advanced_settings(page, original)
+    finally:
+        page.request.put("/api/settings", data={
+            "vision_model": original["vision_model"],
+            "vision_think": original["vision_think"],
+            "vision_options": original["vision_options"],
+        })
+
+
+def _change_vision_advanced_settings(page: Page, original: dict) -> None:
+    settings = SettingsPage(page).goto_system()
     original_opts = dict(original["vision_options"])
 
-    # Pick a new value for each numeric option that's guaranteed different.
     new_values = {
-        "temperature": 0.9 if original_opts.get("temperature") != 0.9 else 0.1,
-        "top_k": 99 if original_opts.get("top_k") != 99 else 42,
-        "num_ctx": 12345 if original_opts.get("num_ctx") != 12345 else 16384,
         "num_predict": 777 if original_opts.get("num_predict") != 777 else 256,
     }
 
     settings.system.open_vision_advanced()
 
-    # Toggle thinking.
-    with _settings_saved(page):
-        settings.system.vision_think_toggle.click()
-
-    # Change every option.
+    puts = []
+    page.on("request", lambda request: puts.append(request) if request.method == "PUT" else None)
+    level = page.get_by_role("combobox", name="Vision thinking level")
+    level.click()
+    page.locator('[role="option"][data-value="high"]').click()
     for key, value in new_values.items():
         field = settings.system.vision_option(key)
-        with _settings_saved(page):
-            field.fill(str(value))
-        field.blur()
+        field.clear()
+        field.press_sequentially(str(value))
+    assert puts == []
+    settings.system.save_model_settings("vision")
+    assert len(puts) == 1
 
     saved = page.request.get("/api/settings").json()
-    assert saved["vision_think"] == (not original_think), "vision_think did not persist"
+    assert saved["vision_think"] is True, "vision_think did not persist"
+    assert saved["vision_options"].get("reasoning_effort") == "high"
     for key, expected in new_values.items():
         actual = saved["vision_options"][key]
         assert actual == expected, f"{key} did not persist: got {actual!r}, expected {expected!r}"
 
-    # Restore.
-    with _settings_saved(page):
-        settings.system.vision_think_toggle.click()
-    for key in new_values:
-        field = settings.system.vision_option(key)
-        with _settings_saved(page):
-            field.fill(str(original_opts[key]))
-        field.blur()
+
+def test_unsaved_model_settings_ask_before_leaving(page: Page):
+    original = page.request.get("/api/settings").json()
+    page.request.put("/api/settings", data={"vision_model": "kimi-k2.5:cloud", "vision_think": False, "vision_options": {}})
+    try:
+        settings = SettingsPage(page).goto_system()
+        settings.system.open_vision_advanced()
+        field = settings.system.vision_option("num_predict")
+        field.fill("4096")
+
+        page.get_by_test_id("settings-tab-skills").click()
+        page.get_by_role("button", name="Keep editing").click()
+        expect(field).to_have_value("4096")
+
+        page.get_by_test_id("close-view-tab-destination:settings").click()
+        page.get_by_role("button", name="Keep editing").click()
+        expect(field).to_have_value("4096")
+
+        page.get_by_test_id("close-view-tab-destination:settings").click()
+        page.get_by_role("button", name="Discard changes").click()
+        expect(page.get_by_test_id("settings-page")).to_have_count(0)
+        assert page.request.get("/api/settings").json()["vision_options"] == {}
+    finally:
+        page.request.put("/api/settings", data={
+            "vision_model": original["vision_model"],
+            "vision_think": original["vision_think"],
+            "vision_options": original["vision_options"],
+        })

@@ -349,3 +349,10 @@ def test_roundtrip_without_skills_lands_a_skill_free_copy(profiles, skills):
     assert summary.skills == []
     # No new skill was created; only the original remains.
     assert len(skills.list()) == 1
+
+
+@pytest.mark.unit
+def test_import_pack_gives_a_profile_without_a_threshold_the_default(profiles, skills):
+    summary = import_pack(Pack(profiles=[PackedProfile(name="Researcher")]), profiles=profiles, skills=skills)
+
+    assert summary.profiles[0].compaction_threshold == AgentProfile(id="x", name="x").compaction_threshold

@@ -15,7 +15,7 @@ from browser import BrowserHost, BrowserProfileStore, BrowserRuntime, BrowserSes
 from conversations import ConversationFiles, ConversationStore, generate_conversation_title
 from goals import GoalRunExtension, GoalStore
 from integrations import IntegrationConnectionCache, IntegrationService
-from providers import ProviderSource, VisionModel
+from providers import ConnectedProviders
 from routines import RoutineStore, TelegramNotifier, make_routine_tools
 from scheduling import Scheduler
 from server._aiohttp_app import create_app
@@ -25,12 +25,13 @@ from settings import AppConfig, SettingsFile
 from skills import SkillStore
 from tool_catalog import ToolCatalog
 from tools import CustomToolRegistry, Desktop, MemoryStore
+from utility_models import VisionModel
 
 
 def build_app(
     config: AppConfig,
     *,
-    providers: ProviderSource,
+    providers: ConnectedProviders,
     integrations: IntegrationService,
     supervisor: SupervisorCall,
     integration_catalog: IntegrationCatalog,
@@ -78,7 +79,7 @@ def build_app(
     custom_tools = CustomToolRegistry(
         home / "custom_tools" / "registry.json", container_home / "custom_tools" / "scripts",
     )
-    vision = VisionModel(settings, providers.get)
+    vision = VisionModel(settings, providers.get_client)
     desktop = Desktop(config.desktop, publish=publish_current, vision=vision)
     catalog = ToolCatalog(
         container_home=container_home, current_browser=browser_runtime.current_browser, browser_config=config.tools.browser,
@@ -89,7 +90,7 @@ def build_app(
     )
     factory = AgentFactory(
         profiles=profiles, skills=skills, tool_categories=catalog.categories, base_tools=catalog.base_tools,
-        memory=memory, get_provider=providers.get,
+        memory=memory, get_client=providers.get_client,
     )
     agent_runtime = AgentRuntime(
         factory=factory, settings=settings,
@@ -127,5 +128,5 @@ def build_app(
         ollama_host=ollama_host,
         routine_notifier=routine_notifier,
         supervisor=supervisor,
-        generate_title=partial(generate_conversation_title, settings=settings, provider_for=providers.get),
+        generate_title=partial(generate_conversation_title, settings=settings, get_client=providers.get_client),
     )

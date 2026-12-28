@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from rich.console import Console
 
-from providers import VisionModel
 from tools._desktop._lifecycle import DesktopLifecycle
 from tools._desktop._screenshot import DesktopScreenshot
+from utility_models import VisionModel
 
 logger = logging.getLogger(__name__)
 
@@ -339,7 +339,7 @@ class DesktopTools(DesktopLifecycle, DesktopScreenshot):
         Returns:
             Text description of the desktop from the vision model.
         """
-        from llm import ProviderError
+        from providers import ProviderError
 
         await self.ensure_desktop_running()
         t0 = asyncio.get_event_loop().time()

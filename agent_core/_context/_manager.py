@@ -9,7 +9,7 @@ from rich.text import Text
 
 from agent_core._agent_capabilities import AgentCapabilities
 from events import AgentEvent, ContextUsagePayload
-from llm import ChatResponse
+from providers import ChatResponse
 
 from ._estimator import estimate_tokens
 from ._history import History
@@ -77,6 +77,12 @@ class ContextManager[HistoryT: History]:
     ) -> ChatResponse:
         """Publish a context usage event."""
         stats = self.stats
+        usage = response.usage
+        if usage.prompt_tokens > 0:
+            stats = ContextStats(
+                context_used=usage.prompt_tokens + usage.completion_tokens,
+                context_limit=stats.context_limit,
+            )
         if logger.isEnabledFor(logging.DEBUG):
             _log_context_bar(stats, self._agent_name)
         self._publish(AgentEvent(payload=ContextUsagePayload(

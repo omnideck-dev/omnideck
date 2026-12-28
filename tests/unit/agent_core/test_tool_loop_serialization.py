@@ -15,10 +15,11 @@ from typing import Any
 
 import pytest
 from tests.no_skills import no_skills
+from tests.provider_clients import ListsNoModels
 from tests.unit.agent_core._execution_inputs import execution_inputs, make_history
 
 from agent_core import AgentCapabilities
-from llm import ChatMessage, ChatResponse, TokenUsage
+from providers import ChatMessage, ChatResponse, TokenUsage
 from agent_core import AgentExecutor
 from agent_core import Agent
 from pydantic import BaseModel
@@ -36,7 +37,7 @@ def _make_response(
     tool_calls: list[dict[str, Any]] | None = None,
 ) -> ChatResponse:
     """Build a normalized ChatResponse for testing."""
-    from llm import ToolCall, ToolCallFunction
+    from providers import ToolCall, ToolCallFunction
 
     tc_list = None
     if tool_calls:
@@ -50,8 +51,8 @@ def _make_response(
     )
 
 
-class _ProviderScript:
-    """Scripted fake provider that returns queued responses."""
+class _ScriptedApi(ListsNoModels):
+    """Scripted fake format API that returns queued responses."""
 
     def __init__(self, responses: list[ChatResponse]):
         self._responses = list(responses)
@@ -79,7 +80,7 @@ async def test_tool_serialization_apply_text_patch_success(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    provider = _ProviderScript([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
         return ApplyPatchResult(
@@ -118,7 +119,7 @@ async def test_tool_serialization_apply_text_patch_invalid_range(monkeypatch):
     }])
     resp2 = _make_response(content="done")
 
-    provider = _ProviderScript([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     def apply_text_patch(path: str, old_text: str, new_text: str) -> ApplyPatchResult:
         return ApplyPatchResult(success=False, file_path=path, error="No match found")
@@ -144,7 +145,7 @@ async def test_tool_serialization_tool_exception_as_error(monkeypatch):
     resp1 = _make_response(tool_calls=[{"name": "explode", "arguments": {"x": 1}}])
     resp2 = _make_response(content="done")
 
-    provider = _ProviderScript([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     def explode(x: int) -> str:
         raise RuntimeError("boom")
@@ -169,7 +170,7 @@ async def test_tool_serialization_async_tool_returns_dict(monkeypatch):
     resp1 = _make_response(tool_calls=[{"name": "run_bash_cmd", "arguments": {"cmd": "echo hi"}}])
     resp2 = _make_response(content="done")
 
-    provider = _ProviderScript([resp1, resp2])
+    provider = _ScriptedApi([resp1, resp2])
 
     async def run_bash_cmd(cmd: str) -> dict[str, Any]:
         return {"stdout": "hi\n", "stderr": None, "exit_code": 0}
@@ -198,7 +199,7 @@ async def test_thinking_always_persisted_in_history(monkeypatch):
     """Thinking content is always stored in the assistant message."""
     resp = _make_response(content="hello", thinking="deep thought")
 
-    provider = _ProviderScript([resp])
+    provider = _ScriptedApi([resp])
 
     history = make_history("go")
     agent = Agent(

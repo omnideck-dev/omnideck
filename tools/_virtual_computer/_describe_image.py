@@ -8,7 +8,7 @@ import logging
 import mimetypes
 from pathlib import Path
 
-from providers import VisionModel
+from utility_models import VisionModel
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ class DescribeImageTool:
 
         encoded = base64.b64encode(raw).decode("ascii")
 
-        from llm import ProviderError
+        from providers import ProviderError
 
         try:
             vision = await self._vision.generate(prompt, encoded, media_type=content_type or "image/png")

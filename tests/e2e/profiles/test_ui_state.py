@@ -1,7 +1,5 @@
 """E2E test: profile builder UI reflects saved profile state when loaded."""
 
-import re
-
 from playwright.sync_api import Page, expect
 
 from tests.e2e.pages import AgentsPage
@@ -10,24 +8,22 @@ from tests.e2e.pages import AgentsPage
 def test_profile_ui_reflects_saved_state(page: Page):
     """Create a profile with specific settings via API, load it in the UI, verify all fields."""
     # Get the first available model to use
-    models = page.request.get("/api/models").json().get("models", [])
+    models = page.request.get("/api/models?provider=openai_compat").json().get("models", [])
     model_name = models[0]["name"] if models else ""
 
-    # Create a profile with known values — use "code" preset (temperature=0.3, think=true)
     profile_id = "test_ui_state"
     page.request.post("/api/profiles", data={
         "id": profile_id,
         "name": "UI State Test",
         "description": "Verifies UI reflects saved state",
+        "provider": "openai_compat",
         "model": model_name,
         "system_prompt": "You are a test agent for UI verification.",
         "skills": ["coder", "routine_planner"],
         "temperature": 0.3,
-        "top_k": None,
         "top_p": None,
-        "repeat_penalty": None,
         "think": True,
-        "context_window": 32000,
+        "reasoning_effort": "high",
         "num_predict": 2048,
         "max_iterations": 10,
     })
@@ -53,25 +49,15 @@ def test_profile_ui_reflects_saved_state(page: Page):
         for skill_id in ("coder", "routine_planner"):
             expect(builder.tools.row("skill", skill_id)).to_be_visible()
 
-        # --- Inference preset: "Code" should be active (temp=0.3, think=true) ---
-        expect(builder.preset("Code")).to_have_class(re.compile(r"presetActive"))
-
-        # Other presets should NOT be active
-        for label in ["Balanced", "Creative", "Precise"]:
-            expect(builder.preset(label)).not_to_have_class(re.compile(r"presetActive"))
-
         # --- Advanced settings ---
         builder.open_advanced()
 
         expect(builder.field("temperature")).to_have_value("0.3")
-        expect(builder.field("top_k")).to_have_value("")
         expect(builder.field("top_p")).to_have_value("")
-        expect(builder.field("repeat_penalty")).to_have_value("")
-        expect(builder.field("context_window")).to_have_value("32000")
         expect(page.get_by_test_id("compaction-threshold-select")).to_have_attribute("data-value", "0.75")
         expect(builder.field("num_predict")).to_have_value("2048")
         expect(builder.field("max_iterations")).to_have_value("10")
-        expect(builder.thinking_switch).to_be_checked()
+        expect(page.get_by_test_id("thinking-level-select")).to_have_attribute("data-value", "high")
 
     finally:
         page.request.delete(f"/api/profiles/{profile_id}")

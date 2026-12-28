@@ -1,7 +1,7 @@
-"""Directive-protocol helpers for driving the FakeProvider in e2e tests.
+"""Directive-protocol helpers for driving the FakeApi in e2e tests.
 
-The e2e suite runs the app with ``MOCK_LLM=1``, which swaps the real
-LLM for an in-process fake. The fake reads these
+The e2e suite connects the app to the fake model server in
+``tests.fake_llm_server``. The fake reads these
 directives out of the user message and performs the matching deterministic
 actions — calling the same real tools a model would — so chat-driven tests are
 fast and need no model.
@@ -116,7 +116,7 @@ def spawn(body: str, profile: str = "", name: str = "") -> str:
     """Agent spawns a sub-agent.
 
     *body* is itself a directive sequence the sub-agent runs. *profile*
-    defaults to the default profile. *name* sets the sub-agent's display
+    defaults to ``omnideck``. *name* sets the sub-agent's display
     name in the UI (defaults to ``SUBAGENT``) — pass it when a test
     needs to tell sibling sub-agents apart in the network view.
     """

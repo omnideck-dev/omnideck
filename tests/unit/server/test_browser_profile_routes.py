@@ -8,10 +8,10 @@ import pytest
 
 from agents import AgentProfile
 from browser import BrowserProfileStore
-from providers import FakeProvider
+from tests.fake_api import FakeApi
+from tests.fake_llm_server import MODEL_PROVIDER
 from tests.e2e._protocol import call_tool, say
 from tests.unit.server.fake_playwright import install_fake_playwright
-from tests.unit.server.support import StubProviders
 
 pytestmark = pytest.mark.unit
 
@@ -46,14 +46,14 @@ def work(browser_profiles):
 
 @pytest.fixture
 async def client(start_server, playwright):
-    return await start_server(providers=StubProviders(provider_for=lambda _name: FakeProvider()))
+    return await start_server(model=FakeApi())
 
 
 async def _open_agent_browser(client, profiles, settings, *, browser_profile_id: str, agent_id: str = "agent-a",
                               agent_name: str = "Agent A") -> None:
     """Run one agent turn that opens the conversation's Browser, then leave it live."""
     profiles.save(AgentProfile(
-        id=agent_id, name=agent_name, provider="fake", model="fake-model", browser_profile_id=browser_profile_id,
+        id=agent_id, name=agent_name, provider=MODEL_PROVIDER, model="fake-model", browser_profile_id=browser_profile_id,
     ))
     settings.save({"default_agent": agent_id})
     response = await client.post("/api/chat", json={

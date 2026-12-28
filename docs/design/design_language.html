@@ -485,6 +485,7 @@ body {
 .editor-toolbar-example { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border-bottom: 1px solid var(--border-subtle); max-width: 760px; }
 .editor-toolbar-status { color: var(--warning); justify-self: end; font-size: var(--font-size-small); }
 .editor-toolbar-example .btn-icon { width: 32px; height: 32px; }
+.settings-save-row-example { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); max-width: 480px; }
 
 .btn-spinner {
   width: 12px;
@@ -2983,6 +2984,7 @@ body {
     <div class="section-desc">
       Three font stacks serve distinct roles: <strong>Share Tech Mono</strong> for the COMPUTRON brand voice,
       <strong>system-ui</strong> for readable body text, and <strong>JetBrains Mono</strong> for code.
+      Write the product name lowercase, <code>omnideck</code>, in all text a person sees, including at the start of a sentence.
     </div>
 
     <div class="type-scale">
@@ -3589,6 +3591,16 @@ body {
         <button class="btn-icon" aria-label="More actions"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
       </div>
       <p class="section-desc">A clean editor needs no permanent status. After a successful save, show “Changes saved” and fade it out by three seconds; remove without animation under reduced motion. Unsaved changes and save errors persist. Save remains explicit. Disable editing and navigation while saving; keep errors below the toolbar and retain the draft for retry.</p>
+    </div>
+    <div class="subsection" id="settings-panel-save-row">
+      <div class="subsection-label">Settings Panel Save Row</div>
+      <p class="section-desc">For a group of settings inside a page whose other controls save right away. The row sits at the bottom of the group and shows only when something changed. Save sends the whole group in one request.</p>
+      <div class="settings-save-row-example">
+        <span class="editor-toolbar-status">Unsaved changes</span>
+        <button class="btn btn-ghost">Discard</button>
+        <button class="btn btn-filled">Save</button>
+      </div>
+      <p class="section-desc">Lock the group while saving. After a successful save, show “Changes saved” and fade it out by three seconds. A failed save keeps the typed values and shows a danger Callout above the row. A collapsed group shows “Unsaved changes” on its heading. Number limits apply when the user leaves the box. Leaving or closing the page with unsaved changes asks first.</p>
     </div>
     <div class="subsection" id="action-menu">
       <div class="subsection-label">Action Menu</div>

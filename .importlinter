@@ -18,7 +18,6 @@ root_packages =
     goals
     integration_catalog
     integrations
-    llm
     mcp_protocol
     migrations
     packs
@@ -32,6 +31,7 @@ root_packages =
     tool_catalog
     tool_schemas
     tools
+    utility_models
 
 [importlinter:contract:layers]
 name = App layers: a package may import rows below it, never rows above
@@ -43,9 +43,9 @@ layers =
     packs | tool_catalog
     migrations
     conversations | tools
-    agent_core | integrations | providers
+    agent_core | integrations | utility_models
     brokers | supervisor
-    broker_runtime | llm | mcp_protocol | skills
+    broker_runtime | mcp_protocol | providers | skills
     agents | artifacts | broker_protocol | browser | integration_catalog | tool_schemas
     custom_apps | events | scheduling | settings
 

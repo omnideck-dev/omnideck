@@ -6,10 +6,6 @@ from playwright.sync_api import Locator, Page, expect
 
 from .preview_panel import PreviewTabGroup
 
-# Ceiling for a turn to finish streaming. With the in-process fake there's no
-# model latency, so this only needs to cover the real tool work a turn does
-# (a bash subprocess, file I/O). Browser launches and sub-agent spawns are
-# slower and pass an explicit timeout at the call site.
 _DEFAULT_TURN_TIMEOUT = 10_000
 
 

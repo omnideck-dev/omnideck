@@ -1,6 +1,6 @@
 """E2E test for deeply nested agent trees (3 levels).
 
-Driven by the fake LLM (MOCK_LLM): the root really spawns a planner,
+Driven by the fake LLM: the root really spawns a planner,
 which in turn spawns two leaf agents — a genuine
 root -> sub-agent -> sub-sub-agent hierarchy, so the network view's
 parent/child badges and navigation reflect real lifecycle events.

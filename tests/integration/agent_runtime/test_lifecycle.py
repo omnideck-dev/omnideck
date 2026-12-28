@@ -5,14 +5,14 @@ import json
 
 import pytest
 
-from llm import ChatDelta, ProviderError
+from providers import ChatDelta, ProviderError
 from agent_runtime import current_conversation_id
 
 from ._support import SAME_ORIGIN, app_for, assert_lifecycle, call, chat, collect, payloads, reply
 
 
 @pytest.mark.parametrize("outcome", ["success", "stopped", "error"])
-async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_client, outcome):
+async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_server, aiohttp_client, outcome):
     h = harness
     release = asyncio.Event()
 
@@ -25,10 +25,10 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
         yield reply("partial tail", calls=[call("datetime_tool")])
 
     h.profile()
-    h.provider.plan("leaf", stream)
+    h.api.plan("leaf", stream)
     if outcome == "success":
-        h.provider.plan("leaf", reply("finished"))
-    client = await aiohttp_client(app_for(h), headers=SAME_ORIGIN)
+        h.api.plan("leaf", reply("finished"))
+    client = await aiohttp_client(await app_for(h, aiohttp_server), headers=SAME_ORIGIN)
     request = {"conversation_id": "contract", "profile_id": "leaf", "message": "work"}
     initial = await client.post("/api/chat", json=request)
     assert initial.status == 200
@@ -76,14 +76,14 @@ async def test_http_disconnect_replay_control_and_next_turn(harness, aiohttp_cli
     assert [r["content"] for r in persisted if r["type"] == "iteration"][0] == expected_partial
     assert types.count("error") == (1 if outcome == "error" else 0)
     if outcome == "success":
-        assert "new priority" in json.dumps(h.provider.requests[-1]["messages"])
+        assert "new priority" in json.dumps(h.api.requests[-1]["messages"])
         assert len([e for e in persisted if e["type"] == "user_message" and e.get("is_nudge")]) == 1
     assert current_conversation_id() is None
     assert (await client.get(f"/api/chat/runs/{run_id}/events")).status == 404
 
     # The same conversation must be usable after every terminal outcome. This
     # also detects leaked stop signals, observers, or duplicate persistence.
-    h.provider.plan("leaf", reply("fresh turn"))
+    h.api.plan("leaf", reply("fresh turn"))
     later = await chat(client, message="continue")
     assert {r["run_id"] for r in later} != {run_id}
     later_types = [r["payload"]["type"] for r in later]
@@ -114,8 +114,8 @@ async def test_parallel_children_overlap_without_crossing_state_or_results(harne
     for name in entered:
         h.skill(name)
         h.profile(name, skills=[name])
-        h.provider.plan(name, child_stream(name))
-    h.provider.plan("root", reply(calls=[
+        h.api.plan(name, child_stream(name))
+    h.api.plan("root", reply(calls=[
         call("spawn_agent", profile=name, agent_name=name.upper(), instructions=f"{name} private request")
         for name in entered
     ]), reply("merged"))
@@ -144,7 +144,7 @@ async def test_parallel_children_overlap_without_crossing_state_or_results(harne
     children = {p.agent_name: p for p in payloads(events, "agent_started") if p.agent_name != "ROOT"}
     assert children["LEFT"].agent_id != children["RIGHT"].agent_id
     for name, other in (("left", "right"), ("right", "left")):
-        request = next(r for r in h.provider.requests if r["model"] == name)
+        request = next(r for r in h.api.requests if r["model"] == name)
         assert request["agent_id"] == children[name.upper()].agent_id
         assert f"guidance:{name}" in request["messages"][0]["content"]
         assert f"guidance:{other}" not in json.dumps(request["messages"])
@@ -154,5 +154,5 @@ async def test_parallel_children_overlap_without_crossing_state_or_results(harne
     assert len(spawned) == 2
     for result in payloads(events, "tool_result"):
         assert result.content == f"{spawned[result.tool_call_id]} answer"
-    root_final = next(r for r in reversed(h.provider.requests) if r["model"] == "root")
+    root_final = next(r for r in reversed(h.api.requests) if r["model"] == "root")
     assert {m["content"] for m in root_final["messages"] if m["role"] == "tool"} == {"left answer", "right answer"}

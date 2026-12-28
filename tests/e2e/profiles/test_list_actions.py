@@ -103,3 +103,23 @@ def test_unsaved_guard_keep_editing(page: Page):
         expect(agents.builder.name_input).to_be_visible()
     finally:
         _delete_profile(page, profile_id)
+
+
+def test_closing_agents_with_unsaved_edits_asks_first(page: Page):
+    profile_id = "e2e_guard_close"
+    _create_profile(page, profile_id, "Guard Close")
+    try:
+        agents = AgentsPage(page).goto()
+        agents.profiles.select(profile_id)
+        agents.builder.name_input.fill("Edited Then Closed")
+
+        page.get_by_test_id("close-view-tab-destination:agents").click()
+        page.get_by_role("button", name="Keep editing").click()
+        expect(agents.builder.name_input).to_have_value("Edited Then Closed")
+
+        page.get_by_test_id("close-view-tab-destination:agents").click()
+        page.get_by_role("button", name="Discard changes").click()
+        expect(page.get_by_test_id("agents-view")).to_have_count(0)
+        assert page.request.get(f"/api/profiles/{profile_id}").json()["name"] == "Guard Close"
+    finally:
+        _delete_profile(page, profile_id)

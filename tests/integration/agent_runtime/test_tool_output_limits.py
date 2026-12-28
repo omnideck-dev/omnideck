@@ -1,4 +1,4 @@
-"""Real tools, FakeProvider, persisted history, and interruptible grep workers."""
+"""Real tools, FakeApi, persisted history, and interruptible grep workers."""
 
 import asyncio
 import json
@@ -10,10 +10,10 @@ import pytest
 from tests.e2e._protocol import call_tool, say, spawn
 from tools import grep, read_file
 
-from ._support import WrappedProvider, fake_provider
+from ._support import WrappedApi, fake_api
 
 
-class RecordingFakeProvider(WrappedProvider):
+class RecordingFakeApi(WrappedApi):
     def __init__(self, inner):
         super().__init__(inner)
         self.requests = []
@@ -30,8 +30,8 @@ async def test_large_results_spill_before_persistence_and_followup_can_read_them
     harness, monkeypatch, tmp_path, tool, delegated,
 ):
     h = harness
-    provider = RecordingFakeProvider(fake_provider())
-    h.provider = provider
+    client = RecordingFakeApi(fake_api())
+    h.api = client
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     h.skill("files", grep, read_file)
     h.profile("leaf", skills=["files"], context_window=1_048_576)
@@ -62,13 +62,13 @@ async def test_large_results_spill_before_persistence_and_followup_can_read_them
     persisted = h.files.load_events("contract")
     assert next(event["content"] for event in persisted
                 if event["type"] == "tool_result" and event["tool_name"] == tool) == notice
-    assert all(len(request.encode()) < 100_000 for request in provider.requests)
+    assert all(len(request.encode()) < 100_000 for request in client.requests)
     # Reloaded model history contains the pointer, not the oversized output.
     followup = await run(call_tool("read_file", path=str(saved), start=1, end=1) + say("followup worked"))
     # Serialized tool output is one long line: rereading it spills again
     # instead of bypassing the cap. Either way, the next model call succeeds.
     assert any(event.payload.type == "agent_completed" and event.payload.status == "success" for event in followup)
-    assert all(len(request.encode()) < 100_000 for request in provider.requests)
+    assert all(len(request.encode()) < 100_000 for request in client.requests)
     inspected = await run(call_tool("grep", path=str(saved), pattern="needle", context=0) + say("inspected"))
     inspection = next(event.payload.content for event in inspected
                       if event.payload.type == "tool_result" and event.payload.tool_name == "grep")

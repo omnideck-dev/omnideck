@@ -1,4 +1,4 @@
-"""Shared application execution with the real FakeProvider instruction protocol."""
+"""Shared application execution with the real FakeApi instruction protocol."""
 
 from copy import deepcopy
 
@@ -9,7 +9,7 @@ from agent_core import get_execution_context
 from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 
-from ._support import WrappedProvider, fake_provider
+from ._support import WrappedApi, fake_api
 
 
 async def _run(runtime, request):
@@ -17,7 +17,7 @@ async def _run(runtime, request):
     return await handle.wait()
 
 
-class ObservedFakeProvider(WrappedProvider):
+class ObservedFakeApi(WrappedApi):
     """Observe ownership and model inputs without replacing provider behavior."""
 
     def __init__(self, inner, runtime):
@@ -29,7 +29,7 @@ class ObservedFakeProvider(WrappedProvider):
     async def chat_stream(self, **kwargs):
         context = get_execution_context()
         assert self.runtime.active_for_conversation(context.conversation_id) is not None
-        for tool in kwargs.get("tools", []):
+        for tool in (kwargs.get("tools") or []):
             if tool.__name__ == "spawn_agent":
                 self.spawn_tools[kwargs["model"]] = tool
         self.requests.append(
@@ -73,8 +73,8 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
         runtime = h.manager
     else:
         runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(), runtime)
-    h.provider = provider
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
 
     if entry == "routine":
         output, _ = await executor.run(task_result, task)
@@ -98,21 +98,21 @@ async def test_shared_runner_preserves_delegation_ownership_and_real_tool_result
     assert len(starts) == {"root": 1, "child": 3, "routine": 2}[entry]
     assert {e["agent_id"] for e in starts} == {e["agent_id"] for e in completions}
     assert all(e["status"] == "success" for e in completions)
-    assert len({r["context"].conversation_id for r in provider.requests}) == 1
+    assert len({r["context"].conversation_id for r in client.requests}) == 1
     assert len(tool_calls) == 1 and tool_calls[0][1] == "leaf"
-    leaf = next(r for r in provider.requests if r["model"] == "leaf")
+    leaf = next(r for r in client.requests if r["model"] == "leaf")
     assert tool_calls[0][0] == leaf["context"].execution_id
     assert [m["content"] for m in leaf["messages"] if m["role"] == "user"] == [
         call_tool("proof", value="leaf") + say("leaf summary")
     ]
     assert any(e["type"] == "tool_result" and e["content"] == "proof:leaf" for e in events)
-    for request in provider.requests:
+    for request in client.requests:
         includes_memory = "interactive-memory-proof" in request["messages"][0]["content"]
         assert includes_memory == (entry != "routine" and request["context"].parent is None)
-    assert all(runtime.active_for_conversation(r["context"].conversation_id) is None for r in provider.requests)
+    assert all(runtime.active_for_conversation(r["context"].conversation_id) is None for r in client.requests)
     assert set(h.exited_agents) == {e["agent_id"] for e in starts}
     assert h.files.load_loaded_skills(conversation) == set()
-    for tool in provider.spawn_tools.values():
+    for tool in client.spawn_tools.values():
         with pytest.raises(RuntimeError, match="owning parent"):
             await tool(instructions=say("must not run"), profile="leaf")
 
@@ -123,14 +123,14 @@ async def test_spawn_tool_rejects_use_from_a_different_live_parent(harness):
     h.profile("child", skills=["ownership"], allow_spawn=True)
     h.profile("leaf")
     runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(), runtime)
-    h.provider = provider
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
     rejected = []
 
     async def use_parent_tool() -> str:
         """Attempt to use a different execution's tool while both are alive."""
         with pytest.raises(RuntimeError, match="owning parent"):
-            await provider.spawn_tools["parent"](instructions=say("wrong owner"), profile="leaf")
+            await client.spawn_tools["parent"](instructions=say("wrong owner"), profile="leaf")
         rejected.append(True)
         return "rejected"
 
@@ -156,8 +156,8 @@ async def test_child_preparation_failure_leaves_no_registered_child(harness):
     h.profile("parent", allow_spawn=True)
     h.profile("child", provider="", model="")
     runtime = h.manager
-    provider = ObservedFakeProvider(fake_provider(), runtime)
-    h.provider = provider
+    client = ObservedFakeApi(fake_api(), runtime)
+    h.api = client
 
     await _run(runtime, AgentRunRequest(
         conversation_id="child-setup-failure", profile_id="parent", attachments=None,

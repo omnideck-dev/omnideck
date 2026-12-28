@@ -54,7 +54,7 @@ from settings import SettingsReader
 
 logger = logging.getLogger(__name__)
 
-WELCOME_TITLE = "Welcome to Omnideck 👋"
+WELCOME_TITLE = "Welcome to omnideck 👋"
 
 # The root "Omnideck" agent and the sub-agent it spawns. The turn counter is
 # 0 on purpose: the live scheme mints root ids as ``root.<profile>.<n>`` with
@@ -83,7 +83,7 @@ _SCRIPT_SRC = _ASSET_DIR / "build_page.py"
 # -- Simulated tool inputs/outputs (canned so the transcript reads as real) --
 
 _CHECKLIST_INSTRUCTIONS = (
-    "Draft a 6-item getting-started checklist for a brand-new Omnideck user "
+    "Draft a 6-item getting-started checklist for a brand-new omnideck user "
     "and save it as checklist.json in the home directory. Keep every item "
     "unchecked for now."
 )
@@ -194,7 +194,7 @@ def _build_events(
     ), "evt_welcome_agent_started")
     root(UserMessagePayload(
         type="user_message",
-        content="Show me what Omnideck can do! Give me a quick tour of your capabilities.",
+        content="Show me what omnideck can do! Give me a quick tour of your capabilities.",
     ), "evt_welcome_user_msg")
 
     # -- Iteration 0: spawn a Concierge to write the checklist -------------

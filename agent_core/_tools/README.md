@@ -12,7 +12,7 @@ The package does two jobs:
 1. **Inbound** — turn a tool-call (name + JSON args) into a real Python call:
    match the function, coerce the arguments to the annotated types, run it,
    normalize the result back to a string. (`_helpers.py` in this package)
-2. **Outbound** — turn a callable into the JSON Schema some providers require
+2. **Outbound** — turn a callable into the JSON Schema some format APIs require
    in order to advertise the tool to the model. (`tool_schemas`)
 
 ## Public surface
@@ -97,9 +97,9 @@ the tool, not in the generic coercion layer.
 - The docstring's `Args:` section → per-parameter `description`s.
 - Params without a default → `required`.
 
-Only the providers that require an explicit schema call this:
-`llm/_openai.py`, `_openai_responses.py`, `_anthropic.py` (OpenRouter
-rides the OpenAI path). **Ollama does not** — it accepts raw callables and runs
+Only the format APIs that require an explicit schema call this: the Chat
+Completions, Responses and Messages APIs in `providers/_apis` (OpenRouter uses
+Chat Completions). **Ollama does not** — it accepts raw callables and runs
 its own pydantic-based conversion inside the client library. The two conversion
 paths are independent, which is why a signature change can affect one and not
 the other.

@@ -4,6 +4,7 @@ import {
 } from 'react';
 
 import { useAppData } from '../../contexts/AppData.jsx';
+import UnsavedChangesDialog from '../../components/primitives/UnsavedChangesDialog.jsx';
 import Sidebar from '../../components/Sidebar.jsx';
 import {
     useActiveConversationId,
@@ -112,6 +113,9 @@ function DesktopShell({ desktopLayout, desktopRestore }) {
         getViewActions,
         handleCloseView,
         handleSelectView,
+        pendingClose,
+        keepPendingViews,
+        discardPendingViews,
     } = useDesktopViewInteractions({
         desktopLayout,
     });
@@ -139,6 +143,14 @@ function DesktopShell({ desktopLayout, desktopRestore }) {
                 </div>
             </div>
 
+            {pendingClose && (
+                <UnsavedChangesDialog
+                    subject={pendingClose.subject}
+                    testIdPrefix="view-unsaved"
+                    onKeep={keepPendingViews}
+                    onDiscard={discardPendingViews}
+                />
+            )}
             <GlobalOverlays
                 userDesktopOpen={graphicalDesktop.open}
                 closeUserDesktop={graphicalDesktop.closeOverlay}

@@ -1,6 +1,6 @@
 """E2E test for agent network persistence across turns.
 
-Driven by the fake LLM (MOCK_LLM): turn 1 really spawns one sub-agent
+Driven by the fake LLM: turn 1 really spawns one sub-agent
 and turn 2 spawns two more. The network view should keep both turns'
 agent trees visible — five agents total (two turn roots + three subs).
 """

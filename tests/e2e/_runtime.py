@@ -71,7 +71,7 @@ def delete_conversation(conversation_id):
 def agent_profile(**options):
     identifier = f"e2e_runtime_{uuid4().hex}"
     values = {
-        "id": identifier, "name": identifier, "provider": "ollama", "model": "fake-model",
+        "id": identifier, "name": identifier, "provider": "openai_compat", "model": "fake-model",
         "system_prompt": "Follow the task.", "skills": ["coder"],
         "allow_spawn": True, "allow_load_skills": True, "context_window": 100_000,
         "max_iterations": 20, **options,
@@ -90,7 +90,7 @@ def compaction_settings():
     settings = client.get("/api/settings").json()
     original = {key: settings.get(key) for key in ("compaction_provider", "compaction_model")}
     changed = client.request("PUT", "/api/settings", data={
-        "compaction_provider": "ollama", "compaction_model": "fake-model",
+        "compaction_provider": "openai_compat", "compaction_model": "fake-model",
     })
     assert changed.status == 200, changed.text
     try:

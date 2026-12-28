@@ -4,6 +4,7 @@ import {
 } from 'vitest';
 
 import { AppEffectsProvider } from '../../app/AppEffects.jsx';
+import { DesktopViewRuntimeProvider } from '../DesktopViewRuntime.jsx';
 
 
 const { default: useDesktopViewInteractions } = await import(
@@ -16,6 +17,8 @@ function desktopLayout() {
     return {
         model: {
             openViewsById: { [VIEW.id]: VIEW },
+            floatingByViewId: {},
+            fullscreenViewId: null,
             tabGroups: {
                 left: { viewIds: [VIEW.id], activeViewId: VIEW.id, views: [VIEW] },
                 right: { viewIds: [], activeViewId: null, views: [] },
@@ -32,7 +35,9 @@ function desktopLayout() {
 }
 
 const wrapper = ({ children }) => (
-    <AppEffectsProvider>{children}</AppEffectsProvider>
+    <AppEffectsProvider>
+        <DesktopViewRuntimeProvider desktopLayout={desktopLayout()}>{children}</DesktopViewRuntimeProvider>
+    </AppEffectsProvider>
 );
 
 

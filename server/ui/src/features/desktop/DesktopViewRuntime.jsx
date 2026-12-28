@@ -2,7 +2,9 @@ import {
     createContext,
     useCallback,
     useContext,
+    useEffect,
     useMemo,
+    useRef,
 } from 'react';
 
 import useLatestRef from '../../hooks/useLatestRef.js';
@@ -13,6 +15,7 @@ const DesktopViewCatalogContext = createContext(null);
 const DesktopViewCommandsContext = createContext(null);
 const DesktopViewVisibilityContext = createContext(null);
 const DesktopViewFocusContext = createContext(null);
+const DesktopViewUnsavedChangesContext = createContext(null);
 
 /** Locate the tab group actually holding the Conversation view, if any. */
 function conversationTabGroupId(model) {
@@ -117,12 +120,25 @@ export function DesktopViewRuntimeProvider({ desktopLayout, children }) {
         updateViews,
     ]);
 
+    const unsavedByViewId = useRef(new Map());
+    const unsavedChanges = useMemo(() => ({
+        report: (viewId, subject) => {
+            if (subject) unsavedByViewId.current.set(viewId, subject);
+            else unsavedByViewId.current.delete(viewId);
+        },
+        subjectsFor: (viewIds) => viewIds
+            .map((viewId) => unsavedByViewId.current.get(viewId))
+            .filter(Boolean),
+    }), []);
+
     return (
         <DesktopViewCatalogContext value={viewCatalog}>
             <DesktopViewCommandsContext value={commands}>
                 <DesktopViewFocusContext value={viewFocus}>
                     <DesktopViewVisibilityContext value={visibleIds}>
-                        {children}
+                        <DesktopViewUnsavedChangesContext value={unsavedChanges}>
+                            {children}
+                        </DesktopViewUnsavedChangesContext>
                     </DesktopViewVisibilityContext>
                 </DesktopViewFocusContext>
             </DesktopViewCommandsContext>
@@ -174,4 +190,24 @@ export function useVisibleViewIds() {
         throw new Error('useVisibleViewIds must be used within DesktopViewRuntimeProvider');
     }
     return ids;
+}
+
+function useUnsavedViewChanges() {
+    const unsavedChanges = useContext(DesktopViewUnsavedChangesContext);
+    if (unsavedChanges === null) {
+        throw new Error('Unsaved view changes must be used within DesktopViewRuntimeProvider');
+    }
+    return unsavedChanges;
+}
+
+export function useReportUnsavedViewChanges(viewId, subject) {
+    const { report } = useUnsavedViewChanges();
+    useEffect(() => {
+        report(viewId, subject);
+        return () => report(viewId, null);
+    }, [report, subject, viewId]);
+}
+
+export function useUnsavedViewSubjects() {
+    return useUnsavedViewChanges().subjectsFor;
 }

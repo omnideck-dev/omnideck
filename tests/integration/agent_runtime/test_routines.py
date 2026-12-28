@@ -7,7 +7,7 @@ import pytest
 
 from agent_runtime import publish_current
 from events import AgentEvent, FileOutputPayload
-from llm import ProviderError
+from providers import ProviderError
 from scheduling import Scheduler
 from routines import RoutineStore, RoutineWorkSource, TaskExecutor
 
@@ -38,13 +38,13 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     h.profile("worker", skills=["writer"])
     h.profile("second")
     if fail_first:
-        h.provider.plan("first", ProviderError("unavailable", retryable=False))
+        h.api.plan("first", ProviderError("unavailable", retryable=False))
     else:
-        h.provider.plan("first", reply(calls=[
+        h.api.plan("first", reply(calls=[
             call("spawn_agent", profile="worker", agent_name="WORKER", instructions="make proof"),
         ]), reply("predecessor result"))
-        h.provider.plan("worker", reply(calls=[call("write_proof")]), reply("worker result"))
-        h.provider.plan("second", reply("dependent result"))
+        h.api.plan("worker", reply(calls=[call("write_proof")]), reply("worker result"))
+        h.api.plan("second", reply("dependent result"))
     routine = h.store.create_routine("routine objective")
     first = h.store.create_tasks(routine.id, [{
         "description": "First task", "instruction": "first instruction", "agent_profile": "first", "max_retries": 0,
@@ -74,7 +74,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
     if fail_first:
         assert first_result.status == "failed"
         assert "unavailable" in first_result.error
-        assert not any(r["model"] == "second" for r in h.provider.requests)
+        assert not any(r["model"] == "second" for r in h.api.requests)
         assert results[second.id].status == "failed"
         assert results[second.id].error == "Blocked: a dependency task failed"
         assert len([e for e in first_events if e["type"] == "error"]) == 1
@@ -84,7 +84,7 @@ async def test_routine_scheduler_executes_only_ready_tasks_and_persists_outcomes
         assert output.read_text() == "routine proof"
         assert results[second.id].result == "dependent result"
         assert results[second.id].conversation_id != first_result.conversation_id
-        second_request = next(r for r in h.provider.requests if r["model"] == "second")
+        second_request = next(r for r in h.api.requests if r["model"] == "second")
         user = next(m["content"] for m in second_request["messages"] if m["role"] == "user")
         assert "routine objective" in user and "second instruction" in user
         assert "First task" in user and "predecessor result" in user

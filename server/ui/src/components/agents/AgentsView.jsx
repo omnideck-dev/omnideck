@@ -8,14 +8,16 @@ import ProfileBuilder from '../ProfileBuilder.jsx';
 import { useToast } from '../ToastProvider.jsx';
 import Button from '../primitives/Button.jsx';
 import IconButton from '../primitives/IconButton.jsx';
-import Modal from '../primitives/Modal.jsx';
 import RowDeleteButton from '../primitives/RowDeleteButton.jsx';
 import SearchInput from '../primitives/SearchInput.jsx';
 import Select from '../primitives/Select.jsx';
 import SortableTable from '../primitives/SortableTable.jsx';
+import UnsavedChangesDialog from '../primitives/UnsavedChangesDialog.jsx';
 import ExportProfileModal from './ExportProfileModal.jsx';
 import { AgentIcon } from './agentIcons.jsx';
 import styles from './AgentsView.module.css';
+
+const UNSAVED_SUBJECT = 'this agent';
 
 // Sortable columns, also shown in the toolbar's sort select.
 const SORTS = {
@@ -24,23 +26,6 @@ const SORTS = {
     status: { label: 'Status', defaultDir: 'asc', value: (p) => (p.enabled === false ? 1 : 0) },
 };
 
-function draftAgent(providers) {
-    return {
-        id: `custom_${Date.now()}`,
-        name: 'New Agent',
-        description: '',
-        icon: 'bi-robot',
-        provider: providers[0]?.name || '',
-        model: '',
-        system_prompt: '',
-        skills: [],
-        browser_profile_id: null,
-        allow_spawn: true,
-        allow_load_skills: true,
-        _unsaved: true,
-    };
-}
-
 /**
  * Agents view: a searchable, sortable table of agent profiles that owns the
  * full width until an agent is selected, then the agent opens full-width with a
@@ -48,7 +33,7 @@ function draftAgent(providers) {
  * through the shared profilesHook so chat and this view stay in sync. The
  * detail is the existing ProfileBuilder editor.
  */
-export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
+export default function AgentsView({ onOpenIntegration, onOpenSkill, onUnsavedChange }) {
     const { profilesHook, providersHook, skillsHook } = useAppData();
     const { providers } = providersHook;
     const { skills, addSkills } = skillsHook;
@@ -67,6 +52,10 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
     // navigation actions ask before discarding edits, including Duplicate.
     const [builderDirty, setBuilderDirty] = useState(false);
     const [pendingLeave, setPendingLeave] = useState(null);
+    useEffect(() => {
+        onUnsavedChange?.(builderDirty ? UNSAVED_SUBJECT : null);
+        return () => onUnsavedChange?.(null);
+    }, [builderDirty, onUnsavedChange]);
 
     // Drop any stale delete conflict when the open agent changes.
     useEffect(() => {
@@ -96,8 +85,15 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
         setPendingLeave(null);
     };
 
-    const newAgent = () => {
-        setDraft(draftAgent(providers));
+    const newAgent = async () => {
+        let blank;
+        try {
+            blank = await profilesHook.newProfileDraft();
+        } catch (err) {
+            addToast(err.message, { type: 'error' });
+            return;
+        }
+        setDraft({ ...blank, provider: providers[0]?.name || '', _unsaved: true });
         setOpenId(null);
         setBuilderDirty(false);
         setPendingLeave(null);
@@ -257,34 +253,12 @@ export default function AgentsView({ onOpenIntegration, onOpenSkill }) {
         return (
             <div className={styles.view} data-testid="agents-view">
                 {pendingLeave && (
-                    <Modal
-                        onClose={() => setPendingLeave(null)}
-                        labelledBy="agent-unsaved-title"
-                        testId="agent-unsaved-warning"
-                    >
-                        <div className={styles.dialogTitle} id="agent-unsaved-title">
-                            Discard unsaved changes?
-                        </div>
-                        <div className={styles.dialogBody}>
-                            You&rsquo;ve edited this agent. Leaving now discards those changes.
-                        </div>
-                        <div className={styles.dialogActions}>
-                            <Button
-                                variant="ghost"
-                                onClick={() => setPendingLeave(null)}
-                                data-testid="agent-unsaved-keep"
-                            >
-                                Keep editing
-                            </Button>
-                            <Button
-                                variant="danger"
-                                onClick={() => { setPendingLeave(null); pendingLeave(); }}
-                                data-testid="agent-unsaved-discard"
-                            >
-                                Discard changes
-                            </Button>
-                        </div>
-                    </Modal>
+                    <UnsavedChangesDialog
+                        subject={UNSAVED_SUBJECT}
+                        testIdPrefix="agent-unsaved"
+                        onKeep={() => setPendingLeave(null)}
+                        onDiscard={() => { setPendingLeave(null); pendingLeave(); }}
+                    />
                 )}
                 <div className={styles.detailBody} data-testid="agent-detail">
                     <ProfileBuilder

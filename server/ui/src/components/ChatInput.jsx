@@ -50,7 +50,7 @@ function ChatInput({ onSend, onSendAnswers, queue = NO_MESSAGES, returned = NO_M
         ? 'Stopping…'
         : isStreaming
         ? 'Message the agent while it works…'
-        : `Message ${profileName || 'Omnideck'}…`;
+        : `Message ${profileName || 'omnideck'}…`;
     const goalCommandLabel = goalOpen ? 'Open this chat\'s goal' : 'Start a goal for this chat';
     const slashCommands = [{ command: GOAL_COMMAND, description: goalCommandLabel }];
     const showSlashHint = hasGoalCommand && !controlsDisabled && message.startsWith('/')

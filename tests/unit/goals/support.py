@@ -11,16 +11,17 @@ from pathlib import Path
 from typing import Any
 
 from agent_core import Agent, AgentCapabilities, AgentExecutor, ExecutionContext
-from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
+from providers import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
 from agent_runtime import AgentFactory, AgentRunRequest, AgentRuntime, RunView
 from agents import AgentProfile, AgentProfileStore
-from providers import FakeProvider
+from tests.fake_api import FakeApi
 from settings import SettingsFile
 from skills import SkillStore
 from tools import MemoryStore
 from tests.no_skills import no_skills
 from tests.no_browser import NoBrowser
 from tests.no_integrations import no_integrations
+from tests.provider_clients import ListsNoModels, provider_client
 from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationHistory, ConversationStore
 from events import ExecutionControl
@@ -43,7 +44,7 @@ def make_factory(root: Path, get_provider: Any, base_tools: Any = ()) -> AgentFa
         tool_categories=no_tool_categories,
         base_tools=base_tools,
         memory=MemoryStore(root / "memory.json"),
-        get_provider=get_provider,
+        get_client=lambda name: provider_client(get_provider(name)),
     )
 
 
@@ -54,7 +55,7 @@ def make_runtime(root: Path, *, provider: Any = None, **kwargs: Any) -> AgentRun
     )
     kwargs.setdefault("browser_runtime", NoBrowser())
     kwargs.setdefault("integration_cache", no_integrations())
-    model = provider if provider is not None else FakeProvider()
+    model = provider if provider is not None else FakeApi()
     kwargs.setdefault("factory", make_factory(root, lambda _provider: model))
     return AgentRuntime(
         settings=SettingsFile(root),
@@ -212,7 +213,7 @@ async def goal_tools(store: GoalStore, goal: Goal, claim_id: str = "claim", *, e
     return await _tools(store, request, _Run(claim_id, goal.conversation_id), enabled)
 
 
-class _ScriptedProvider:
+class _ScriptedApi(ListsNoModels):
     def __init__(self, responses: list[ChatResponse]) -> None:
         self._responses = responses
 
@@ -227,7 +228,7 @@ async def run_tool(tool, arguments: dict) -> str:
     """Run one model-requested call of *tool* through the agent loop and return the text the model reads."""
     bound = root_context()
     history = ConversationHistory(conversation_id=bound.conversation_id)
-    provider = _ScriptedProvider([
+    provider = _ScriptedApi([
         ChatResponse(
             message=ChatMessage(content=None, tool_calls=[
                 ToolCall(id="call_1", function=ToolCallFunction(name=tool.__name__, arguments=arguments)),
@@ -238,7 +239,7 @@ async def run_tool(tool, arguments: dict) -> str:
     ])
     agent = Agent(name="Agent", instruction="", provider="test", model="test", options={})
     result = await AgentExecutor().execute(
-        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), provider=provider,
+        hooks=[], max_parallel_tools=1, history=history, agent=agent, capabilities=AgentCapabilities([tool], skill_resolver=no_skills), client=provider_client(provider),
         context=replace(bound, event_sink=history),
     )
     result.raise_for_status()

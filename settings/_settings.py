@@ -24,25 +24,19 @@ _DEFAULTS: dict[str, Any] = {
     "vision_provider": "",
     "vision_model": "",
     "vision_think": False,
-    "vision_options": {
-        "num_ctx": 60000,
-        "num_predict": 512,
-        "temperature": 0.3,
-        "top_k": 20,
-    },
+    "vision_options": {},
     "compaction_provider": "",
     "compaction_model": "",
-    "compaction_options": {
-        "num_ctx": 32768,
-        "num_predict": 8192,
-        "temperature": 0.3,
-        "top_k": 20,
-    },
+    "compaction_think": False,
+    "compaction_options": {},
     "title_provider": "",
     "title_model": "",
+    "title_think": False,
+    "title_options": {},
     "custom_apps_enabled": False,
     "custom_tools_enabled": False,
     "goals_enabled": False,
+    "aperture_enabled": False,
     # Custom App shown as Home; None keeps Chat as Home.
     "home_app_slug": None,
     # Install updates without being asked. Only the desktop application acts on
@@ -91,12 +85,16 @@ class SettingsUpdate(BaseModel):
     vision_options: dict[str, Any] | None = None
     compaction_provider: str | None = None
     compaction_model: str | None = None
+    compaction_think: bool | None = None
     compaction_options: dict[str, Any] | None = None
     title_provider: str | None = None
     title_model: str | None = None
+    title_think: bool | None = None
+    title_options: dict[str, Any] | None = None
     custom_apps_enabled: bool | None = None
     custom_tools_enabled: bool | None = None
     goals_enabled: bool | None = None
+    aperture_enabled: bool | None = None
     home_app_slug: str | None = None
     software_updates_automatic: bool | None = None
     software_updates_notify: bool | None = None

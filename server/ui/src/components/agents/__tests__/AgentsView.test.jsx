@@ -129,15 +129,6 @@ test('clicking an agent opens its detail full-width; back returns to the list', 
     await waitFor(() => expect(screen.getByTestId('agents-list')).toBeInTheDocument());
 });
 
-test('New agent opens the editor with an unsaved draft', async () => {
-    renderView();
-    await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId('agents-new'));
-    expect(await screen.findByTestId('agent-detail')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-builder')).toHaveTextContent('New Agent');
-});
-
 test('inline delete needs two clicks and does not open the detail', async () => {
     renderView();
     await waitFor(() => expect(screen.getByText('Researcher')).toBeInTheDocument());

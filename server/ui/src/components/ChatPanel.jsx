@@ -13,7 +13,7 @@ export default function ChatPanel({ title = 'New chat', turns, stalled = false, 
     const rootAgent = agentState.rootId ? agentState.agents[agentState.rootId] : null;
 
     const turnCount = Array.isArray(turns) ? turns.length : 0;
-    const agentName = rootAgent?.name ? formatAgentName(rootAgent.name) : 'Omnideck';
+    const agentName = rootAgent?.name ? formatAgentName(rootAgent.name) : 'omnideck';
 
     const renderControls = () => <ConversationControls
         key={conversationId} anchorRef={headerRef} agentName={agentName} turnCount={turnCount}

@@ -8,8 +8,9 @@ to generate concise titles (3-5 words) that capture the essence of the conversat
 import logging
 from collections.abc import Callable
 
-from llm import Provider
+from providers import ProviderClient
 from settings import SettingsReader
+from utility_models import prepare_utility_call
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ async def generate_conversation_title(
     first_message: str,
     *,
     settings: SettingsReader,
-    provider_for: Callable[[str], Provider],
+    get_client: Callable[[str], ProviderClient],
 ) -> str:
     """Generate a descriptive title for a conversation based on the first message.
 
@@ -34,34 +35,28 @@ async def generate_conversation_title(
     Args:
         first_message: The first message from the user.
         settings: The user's settings, which name the title model.
-        provider_for: Resolves a configured LLM provider by name.
+        get_client: Returns the client for a connected provider by name.
 
     Returns:
         A generated title string (3-5 words recommended).
     """
     try:
-        current = settings.load()
-        title_model = current.get("title_model")
-        title_provider = current.get("title_provider")
-        if not title_model or not title_provider:
+        call = await prepare_utility_call("title", settings, get_client)
+        if call is None:
             logger.debug("No title model/provider configured, skipping title generation")
             return _truncate_for_title(first_message)
-
-        provider = provider_for(title_provider)
 
         messages = [
             {"role": "system", "content": _TITLE_GENERATION_PROMPT},
             {"role": "user", "content": f"Generate a title for this conversation: {first_message}"}
         ]
 
-        # Titles are tiny — cap output and keep sampling focused.
-        options = {"num_predict": 50, "temperature": 0.3}
-
-        response = await provider.chat(
-            model=title_model,
+        response = await call.client.chat(
+            model=call.model,
             messages=messages,
-            options=options,
-            think=False,
+            options=call.options,
+            think=call.think,
+            model_info=call.model_info,
         )
 
         if response.message.content:
@@ -100,6 +95,3 @@ def _truncate_for_title(message: str, max_length: int = 50) -> str:
     if len(clean) > max_length:
         return clean[:max_length - 3] + "..."
     return clean
-
-
-

@@ -1,4 +1,4 @@
-"""Real FakeProvider, runner, conversation store, and browser pool ownership.
+"""Real FakeApi, runner, conversation store, and browser pool ownership.
 
 Only the Chromium host/session boundary is replaced; browser preparation,
 lookup, resource registration, release, delegation, and task execution are real.
@@ -17,7 +17,7 @@ from routines import TaskExecutor
 from tests.no_integrations import no_integrations
 from tests.e2e._protocol import call_tool, fail, say, spawn
 
-from ._support import fake_provider
+from ._support import fake_api
 
 
 class BrowserSession:
@@ -51,7 +51,7 @@ class BrowserHost:
 
 @pytest.fixture
 async def browsers(harness, monkeypatch, tmp_path):
-    harness.provider = fake_provider()
+    harness.api = fake_api()
     created = []
 
     def create():

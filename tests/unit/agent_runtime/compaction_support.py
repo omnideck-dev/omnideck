@@ -11,8 +11,9 @@ from typing import Any
 from agent_runtime import AgentFactory, AgentRunRequest
 from agents import AgentProfile
 from events import AgentEvent
-from llm import ChatMessage, ChatResponse, ToolCall, ToolCallFunction
+from providers import ChatMessage, ChatResponse, ModelInfo, ToolCall, ToolCallFunction
 from tools import MemoryStore
+from tests.provider_clients import ListsNoModels, provider_client
 from tests.unit.agent_runtime.support import Stores, fixed_categories, make_runtime
 
 CONVERSATION = "c1"
@@ -28,7 +29,7 @@ def reply(content: str | None = None, *calls: tuple[str, dict[str, Any]]) -> Cha
     )
 
 
-class MainModel:
+class MainModel(ListsNoModels):
     """The agent's own model: answers with scripted replies and keeps the messages of every call."""
 
     def __init__(self, *replies: ChatResponse) -> None:
@@ -48,13 +49,20 @@ class MainModel:
         return json.dumps(self.requests[call])
 
 
-class SummaryModel:
+class SummaryModel(ListsNoModels):
     """The compaction model: answers with scripted replies, or numbers its answers, or fails; it keeps every request."""
 
-    def __init__(self, *replies: str, error: Exception | None = None) -> None:
+    def __init__(
+        self, *replies: str, error: Exception | None = None, models: Sequence[ModelInfo] = (), done_reason: str = "stop",
+    ) -> None:
         self.replies = list(replies)
         self.error = error
+        self.done_reason = done_reason
+        self.models = list(models)
         self.requests: list[dict[str, Any]] = []
+
+    async def list_models(self) -> list[ModelInfo]:
+        return list(self.models)
 
     async def chat(self, **kwargs: Any) -> ChatResponse:
         self.requests.append(deepcopy(kwargs))
@@ -63,7 +71,7 @@ class SummaryModel:
         if not self.replies:
             return ChatResponse(message=ChatMessage(content=f"summary {len(self.requests)}"), done_reason="stop")
         text = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-        return ChatResponse(message=ChatMessage(content=text), done_reason="stop")
+        return ChatResponse(message=ChatMessage(content=text), done_reason=self.done_reason)
 
     def texts(self) -> list[str]:
         """What the user part of each request asked about."""
@@ -82,7 +90,7 @@ class Providers:
     """Answers the agent's provider and the compaction provider by name, and keeps each name asked for."""
 
     def __init__(self, main: MainModel, summary: SummaryModel) -> None:
-        self._by_name = {"main": main, "summary-provider": summary}
+        self._by_name = {"main": provider_client(main), "summary-provider": provider_client(summary)}
         self.asked: list[str] = []
 
     def get(self, name: str) -> Any:
@@ -148,7 +156,7 @@ async def run_turns(
     providers = providers if providers is not None else Providers(main, summary)
     factory = AgentFactory(
         profiles=stores.profiles, skills=stores.skills, tool_categories=fixed_categories(), base_tools=tools,
-        memory=MemoryStore(stores.files.root.parent / "memory.json"), get_provider=providers.get,
+        memory=MemoryStore(stores.files.root.parent / "memory.json"), get_client=providers.get,
     )
     runtime = make_runtime(stores, factory=factory)
     turns = []

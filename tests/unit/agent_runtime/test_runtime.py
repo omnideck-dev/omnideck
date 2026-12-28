@@ -17,10 +17,11 @@ from agent_runtime import (
     RunConflictError,
     SequencedEvent,
 )
-from providers import FakeProvider
+from tests.fake_api import FakeApi
 from tools import MemoryStore
 from tests.e2e._protocol import call_tool, provider_fail, say
-from tests.held_provider import HeldProvider
+from tests.provider_clients import provider_client
+from tests.held_api import HeldApi
 from tests.short_waits import short_waits
 from tests.unit.agent_runtime.support import Stores, make_factory, make_runtime
 
@@ -36,9 +37,9 @@ def _request(conversation_id: str = CHAT, message: str = "hello") -> AgentRunReq
     )
 
 
-def _held_runtime(stores: Stores) -> tuple[HeldProvider, AgentRuntime]:
-    provider = HeldProvider()
-    return provider, make_runtime(stores, factory=make_factory(stores, provider=provider))
+def _held_runtime(stores: Stores) -> tuple[HeldApi, AgentRuntime]:
+    provider = HeldApi()
+    return provider, make_runtime(stores, factory=make_factory(stores, client=provider_client(provider)))
 
 
 class _Gate:
@@ -88,7 +89,7 @@ async def test_a_run_uses_the_connections_from_when_it_started_and_the_next_run_
 
     factory = AgentFactory(
         profiles=stores.profiles, skills=stores.skills, tool_categories=tool_categories, base_tools=(),
-        memory=MemoryStore(stores.files.root.parent / "memory.json"), get_provider=lambda _: FakeProvider(),
+        memory=MemoryStore(stores.files.root.parent / "memory.json"), get_client=lambda _: provider_client(FakeApi()),
     )
     gate = _Gate()
     runtime = make_runtime(stores, factory=factory, integration_cache=cache, extensions=[gate])

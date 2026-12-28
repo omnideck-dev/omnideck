@@ -1,8 +1,10 @@
 # Agent execution E2E
 
 Run against disposable application containers with the real server, agent
-runner, agent core loop, tools, persistence, and scheduler. `just e2e` sets `MOCK_LLM=1`
-inside each container to select the existing in-process `FakeProvider`.
+runner, agent core loop, tools, persistence, and scheduler. Each pytest worker
+runs the fake model server in `tests/fake_llm_server.py` on the host. The setup
+wizard connects it as the OpenAI-compatible provider, so the app talks to it over
+the Chat Completions format like any real provider.
 
 ```sh
 just e2e tests/e2e/ --browser-channel chrome
@@ -37,7 +39,7 @@ directory. Keep manual state outside test output trees entirely.
   Prepare titles/pins/folders through public metadata APIs. Delete fixtures
   through the API after the test.
 - Trigger real compaction with a small-context temporary profile and configured
-  FakeProvider summarizer. Assert a compaction was produced before comparing
+  FakeApi summarizer. Assert a compaction was produced before comparing
   its persisted statistics/summary with the UI. Assert structural behavior
   (agent identity, ordering, scope, continued execution) separately.
 

@@ -1,10 +1,10 @@
 <p align="center">
   <a href="https://omnideck.dev">
-    <img src="image.png" alt="Omnideck" width="600"/>
+    <img src="image.png" alt="omnideck" width="600"/>
   </a>
 </p>
 
-<h1 align="center">Omnideck</h1>
+<h1 align="center">omnideck</h1>
 
 <p align="center">
   <strong>A self-hosted AI agent workbench in a single container. Bring your own LLMs, connect your integrations, and run agents on your own hardware.</strong>
@@ -35,7 +35,7 @@
 Download the experimental omnideck application for Windows, macOS, or Linux
 from the [releases page](https://github.com/omnideck-dev/omnideck/releases).
 Install it, open **omnideck**, and follow the guided setup. The application
-prepares the shared Omnideck runtime automatically; no container or command-line
+prepares the shared omnideck runtime automatically; no container or command-line
 knowledge is required.
 
 Prefer the CLI workflow?
@@ -59,7 +59,7 @@ omnideck
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
-- [Managing Omnideck](#managing-omnideck)
+- [Managing omnideck](#managing-omnideck)
 - [Using Ollama for Local Models](#using-ollama-for-local-models)
 - [Troubleshooting](#troubleshooting)
 - [Documentation](#documentation)
@@ -88,7 +88,7 @@ omnideck
 
 **Security:** Credentials are encrypted at rest with AES-256-GCM and decrypted only inside isolated broker processes. The agent runtime cannot directly access stored credentials. Agent processes run inside a container with restricted access to the host system.
 
-**No account required:** No Omnideck account, no registration, no login. The only account you need is with your LLM provider... and that disappears entirely if running local models.
+**No account required:** No omnideck account, no registration, no login. The only account you need is with your LLM provider... and that disappears entirely if running local models.
 
 ---
 
@@ -169,7 +169,7 @@ sudo mv omnideck /usr/local/bin/
 omnideck --version
 ```
 
-### Step 2: Install Omnideck
+### Step 2: Install omnideck
 
 ```bash
 omnideck
@@ -200,7 +200,7 @@ That's it — you're running.
 
 
 
-## Managing Omnideck
+## Managing omnideck
 
 All management is driven through the CLI:
 
@@ -252,7 +252,7 @@ Start with `omnideck doctor` — it runs parallel health checks (engine, contain
 
 **UI doesn't load** — Give it 10–15 seconds to start, then check `omnideck logs`.
 
-**"Ollama connection refused"** — Only matters if you're using local models. Make sure Ollama is running on the host; `omnideck doctor` checks reachability both from the computer and from the Omnideck container and reports the next step.
+**"Ollama connection refused"** — Only matters if you're using local models. Make sure Ollama is running on the host; `omnideck doctor` checks reachability both from the computer and from the omnideck container and reports the next step.
 
 ---
 
@@ -262,7 +262,7 @@ Full documentation is available at **[omnideck.dev](https://omnideck.dev)**:
 
 - [Getting Started](https://omnideck.dev) — Install and run in under five minutes
 - [CLI Reference](https://omnideck.dev) — Full command and flag reference
-- [Local Models](https://omnideck.dev) — Run Omnideck fully offline with Ollama
+- [Local Models](https://omnideck.dev) — Run omnideck fully offline with Ollama
 - [Integrations](https://omnideck.dev) — Connect Gmail, Calendar, and Drive
 - [Agents](https://omnideck.dev) — Create and customize agent profiles
 - [Routines](https://omnideck.dev) — Schedule background tasks
@@ -276,7 +276,7 @@ Developer references maintained in this repository:
 <details>
 <summary>Build from source</summary>
 
-To build the Omnideck container image yourself instead of pulling from the registry:
+To build the omnideck container image yourself instead of pulling from the registry:
 
 ```bash
 git clone https://github.com/omnideck-dev/omnideck
@@ -339,4 +339,4 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines 
 
 ## License
 
-Omnideck is open-source software licensed under the [Apache License 2.0](LICENSE). Fork it, modify it, use it commercially — no strings attached.
+omnideck is open-source software licensed under the [Apache License 2.0](LICENSE). Fork it, modify it, use it commercially — no strings attached.

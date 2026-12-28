@@ -11,7 +11,7 @@ from typing import Any
 from agent_core import Agent, AgentCapabilities
 from agents import AgentProfile, ProfileLookup, make_list_profiles_tool
 from integrations import ConnectionSnapshot
-from llm import Provider
+from providers import ProviderClient
 from skills import SkillLookup, is_reserved_skill_id, is_restricted_tool_category, make_list_skills_tool
 from tool_catalog import ToolCategory, browser_capability, resolve_skill, resolve_skill_by_name
 from tool_schemas import AgentCapability
@@ -38,8 +38,9 @@ class PreparedAgent:
     profile: AgentProfile
     agent: Agent
     capabilities: AgentCapabilities
-    provider: Provider
+    client: ProviderClient
     system_prompt: str
+    context_window: int
 
 
 class AgentFactory:
@@ -53,18 +54,18 @@ class AgentFactory:
         tool_categories: Callable[[ConnectionSnapshot], Awaitable[Mapping[str, ToolCategory]]],
         base_tools: Sequence[Callable[..., Any]],
         memory: MemoryStore,
-        get_provider: Callable[[str], Provider],
+        get_client: Callable[[str], ProviderClient],
     ) -> None:
         self.profiles = profiles
         self._skills = skills
         self._always_on_tools = list(base_tools)
         self._memory = memory
-        self._get_provider = get_provider
+        self._get_client = get_client
         self._tool_categories = tool_categories
 
-    def provider(self, name: str) -> Provider:
-        """Return the provider client registered under ``name``."""
-        return self._get_provider(name)
+    def client(self, name: str) -> ProviderClient:
+        """Return the client for the provider connected under ``name``."""
+        return self._get_client(name)
 
     def resolve_profile(self, profile_id: str | None) -> AgentProfile:
         if not profile_id:
@@ -87,6 +88,8 @@ class AgentFactory:
         connections: ConnectionSnapshot = (),
     ) -> PreparedAgent:
         agent = self._build_agent(profile, name=name)
+        client = self.client(agent.provider)
+        agent, context_window = await _apply_model_details(agent, client, profile.context_window)
         capabilities = await self._build_capabilities(
             profile,
             spawn_agent=spawn_agent,
@@ -101,7 +104,7 @@ class AgentFactory:
             instruction = (
                 f"\n── Memory (persisted across sessions) ──────────────────────────\n{lines}\n{sep}\n" + instruction
             )
-        return PreparedAgent(profile, agent, capabilities, self.provider(agent.provider), instruction)
+        return PreparedAgent(profile, agent, capabilities, client, instruction, context_window)
 
     async def _build_capabilities(
         self,
@@ -194,7 +197,6 @@ class AgentFactory:
             "top_p": profile.top_p,
             "repeat_penalty": profile.repeat_penalty,
             "reasoning_effort": profile.reasoning_effort,
-            "reasoning_summary": profile.reasoning_summary,
             "thinking_budget": profile.thinking_budget,
         }
         options = {k: v for k, v in raw_options.items() if v is not None}
@@ -209,3 +211,10 @@ class AgentFactory:
         )
 
 
+async def _apply_model_details(agent: Agent, client: ProviderClient, chosen_context: int | None) -> tuple[Agent, int]:
+    model_info = await client.find_model(agent.model)
+    if model_info is None:
+        logger.debug("Model details not found for %s/%s; using profile values", agent.provider, agent.model)
+        return agent, chosen_context or 0
+
+    return agent.model_copy(update={"model_info": model_info}), model_info.run_context_window(chosen_context) or 0

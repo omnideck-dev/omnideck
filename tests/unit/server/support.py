@@ -6,6 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
+from aiohttp import web
+
 from integrations import IntegrationNotConnected
 from settings import AppConfig
 
@@ -21,22 +23,13 @@ def app_config(home: Path, container_home: Path, **sections) -> AppConfig:
     )
 
 
-def _not_configured(name: str):
-    raise ValueError(f"Provider {name!r} is not configured")
+def failing_app(status: int, body: str, content_type: str = "application/json") -> web.Application:
+    async def fail(_request: web.Request) -> web.Response:
+        return web.Response(status=status, text=body, content_type=content_type)
 
-
-class StubProviders:
-    """Answers every provider name through ``provider_for`` and records resets."""
-
-    def __init__(self, provider_for=_not_configured) -> None:
-        self._provider_for = provider_for
-        self.resets: list[str | None] = []
-
-    def get(self, provider_name: str):
-        return self._provider_for(provider_name)
-
-    def reset(self, provider_name: str | None = None) -> None:
-        self.resets.append(provider_name)
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", fail)
+    return app
 
 
 class FakeIntegrationService:

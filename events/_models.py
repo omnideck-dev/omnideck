@@ -214,7 +214,7 @@ class ContextUsagePayload(EventPayload):
     context_used: int
     context_limit: int
     fill_ratio: float
-    compaction_threshold: float = 0.75
+    compaction_threshold: float
     iteration: int | None = None
     max_iterations: int | None = None
 

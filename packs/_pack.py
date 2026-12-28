@@ -58,7 +58,6 @@ _MODEL_BOUND_FIELDS = (
     "num_predict",
     "think",
     "reasoning_effort",
-    "reasoning_summary",
     "thinking_budget",
     "context_window",
 )
@@ -102,7 +101,6 @@ class PackedProfile(BaseModel):
     num_predict: int | None = None
     think: bool | None = None
     reasoning_effort: str | None = None
-    reasoning_summary: str | None = None
     thinking_budget: str | None = None
     context_window: int | None = None
     compaction_threshold: float | None = None
@@ -299,7 +297,7 @@ def import_pack(pack: Pack, *, profiles: AgentProfileStore, skills: SkillStore) 
 
         new_name = _dedupe_name(packed_profile.name, used_profile_names)
         used_profile_names.add(new_name)
-        data = packed_profile.model_dump(exclude={"skills"})
+        data = packed_profile.model_dump(exclude={"skills"}, exclude_none=True)
         data["name"] = new_name
         saved = profiles.save(AgentProfile(id=uuid4().hex[:12], skills=skill_ids, **data))
         imported_profiles.append(saved)

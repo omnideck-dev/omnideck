@@ -13,11 +13,13 @@ from artifacts import ArtifactStore
 from conversations import ConversationFiles, ConversationStore
 from settings import SettingsFile
 from skills import SkillStore
-from providers import FakeProvider
+from providers import ProviderClient
+from tests.fake_api import FakeApi
 from tools import MemoryStore
 from tool_catalog import ToolCategory
 from tests.no_browser import NoBrowser
 from tests.no_integrations import no_integrations
+from tests.provider_clients import provider_client
 
 
 @dataclass
@@ -51,16 +53,16 @@ def fixed_categories(categories: dict[str, ToolCategory] | None = None) -> Calla
 
 def make_factory(
     stores: Stores, categories: dict[str, ToolCategory] | None = None, base_tools: Sequence[Callable[..., Any]] = (),
-    provider: FakeProvider | None = None,
+    client: ProviderClient | None = None,
 ) -> AgentFactory:
-    provider = provider if provider is not None else FakeProvider()
+    client = client if client is not None else provider_client(FakeApi())
     return AgentFactory(
         profiles=stores.profiles,
         skills=stores.skills,
         tool_categories=fixed_categories(categories),
         base_tools=base_tools,
         memory=MemoryStore(stores.files.root.parent / "memory.json"),
-        get_provider=lambda _: provider,
+        get_client=lambda _: client,
     )
 
 

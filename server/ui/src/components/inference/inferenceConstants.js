@@ -1,30 +1,113 @@
-export const INFERENCE_FIELDS = [
+const INFERENCE_FIELDS = [
     'temperature', 'top_k', 'top_p', 'repeat_penalty',
-    'think', 'reasoning_effort', 'reasoning_summary', 'thinking_budget',
+    'think', 'reasoning_effort', 'thinking_budget',
 ];
 
-export const FIELD_SUPPORT = {
-    temperature:            ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    top_k:                  ['ollama', 'anthropic'],
-    top_p:                  ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    repeat_penalty:         ['ollama'],
-    context_window:         ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    num_predict:            ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    max_iterations:         ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    think:                  ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
-    reasoning_effort:       ['openai', 'openrouter', 'openai_compat'],
-    reasoning_summary:      ['openai'],
-    thinking_budget:        ['anthropic'],
-    compaction_threshold:   ['ollama', 'openai', 'anthropic', 'openai_compat', 'openrouter'],
+export const MODEL_OPTION_FIELDS = [...INFERENCE_FIELDS, 'num_predict'];
+
+const API_LABELS = {
+    ollama: 'Ollama',
+    openai_responses: 'Responses API',
+    openai_chat: 'Chat Completions',
+    anthropic_messages: 'Anthropic Messages',
 };
 
-export const THINKING_DEFAULTS = {
-    reasoning_effort: 'medium',
-    reasoning_summary: 'auto',
-    thinking_budget: 'standard',
+const EFFORT_LABELS = {
+    none: 'None',
+    minimal: 'Minimal',
+    standard: 'Standard',
+    extended: 'Extended',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'Extra high',
+    max: 'Maximum',
+    on: 'On',
 };
 
-export function isSupported(field, provider) {
-    const providers = FIELD_SUPPORT[field];
-    return !providers || providers.includes(provider);
+const UNSET_THINKING_OPTIONS = {
+    off: { value: 'off', label: 'Off' },
+    automatic: { value: 'automatic', label: 'Automatic' },
+};
+
+const LOWEST_THINKING_OPTION = { value: 'lowest', label: 'Lowest (default)' };
+
+export function resolveInferenceCapabilities(provider, modelInfo = null) {
+    const api = modelInfo?.request_format || null;
+    const controls = [...new Set(modelInfo?.inference_controls || [])];
+    const thinkingLevels = modelInfo?.thinking_levels || [];
+    const thinkingDefault = thinkingLevels.includes(modelInfo?.thinking_default)
+        ? modelInfo.thinking_default
+        : null;
+    return {
+        provider,
+        api,
+        apiLabel: modelInfo?.wire_api || API_LABELS[api] || provider,
+        controls,
+        thinkingExcludedControls: (modelInfo?.thinking_excluded_controls || [])
+            .filter((field) => controls.includes(field)),
+        thinkingControl: modelInfo?.thinking_control || null,
+        thinkingLevels,
+        thinkingDefault,
+        thinkingRequired: modelInfo?.thinking_required === true,
+        thinkingWhenUnset: modelInfo?.thinking_when_unset || null,
+        detected: Boolean(modelInfo),
+        contextWindow: modelInfo?.context_window ?? null,
+        maxOutputTokens: modelInfo?.max_output_tokens ?? null,
+        defaultOutputTokens: modelInfo?.default_output_tokens ?? null,
+    };
+}
+
+export function clampOutputTokens(raw, capabilities) {
+    if (raw === '') return null;
+    const value = Number(raw);
+    const max = capabilities.maxOutputTokens;
+    return max && value > max ? max : value;
+}
+
+export function wholeTokens(value, max = null) {
+    const whole = Math.floor(value ?? 0);
+    if (whole < 1) return null;
+    return max && whole > max ? max : whole;
+}
+
+export function isSupported(field, capabilities) {
+    return capabilities.controls.includes(field);
+}
+
+export function thinkingMenu(capabilities, think, level, { lowestWhenUnset = false } = {}) {
+    const hasLevels = capabilities.thinkingLevels.length > 0;
+    const thinksWhenUnset = ['default', 'automatic'].includes(capabilities.thinkingWhenUnset);
+    const unsetOption = lowestWhenUnset && thinksWhenUnset
+        ? LOWEST_THINKING_OPTION
+        : UNSET_THINKING_OPTIONS[capabilities.thinkingWhenUnset];
+    const unsetValue = capabilities.thinkingWhenUnset === 'default' && !unsetOption
+        ? (hasLevels ? capabilities.thinkingDefault : 'on')
+        : unsetOption?.value || 'off';
+    const levels = (hasLevels ? capabilities.thinkingLevels : ['on']).map((value) => {
+        const label = EFFORT_LABELS[value] || value;
+        return { value, label: value === unsetValue ? `${label} (default)` : label };
+    });
+    const thinkingValue = hasLevels ? level || capabilities.thinkingDefault || unsetValue : 'on';
+    return {
+        value: think ? thinkingValue : unsetValue,
+        options: unsetOption ? [unsetOption, ...levels] : levels,
+    };
+}
+
+export function isUnsetThinkingChoice(value) {
+    return [...Object.values(UNSET_THINKING_OPTIONS), LOWEST_THINKING_OPTION].some((option) => option.value === value);
+}
+
+export function isAvailable(field, capabilities, think) {
+    if (!isSupported(field, capabilities)) return false;
+    const thinking = Boolean(think) || capabilities.thinkingRequired;
+    return !(thinking && (capabilities.thinkingExcludedControls || []).includes(field));
+}
+
+export function sanitizeProfileForModel(profile, capabilities) {
+    const next = { ...profile, context_window: null };
+    for (const field of MODEL_OPTION_FIELDS) next[field] = null;
+    if (capabilities.thinkingRequired) next.think = true;
+    return next;
 }

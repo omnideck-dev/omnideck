@@ -229,7 +229,6 @@ manual-test:
 
     "$engine" rm -f "$name" 2>/dev/null || true
     env_args=(); [ -f .env ] && env_args=(--env-file .env)
-    [ -n "${MOCK_LLM:-}" ] && env_args+=(-e MOCK_LLM="$MOCK_LLM")
     gpu_args=()
     case "${OMNIDECK_GPU:-0}" in
         0|false|none) ;;
@@ -324,9 +323,6 @@ e2e *args:
     # e2e) sharing the host network namespace can't collide on X abstract sockets.
     # ENABLE_DESKTOP=false (explicit) skips xfce + VNC + noVNC so ports 5900/6080
     # stay free for a concurrently-running dev container.
-    # MOCK_LLM=1 swaps in the in-process FakeProvider so the suite runs
-    # without a real LLM backend (no Ollama, no GPU). Tests drive agent behaviour
-    # via the directive protocol the fake understands.
     # --network=host is kept for the browser-tool test (Chrome under the container).
     port=9099
     while [ "${#names[@]}" -lt "$workers" ]; do
@@ -340,7 +336,6 @@ e2e *args:
             -e PORT=$port \
             -e DISPLAY=:$port \
             -e ENABLE_DESKTOP=false \
-            -e MOCK_LLM=1 \
             -e OMNIDECK_ENABLE_TEST_INTEGRATIONS=1 \
             -e OMNIDECK_EXTERNAL_URL="http://localhost:$port" \
             "${env_args[@]}" \

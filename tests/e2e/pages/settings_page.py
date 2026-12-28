@@ -79,17 +79,32 @@ class SystemTab:
     def title_model_picker(self) -> ModelPickerLocator:
         return ModelPickerLocator(self.page.get_by_test_id("title-model-picker"))
 
+    def save_model_settings(self, role: str) -> None:
+        """Press Save in one utility model's settings panel and wait until it is saved."""
+        panel = self.page.get_by_test_id(f"{role}-advanced-panel")
+        panel.get_by_role("button", name="Save").click()
+        panel.get_by_text("Changes saved").wait_for(state="visible")
+
     def open_vision_advanced(self) -> "SystemTab":
         self.page.get_by_test_id("vision-advanced-toggle").click()
         self.page.get_by_test_id("vision-advanced-panel").wait_for(state="visible")
         return self
 
-    @property
-    def vision_think_toggle(self) -> Locator:
-        return self.page.get_by_test_id("vision-think-toggle")
-
     def vision_option(self, key: str) -> Locator:
         return self.page.get_by_test_id(f"vision-option-{key}")
+
+    def open_title_advanced(self) -> "SystemTab":
+        self.page.get_by_test_id("title-advanced-toggle").click()
+        self.page.get_by_test_id("title-advanced-panel").wait_for(state="visible")
+        return self
+
+    def title_option(self, key: str) -> Locator:
+        return self.page.get_by_test_id(f"title-option-{key}")
+
+    def open_compaction_advanced(self) -> "SystemTab":
+        self.page.get_by_test_id("compaction-advanced-toggle").click()
+        self.page.get_by_test_id("compaction-advanced-panel").wait_for(state="visible")
+        return self
 
 
 class SettingsPage:

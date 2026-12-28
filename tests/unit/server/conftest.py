@@ -13,13 +13,15 @@ from agents import AgentProfileStore
 from tests.catalog_entries import STANDARD_INTEGRATIONS
 from artifacts import ArtifactStore
 from conversations import ConversationFiles
+from providers import ConnectedProviders
 from routines import RoutineStore
 from server import build_app
 from settings import AppConfig, SettingsFile
 from skills import SkillStore
 
+from tests.fake_llm_server import chat_completions_app, fake_model_settings
 from tests.unit.server.support import (
-    HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running,
+    HEADERS, FakeIntegrationService, app_config, supervisor_not_running,
 )
 
 
@@ -66,17 +68,29 @@ def routine_store(tmp_path: Path, conversation_files: ConversationFiles) -> Rout
 
 
 @pytest.fixture
-def start_server(aiohttp_client, config):
-    """Start the app with test doubles. The app keeps its stores in the config's temp folders."""
+def sockets_dir(tmp_path: Path) -> Path:
+    return tmp_path / "sockets"
 
-    async def start(config=config, **dependencies):
+
+@pytest.fixture
+def start_server(aiohttp_server, aiohttp_client, config, sockets_dir):
+    """Start the app with test doubles, connected to a server that answers with *model* when one is given.
+
+    The app keeps its stores in the config's temp folders.
+    """
+
+    async def start(config=config, *, model=None, **dependencies):
         dependencies.setdefault("ollama_host", None)
         dependencies.setdefault("routine_notifier", None)
         dependencies.setdefault("integrations", FakeIntegrationService())
         dependencies.setdefault("integration_catalog", dict(STANDARD_INTEGRATIONS))
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
-        dependencies.setdefault("providers", StubProviders())
+        settings = SettingsFile(Path(config.settings.home_dir))
+        if model is not None:
+            server = await aiohttp_server(chat_completions_app(model), shutdown_timeout=0.1)
+            settings.save(fake_model_settings(str(server.make_url("/v1"))))
+        dependencies.setdefault("providers", ConnectedProviders(settings, sockets_dir=sockets_dir))
         return await aiohttp_client(build_app(config, **dependencies), headers=HEADERS)
 
     return start

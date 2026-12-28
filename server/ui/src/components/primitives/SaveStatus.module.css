@@ -1,0 +1,9 @@
+.status { display: inline-flex; align-items: center; gap: var(--sp-2); font-family: var(--font-body); font-size: var(--font-size-small); }
+.status:empty { display: none; }
+.idle { color: var(--text-secondary); }
+.pending { color: var(--warning); }
+.pending > i { font-size: var(--font-size-label); }
+.saved { color: var(--success); }
+.confirmation { display: inline-flex; align-items: center; gap: var(--sp-2); animation: savedFade 3000ms var(--ease) forwards; }
+@keyframes savedFade { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .confirmation { animation: none; } }

@@ -14,7 +14,7 @@ from events import AgentEvent
 from settings import DesktopConfig
 from tools import Desktop
 
-from tests.unit.tools.vision_support import VisionProvider, vision_model
+from tests.unit.tools.vision_support import VisionApi, vision_model
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 
@@ -100,6 +100,6 @@ def install_fake_desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     return fake
 
 
-def make_desktop(tmp_path: Path, provider: VisionProvider | None = None, published: list[AgentEvent] | None = None) -> Desktop:
+def make_desktop(tmp_path: Path, provider: VisionApi | None = None, published: list[AgentEvent] | None = None) -> Desktop:
     events = [] if published is None else published
-    return Desktop(DesktopConfig(), publish=events.append, vision=vision_model(tmp_path, provider or VisionProvider()))
+    return Desktop(DesktopConfig(), publish=events.append, vision=vision_model(tmp_path, provider or VisionApi()))

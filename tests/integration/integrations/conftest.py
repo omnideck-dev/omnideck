@@ -9,15 +9,16 @@ from aiohttp.test_utils import TestClient, TestServer
 from agents import AgentProfileStore
 from integrations import call_supervisor
 from conversations import ConversationFiles
+from providers import ConnectedProviders
 from routines import RoutineStore
 from skills import SkillStore
 from settings import SettingsFile
 from integrations import ConnectionSnapshot, IntegrationConnectionCache, IntegrationService
-from providers import VisionModel
+from utility_models import VisionModel
 from server import build_app
 
 from tests.local_supervisor import LocalSupervisor
-from tests.unit.server.support import HEADERS, StubProviders, app_config
+from tests.unit.server.support import HEADERS, app_config
 
 
 async def discover(integrations: IntegrationService) -> ConnectionSnapshot:
@@ -47,7 +48,7 @@ def integration_app(tmp_path_factory):
 
         await supervisor.start()
         integrations = IntegrationService(supervisor.app_sock_path)
-        providers = StubProviders()
+        providers = ConnectedProviders(SettingsFile(home), sockets_dir=supervisor.sockets_dir)
         app = build_app(
             config,
             providers=providers,
@@ -71,7 +72,7 @@ def integration_app(tmp_path_factory):
                     client=client, supervisor=supervisor, config=config, integrations=integrations,
                     profiles=AgentProfileStore(home / "agent_profiles"), skills=SkillStore(home / "skills"),
                     routine_store=RoutineStore(home / "routines", default_timezone="UTC", delete_history=conversation_files.delete_conversation),
-                    providers=providers, vision=VisionModel(SettingsFile(home), providers.get),
+                    providers=providers, vision=VisionModel(SettingsFile(home), providers.get_client),
                     discover=lambda: discover(integrations), categories=categories,
                 )
         finally:

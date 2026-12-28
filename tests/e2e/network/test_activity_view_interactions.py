@@ -1,6 +1,6 @@
 """E2E tests for activity view interactions: instruction toggle + tool-call expand.
 
-Driven by the fake LLM (MOCK_LLM): the root really spawns a helper
+Driven by the fake LLM: the root really spawns a helper
 sub-agent whose instruction is a multi-line brief and which runs a
 write_file tool — so the instruction-collapse and tool-row-expand
 widgets render off genuine lifecycle events.

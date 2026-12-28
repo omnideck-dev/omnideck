@@ -1,7 +1,9 @@
 """Application-configured LLM compaction and model resource management."""
 
 import asyncio
+import copy
 import logging
+import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -13,8 +15,9 @@ from rich.text import Text
 from agent_core import ContextStats
 from conversations import ConversationHistory, pinned_message
 from events import AgentEvent, CompactionPayload, CompactionScope, CompactionStats
-from llm import Provider, ProviderError
+from providers import ProviderClient, ProviderError
 from settings import SettingsReader
+from utility_models import UtilityCall, configured_model, prepare_utility_call
 
 logger = logging.getLogger(__name__)
 _console = Console(stderr=True)
@@ -62,6 +65,7 @@ _THINKING_CAP = 200
 
 # Approximate characters per token for estimating chunk boundaries.
 _CHARS_PER_TOKEN = 4
+_UNKNOWN_CHUNK_CONTEXT = 8192
 
 
 def _parse_iso_seconds(ts: str) -> float | None:
@@ -170,7 +174,22 @@ _INTENT_EXTRACTION_PROMPT = (
 
 
 
-def _compaction_error_message(model: str, detail: str) -> str:
+_SETUP_ADVICE = (
+    "make sure the correct compaction model is configured and its provider is available "
+    "(a valid key with remaining quota)"
+)
+_CUT_OFF_ADVICE = "raise the compaction model's Max Output or pick a model with a larger output limit"
+_EMPTY_ADVICE = "pick a different compaction model"
+
+
+class _UnusableSummary(Exception):
+    def __init__(self, detail: str, advice: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.advice = advice
+
+
+def _compaction_error_message(model: str, detail: str, advice: str = _SETUP_ADVICE) -> str:
     """Build the user-facing message for a compaction failure.
 
     Compaction runs after a model call. When it fails, the conversation keeps
@@ -180,9 +199,7 @@ def _compaction_error_message(model: str, detail: str) -> str:
     return (
         f"This conversation is long enough that it needs to be summarized to "
         f"keep going, but that step failed: the compaction model '{model}' "
-        f"{detail}. Open Settings and make sure the correct compaction model is "
-        f"configured and its provider is available (a valid key with remaining "
-        f"quota), then send your message again."
+        f"{detail}. Open Settings and {advice}, then send your message again."
     )
 
 
@@ -197,6 +214,7 @@ class LLMCompactionStrategy:
 
     Args:
         threshold: Fill ratio above which the strategy activates (0.0–1.0).
+        get_client: Returns the client for a connected provider by name.
         settings: The user's settings, which name the compaction model.
         publish: Sends the compaction event for the agent being compacted.
     """
@@ -205,13 +223,13 @@ class LLMCompactionStrategy:
         self,
         *,
         threshold: float,
-        get_provider: Callable[[str], Provider],
+        get_client: Callable[[str], ProviderClient],
         settings: SettingsReader,
         publish: Callable[[AgentEvent], None],
     ) -> None:
         self._publish = publish
         self._settings = settings
-        self._get_provider = get_provider
+        self._get_client = get_client
         self._threshold = threshold
 
     def should_apply(self, history: ConversationHistory, stats: ContextStats) -> bool:
@@ -247,17 +265,17 @@ class LLMCompactionStrategy:
 
         prior_summary = _extract_prior_summary(compactable)
 
-        resolved = self._resolve_model()
-        if resolved is None:
+        resolved_model = configured_model("compaction", self._settings)
+        if resolved_model is None:
+            logger.warning("No compaction model/provider configured — compaction disabled")
             return
-        _resolved_provider, resolved_model, _resolved_options = resolved
 
-        import time as _time
-        t0 = _time.monotonic()
+        t0 = time.monotonic()
         try:
-            summary, model_name = await self._summarize(
-                compactable, prior_summary,
-            )
+            call = await prepare_utility_call("compaction", self._settings, self._get_client)
+            if call is None:
+                return
+            summary, model_name = await self._summarize(call, compactable, prior_summary)
         except TimeoutError as exc:
             logger.warning(
                 "LLMCompactionStrategy: compaction timed out after %ds",
@@ -267,6 +285,9 @@ class LLMCompactionStrategy:
                 _compaction_error_message(resolved_model, f"timed out after {_CALL_TIMEOUT}s"),
                 retryable=True,
             ) from exc
+        except _UnusableSummary as exc:
+            logger.warning("LLMCompactionStrategy: summarizer returned an unusable summary: %s", exc)
+            raise ProviderError(_compaction_error_message(resolved_model, exc.detail, exc.advice)) from exc
         except ProviderError as exc:
             logger.warning("LLMCompactionStrategy: summarizer call failed: %s", exc)
             raise ProviderError(
@@ -279,7 +300,7 @@ class LLMCompactionStrategy:
             raise ProviderError(
                 _compaction_error_message(resolved_model, "failed with an unexpected error"),
             ) from exc
-        elapsed = _time.monotonic() - t0
+        elapsed = time.monotonic() - t0
 
         # If the agent received multiple distinct user messages, the first
         # one likely no longer reflects current intent. Ask the summarizer
@@ -289,7 +310,7 @@ class LLMCompactionStrategy:
         user_intent_summary = None
         if has_first_user and len(all_user_contents) > 1:
             try:
-                user_intent_summary = await self._extract_intent(all_user_contents)
+                user_intent_summary = await self._extract_intent(call, all_user_contents)
                 logger.info(
                     "LLMCompactionStrategy: extracted intent from %d user messages",
                     len(all_user_contents),
@@ -431,6 +452,7 @@ class LLMCompactionStrategy:
 
     async def _summarize(
         self,
+        call: UtilityCall,
         messages: list[dict[str, Any]],
         prior_summary: str | None = None,
     ) -> tuple[str, str]:
@@ -441,10 +463,8 @@ class LLMCompactionStrategy:
         merges the chunk summaries. The chunk threshold scales with the
         summarizer's configured context window.
         """
-        import copy
-
-        _, _, options = self._resolve_model() or (None, None, {})
-        num_ctx = options.get("num_ctx", 8192)
+        chosen = call.options.get("num_ctx")
+        num_ctx = (call.model_info.run_context_window(chosen) if call.model_info else chosen) or _UNKNOWN_CHUNK_CONTEXT
         chunk_threshold = int(num_ctx * _CHARS_PER_TOKEN * _CTX_INPUT_FRACTION)
         chunk_target = chunk_threshold // 2
 
@@ -452,7 +472,7 @@ class LLMCompactionStrategy:
         serialized = _serialize_messages(copy.deepcopy(messages))
         if len(serialized) <= chunk_threshold:
             return await self._call_summarizer(
-                serialized, prior_summary,
+                call, serialized, prior_summary,
             )
 
         # Split messages into chunks and summarize each independently.
@@ -469,7 +489,7 @@ class LLMCompactionStrategy:
             # Include prior summary context only in the first chunk.
             ps = prior_summary if i == 0 else None
             summary, model_name = await self._call_summarizer(
-                chunk_text, ps,
+                call, chunk_text, ps,
             )
             chunk_summaries.append(summary)
 
@@ -479,21 +499,17 @@ class LLMCompactionStrategy:
             for i, s in enumerate(chunk_summaries)
         )
         final_summary, model_name = await self._call_summarizer(
-            merged_input, prior_summary=None,
+            call, merged_input, prior_summary=None,
         )
         return final_summary, model_name
 
     async def _call_summarizer(
         self,
+        call: UtilityCall,
         conversation_text: str,
         prior_summary: str | None = None,
     ) -> tuple[str, str]:
         """Call the summarization LLM and return (summary_text, model_name)."""
-        resolved = self._resolve_model()
-        assert resolved is not None
-        provider_name, model, options = resolved
-        provider = self._get_provider(provider_name)
-
         user_content = ""
         if prior_summary:
             user_content += (
@@ -505,31 +521,32 @@ class LLMCompactionStrategy:
         user_content += conversation_text
 
         response = await asyncio.wait_for(
-            provider.chat(
-                model=model,
+            call.client.chat(
+                model=call.model,
                 messages=[
                     {"role": "system", "content": _SUMMARIZE_PROMPT},
                     {"role": "user", "content": user_content},
                 ],
-                think=False,
-                options=options,
+                think=call.think,
+                model_info=call.model_info,
+                options=call.options,
             ),
             timeout=_CALL_TIMEOUT,
         )
-        return response.message.content or "", model
+        summary = response.message.content or ""
+        if response.done_reason == "length":
+            raise _UnusableSummary("hit its output limit before the summary was done", _CUT_OFF_ADVICE)
+        if not summary.strip():
+            raise _UnusableSummary("returned an empty summary", _EMPTY_ADVICE)
+        return summary, call.model
 
-    async def _extract_intent(self, user_messages: list[str]) -> str:
+    async def _extract_intent(self, call: UtilityCall, user_messages: list[str]) -> str:
         """Extract the user's current intent from multiple user messages.
 
         Called during compaction when the conversation has more than one
         user message, indicating the user may have changed topics.  Uses
         the same model as the summarizer.
         """
-        resolved = self._resolve_model()
-        assert resolved is not None
-        provider_name, model, options = resolved
-        provider = self._get_provider(provider_name)
-
         # Build the user content with numbered messages.
         # Truncate individual messages to keep the input focused.
         user_content = ""
@@ -538,40 +555,19 @@ class LLMCompactionStrategy:
             user_content += f"\n--- Message {i + 1} ---\n{text}\n"
 
         response = await asyncio.wait_for(
-            provider.chat(
-                model=model,
+            call.client.chat(
+                model=call.model,
                 messages=[
                     {"role": "system", "content": _INTENT_EXTRACTION_PROMPT},
                     {"role": "user", "content": user_content},
                 ],
-                think=False,
-                options={
-                    **options,
-                    "temperature": 0,
-                },
+                think=call.think,
+                model_info=call.model_info,
+                options={**call.options, "temperature": 0},
             ),
             timeout=60,
         )
         return response.message.content or ""
-
-    def _resolve_model(self) -> tuple[str, str, dict[str, Any]] | None:
-        """Determine the (provider, model, options) to use for summarization.
-
-        The model comes from the ``compaction_model`` setting; the provider
-        from ``compaction_provider``;
-        inference options from ``compaction_options``. Returns None if no
-        model/provider is configured.
-        """
-        settings = self._settings.load()
-        options = dict(settings.get("compaction_options") or {})
-        provider = settings.get("compaction_provider") or ""
-        model = settings.get("compaction_model") or ""
-
-        if model and provider:
-            return provider, model, options
-
-        logger.warning("No compaction model/provider configured — compaction disabled")
-        return None
 
 
 def _log_compaction(

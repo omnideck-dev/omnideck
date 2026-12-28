@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProfileBuilder from '../ProfileBuilder.jsx';
+import { invalidateModelCache } from '../ModelPicker.jsx';
 import { BrowserProfilesCatalogProvider } from '../../features/browser/BrowserProfilesContext.jsx';
 import useBrowserProfiles from '../../features/browser/useBrowserProfiles.js';
 
@@ -47,6 +48,7 @@ describe('ProfileBuilder skill picker + autonomy', () => {
     let _originalFetch;
 
     beforeEach(() => {
+        invalidateModelCache();
         _originalFetch = global.fetch;
         global.fetch = vi.fn(() => Promise.resolve({
             ok: true,
@@ -344,10 +346,10 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         renderBuilder({ onSave });
         await user.type(screen.getByRole('textbox', { name: 'Instructions' }), 'Keep it brief');
         await user.click(screen.getByRole('button', { name: 'Save' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+        expect(await screen.findByTestId('profile-save-error')).toHaveTextContent('Check your connection');
         expect(screen.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Keep it brief');
         await user.click(screen.getByRole('button', { name: 'Save' }));
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('profile-save-error')).not.toBeInTheDocument();
         expect(onSave).toHaveBeenCalledTimes(2);
     });
 
@@ -375,5 +377,263 @@ describe('ProfileBuilder skill picker + autonomy', () => {
         expect(onDelete).not.toHaveBeenCalled();
         await user.click(screen.getByRole('menuitem', { name: 'Confirm delete?' }));
         expect(onDelete).toHaveBeenCalledWith('p1');
+    });
+
+    it('auto-detects GPT Responses controls for an existing Aperture profile', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'gpt-5.6-luna',
+                    wire_api: 'Responses',
+                    request_format: 'openai_responses',
+                    inference_controls: [
+                        'num_predict', 'max_iterations', 'compaction_threshold', 'think',
+                        'reasoning_effort',
+                    ],
+                    thinking_control: 'reasoning_effort',
+                    thinking_levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+                    thinking_default: null,
+                    thinking_when_unset: 'automatic',
+                    supports_thinking: true,
+                    context_window: 1_050_000,
+                    max_output_tokens: 128_000,
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+
+        renderBuilder({
+            profile: _profile({
+                provider: 'aperture',
+                model: 'gpt-5.6-luna',
+            }),
+            providers: [{ name: 'aperture', label: 'Tailscale Aperture' }],
+        });
+
+        const thinkingLevel = await screen.findByTestId('field-thinking-level');
+        expect(within(thinkingLevel).getByText('Thinking Level')).toBeInTheDocument();
+        expect(screen.queryByTestId('field-thinking_budget')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('field-context_window')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
+        expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
+        expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
+        expect(screen.getByTestId('field-num_predict')).toHaveAttribute('max', '128000');
+
+        await user.click(screen.getByTestId('thinking-level-select'));
+        expect(screen.getByRole('option', { name: 'Automatic' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Extra high' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Maximum' })).toBeInTheDocument();
+        await user.click(screen.getByRole('option', { name: 'High' }));
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'high');
+    });
+
+    it('asks for the context size of a model that reports none and saves it', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'qwen3-served',
+                    request_format: 'openai_chat',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict', 'max_iterations',
+                        'compaction_threshold', 'context_window',
+                    ],
+                    context_window: null,
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+        const { onSave } = renderBuilder({
+            profile: _profile({ provider: 'openai_compat', model: 'qwen3-served' }),
+            providers: [{ name: 'openai_compat', label: 'OpenAI-compatible' }],
+        });
+
+        const field = await screen.findByTestId('field-context_window');
+        expect(screen.getByText('Context Window')).toBeInTheDocument();
+        expect(screen.getByText(
+            'This model doesn’t report its context size. Enter your server’s size so we know when to summarize long chats.',
+        )).toBeInTheDocument();
+        expect(field).toHaveAttribute('placeholder', 'not set');
+
+        await user.type(field, '32768');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ context_window: 32768 }));
+    });
+
+    it('hides and clears fields thinking turns off', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'custom-model',
+                    request_format: 'openai_responses',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict',
+                        'max_iterations', 'compaction_threshold', 'think', 'reasoning_effort',
+                    ],
+                    supports_thinking: true,
+                    thinking_control: 'reasoning_effort',
+                    thinking_levels: ['low', 'medium', 'high'],
+                    thinking_excluded_controls: ['temperature', 'top_p'],
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+
+        const { onSave } = renderBuilder({
+            profile: _profile({
+                provider: 'openai',
+                model: 'custom-model',
+                temperature: 0.4,
+            }),
+            providers: [{ name: 'openai', label: 'OpenAI' }],
+        });
+
+        expect(await screen.findByTestId('field-temperature')).toHaveValue(0.4);
+        await user.click(screen.getByTestId('thinking-level-select'));
+        await user.click(screen.getByRole('option', { name: 'High' }));
+        expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('field-top_p')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave.mock.calls[0][0].temperature ?? null).toBeNull();
+    });
+
+    it('offers only Off and On for an Ollama model without thinking levels', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'qwen3:8b',
+                    request_format: 'ollama',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict', 'max_iterations', 'compaction_threshold',
+                        'top_k', 'repeat_penalty', 'context_window', 'think',
+                    ],
+                    supports_thinking: true,
+                    thinking_control: null,
+                    thinking_levels: null,
+                    thinking_default: null,
+                    thinking_when_unset: 'off',
+                }],
+            }),
+        }));
+        const user = userEvent.setup();
+        const { onSave } = renderBuilder({
+            profile: _profile({ model: 'qwen3:8b' }),
+            providers: [{ name: 'ollama', label: 'Ollama' }],
+        });
+
+        const thinking = await screen.findByTestId('field-thinking-level');
+        expect(within(thinking).getByText('Thinking')).toBeInTheDocument();
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'off');
+        await user.click(screen.getByTestId('thinking-level-select'));
+        expect(screen.getAllByRole('option').map((option) => option.dataset.value)).toEqual(['off', 'on']);
+        await user.click(screen.getByRole('option', { name: 'On' }));
+        expect(screen.getByTestId('thinking-level-select')).toHaveAttribute('data-value', 'on');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ think: true }));
+        expect(onSave.mock.calls[0][0]).not.toHaveProperty('null');
+        expect(onSave.mock.calls[0][0].reasoning_effort ?? null).toBeNull();
+    });
+
+    it('shows the output limit the server sends when Max Output is empty', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'claude-sonnet-4-5',
+                    request_format: 'anthropic_messages',
+                    inference_controls: ['num_predict', 'max_iterations', 'compaction_threshold'],
+                    max_output_tokens: 64_000,
+                    default_output_tokens: 64_000,
+                }],
+            }),
+        }));
+        renderBuilder({
+            profile: _profile({ provider: 'anthropic', model: 'claude-sonnet-4-5' }),
+            providers: [{ name: 'anthropic', label: 'Anthropic' }],
+        });
+
+        expect(await screen.findByTestId('field-num_predict')).toHaveAttribute('placeholder', 'auto (64,000)');
+        expect(screen.getByText('Max tokens per response. Leave empty to use the number shown.')).toBeInTheDocument();
+    });
+
+    it('keeps the context size configurable for local Ollama models', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                models: [{
+                    name: 'test-model:7b',
+                    request_format: 'ollama',
+                    inference_controls: [
+                        'temperature', 'top_p', 'num_predict', 'max_iterations',
+                        'compaction_threshold', 'top_k', 'repeat_penalty', 'context_window',
+                    ],
+                    context_window: 128_000,
+                }],
+            }),
+        }));
+        renderBuilder({
+            profile: _profile({ context_window: 32_000 }),
+            providers: [{ name: 'ollama', label: 'Ollama' }],
+        });
+
+        expect(await screen.findByTestId('field-context_window')).toHaveValue(32_000);
+        expect(screen.getByText('Context Window')).toBeInTheDocument();
+        expect(screen.getByTestId('field-context_window')).toHaveAttribute('placeholder', 'auto (128,000)');
+        expect(screen.getByText('Higher values use more memory. Leave empty to use the model’s full context.')).toBeInTheDocument();
+        expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
+        expect(screen.getByTestId('field-num_predict')).toHaveAttribute('min', '1');
+        expect(screen.getByTestId('field-num_predict')).not.toHaveAttribute('max');
+        expect(screen.getByText('Max tokens per response. Leave empty to use the provider default.')).toBeInTheDocument();
+    });
+
+    it('limits Max Output to the model maximum before saving', async () => {
+        global.fetch = vi.fn(() => Promise.resolve({
+            ok: true,
+            json: async () => ({
+                models: [{
+                    name: 'claude-test',
+                    request_format: 'anthropic_messages',
+                    inference_controls: ['num_predict'],
+                    max_output_tokens: 64_000,
+                }],
+            }),
+        }));
+        const { onSave } = renderBuilder({
+            profile: _profile({ provider: 'anthropic', model: 'claude-test' }),
+            providers: [{ name: 'anthropic', label: 'Anthropic' }],
+        });
+
+        const field = await screen.findByRole('spinbutton', { name: 'Max Output' });
+        fireEvent.change(field, { target: { value: '999999' } });
+        expect(field).toHaveValue(64_000);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ num_predict: 64_000 }));
+    });
+
+    it('offers no model settings until the model details arrive', () => {
+        global.fetch = vi.fn(() => new Promise(() => {}));
+        renderBuilder({
+            profile: _profile({ temperature: 0.4 }),
+            providers: [{ name: 'ollama', label: 'Ollama' }],
+        });
+
+        expect(screen.getByTestId('inference-details-pending')).toHaveTextContent(
+            "Model settings show once this model's details are available.",
+        );
+        expect(screen.queryByTestId('field-temperature')).not.toBeInTheDocument();
+        expect(screen.getByTestId('field-compaction_threshold')).toBeInTheDocument();
     });
 });

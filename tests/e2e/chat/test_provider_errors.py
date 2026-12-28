@@ -1,7 +1,6 @@
 """E2E coverage for provider failures surfacing in the chat.
 
-Both paths run the app with the in-process fake provider (``MOCK_LLM=1``)
-and use the ``provider_fail`` directive to make the provider itself raise a
+Both paths use the ``provider_fail`` directive to make the provider itself raise a
 ProviderError — once before any output streams, once partway through the
 stream. In both cases the turn must end with a visible error in the chat
 rather than failing silently.

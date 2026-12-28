@@ -43,7 +43,7 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
     submission = GoalAnswerSubmission(goal_id=scheduled.id, answers=[{
         "question_id": "place", "question_revision": 1, "answer": "Library entrance",
     }]) if cause == "answer" else None
-    h.provider.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
+    h.api.plan("leaf", reply(calls=[call("read_goal")]), reply("Noted"))
     if cause == "scheduled":
         h.files.save_conversation_profile("scheduled-answer", "leaf")
         due = datetime.fromisoformat(scheduled.next.at)
@@ -57,12 +57,12 @@ async def test_goal_read_shows_the_next_action_except_in_the_run_that_holds_it(h
         ))
         result = await handle.wait()
     assert result.status == "success"
-    state = next(json.loads(m["content"]) for m in h.provider.requests[-1]["messages"]
+    state = next(json.loads(m["content"]) for m in h.api.requests[-1]["messages"]
                  if m["role"] == "tool" and '"objective"' in m.get("content", ""))
     assert not {"revision", "claim", "current_run_reason", "resume_at", "wake_reason"} & state.keys()
     if cause == "scheduled":
         assert "next_action" not in state
-        assert h.provider.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
+        assert h.api.requests[0]["messages"][1]["content"] == f"{APP_TEXT_PREFIX}\nA goal run started. Read the goal."
     else:
         assert state["next_action"]["action"] == "schedule" and state["next_action"]["at"]
         assert store.get(scheduled.id).next == scheduled.next
@@ -101,9 +101,9 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
         yield reply("Working")
 
     if during_run:
-        h.provider.plan("leaf", waiting, reply("Received your answer"))
+        h.api.plan("leaf", waiting, reply("Received your answer"))
     else:
-        h.provider.plan("leaf", reply("Received your answer"))
+        h.api.plan("leaf", reply("Received your answer"))
     message, context, model_text = answer_message(goal.id, store.check_answers("answer-context", submission))
     handle = await h.manager.send(AgentRunRequest(
         "answer-context", "Continue" if during_run else message, None, "leaf",
@@ -136,7 +136,7 @@ async def test_goal_reply_context_reaches_provider_and_persisted_history(harness
     blocks = [f'Question {question.id}: "{question.question}"\nAnswer: {answer.answer}'
               for question, answer in zip(questions, submission.answers, strict=True)]
     rendered = "[Answers to your goal questions]\n" + "\n\n".join(blocks)
-    assert any(m.get("content") == rendered for m in h.provider.requests[-1]["messages"])
+    assert any(m.get("content") == rendered for m in h.api.requests[-1]["messages"])
     reloaded = ConversationHistory(conversation_id="answer-context")
     reloaded.seed_events(persisted)
     assert any(m.get("content") == rendered for m in reloaded.messages)
@@ -156,10 +156,10 @@ async def test_goal_write_after_compaction_needs_a_new_read(harness):
     store = h.goals
     goal = h.goal('query-compaction', 'Private saved objective', 'leaf')
 
-    h.provider.plan('leaf', reply(calls=[call('read_goal')]),
+    h.api.plan('leaf', reply(calls=[call('read_goal')]),
                     *[reply(calls=[call('read_goal_history')]) for _ in range(3)],
                     reply(calls=[call('update_goal', summary='From memory')]), reply('Ready'))
-    h.provider.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
+    h.api.plan('summary', *[reply('Earlier work summarized.') for _ in range(20)])
     handle = await h.manager.start(AgentRunRequest('query-compaction', 'Continue', None, 'leaf'))
     assert (await handle.wait()).status == 'success'
     persisted = h.files.load_events('query-compaction')

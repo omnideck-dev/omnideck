@@ -11,7 +11,7 @@ from agents import AgentProfileStore
 from goals import GoalControls, GoalRunExtension, GoalStore, GoalWorkSource
 from scheduling import Scheduler
 
-from tests.held_provider import HeldProvider
+from tests.held_api import HeldApi
 from tests.unit.goals.support import completed, conversation_files, create, due_goals, make_runtime, scheduled, waiting
 
 
@@ -19,7 +19,7 @@ from tests.unit.goals.support import completed, conversation_files, create, due_
 async def setup(tmp_path):
     enabled = {"value": True}
     store = GoalStore(tmp_path / "goals")
-    provider = HeldProvider()
+    provider = HeldApi()
     runtime = make_runtime(
         tmp_path, provider=provider, extensions=[GoalRunExtension(store, enabled=lambda: enabled["value"])],
     )

@@ -7,7 +7,7 @@ import pytest
 
 from agent_runtime import RunAttachment, publish_current
 from events import AgentEvent, BrowserScreenshotPayload, FileOutputPayload, TerminalOutputPayload
-from llm import ProviderError
+from providers import ProviderError
 from routines import TaskExecutor
 
 from ._support import assert_lifecycle, call, payloads, reply
@@ -24,7 +24,7 @@ async def invoke(h, mode):
         return h.files.load_events(conversation), output
     if mode == "child":
         h.profile("parent", allow_spawn=True, temperature=0.9)
-        h.provider.plan("parent",
+        h.api.plan("parent",
             reply(calls=[call("spawn_agent", instructions="leaf input", profile="leaf", agent_name="LEAF")]),
             reply("parent done"),
         )
@@ -45,12 +45,12 @@ async def test_profile_configuration_reaches_provider_through_every_entry(harnes
         skills=["leaf-skill"], temperature=0.23, top_p=0.7, think=True,
         browser_profile_id="empty", context_window=120_000,
     )
-    h.provider.plan("leaf",
+    h.api.plan("leaf",
         reply(calls=[call("leaf_tool", value="proof")]), reply("leaf done"),
     )
     events, output = await invoke(h, mode)
 
-    requests = [r for r in h.provider.requests if r["model"] == "leaf"]
+    requests = [r for r in h.api.requests if r["model"] == "leaf"]
     assert len(requests) == 2
     first, second = requests
     assert first["options"]["temperature"] == 0.23
@@ -79,7 +79,7 @@ async def test_profile_configuration_reaches_provider_through_every_entry(harnes
 async def test_attachment_and_prior_turn_survive_disk_rehydration(harness, monkeypatch):
     h = harness
     h.profile()
-    h.provider.plan("leaf", reply("first answer"), reply("second answer"))
+    h.api.plan("leaf", reply("first answer"), reply("second answer"))
     first = await h.run(message="inspect attachment", attachments=[
         RunAttachment(base64_encoded=base64.b64encode(b"file proof").decode(),
                       content_type="text/plain", filename="proof.txt"),
@@ -88,12 +88,12 @@ async def test_attachment_and_prior_turn_survive_disk_rehydration(harness, monke
     path = sent.attachments[0].path
     assert sent.content == "inspect attachment"
     assert (h.home / "uploads/proof.txt").read_text() == "file proof"
-    assert path in h.provider.requests[0]["messages"][1]["content"]
+    assert path in h.api.requests[0]["messages"][1]["content"]
 
     # Force the next turn through real JSONL hydration, not the warm object.
     await h.manager.conversations.evict_conversation("contract")
     second = await h.run(message="continue")
-    messages = h.provider.requests[-1]["messages"]
+    messages = h.api.requests[-1]["messages"]
     assert [m["content"] for m in messages if m["role"] == "assistant"] == ["first answer"]
     assert [m["content"] for m in messages if m["role"] == "user"][-1] == "continue"
     assert path in messages[1]["content"]
@@ -113,18 +113,18 @@ async def test_loaded_skills_survive_turns_while_profile_baseline_can_change(har
     h.skill("replacement")
     h.skill("extra", extra_tool)
     profile = h.profile(skills=["original"], allow_load_skills=True)
-    h.provider.plan("leaf",
+    h.api.plan("leaf",
         reply(calls=[call("load_skill", name="extra")]),
         reply("learned"),
         reply("continued"),
     )
     await h.run()
-    assert "extra_tool" not in h.provider.requests[0]["tools"]
-    assert "extra_tool" in h.provider.requests[1]["tools"]
+    assert "extra_tool" not in h.api.requests[0]["tools"]
+    assert "extra_tool" in h.api.requests[1]["tools"]
     assert set(h.files.load_loaded_skills("contract")) == {"extra"}
     h.profiles.save(profile.model_copy(update={"skills": ["replacement"]}))
     await h.run(message="next turn")
-    request = h.provider.requests[-1]
+    request = h.api.requests[-1]
     assert "extra_tool" in request["tools"]
     assert "guidance:replacement" in request["messages"][0]["content"]
     assert "guidance:extra" in request["messages"][0]["content"]
@@ -136,15 +136,15 @@ async def test_nested_children_have_isolated_history_and_paired_results(harness)
     h.profile("root", allow_spawn=True)
     h.profile("child", allow_spawn=True)
     h.profile("grandchild")
-    h.provider.plan("root",
+    h.api.plan("root",
         reply(calls=[call("spawn_agent", instructions="child request", profile="child", agent_name="CHILD")]),
         reply("root answer"),
     )
-    h.provider.plan("child",
+    h.api.plan("child",
         reply(calls=[call("spawn_agent", instructions="grandchild request", profile="grandchild", agent_name="GRANDCHILD")]),
         reply("child answer"),
     )
-    h.provider.plan("grandchild", reply("grandchild answer"))
+    h.api.plan("grandchild", reply("grandchild answer"))
     events = await h.run("root", message="root secret")
     assert_lifecycle(events, {"ROOT": "success", "CHILD": "success", "GRANDCHILD": "success"})
     started = {p.agent_name: p for p in payloads(events, "agent_started")}
@@ -155,15 +155,15 @@ async def test_nested_children_have_isolated_history_and_paired_results(harness)
         started["CHILD"].correlation_id, started["GRANDCHILD"].correlation_id,
     }
     for name, request_text in (("child", "child request"), ("grandchild", "grandchild request")):
-        request = next(r for r in h.provider.requests if r["model"] == name)
+        request = next(r for r in h.api.requests if r["model"] == name)
         assert [m["content"] for m in request["messages"] if m["role"] == "user"] == [request_text]
         assert "root secret" not in json.dumps(request["messages"])
-    assert len({r["conversation_id"] for r in h.provider.requests}) == 1
-    child_request = next(r for r in h.provider.requests if r["model"] == "child")
+    assert len({r["conversation_id"] for r in h.api.requests}) == 1
+    child_request = next(r for r in h.api.requests if r["model"] == "child")
     assert child_request["parent_execution_id"] == started["ROOT"].agent_id
-    grandchild_request = next(r for r in h.provider.requests if r["model"] == "grandchild")
+    grandchild_request = next(r for r in h.api.requests if r["model"] == "grandchild")
     assert grandchild_request["parent_execution_id"] == started["CHILD"].agent_id
-    root_last = [r for r in h.provider.requests if r["model"] == "root"][-1]
+    root_last = [r for r in h.api.requests if r["model"] == "root"][-1]
     assert "child answer" in json.dumps(root_last["messages"])
     assert "grandchild answer" not in json.dumps(root_last["messages"])
     calls = [tc.id for p in payloads(events, "iteration") for tc in p.tool_calls]
@@ -183,18 +183,18 @@ async def test_child_loading_skill_does_not_grant_parent_its_tools(harness):
     h.skill("child-only", child_only)
     h.profile("root", allow_spawn=True)
     h.profile("child", allow_load_skills=True)
-    h.provider.plan("root",
+    h.api.plan("root",
         reply(calls=[call("spawn_agent", instructions="child work", profile="child", agent_name="CHILD")]),
         reply("parent done"),
     )
-    h.provider.plan("child",
+    h.api.plan("child",
         reply(calls=[call("load_skill", name="child-only")]),
         reply(calls=[call("child_only")]),
         reply("child summary"),
     )
     events = await h.run("root")
     assert_lifecycle(events, {"ROOT": "success", "CHILD": "success"})
-    root_requests = [r for r in h.provider.requests if r["model"] == "root"]
+    root_requests = [r for r in h.api.requests if r["model"] == "root"]
     assert all("child_only" not in r["tools"] for r in root_requests)
     assert all("guidance:child-only" not in r["messages"][0]["content"] for r in root_requests)
     assert "child secret" not in json.dumps(root_requests[-1]["messages"])
@@ -220,7 +220,7 @@ async def test_output_events_reach_transcript_artifact_and_workspace_writers(har
 
     h.skill("output", emit_outputs)
     h.profile(skills=["output"])
-    h.provider.plan("leaf", reply(calls=[call("emit_outputs")]), reply("leaf done"))
+    h.api.plan("leaf", reply(calls=[call("emit_outputs")]), reply("leaf done"))
     events, _output = await invoke(h, source)
     emitted = next(e for e in events if e["type"] == "file_output")
     indexed = h.artifacts.list("contract")
@@ -236,15 +236,15 @@ async def test_child_provider_failure_is_visible_and_parent_can_recover(harness)
     h = harness
     h.profile("root", allow_spawn=True)
     h.profile("child")
-    h.provider.plan("root",
+    h.api.plan("root",
         reply(calls=[call("spawn_agent", instructions="child work", profile="child", agent_name="CHILD")]),
         reply("recovered"),
     )
-    h.provider.plan("child", ProviderError("child unavailable", retryable=False))
+    h.api.plan("child", ProviderError("child unavailable", retryable=False))
     events = await h.run("root")
     assert_lifecycle(events, {"ROOT": "success", "CHILD": "error"})
     errors = [e for e in events if e.payload.type == "error"]
     child_id = next(p.agent_id for p in payloads(events, "agent_started") if p.agent_name == "CHILD")
     assert len(errors) == 1 and errors[0].agent_id == child_id
-    root_request = [r for r in h.provider.requests if r["model"] == "root"][-1]
+    root_request = [r for r in h.api.requests if r["model"] == "root"][-1]
     assert any(m["role"] == "tool" and "child unavailable" in m["content"] for m in root_request["messages"])

@@ -12,10 +12,13 @@ from unittest.mock import MagicMock
 
 import pytest
 from tests.no_skills import no_skills
+from tests.provider_clients import ListsNoModels
 from tests.unit.agent_core._execution_inputs import execution_inputs, make_history
 
 from agent_core import Agent
-from llm import ChatDelta, ChatMessage, ChatResponse, ProviderError, TokenUsage, ToolCall, ToolCallFunction
+from providers import (
+    ChatDelta, ChatMessage, ChatResponse, ModelInfo, ProviderError, TokenUsage, ToolCall, ToolCallFunction,
+)
 from agent_core import AgentCapabilities, get_execution_context
 from agent_core import ToolLoopError, AgentExecutor
 from events import StopRequestedError
@@ -70,7 +73,7 @@ def _tool_call_response(
     )
 
 
-class FakeProvider:
+class TurnsApi(ListsNoModels):
     """Mock provider that yields a sequence of responses.
 
     Each entry in *turns* is either a ChatResponse (non-streaming path) or
@@ -162,7 +165,7 @@ def _inputs(provider, history, max_parallel_tools=1, tools=(_dummy_tool,)):
 
 async def test_simple_text_response() -> None:
     """Provider returns text with no tool calls — single iteration."""
-    provider = FakeProvider([_text_response("Hello!")])
+    provider = TurnsApi([_text_response("Hello!")])
     history = make_history("Hi")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
@@ -175,9 +178,30 @@ async def test_simple_text_response() -> None:
     assert history.messages[-1]["content"] == "Hello!"
 
 
+async def test_model_details_from_the_agent_reach_every_request() -> None:
+    details = ModelInfo(name="test-model", request_format="ollama", inference_controls=["temperature"])
+    calls: list[dict[str, Any]] = []
+
+    class _Recording(TurnsApi):
+        async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
+            calls.append(kwargs)
+            async for item in super().chat_stream(**kwargs):
+                yield item
+
+    client = _Recording([_tool_call_response("_dummy_tool", {"x": "a"}), _text_response("done")])
+    history = make_history("Hi")
+
+    execution = await AgentExecutor().execute(
+        hooks=[], agent=_make_agent(model_info=details), **_inputs(client, history, 1),
+    )
+    execution.raise_for_status()
+
+    assert [call["model_info"] for call in calls] == [details, details]
+
+
 async def test_tool_call_then_final_response() -> None:
     """Provider requests a tool call, gets the result, then responds with text."""
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "ping"}),
             _text_response("Got it: result:ping"),
@@ -212,7 +236,7 @@ async def test_multiple_tool_calls_sequential() -> None:
         ),
         usage=TokenUsage(),
     )
-    provider = FakeProvider([response_with_two_tools, _text_response("done")])
+    provider = TurnsApi([response_with_two_tools, _text_response("done")])
     history = make_history("go")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
@@ -233,7 +257,7 @@ async def test_streaming_deltas_published(published_spy: MagicMock) -> None:
         ChatDelta(content="lo!"),
         _text_response("Hello!"),
     ]
-    provider = FakeProvider([streamed_turn])
+    provider = TurnsApi([streamed_turn])
     history = make_history("Hi")
     history.subscribe(published_spy)
 
@@ -262,7 +286,7 @@ async def test_streaming_deltas_published(published_spy: MagicMock) -> None:
 
 async def test_hooks_fire_in_order_text_only() -> None:
     """For a text-only response, hooks fire: start, before, after, end."""
-    provider = FakeProvider([_text_response("ok")])
+    provider = TurnsApi([_text_response("ok")])
     history = make_history("hi")
     hook = RecordingHook()
 
@@ -279,7 +303,7 @@ async def test_hooks_fire_in_order_text_only() -> None:
 
 async def test_hooks_fire_in_order_with_tool_call() -> None:
     """Full cycle: start, before, after, before_tool, after_tool, before, after, end."""
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "v"}),
             _text_response("final"),
@@ -312,7 +336,7 @@ async def test_before_tool_intercept_skips_execution() -> None:
         def before_tool(self, name: str, args: dict) -> str | None:
             return "intercepted-result"
 
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "ignored"}),
             _text_response("done"),
@@ -334,7 +358,7 @@ async def test_after_tool_transforms_result() -> None:
         def after_tool(self, name: str, args: dict, result: str) -> str:
             return result.upper()
 
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "hello"}),
             _text_response("done"),
@@ -361,7 +385,7 @@ async def test_after_model_can_rewrite_response() -> None:
                 usage=response.usage,
             )
 
-    provider = FakeProvider([_text_response("original")])
+    provider = TurnsApi([_text_response("original")])
     history = make_history("hi")
 
     execution = await AgentExecutor().execute(hooks=[RewriteHook()], agent=_make_agent(), **_inputs(provider, history, 1))
@@ -378,7 +402,7 @@ async def test_after_model_can_rewrite_response() -> None:
 
 
 async def test_on_turn_end_fires_on_success() -> None:
-    provider = FakeProvider([_text_response("ok")])
+    provider = TurnsApi([_text_response("ok")])
     history = make_history("hi")
     hook = RecordingHook()
 
@@ -398,7 +422,7 @@ async def test_on_turn_end_fires_on_stop() -> None:
             raise StopRequestedError()
 
     hook = RecordingHook()
-    provider = FakeProvider([_text_response("unreachable")])
+    provider = TurnsApi([_text_response("unreachable")])
     history = make_history("hi")
 
     with pytest.raises(StopRequestedError):
@@ -416,7 +440,7 @@ async def test_on_turn_end_fires_on_error() -> None:
             raise RuntimeError("boom")
 
     hook = RecordingHook()
-    provider = FakeProvider([_text_response("unreachable")])
+    provider = TurnsApi([_text_response("unreachable")])
     history = make_history("hi")
 
     with pytest.raises(ToolLoopError):
@@ -437,7 +461,7 @@ async def test_stop_requested_propagates() -> None:
     async def _stopping_tool(x: str) -> str:
         raise StopRequestedError()
 
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_stopping_tool", {"x": "go"}),
         ]
@@ -455,7 +479,7 @@ async def test_tool_error_wrapped_in_tool_loop_error() -> None:
     async def _broken_tool(x: str) -> str:
         raise ValueError("tool broke")
 
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_broken_tool", {"x": "go"}),
         ]
@@ -470,14 +494,14 @@ async def test_tool_error_wrapped_in_tool_loop_error() -> None:
 async def test_non_retryable_provider_error_raises_immediately() -> None:
     """A non-retryable ProviderError is not retried."""
 
-    class FailingProvider:
+    class FailingApi(ListsNoModels):
         async def chat_stream(self, **kw: Any) -> AsyncGenerator[ChatDelta | ChatResponse, None]:
             raise ProviderError("bad request", retryable=False)
             yield  # make it a generator
 
     history = make_history("hi")
 
-    provider = FailingProvider()
+    provider = FailingApi()
     with pytest.raises(ToolLoopError):
         execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
@@ -489,7 +513,7 @@ async def test_non_retryable_provider_error_raises_immediately() -> None:
 
 
 async def test_assistant_message_includes_agent_name() -> None:
-    provider = FakeProvider([_text_response("hi")])
+    provider = TurnsApi([_text_response("hi")])
     history = make_history("hello")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
@@ -500,7 +524,7 @@ async def test_assistant_message_includes_agent_name() -> None:
 
 async def test_tool_calls_serialized_as_dicts() -> None:
     """Tool calls in history are plain dicts, not Pydantic models."""
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "v"}),
             _text_response("done"),
@@ -518,7 +542,7 @@ async def test_tool_calls_serialized_as_dicts() -> None:
 
 
 async def test_tool_result_has_call_id_and_name() -> None:
-    provider = FakeProvider(
+    provider = TurnsApi(
         [
             _tool_call_response("_dummy_tool", {"x": "v"}, call_id="call_abc"),
             _text_response("done"),
@@ -536,7 +560,7 @@ async def test_tool_result_has_call_id_and_name() -> None:
 
 async def test_thinking_preserved_in_history() -> None:
     """Model thinking content is stored in the assistant message."""
-    provider = FakeProvider([_text_response("answer", thinking="let me think...")])
+    provider = TurnsApi([_text_response("answer", thinking="let me think...")])
     history = make_history("think about it")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
@@ -565,7 +589,7 @@ async def test_parallel_tool_calls(tool_concurrency: MagicMock) -> None:
         ),
         usage=TokenUsage(),
     )
-    provider = FakeProvider([response_with_two_tools, _text_response("done")])
+    provider = TurnsApi([response_with_two_tools, _text_response("done")])
     history = make_history("go")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1))
@@ -597,7 +621,7 @@ async def test_parallel_tool_failure_recorded_as_result(tool_concurrency: MagicM
         ),
         usage=TokenUsage(),
     )
-    provider = FakeProvider([response, _text_response("recovered")])
+    provider = TurnsApi([response, _text_response("recovered")])
     history = make_history("go")
 
     execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, tool_concurrency.max_concurrent if tool_concurrency.enabled else 1, [_dummy_tool, _failing_tool]))
@@ -628,7 +652,7 @@ async def test_parallel_stop_requested_propagates(tool_concurrency: MagicMock) -
         ),
         usage=TokenUsage(),
     )
-    provider = FakeProvider([response])
+    provider = TurnsApi([response])
     history = make_history("go")
 
     with pytest.raises(StopRequestedError):
@@ -648,7 +672,7 @@ async def test_provider_error_publishes_error_event(published_spy: MagicMock) ->
     nothing reached the UI.
     """
 
-    class _RaisingProvider:
+    class _RaisingApi(ListsNoModels):
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             raise ProviderError("usage limit reached", retryable=False)
             yield  # pragma: no cover - makes this an async generator
@@ -656,7 +680,7 @@ async def test_provider_error_publishes_error_event(published_spy: MagicMock) ->
     history = make_history("Hi")
     history.subscribe(published_spy)
 
-    provider = _RaisingProvider()
+    provider = _RaisingApi()
     with pytest.raises(ToolLoopError):
         execution = await AgentExecutor().execute(hooks=[], agent=_make_agent(), **_inputs(provider, history, 1))
         execution.raise_for_status()
@@ -671,7 +695,7 @@ async def test_provider_error_publishes_error_event(published_spy: MagicMock) ->
 
 async def test_pre_set_external_stop_skips_provider_request() -> None:
     """A stop recorded before execution starts prevents the first provider call."""
-    class _NeverCalledProvider:
+    class _NeverCalledApi(ListsNoModels):
         def __init__(self) -> None:
             self.calls = 0
 
@@ -679,7 +703,7 @@ async def test_pre_set_external_stop_skips_provider_request() -> None:
             self.calls += 1
             yield _text_response("unreachable")
 
-    provider = _NeverCalledProvider()
+    provider = _NeverCalledApi()
     history = make_history("hi")
     inputs = _inputs(provider, history, 1)
     inputs["context"].control.stop()
@@ -694,7 +718,7 @@ async def test_pre_set_external_stop_skips_provider_request() -> None:
 async def test_stop_mid_stream_persists_partial_iteration(published_spy: MagicMock) -> None:
     """Stopping mid-stream persists the streamed-so-far text as a stopped iteration."""
 
-    class _StreamThenStop:
+    class _StreamThenStop(ListsNoModels):
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(content="par")
             get_execution_context().control.stop()  # arm the stop before the next token arrives
@@ -725,7 +749,7 @@ async def test_stop_during_thinking_only_stream_keeps_history_clean(published_sp
     assistant message with no content and no tool calls would be rejected
     by OpenAI-style providers on the next turn."""
 
-    class _ThinkThenStop:
+    class _ThinkThenStop(ListsNoModels):
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(thinking="planning")
             get_execution_context().control.stop()
@@ -758,7 +782,7 @@ async def test_stop_during_thinking_only_stream_keeps_history_clean(published_sp
 async def test_stop_after_final_delta_persists_full_answer(published_spy: MagicMock) -> None:
     """A stop landing between the final delta and the iteration publish (the
     after_model window) must not lose the fully-streamed answer."""
-    class _StreamAll:
+    class _StreamAll(ListsNoModels):
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(content="complete ")
             yield ChatDelta(content="answer")
@@ -793,7 +817,7 @@ async def test_provider_error_mid_stream_persists_partial(published_spy: MagicMo
     """A provider failure mid-stream keeps what already streamed: a truncated
     iteration event followed by the error event."""
 
-    class _StreamThenDie:
+    class _StreamThenDie(ListsNoModels):
         async def chat_stream(self, **kwargs: Any) -> AsyncGenerator[Any, None]:
             yield ChatDelta(content="half an ")
             yield ChatDelta(content="answer")
@@ -832,11 +856,11 @@ async def test_tool_failure_does_not_republish_completed_iteration(published_spy
         ChatDelta(content="calling tool"),
         _tool_call_response("_dummy_tool", {"x": "ping"}, content="calling tool"),
     ]
-    provider = FakeProvider([streamed_turn])
+    provider = TurnsApi([streamed_turn])
     history = make_history("go")
     history.subscribe(published_spy)
 
-    class _ToolRunnerBlowsUp:
+    class _ToolRunnerBlowsUp(ListsNoModels):
         def before_tool(self, tool_name: str, tool_arguments: dict[str, Any]) -> str | None:
             raise RuntimeError("tool blew up")
 
@@ -854,7 +878,7 @@ async def test_tool_failure_does_not_republish_completed_iteration(published_spy
 
 
 async def test_nudge_during_final_response_is_delivered_before_execution_finishes():
-    class LateReplyProvider(FakeProvider):
+    class LateReplyApi(TurnsApi):
         async def chat_stream(self, **kwargs):
             if self.call_count == 0:
                 inputs["context"].control.nudge("Insurance: Aetna Dental PPO")
@@ -863,7 +887,7 @@ async def test_nudge_during_final_response_is_delivered_before_execution_finishe
             async for response in super().chat_stream(**kwargs):
                 yield response
 
-    provider = LateReplyProvider([_text_response("Waiting for insurance"), _text_response("I have your plan")])
+    provider = LateReplyApi([_text_response("Waiting for insurance"), _text_response("I have your plan")])
     history = make_history("Find a dentist")
     inputs = _inputs(provider, history)
     result = await AgentExecutor().execute(

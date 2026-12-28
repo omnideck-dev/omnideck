@@ -18,21 +18,24 @@ def test_defaults_when_missing(tmp_path):
     assert s["direct_providers"] == {}
     assert s["vision_provider"] == ""
     assert s["vision_model"] == ""
+    assert s["vision_options"] == {}
     assert s["compaction_provider"] == ""
     assert s["compaction_model"] == ""
+    assert s["compaction_options"] == {}
     assert s["title_provider"] == ""
     assert s["title_model"] == ""
     assert s["custom_apps_enabled"] is False
     assert s["custom_tools_enabled"] is False
     assert s["goals_enabled"] is False
+    assert s["aperture_enabled"] is False
     assert s["home_app_slug"] is None
 
 
 def test_defaults_cannot_be_changed_by_a_caller_editing_a_nested_value(tmp_path):
     settings = SettingsFile(tmp_path)
-    settings.load()["vision_options"]["num_ctx"] = 1
-    assert settings.load()["vision_options"]["num_ctx"] == 60000
-    assert SettingsFile(tmp_path / "other").load()["vision_options"]["num_ctx"] == 60000
+    settings.load()["direct_providers"]["ollama"] = {"base_url": "http://localhost:11434"}
+    assert settings.load()["direct_providers"] == {}
+    assert SettingsFile(tmp_path / "other").load()["direct_providers"] == {}
 
 
 def test_missing_custom_apps_setting_is_disabled(tmp_path):
@@ -116,6 +119,11 @@ def test_custom_apps_toggle_accepted():
 def test_custom_tools_toggle_accepted():
     u = SettingsUpdate(custom_tools_enabled=True)
     assert u.custom_tools_enabled is True
+
+
+def test_aperture_toggle_accepted():
+    u = SettingsUpdate(aperture_enabled=True)
+    assert u.aperture_enabled is True
 
 
 def test_home_app_slug_rejects_invalid_value():

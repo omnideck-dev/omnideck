@@ -13,13 +13,19 @@ from server._provider_lookup import PROVIDERS_KEY
 from server._setup import mark_ready
 from server._stores import SETTINGS_KEY
 from settings import SettingsUpdate
+from utility_models import OUTPUT_CAPS
 
 logger = logging.getLogger(__name__)
 
 
+def _settings_view(settings: dict[str, object]) -> dict[str, object]:
+    """Settings plus read-only values the settings screen displays."""
+    return {**settings, "utility_output_caps": OUTPUT_CAPS}
+
+
 async def handle_get_settings(request: web.Request) -> web.Response:
     """Return all application settings."""
-    return web.json_response(request.app[SETTINGS_KEY].load())
+    return web.json_response(_settings_view(request.app[SETTINGS_KEY].load()))
 
 
 async def handle_update_settings(request: web.Request) -> web.Response:
@@ -50,12 +56,12 @@ async def handle_update_settings(request: web.Request) -> web.Response:
     # If a direct provider's connection details changed, drop the cached
     # provider instances so the next request re-creates them.
     if "direct_providers" in update.model_fields_set:
-        request.app[PROVIDERS_KEY].reset()
+        request.app[PROVIDERS_KEY].reset_client()
 
     if not was_complete and saved.get("setup_complete"):
         mark_ready(request.app, settings)
 
-    return web.json_response(saved)
+    return web.json_response(_settings_view(saved))
 
 
 def register_settings_routes(app: web.Application) -> None:

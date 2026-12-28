@@ -15,7 +15,7 @@ def test_app_loads_after_setup(page: Page):
     page.goto("/")
     # By role: the seeded welcome conversation's sidebar title reads the same,
     # so a plain text match would find it and fail here.
-    expect(page.get_by_role("heading", name="Welcome to Omnideck")).not_to_be_visible()
+    expect(page.get_by_role("heading", name="Welcome to omnideck")).not_to_be_visible()
     expect(page.locator("textarea")).to_be_visible()
 
 
@@ -45,7 +45,7 @@ def test_welcome_conversation_seeded(page: Page):
     # doesn't hinge on copy.
     welcome = RecentConversations(page).item_by_id("welcome-to-omnideck")
     expect(welcome.root).to_be_visible()
-    assert "Welcome to Omnideck" in welcome.title
+    assert "Welcome to omnideck" in welcome.title
 
 
 def test_settings_setup_complete(page: Page):
@@ -60,20 +60,19 @@ def test_settings_default_agent(page: Page):
     assert settings["default_agent"] == "omnideck"
 
 
-def test_settings_direct_provider(page: Page):
-    """Ollama should be configured as a direct provider with a base URL."""
+def test_settings_direct_provider(page: Page, fake_llm_url):
+    """The OpenAI-compatible provider is configured as a direct provider at the fake model server."""
     settings = page.request.get("/api/settings").json()
     direct = settings.get("direct_providers", {})
-    assert "ollama" in direct
-    assert direct["ollama"].get("base_url")
+    assert direct["openai_compat"]["base_url"] == fake_llm_url
 
 
 def test_settings_per_use_providers(page: Page):
     """Vision, compaction, and title each get a provider stamped by the wizard."""
     settings = page.request.get("/api/settings").json()
-    assert settings["vision_provider"] == "ollama"
-    assert settings["compaction_provider"] == "ollama"
-    assert settings["title_provider"] == "ollama"
+    assert settings["vision_provider"] == "openai_compat"
+    assert settings["compaction_provider"] == "openai_compat"
+    assert settings["title_provider"] == "openai_compat"
 
 
 def test_settings_vision_model(page: Page, wizard_choices):
@@ -104,20 +103,18 @@ def test_ootb_profiles_all_have_same_model(page: Page, wizard_choices):
                 f"Profile '{profile['id']}' has model '{profile['model']}', "
                 f"expected '{wizard_choices['main_model']}'"
             )
-            assert profile.get("provider") == "ollama", (
+            assert profile.get("provider") == "openai_compat", (
                 f"Profile '{profile['id']}' has provider '{profile.get('provider')}', "
-                f"expected 'ollama'"
+                f"expected 'openai_compat'"
             )
 
 
-def test_ootb_profiles_have_context_window(page: Page):
-    """All OOTB profiles should have a non-zero context_window after setup."""
+def test_ootb_profiles_save_no_context_window(page: Page):
+    """Setup leaves the context size empty so each run uses the model's own."""
     profiles = page.request.get("/api/profiles").json()
     ootb_ids = {"omnideck", "code_expert", "research_agent", "creative_writer"}
     for profile in profiles:
         if profile["id"] in ootb_ids:
-            ctx = profile.get("context_window")
-            assert ctx and ctx > 0, (
-                f"Profile '{profile['id']}' has context_window={ctx}, "
-                f"expected a positive value from model metadata"
+            assert profile.get("context_window") is None, (
+                f"Profile '{profile['id']}' has context_window={profile.get('context_window')}"
             )

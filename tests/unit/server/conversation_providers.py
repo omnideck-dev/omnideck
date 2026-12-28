@@ -7,20 +7,20 @@ import json
 from typing import Any
 
 from agents import AgentProfile, AgentProfileStore
-from llm import ChatMessage, ChatResponse
+from providers import ChatMessage, ChatResponse
 from settings import SettingsFile
 
-from tests.held_provider import HeldProvider
-from tests.unit.server.support import StubProviders
+from tests.fake_llm_server import MODEL_PROVIDER
+from tests.provider_clients import ListsNoModels
+from tests.unit.server.held_chats import HeldChats
 
-AGENT_PROVIDER = "fake"
-TITLE_PROVIDER = "titles"
+TITLE_MODEL = "small"
 CHAT = "/api/chat"
 
 
 def use_test_agent(settings: SettingsFile, profiles: AgentProfileStore, **fields: Any) -> None:
-    """Save an agent profile on the fake provider and make it the default agent."""
-    profiles.save(AgentProfile(id="test", name="Test", provider=AGENT_PROVIDER, model="fake-model"))
+    """Save an agent profile on the fake model server and make it the default agent."""
+    profiles.save(AgentProfile(id="test", name="Test", provider=MODEL_PROVIDER, model="fake-model"))
     settings.save({"default_agent": "test", **fields})
 
 
@@ -54,7 +54,7 @@ def completion(records: list[dict]) -> str:
     )
 
 
-class TitleModel:
+class TitleModel(ListsNoModels):
     """Answers every title request with ``title`` and keeps the messages it received."""
 
     def __init__(self, title: str = "A Snappy Title", error: Exception | None = None) -> None:
@@ -69,9 +69,14 @@ class TitleModel:
         return ChatResponse(message=ChatMessage(content=self.title), done_reason="stop")
 
 
-def model_providers(agent: HeldProvider, titles: TitleModel | None = None) -> StubProviders:
-    """Providers that answer the test agent with ``agent`` and title requests with ``titles``."""
-    models: dict[str, Any] = {AGENT_PROVIDER: agent}
-    if titles is not None:
-        models[TITLE_PROVIDER] = titles
-    return StubProviders(provider_for=models.__getitem__)
+class AgentAndTitleModels(ListsNoModels):
+    def __init__(self, agent: HeldChats, titles: TitleModel) -> None:
+        self._agent = agent
+        self._titles = titles
+
+    async def chat(self, *, model: str, **kwargs: Any) -> ChatResponse:
+        return await (self._titles if model == TITLE_MODEL else self._agent).chat(model=model, **kwargs)
+
+    async def chat_stream(self, **kwargs: Any):
+        async for chunk in self._agent.chat_stream(**kwargs):
+            yield chunk

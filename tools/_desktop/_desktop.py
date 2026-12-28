@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from events import Publish
-from providers import VisionModel
 from settings import DesktopConfig
 from tools._desktop._tools import DesktopTools
+from utility_models import VisionModel
 
 
 class Desktop(DesktopTools):

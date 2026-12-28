@@ -308,7 +308,7 @@ wait_ready_and_open() {
     'omnideck is ready' 'Everything is prepared. Open omnideck whenever you’re ready.' 'Open omnideck'
   capture "${label}-ready"
   "$driver" click "$application" 'Open omnideck' 30
-  "$driver" wait-text "$application" 'Welcome to Omnideck' 180
+  "$driver" wait-text "$application" 'Welcome to omnideck' 180
   dump_accessibility "${label}-hosted"
   capture "${label}-hosted"
 }
@@ -325,7 +325,7 @@ wait_ready_and_open first-run
 state_path="$user_data/setup-state.json"
 if [[ "$mode" == full ]]; then
 current_step='returning user'
-launch_application returning 'Welcome to Omnideck' 180
+launch_application returning 'Welcome to omnideck' 180
 dump_accessibility returning-hosted
 capture returning-hosted
 
@@ -508,7 +508,7 @@ PY
 /usr/bin/open -a 'Omnideck Lab'
 
 current_step='Custom App restart persistence'
-launch_application custom-app-restart 'Welcome to Omnideck' 180
+launch_application custom-app-restart 'Welcome to omnideck' 180
 "$driver" click "$application" 'Apps' 30
 "$driver" wait-text "$application" 'Desktop Custom App Smoke' 60
 "$driver" click "$application" 'Desktop Custom App Smoke' 30
@@ -618,7 +618,7 @@ capture artifact-download-toast
 current_step='native update bridge visible contract'
 "$driver" wait-text "$application" "$update_version" 60
 dump_accessibility update-notice
-assert_tree_text "$result_dir/accessibility/update-notice.json" 'Omnideck ' "$update_version" ' is ready' 'Skip this version'
+assert_tree_text "$result_dir/accessibility/update-notice.json" 'omnideck ' "$update_version" ' is ready' 'Skip this version'
 capture update-notice
 "$driver" click "$application" 'Skip this version' 30
 python3 - "$user_data/update-state.json" "$update_version" "$result_dir/host-boundaries/update-visible.json" <<'PY'

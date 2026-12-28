@@ -4,6 +4,7 @@ import ModelPicker from './ModelPicker.jsx';
 import ToggleSwitch from './ToggleSwitch.jsx';
 import Button from './primitives/Button.jsx';
 import Callout from './primitives/Callout.jsx';
+import SaveStatus from './primitives/SaveStatus.jsx';
 import Select from './primitives/Select.jsx';
 import IconPickerPopover from './primitives/IconPickerPopover.jsx';
 import { AGENT_ICONS, AgentIcon, resolveAgentIcon } from './agents/agentIcons.jsx';
@@ -12,7 +13,12 @@ import { BrowserProfileIcon } from '../features/browser/browserIcons.jsx';
 import { EMPTY_BROWSER_PROFILE } from '../features/browser/browserProfileConstants.js';
 import { useBrowserProfilesCatalog } from '../features/browser/BrowserProfilesContext.jsx';
 import ToolSelection from './skills/ToolSelection.jsx';
-import { InferenceSettings, resolvePreset, detectPreset, INFERENCE_FIELDS, isSupported } from './inference';
+import useSavedConfirmation from '../hooks/useSavedConfirmation.js';
+import {
+    InferenceSettings,
+    resolveInferenceCapabilities,
+    sanitizeProfileForModel,
+} from './inference';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -37,11 +43,11 @@ export default function ProfileBuilder({
     const [baseline, setBaseline] = useState(null);
     const [saveError, setSaveError] = useState(null);
     const [saving, setSaving] = useState(false);
-    const [showSaved, setShowSaved] = useState(false);
     const [iconOpen, setIconOpen] = useState(false);
     const iconAnchor = useRef(null);
     const lastBrowser = useRef('default');
     const { profiles: browserProfiles } = useBrowserProfilesCatalog();
+    const [resolvedModel, setResolvedModel] = useState(null);
 
     useEffect(() => {
         setSaveError(null);
@@ -52,35 +58,25 @@ export default function ProfileBuilder({
     }, [profile]);
 
     const isDirty = useMemo(() => !!draft && !!baseline && JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
-    useEffect(() => setShowSaved(false), [profile?.id]);
-    useEffect(() => {
-        if (isDirty) {
-            setShowSaved(false);
-            return;
-        }
-        if (!showSaved) return;
-        const timer = setTimeout(() => setShowSaved(false), 3000);
-        return () => clearTimeout(timer);
-    }, [isDirty, showSaved]);
+    const [showSaved, setShowSaved] = useSavedConfirmation(isDirty);
+    useEffect(() => setShowSaved(false), [profile?.id, setShowSaved]);
     useEffect(() => {
         onDirtyChange?.(isDirty);
         return () => onDirtyChange?.(false);
     }, [isDirty, onDirtyChange]);
 
     const draftProvider = draft?.provider || providers?.[0]?.name || 'ollama';
-    const activePreset = useMemo(() => draft ? detectPreset(draft, draftProvider) : null, [draft, draftProvider]);
+    const modelInfo = resolvedModel?.provider === draftProvider && resolvedModel?.model === draft?.model
+        ? resolvedModel.info
+        : null;
+    const inferenceCapabilities = useMemo(
+        () => resolveInferenceCapabilities(draftProvider, modelInfo),
+        [draftProvider, modelInfo],
+    );
     const update = useCallback((field, value) => setDraft(prev => prev ? { ...prev, [field]: value } : prev), []);
-    const applyPreset = useCallback(presetId => {
-        const values = resolvePreset(presetId, draftProvider);
-        if (!values) return;
-        setDraft(prev => {
-            if (!prev) return prev;
-            const next = { ...prev };
-            for (const key of INFERENCE_FIELDS) next[key] = null;
-            for (const [key, value] of Object.entries(values)) if (isSupported(key, draftProvider)) next[key] = value;
-            return next;
-        });
-    }, [draftProvider]);
+    const handleModelResolved = useCallback((provider, model, info) => {
+        setResolvedModel({ provider, model, info });
+    }, []);
 
     const handleSave = async () => {
         if (!draft || saving || (!isDirty && !draft._unsaved) || (draft._unsaved && !draft.model)) return;
@@ -114,11 +110,9 @@ export default function ProfileBuilder({
         <div className={styles.actionsBar}>
             <Button variant="ghost" onClick={onBack} disabled={saving} data-testid="agent-detail-back"><i className="bi bi-arrow-left" /> Agents</Button>
             <div className={styles.actionsRight}>
-                <output className={`${styles.saveStatus} ${isDirty ? styles.pending : draft._unsaved ? styles.notCreated : styles.saved}`}>
-                    {isDirty ? <><i className="bi bi-circle-fill" aria-hidden="true" />Unsaved changes</>
-                        : draft._unsaved ? 'Not created yet'
-                        : showSaved && <span className={styles.savedConfirmation}><i className="bi bi-check2" aria-hidden="true" />Changes saved</span>}
-                </output>
+                <SaveStatus className={styles.saveStatus} dirty={isDirty} saved={showSaved && !draft._unsaved}>
+                    {draft._unsaved ? 'Not created yet' : null}
+                </SaveStatus>
                 {isDirty && <Button className={styles.discardAction} variant="ghost" disabled={saving} onClick={discard}>Discard</Button>}
                 <Button className={styles.saveAction} variant="filled" loading={saving} loadingLabel={draft._unsaved ? 'Creating…' : 'Saving…'} onClick={handleSave}
                     aria-describedby={draft._unsaved && !draft.model ? 'agent-model-required' : undefined}
@@ -150,8 +144,17 @@ export default function ProfileBuilder({
                     </label>
                     <div className={styles.field} data-testid="profile-model-picker"><span>Model</span>
                         <ModelPicker providers={providers || []} selectedProvider={draft.provider || null} selectedModel={draft.model || null}
-                            onSelect={(provider, model, meta) => setDraft(prev => ({ ...prev, provider: provider || '', model: model || '',
-                                ...(meta?.context_window != null ? { context_window: meta.context_window } : {}) }))} inline />
+                            onSelect={(provider, model, meta) => {
+                                setResolvedModel({ provider, model, info: meta || null });
+                                setDraft(prev => {
+                                    if (!prev || (prev.provider === provider && prev.model === model)) return prev;
+                                    const selected = { ...prev, provider: provider || '', model: model || '' };
+                                    return sanitizeProfileForModel(
+                                        selected, resolveInferenceCapabilities(provider, meta || null),
+                                    );
+                                });
+                            }}
+                            onModelResolved={handleModelResolved} inline />
                         {draft._unsaved && !draft.model && <span id="agent-model-required" className={styles.pending} data-testid="profile-model-required">Choose a model to create this agent.</span>}
                     </div>
                     <div data-testid="profile-enabled-toggle"><SettingRow icon="bi-eye" title="Available in chat and to other agents"
@@ -202,9 +205,9 @@ export default function ProfileBuilder({
                 </section>
                 <details className={styles.modelSettings} key={profile.id}>
                     <summary><i className="bi bi-chevron-right" aria-hidden="true" /><span><span className={styles.modelTitle}>Model settings</span>
-                        <span className={styles.hint}>Preset, thinking, sampling and length limits.</span></span></summary>
+                        <span className={styles.hint}>Thinking, sampling and length limits.</span></span></summary>
                     <div className={styles.modelSettingsBody}>
-                        <InferenceSettings draft={draft} provider={draftProvider} activePreset={activePreset} onFieldChange={update} onApplyPreset={applyPreset} />
+                        <InferenceSettings draft={draft} capabilities={inferenceCapabilities} onFieldChange={update} />
                     </div>
                 </details>
             </fieldset>

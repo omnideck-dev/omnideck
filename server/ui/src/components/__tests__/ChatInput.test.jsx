@@ -12,7 +12,7 @@ describe('ChatInput', () => {
     it('renders textarea and buttons', () => {
         render(<ChatInput onSend={vi.fn()} isStreaming={false} />);
 
-        expect(screen.getByPlaceholderText('Message Omnideck…')).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Message omnideck…')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Add to chat' })).toBeInTheDocument();
         expect(screen.getByLabelText('Send message')).toBeInTheDocument();
     });
@@ -22,7 +22,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Hello world');
         await user.click(screen.getByLabelText('Send message'));
 
@@ -34,7 +34,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        await user.type(screen.getByPlaceholderText('Message Omnideck…'), 'Hello{Enter}');
+        await user.type(screen.getByPlaceholderText('Message omnideck…'), 'Hello{Enter}');
 
         expect(onSend).toHaveBeenCalledWith('Hello', null);
     });
@@ -44,7 +44,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} submitOnEnter={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Hello{Enter}there');
 
         expect(onSend).not.toHaveBeenCalled();
@@ -300,7 +300,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, '  test message  ');
         await user.click(screen.getByLabelText('Send message'));
 
@@ -312,7 +312,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Hello');
         await user.click(screen.getByLabelText('Send message'));
 
@@ -324,7 +324,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Test{Enter}');
 
         expect(onSend).toHaveBeenCalledWith('Test', null);
@@ -335,7 +335,7 @@ describe('ChatInput', () => {
         const user = userEvent.setup();
         render(<ChatInput onSend={onSend} isStreaming={false} />);
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Line 1{Shift>}{Enter}{/Shift}Line 2');
 
         expect(onSend).not.toHaveBeenCalled();
@@ -403,7 +403,7 @@ describe('ChatInput', () => {
             />,
         );
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'send this later');
         await user.keyboard('{Enter}');
 
@@ -487,7 +487,7 @@ describe('ChatInput', () => {
             expect(screen.getByTestId('attachment-image')).toBeInTheDocument();
         });
 
-        const textarea = screen.getByPlaceholderText('Message Omnideck…');
+        const textarea = screen.getByPlaceholderText('Message omnideck…');
         await user.type(textarea, 'Check this image');
         await user.click(screen.getByLabelText('Send message'));
 
@@ -531,7 +531,7 @@ describe('ChatInput', () => {
             const user = userEvent.setup();
             render(<ChatInput onSend={vi.fn()} isStreaming={false} conversationId="convo-1" />);
 
-            await user.type(screen.getByPlaceholderText('Message Omnideck…'), 'unsent draft');
+            await user.type(screen.getByPlaceholderText('Message omnideck…'), 'unsent draft');
 
             expect(localStorage.getItem('omnideck_chat_draft_v1:convo-1')).toBe('unsent draft');
         });
@@ -541,7 +541,7 @@ describe('ChatInput', () => {
 
             render(<ChatInput onSend={vi.fn()} isStreaming={false} conversationId="convo-1" />);
 
-            expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('still here');
+            expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('still here');
         });
 
         it('does not leak a draft into a different conversation', () => {
@@ -549,14 +549,14 @@ describe('ChatInput', () => {
 
             render(<ChatInput onSend={vi.fn()} isStreaming={false} conversationId="convo-2" />);
 
-            expect(screen.getByPlaceholderText('Message Omnideck…').value).toBe('');
+            expect(screen.getByPlaceholderText('Message omnideck…').value).toBe('');
         });
 
         it('clears the persisted draft once the message is sent', async () => {
             const user = userEvent.setup();
             render(<ChatInput onSend={vi.fn()} isStreaming={false} conversationId="convo-1" />);
 
-            const textarea = screen.getByPlaceholderText('Message Omnideck…');
+            const textarea = screen.getByPlaceholderText('Message omnideck…');
             await user.type(textarea, 'Hello');
             await user.click(screen.getByLabelText('Send message'));
 
@@ -586,7 +586,7 @@ describe('ChatInput', () => {
                     <ChatInput onSend={vi.fn()} isStreaming={false} conversationId="convo-1" />,
                 )).not.toThrow();
 
-                const textarea = screen.getByPlaceholderText('Message Omnideck…');
+                const textarea = screen.getByPlaceholderText('Message omnideck…');
                 expect(textarea.value).toBe('');
                 await expect(user.type(textarea, 'still works')).resolves.not.toThrow();
                 expect(textarea.value).toBe('still works');
@@ -629,7 +629,7 @@ describe('ChatInput', () => {
                 expect(screen.getByTestId('attachment-image')).toBeInTheDocument();
             });
 
-            const textarea = screen.getByPlaceholderText('Message Omnideck…');
+            const textarea = screen.getByPlaceholderText('Message omnideck…');
             await user.type(textarea, 'External image');
             await user.click(screen.getByLabelText('Send message'));
 

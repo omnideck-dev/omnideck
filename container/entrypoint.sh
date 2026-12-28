@@ -18,8 +18,6 @@ _DESKTOP="${ENABLE_DESKTOP:-false}"
 # in the bash sense when tini execs the entrypoint.
 [ -n "${GITHUB_TOKEN:-}" ] && export GITHUB_TOKEN
 [ -n "${GITHUB_USER:-}" ] && export GITHUB_USER
-# Default LLM_HOST to host Ollama if not explicitly set
-export LLM_HOST="${LLM_HOST:-http://localhost:11434}"
 
 # ── Set up /home/omnideck ───────────────────────────────────────────────────
 # Bind-mounted host dirs may arrive owned by the host UID, so we chown to

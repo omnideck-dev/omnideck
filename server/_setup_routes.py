@@ -34,7 +34,6 @@ class _CompleteBody(BaseModel):
     provider: str
     main_model: str
     vision_model: str | None = None
-    context_window: int | None = None
     default_agent: str = "omnideck"
 
 
@@ -116,7 +115,7 @@ async def handle_complete(request: web.Request) -> web.Response:
         return web.json_response({"error": "Unknown or invalid field"}, status=400)
 
     try:
-        request.app[PROVIDERS_KEY].get(spec.provider)
+        request.app[PROVIDERS_KEY].get_client(spec.provider)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -124,17 +123,19 @@ async def handle_complete(request: web.Request) -> web.Response:
         "default_agent": spec.default_agent,
         "vision_provider": spec.provider if spec.vision_model else "",
         "vision_model": spec.vision_model or "",
+        "vision_think": False,
+        "vision_options": {},
         "compaction_provider": spec.provider,
         "compaction_model": spec.main_model,
+        "compaction_think": False,
+        "compaction_options": {},
         "title_provider": spec.provider,
         "title_model": spec.main_model,
+        "title_think": False,
+        "title_options": {},
     })
 
-    request.app[PROFILES_KEY].apply_llm_config(
-        spec.main_model,
-        provider=spec.provider,
-        context_window=spec.context_window,
-    )
+    request.app[PROFILES_KEY].apply_llm_config(spec.main_model, provider=spec.provider)
 
     saved = settings.save({"setup_complete": True})
     mark_ready(request.app, settings)

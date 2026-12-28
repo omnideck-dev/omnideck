@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from tests.held_provider import HeldProvider
+from tests.fake_api import FakeApi
 from tests.unit.server.conversation_providers import (
-    model_providers, remaining_records, send_chat, use_test_agent,
+    remaining_records, send_chat, use_test_agent,
 )
 from tests.unit.server.support import ActivityStream
 
@@ -23,9 +23,7 @@ async def test_connecting_sends_a_resync_after_the_run_snapshot(start_server) ->
 
 async def test_chat_changes_reach_the_stream_as_they_happen(start_server, settings, profiles) -> None:
     use_test_agent(settings, profiles)
-    model = HeldProvider()
-    model.release("chat")
-    client = await start_server(providers=model_providers(model))
+    client = await start_server(model=FakeApi())
     stream = await ActivityStream.open(client)
     await stream.next()
     await stream.next()

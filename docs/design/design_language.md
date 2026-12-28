@@ -39,6 +39,9 @@ people; this file is the index an agent greps **before** building UI.
    first. Update the relevant rule and showcase when a pattern changes; do not
    append contradictory feature-specific exceptions. Existing screens may lag
    behind the guide; apply the rules to new work and screens being revised.
+9. Write the product name lowercase, "omnideck", in all text a person sees,
+   including at the start of a sentence. Code identifiers such as `OmnideckHost` keep
+   their casing.
 
 ## Reusable components (import and use directly)
 
@@ -80,6 +83,8 @@ app, it goes in `primitives/`. Otherwise it goes in `components/`.
 | View tabs + scoped search | `LibraryHeader` | `primitives/LibraryHeader.jsx` | §27: in-content view switch (`views=[{id,label,count}]`, `activeView`, `onViewChange`, `searchValue`, `onSearchChange`, `actions`) |
 | Inline feedback message | `Callout` | `primitives/Callout.jsx` | §11 feedback (info/success/warning/danger banners) |
 | Modal scaffold | `Modal` | `primitives/Modal.jsx` | scrim + centered panel with Esc/backdrop dismiss + dialog semantics; pass `onClose`, `children`, optional `width`/`labelledBy`/`testId`. Caller supplies the contents. Default padding suits simple dialogs; `layout="contained"` supplies a padding-free, viewport-bounded flex shell for headers/scrolling bodies/footers. Both use the same shared surface |
+| Unsaved changes question | `UnsavedChangesDialog` | `primitives/UnsavedChangesDialog.jsx` | Asks before leaving discards edits: ghost Keep editing, danger Discard changes. Pass `subject` (what was edited), `testIdPrefix`, `onKeep`, `onDiscard`. A Desktop view that can hold unsaved edits reports them with `useReportUnsavedViewChanges`, so closing its tab asks too. |
+| Save status | `SaveStatus` | `primitives/SaveStatus.jsx` | "Unsaved changes" while `dirty`, then "Changes saved" while `saved`. Pair with `useSavedConfirmation`, which ends the saved message after 3s. |
 | Status / tag pill | `Badge` | `components/Badge.jsx` | Discrete tags and counts needing an enclosing shape; not the default for connection status. Routine connection health stays quiet; problems use plain icon + text (see Exception-first status). `variant`: `neutral`(default)`\|success\|info\|warning\|danger`. Monospace, 10px, radius-sm. |
 | List row | `ListItem` | `components/ListItem.jsx` | `active`, `onClick`, optional `icon`, `name`/`description`/`badges` (or `children`). Rounded boundary with accent outline + muted background on selection; no feature-level restyling |
 | Expandable selected row | `ExpandableSelectionRow` | `components/ExpandableSelectionRow.jsx` | Selected skills, tools and integrations with wrapping `name`/`description`, leading `icon`, disclosed `children` and required `onRemove`. One centered header aligns the chevron and separate remove button in matching 32px slots. Row owns expansion and appearance; parent owns selection. |
@@ -103,6 +108,7 @@ pattern; consider extracting a primitive when 3 or more copies exist.
 | Pattern | Showcase section | How |
 |---|---|---|
 | Editor toolbar | `Editor Toolbar` | Leading ghost Back; trailing status, dirty-only ghost Discard, filled Save, then overflow. Anchor Save and overflow so transient feedback and Discard do not move them. New items use Create plus the item name and omit saved-item actions. Show success only after saving, fading out by 3s (no animation under reduced motion); unsaved/error feedback persists. |
+| Settings panel save row | `Settings Panel Save Row` | For a group of settings inside a page whose other controls save right away, such as the Model settings panels of the utility models. The row sits at the bottom of the group and shows only when something changed: `SaveStatus`, ghost Discard, filled Save. Save sends the whole group in one request and locks its fields while saving. A failed save keeps the typed values and shows a danger Callout above the row. A collapsed group shows `SaveStatus` on its heading. Number limits apply when the user leaves the box. Leaving or closing the page with unsaved changes asks with `UnsavedChangesDialog`. |
 | Action menu | `Action Menu` | Use the `Menu` primitive. `Button variant="menuItem"` and `ConfirmButton appearance="menuItem"` own the row appearance. Left-aligned icon and label, full-width 32px rows, readable primary text and surface hover. Destructive actions go last, after a subtle divider. Keep the menu open while a confirmation is armed. Use an ellipsis on actions that open another dialog. |
 | Sidebar count pill | `Sidebar` | Only the Goals row has one: how many goals need the user. A small pill with `--warning` text on `--warning-muted`, 18px tall, 11px semibold, hidden at zero. Expanded, it sits at the row's right end; collapsed, a 14px version sits on the icon's top right corner. Tooltip "1 goal needs you" or "N goals need you"; the row's name becomes "Goals, N need you". No other row gets a count. |
 | Visually hidden text | none | Text only screen readers read, such as a plan step's status. Copy this rule into the module: `position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0`. |

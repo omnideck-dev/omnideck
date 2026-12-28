@@ -105,7 +105,7 @@ class VisionTools(BrowserEvents):
 
         encoded_image = base64.b64encode(screenshot_bytes).decode("ascii")
 
-        from llm import ProviderError
+        from providers import ProviderError
 
         try:
             vision = await self._vision.generate(clean_prompt, encoded_image)

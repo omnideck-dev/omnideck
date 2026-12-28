@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from llm import ProviderError
+from providers import ModelInfo, ProviderError
+from utility_models import OUTPUT_CAPS
 from tests.unit.agent_runtime.compaction_support import (
     CONVERSATION, SUMMARY_OPTIONS, MainModel, Providers, SummaryModel, completed, compaction,
     configure_summary_model, notice, reply, run_turns, save_profile, seed, started, step, tool, user,
@@ -50,7 +51,7 @@ async def test_compaction_summarizes_old_steps_with_the_configured_model(stores)
     (request,) = summary.requests
     assert "summary-provider" in providers.asked
     assert request["model"] == "settings-model"
-    assert request["options"] == SUMMARY_OPTIONS
+    assert request["options"] == {**SUMMARY_OPTIONS, "num_predict": OUTPUT_CAPS["compaction"]}
     assert request["think"] is False
     text = summary.texts()[0]
     assert "Assistant: Looked at the calendar" in text
@@ -146,6 +147,35 @@ async def test_compaction_failure_ends_the_turn_with_a_user_facing_message(store
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("summary", "detail", "advice"),
+    [
+        (
+            SummaryModel("## Completed Work\n- Booked", done_reason="length"),
+            "hit its output limit",
+            "raise the compaction model's Max Output or pick a model with a larger output limit",
+        ),
+        (SummaryModel("  "), "returned an empty summary", "pick a different compaction model"),
+    ],
+)
+async def test_a_cut_off_or_empty_summary_keeps_the_history(stores, summary, detail, advice):
+    configure_summary_model(stores)
+    seeded = _seed_one_task(stores)
+    main = MainModel()
+
+    (turn,) = await run_turns(stores, main, summary, "Send the invites")
+
+    (error,) = turn.payloads("error")
+    assert detail in error.message
+    assert advice in error.message
+    assert "valid key" not in error.message
+    assert main.requests == []
+    assert turn.payloads("compaction") == []
+    assert stores.files.load_events(CONVERSATION)[:len(seeded)] == seeded
+    assert all(event["type"] != "compaction" for event in stores.files.load_events(CONVERSATION))
+
+
+@pytest.mark.unit
 async def test_prior_summary_is_passed_once_and_not_counted_again(stores):
     configure_summary_model(stores)
     seed(
@@ -211,6 +241,10 @@ async def test_kept_bounds_and_scope_span_turns_and_profile_switches(stores):
     assert payload.stats.scope.iterations == 1
 
 
+def _listed_model(*controls: str) -> ModelInfo:
+    return ModelInfo(name="settings-model", request_format="ollama", inference_controls=["num_ctx", *controls])
+
+
 @pytest.mark.unit
 async def test_intent_merge_reads_user_messages_only_and_skips_app_notices(stores):
     configure_summary_model(stores)
@@ -225,7 +259,8 @@ async def test_intent_merge_reads_user_messages_only_and_skips_app_notices(store
         step("i3", 20, content="All set"),
         completed("ac1", 21),
     )
-    main, summary = MainModel(), SummaryModel("Summary.", "The user wants a reunion in the park.")
+    summary = SummaryModel("Summary.", "The user wants a reunion in the park.", models=[_listed_model("temperature")])
+    main = MainModel()
 
     (turn,) = await run_turns(stores, main, summary, "Send the invites")
 

@@ -31,7 +31,7 @@ export default function AppsView({
                     <div className={styles.empty}>
                         <i className="bi bi-grid" />
                         <strong>No Apps yet</strong>
-                        <span>Ask your Omnideck agent to build one for you.</span>
+                        <span>Ask your omnideck agent to build one for you.</span>
                     </div>
                 )}
                 {apps.length > 0 && (
@@ -49,7 +49,7 @@ export default function AppsView({
                                         <div className={styles.cardIcon}><i className={`bi ${app.icon}`} /></div>
                                         <div className={styles.cardBody}>
                                             <strong>{app.title}</strong>
-                                            <p>{app.description || 'An App built for Omnideck.'}</p>
+                                            <p>{app.description || 'An App built for omnideck.'}</p>
                                         </div>
                                     </button>
                                     <button

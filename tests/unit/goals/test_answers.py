@@ -10,7 +10,7 @@ from goals import (
     answer_message,
 )
 
-from tests.held_provider import HeldProvider
+from tests.held_api import HeldApi
 from tests.unit.goals.support import make_runtime, waiting
 
 
@@ -31,7 +31,7 @@ def answer_request(store, answers):
 
 def runtime_for(tmp_path, store):
     """A runtime whose model calls wait for release, and every event its runs publish."""
-    provider = HeldProvider()
+    provider = HeldApi()
     runtime = make_runtime(tmp_path, provider=provider, extensions=[GoalRunExtension(store, enabled=lambda: True)])
     runtime.observe_events(GoalAnswerRecorder(store, lambda: True).handle_event)
     events: list[AgentEvent] = []

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 import useAgentProfiles from '../hooks/useAgentProfiles.js';
 import useFeatures from '../hooks/useFeatures.js';
+import useProviderCatalog from '../hooks/useProviderCatalog.js';
 import useProviders from '../hooks/useProviders.js';
 import useSkills from '../hooks/useSkills.js';
 import useBrowserProfiles from '../features/browser/useBrowserProfiles.js';
@@ -18,6 +19,7 @@ const AppDataContext = createContext(null);
 export function AppDataProvider({ children }) {
     const profilesHook = useAgentProfiles();
     const providersHook = useProviders();
+    const providerCatalogHook = useProviderCatalog();
     const skillsHook = useSkills();
     const browserProfilesHook = useBrowserProfiles();
     const {
@@ -28,6 +30,7 @@ export function AppDataProvider({ children }) {
     const value = {
         profilesHook,
         providersHook,
+        providerCatalogHook,
         skillsHook,
         features,
         featuresLoaded,

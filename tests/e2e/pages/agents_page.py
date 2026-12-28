@@ -89,10 +89,6 @@ class ProfileBuilder:
         if self.enabled_toggle.is_checked() != enabled:
             self.page.get_by_text("Available in chat and to other agents", exact=True).click()
 
-    def preset(self, label: str) -> Locator:
-        self.open_advanced()
-        return self.page.locator("[class*='presetBtn']", has_text=label)
-
     # ── Advanced section ──────────────────────────────────────────
     def open_advanced(self) -> "ProfileBuilder":
         disclosure = self.page.locator("details").filter(has=self.page.get_by_text("Model settings", exact=True))
@@ -101,12 +97,7 @@ class ProfileBuilder:
         return self
 
     def field(self, name: str) -> Locator:
-        """Advanced inference field by name (e.g. 'temperature', 'top_k')."""
         return self.page.get_by_test_id(f"field-{name}")
-
-    @property
-    def thinking_switch(self) -> Locator:
-        return self.page.get_by_role("switch", name="Thinking")
 
     # ── Action bar ────────────────────────────────────────────────
     def save(self) -> "ProfileBuilder":

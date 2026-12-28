@@ -6,16 +6,16 @@ import base64
 
 import pytest
 
-from llm import ProviderError
+from providers import ProviderError
 from browser import BrowserToolError
 
 from tests.unit.tools.browser.support.tools import make_browser_tools
-from tests.unit.tools.vision_support import VisionProvider
+from tests.unit.tools.vision_support import VisionApi
 
 
 @pytest.fixture
-def vision() -> VisionProvider:
-    return VisionProvider()
+def vision() -> VisionApi:
+    return VisionApi()
 
 
 @pytest.fixture

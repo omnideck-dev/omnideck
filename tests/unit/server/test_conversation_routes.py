@@ -9,11 +9,12 @@ import pytest
 from conversations import ConversationFiles
 from goals import GoalStore
 
-from tests.held_provider import HeldProvider
+from tests.fake_llm_server import MODEL_PROVIDER
 from tests.unit.server.conversation_providers import (
-    TITLE_PROVIDER, TitleModel, model_providers, next_record, remaining_records, send_chat,
+    TITLE_MODEL, AgentAndTitleModels, TitleModel, next_record, remaining_records, send_chat,
     use_test_agent,
 )
+from tests.unit.server.held_chats import HeldChats
 from tests.unit.server.support import ActivityStream
 
 pytestmark = pytest.mark.unit
@@ -39,7 +40,7 @@ def _seed(files: ConversationFiles, conv_id: str) -> None:
 
 @pytest.fixture
 def model():
-    return HeldProvider()
+    return HeldChats()
 
 
 @pytest.fixture
@@ -50,12 +51,13 @@ def title():
 @pytest.fixture
 def start_app(start_server, settings, profiles, model, title):
     """Start the app with the test agent and a title model. Goals saved before this call are loaded."""
-    use_test_agent(settings, profiles, title_provider=TITLE_PROVIDER, title_model="small")
+    use_test_agent(settings, profiles, title_provider=MODEL_PROVIDER, title_model=TITLE_MODEL)
 
     async def start():
-        return await start_server(providers=model_providers(model, title))
+        return await start_server(model=AgentAndTitleModels(model, title))
 
-    return start
+    yield start
+    model.release_all()
 
 
 @pytest.fixture
@@ -63,10 +65,10 @@ async def client(start_app):
     return await start_app()
 
 
-async def _hold_run(client, model: HeldProvider, conversation_id: str):
+async def _hold_run(client, model: HeldChats, conversation_id: str):
     """Start a chat whose model call stays open, and return its event stream."""
     run = await send_chat(client, conversation_id)
-    await model.waiting(conversation_id)
+    await model.waiting("hello")
     return run
 
 
@@ -108,9 +110,8 @@ async def test_resume_route_returns_404_for_unknown_conversation(client, convers
 
 async def test_resume_route_returns_active_run_at_persisted_cursor(client, model) -> None:
     """The cursor identifies the newest snapshot event from the active run."""
-    model.release("conversation-1")
+    model.release("first")
     await remaining_records(await send_chat(client, "conversation-1", "first"))
-    model.hold("conversation-1")
     run = await _hold_run(client, model, "conversation-1")
     started, user = await next_record(run), await next_record(run)
     assert user["payload"]["type"] == "user_message"
@@ -266,7 +267,7 @@ async def test_patch_conversation_clears_folder(client, conversation_files) -> N
 
 
 async def test_archive_moves_conversation_and_releases_live_resources(client, model, conversation_files) -> None:
-    model.release("c1")
+    model.release_all()
     await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
     assert (await client.post(f"{SESSIONS}/c1/archive")).status == 204
     assert conversation_files.conversation_exists("c1") is False
@@ -313,7 +314,7 @@ async def test_list_archived(client, conversation_files) -> None:
 
 
 async def test_delete_releases_live_conversation_resources(client, model, conversation_files) -> None:
-    model.release("c1")
+    model.release_all()
     await remaining_records(await send_chat(client, "c1", "Plan the reunion"))
     assert (await client.delete(f"{SESSIONS}/c1")).status == 204
     assert conversation_files.conversation_exists("c1") is False

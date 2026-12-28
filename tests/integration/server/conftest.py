@@ -5,10 +5,12 @@ from pathlib import Path
 import pytest
 
 from tests.catalog_entries import STANDARD_INTEGRATIONS
+from providers import ConnectedProviders
 from server import build_app
+from settings import SettingsFile
 
 from tests.unit.server.support import (
-    HEADERS, FakeIntegrationService, StubProviders, app_config, supervisor_not_running,
+    HEADERS, FakeIntegrationService, app_config, supervisor_not_running,
 )
 
 
@@ -23,7 +25,7 @@ def start_server(aiohttp_client, tmp_path: Path):
         dependencies.setdefault("integration_catalog", dict(STANDARD_INTEGRATIONS))
         dependencies.setdefault("external_url", None)
         dependencies.setdefault("supervisor", supervisor_not_running)
-        dependencies.setdefault("providers", StubProviders())
+        dependencies.setdefault("providers", ConnectedProviders(SettingsFile(tmp_path), sockets_dir=tmp_path / "sockets"))
         app = build_app(config or app_config(tmp_path, tmp_path / "vc"), **dependencies)
         return await aiohttp_client(app, headers=HEADERS)
 

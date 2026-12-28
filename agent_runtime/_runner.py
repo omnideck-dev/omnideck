@@ -142,8 +142,8 @@ class AgentRunner:
                 raise RuntimeError("RunSession has no prepared history")
             history.set_system_message(prepared.system_prompt)
             max_iterations = profile.max_iterations or 0
-            context_window = profile.context_window or 0
-            compaction_threshold = profile.compaction_threshold or 0.75
+            context_window = prepared.context_window
+            compaction_threshold = profile.compaction_threshold
             hooks: list[Hook] = []
             if max_iterations > 0:
                 hooks.append(BudgetGuard(max_iterations, context.publish))
@@ -160,7 +160,7 @@ class AgentRunner:
                     max_iterations=max_iterations,
                     publish=context.publish,
                     strategies=[LLMCompactionStrategy(
-                        threshold=compaction_threshold, get_provider=self._factory.provider,
+                        threshold=compaction_threshold, get_client=self._factory.client,
                         settings=self._settings, publish=context.publish,
                     )],
                 ),
@@ -207,7 +207,7 @@ class AgentRunner:
                     history=history,
                     agent=agent,
                     capabilities=prepared.capabilities,
-                    provider=prepared.provider,
+                    client=prepared.client,
                     context=context,
                     max_parallel_tools=self._max_parallel_tools,
                     hooks=hooks,
@@ -329,14 +329,11 @@ def _log_turn_start(profile: AgentProfile) -> None:
         params.append(f"num_predict={profile.num_predict}")
     if profile.context_window is not None:
         params.append(f"ctx={profile.context_window}")
-    if profile.compaction_threshold is not None:
-        params.append(f"compact@{int(profile.compaction_threshold * 100)}%")
+    params.append(f"compact@{int(profile.compaction_threshold * 100)}%")
     if profile.think:
         params.append("think")
     if profile.reasoning_effort is not None:
         params.append(f"reasoning_effort={profile.reasoning_effort}")
-    if profile.reasoning_summary is not None:
-        params.append(f"reasoning_summary={profile.reasoning_summary}")
     if profile.thinking_budget is not None:
         params.append(f"thinking_budget={profile.thinking_budget}")
     if profile.max_iterations is not None:

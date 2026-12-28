@@ -8,7 +8,7 @@ synchronous, matching the executor's dispatch contract.
 from typing import Any, Protocol
 
 from agent_core._context import History
-from llm import ChatResponse
+from providers import ChatResponse
 
 
 class TurnStartHook(Protocol):

@@ -1,4 +1,4 @@
-"""Session cleanup and process shutdown with real FakeProvider execution trees."""
+"""Session cleanup and process shutdown with real FakeApi execution trees."""
 
 import asyncio
 
@@ -11,12 +11,12 @@ from routines import TaskExecutor
 from tests.e2e._protocol import call_tool, say, spawn
 from tests.short_waits import short_waits
 
-from ._support import fake_provider
+from ._support import fake_api
 
 
 @pytest.fixture(autouse=True)
-def use_fake_provider(harness):
-    harness.provider = fake_provider()
+def use_fake_api(harness):
+    harness.api = fake_api()
 
 
 class FailingCleanupList(list):

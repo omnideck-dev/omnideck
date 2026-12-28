@@ -8,8 +8,8 @@ from weakref import WeakKeyDictionary
 
 from browser import Browser, Tab
 from events import Publish
-from providers import VisionModel
 from settings import BrowserToolsConfig
+from utility_models import VisionModel
 
 from ._browse import BrowseTools
 from ._interactions import InteractionTools, ScrollBudget

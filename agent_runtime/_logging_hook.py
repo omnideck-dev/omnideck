@@ -10,7 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from agent_core import Agent, History
-from llm import ChatResponse
+from providers import ChatResponse
 
 from ._runtime_stats import llm_runtime_stats
 

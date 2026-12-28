@@ -2,12 +2,11 @@
 
 import json
 from dataclasses import replace
-from pathlib import Path
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from llm import ChatDelta, ChatResponse, brokered_provider
+from providers import ChatDelta, ChatResponse
 from integration_catalog import model_provider_catalog
 from integrations import call_supervisor
 from tests.integration.supervisor.support import broker_pid
@@ -55,7 +54,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
     app.router.add_post("/v1/chat/completions", completion)
     async with TestServer(app) as upstream:
         entry = replace(
-            model_provider_catalog()["llm_openai"],
+            model_provider_catalog()["llm_openrouter"],
             driver_config={"LLM_PROVIDER": "openai", "LLM_BASE_URL": str(upstream.make_url("/"))},
         )
         async with integration_app({entry.slug: entry}) as h:
@@ -72,7 +71,7 @@ async def test_model_requests_use_replaced_credentials_without_tool_grants(integ
                     "auth_blob": {"api_key": "old-local-key"},
                 },
             )
-            provider = brokered_provider("openai_compat", Path(added["socket"]))
+            provider = h.providers.get_client("openrouter")
             pid = broker_pid(added["socket"])
             messages = [{"role": "user", "content": "Hello"}]
             before = await provider.chat(model="local", messages=messages)

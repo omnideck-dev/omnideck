@@ -40,15 +40,13 @@ def test_create_profile_persists_all_settings(page: Page):
     # --- Advanced settings (set every inference field) ---
     builder.open_advanced()
     builder.field("temperature").fill("0.8")
-    builder.field("top_k").fill("50")
     builder.field("top_p").fill("0.9")
-    builder.field("repeat_penalty").fill("1.2")
-    builder.field("context_window").fill("16000")
     builder.field("num_predict").fill("4096")
     builder.field("max_iterations").fill("25")
     page.get_by_test_id("compaction-threshold-select").click()
     page.locator('[role="option"][data-value="0.85"]').click()
-    page.locator("label", has_text="Thinking").click()
+    page.get_by_test_id("thinking-level-select").click()
+    page.locator('[role="option"][data-value="high"]').click()
 
     # --- Save ---
     builder.save()
@@ -75,13 +73,11 @@ def test_create_profile_persists_all_settings(page: Page):
 
     # Inference params
     assert created["temperature"] == 0.8
-    assert created["top_k"] == 50
     assert created["top_p"] == 0.9
-    assert created["repeat_penalty"] == 1.2
     assert created["think"] is True
+    assert created["reasoning_effort"] == "high"
 
     # Resource limits
-    assert created["context_window"] == 16000
     assert created["compaction_threshold"] == 0.85
     assert created["num_predict"] == 4096
     assert created["max_iterations"] == 25
@@ -103,3 +99,29 @@ def test_new_button_does_not_persist_until_save(page: Page):
 
     after = {p["id"] for p in page.request.get("/api/profiles").json()}
     assert before == after, "A profile was persisted without clicking Save"
+
+
+def test_model_settings_stay_after_create(page: Page):
+    """Creating an agent keeps its model settings on screen."""
+    agents = AgentsPage(page).goto()
+    agents.profiles.new()
+    builder = agents.builder
+    builder.name_input.fill("Create Keeps Settings")
+
+    picker = builder.model_picker
+    picker.open()
+    picker.items().first.click()
+    builder.open_advanced()
+    expect(builder.field("num_predict")).to_be_visible()
+    expect(page.get_by_test_id("compaction-threshold-select")).to_have_attribute("data-value", "0.75")
+
+    with page.expect_response(lambda response: response.url.endswith("/api/profiles")
+                              and response.request.method == "POST") as created:
+        builder.save()
+    profile_id = created.value.json()["id"]
+
+    expect(page.get_by_role("button", name="Save")).to_be_visible()
+    expect(builder.field("num_predict")).to_be_visible()
+    expect(page.get_by_test_id("inference-details-pending")).not_to_be_attached()
+
+    assert page.request.delete(f"/api/profiles/{profile_id}").status == 204

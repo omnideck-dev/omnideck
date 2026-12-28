@@ -1,6 +1,6 @@
 """E2E test for agent network indicator and card basics.
 
-Driven by the fake LLM (MOCK_LLM): the root really spawns two
+Driven by the fake LLM: the root really spawns two
 sub-agents, so the network indicator, card metadata (names, sub-agent
 and tool badges, elapsed time), and navigation all reflect genuine
 agent-lifecycle events.
