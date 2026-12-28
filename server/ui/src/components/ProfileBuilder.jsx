@@ -8,6 +8,7 @@ import Select from './primitives/Select.jsx';
 import IconPickerPopover from './primitives/IconPickerPopover.jsx';
 import { AGENT_ICONS, AgentIcon, resolveAgentIcon } from './agents/agentIcons.jsx';
 import AgentEditorActions from './agents/AgentEditorActions.jsx';
+import { DEFAULT_AGENT_DELETE_ERROR } from './agents/profileErrors.js';
 import { BrowserProfileIcon } from '../features/browser/browserIcons.jsx';
 import { EMPTY_BROWSER_PROFILE } from '../features/browser/browserProfileConstants.js';
 import { useBrowserProfilesCatalog } from '../features/browser/BrowserProfilesContext.jsx';
@@ -213,6 +214,20 @@ export default function ProfileBuilder({
 }
 
 function DeleteConflictCallout({ conflict, onDismiss }) {
+    if (conflict.error === DEFAULT_AGENT_DELETE_ERROR) {
+        return (
+            <Callout
+                tone="danger"
+                title="Can't delete — this is the default agent"
+                description={conflict.message || 'Choose another default agent in Settings → System, then try again.'}
+                onDismiss={onDismiss}
+            />
+        );
+    }
+    return <RoutineUsageCallout conflict={conflict} onDismiss={onDismiss} />;
+}
+
+function RoutineUsageCallout({ conflict, onDismiss }) {
     const routines = useMemo(() => {
         const seen = new Set();
         const rows = [];

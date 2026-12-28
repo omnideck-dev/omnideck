@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SystemSettings from '../SystemSettings.jsx';
 import { OmnideckHostProvider } from '../../features/app/OmnideckHost.jsx';
+import { AppSettingsProvider } from '../../features/app/AppSettings.jsx';
 
 const refreshFeatures = vi.fn();
 const providersHook = { providers: [] };
@@ -63,7 +64,7 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={null}>
-                    <SystemSettings />
+                    <AppSettingsProvider><SystemSettings /></AppSettingsProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -93,7 +94,7 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={null}>
-                    <SystemSettings />
+                    <AppSettingsProvider><SystemSettings /></AppSettingsProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -119,7 +120,7 @@ describe('SystemSettings', () => {
     });
 
     it('persists the opt-in Goals setting and refreshes feature availability', async () => {
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><AppSettingsProvider><SystemSettings /></AppSettingsProvider></OmnideckHostProvider>);
         await screen.findByRole('switch', { name: 'Apps' });
         typeKeyCode();
         const toggle = await screen.findByRole('switch', { name: 'Goals' });
@@ -143,7 +144,7 @@ describe('SystemSettings', () => {
         await act(async () => {
             render(
                 <OmnideckHostProvider host={host}>
-                    <SystemSettings />
+                    <AppSettingsProvider><SystemSettings /></AppSettingsProvider>
                 </OmnideckHostProvider>,
             );
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -165,25 +166,25 @@ describe('SystemSettings', () => {
     });
 
     it('hides an early access row by default and always shows experimental rows', async () => {
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><AppSettingsProvider><SystemSettings /></AppSettingsProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Apps' })).toBeVisible();
         expect(screen.getByRole('switch', { name: 'Custom Tools' })).toBeVisible();
         expect(screen.queryByRole('switch', { name: 'Goals' })).not.toBeInTheDocument();
     });
 
     it('shows an early access row after the key code and remembers it', async () => {
-        const view = render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        const view = render(<OmnideckHostProvider host={null}><AppSettingsProvider><SystemSettings /></AppSettingsProvider></OmnideckHostProvider>);
         await screen.findByRole('switch', { name: 'Apps' });
         typeKeyCode();
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeVisible();
         view.unmount();
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><AppSettingsProvider><SystemSettings /></AppSettingsProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeVisible();
     });
 
     it('shows an early access row while its setting is on', async () => {
         savedGoalsEnabled = true;
-        render(<OmnideckHostProvider host={null}><SystemSettings /></OmnideckHostProvider>);
+        render(<OmnideckHostProvider host={null}><AppSettingsProvider><SystemSettings /></AppSettingsProvider></OmnideckHostProvider>);
         expect(await screen.findByRole('switch', { name: 'Goals' })).toBeChecked();
     });
 });

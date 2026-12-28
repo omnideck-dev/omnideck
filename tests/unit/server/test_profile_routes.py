@@ -124,3 +124,87 @@ async def test_usage_reads_the_app_routine_store(
         "routine_id": routine.id, "routine_description": "Weekly report",
         "task_id": task.id, "task_description": "Draft",
     }]
+
+
+def _routine_using(routine_store: RoutineStore, profile_id: str) -> None:
+    routine = routine_store.create_routine("Digest")
+    routine_store.create_tasks(routine.id, [{"description": "Draft", "instruction": "Write", "agent_profile": profile_id}])
+
+
+async def test_delete_default_is_rejected(client, profiles, settings):
+    settings.save({"default_agent": "computron"})
+    profiles.save(AgentProfile(id="computron", name="Computron", model="m"))
+    resp = await client.delete("/api/profiles/computron")
+    assert resp.status == 409
+    body = await resp.json()
+    assert body["error"] == "default_agent_cannot_be_deleted"
+    assert "default" in body["message"].lower()
+    assert profiles.get("computron") is not None
+
+
+async def test_default_that_is_also_used_by_a_routine_reports_the_default_first(
+    client, profiles, settings, routine_store,
+):
+    settings.save({"default_agent": "computron"})
+    profiles.save(AgentProfile(id="computron", name="Computron", model="m"))
+    _routine_using(routine_store, "computron")
+    resp = await client.delete("/api/profiles/computron")
+    assert resp.status == 409
+    body = await resp.json()
+    assert body["error"] == "default_agent_cannot_be_deleted"
+    assert "usage" not in body
+
+
+async def test_non_default_used_by_a_routine_still_reports_the_usage(client, profiles, settings, routine_store):
+    settings.save({"default_agent": "computron"})
+    profiles.save(AgentProfile(id="other", name="Other", model="m"))
+    _routine_using(routine_store, "other")
+    resp = await client.delete("/api/profiles/other")
+    assert resp.status == 409
+    body = await resp.json()
+    assert body["error"] == "Profile is in use by tasks"
+    assert [item["routine_description"] for item in body["usage"]] == ["Digest"]
+    assert profiles.get("other") is not None
+
+
+async def test_missing_default_setting_protects_the_built_in_agent(client, profiles, settings):
+    settings.save({"setup_complete": True})
+    profiles.save(AgentProfile(id="omnideck", name="Omnideck", model="m"))
+    agents = await (await client.get("/api/agents")).json()
+    resp = await client.delete("/api/profiles/omnideck")
+    assert agents["default"] == "omnideck"
+    assert resp.status == 409
+    assert (await resp.json())["error"] == "default_agent_cannot_be_deleted"
+    assert profiles.get("omnideck") is not None
+
+
+async def test_missing_default_setting_does_not_protect_other_agents(client, profiles, settings):
+    settings.save({"setup_complete": True})
+    profiles.save(AgentProfile(id="other", name="Other", model="m"))
+    resp = await client.delete("/api/profiles/other")
+    assert resp.status == 204
+
+
+async def test_delete_non_default_is_allowed(client, profiles, settings):
+    settings.save({"default_agent": "computron"})
+    profiles.save(AgentProfile(id="computron", name="C", model="m"))
+    profiles.save(AgentProfile(id="other", name="Other", model="m"))
+    resp = await client.delete("/api/profiles/other")
+    assert resp.status == 204
+    assert profiles.get("other") is None
+    assert profiles.get("computron") is not None
+
+
+async def test_delete_old_default_after_reassignment_is_allowed(client, profiles, settings):
+    settings.save({"default_agent": "computron"})
+    profiles.save(AgentProfile(id="computron", name="C", model="m"))
+    profiles.save(AgentProfile(id="other", name="Other", model="m"))
+    settings.save({"default_agent": "other"})
+    resp = await client.delete("/api/profiles/computron")
+    assert resp.status == 204
+    assert profiles.get("computron") is None
+
+
+async def test_delete_missing_profile_is_not_found(client):
+    resp = await client.delete("/api/profiles/ghost")
+    assert resp.status == 404
