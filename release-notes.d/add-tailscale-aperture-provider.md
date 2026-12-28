@@ -6,28 +6,21 @@ area: providers
 
 Tailscale Aperture can now be added as a provider using only its gateway URL.
 It is experimental. Turn it on in Settings under Experimental, and it then
-appears when you add a provider.
-OmniDeck discovers the models available to your Tailscale identity, and the
-API format each one accepts, automatically. A model that the gateway serves
-from more than one upstream appears once, and the gateway chooses where each
-request goes.
+appears when you add a provider. omnideck finds the models your Tailscale
+identity can use and the request format each one needs. A model served by
+more than one upstream is listed once for each, so you choose which one
+handles your requests.
 
-Agent inference controls now follow the selected model's discovered API and
-capabilities. A GPT model routed through Aperture exposes Responses reasoning
-controls, while a Claude model on the same gateway exposes Anthropic thinking
-controls and model limits.
+An agent's model settings now show only what the chosen model accepts, and
+omnideck sends only those values. Thinking is one menu with the levels the
+model offers. Changing the model resets these settings to Auto. The Balanced,
+Creative, Precise and Code presets are gone.
 
-Thinking-capable models now expose the control they actually support: an
-on/off switch, OpenAI reasoning levels, Anthropic thinking levels, or Ollama
-GPT-OSS low/medium/high levels. Provider model metadata takes precedence, with
-a single refreshable catalog supplying known-model fallbacks when an API omits
-capabilities or limits.
+Vision, compaction and title generation each have their own model settings,
+with Save and Discard. Temperature, Top K and Top P are no longer offered for
+vision.
 
-Vision, context compaction, and conversation-title models now resolve their
-own provider/model metadata as well. Their sampling settings default to Auto,
-their output is capped appropriately for each role, and incompatible legacy
-Ollama options are removed without overwriting customized values.
+The model picker shows prices when the provider lists them. Its search now
+finds models by the name you see, with the words in any order.
 
-Agent context-window overrides are now shown only for Ollama, where they
-configure the runtime. Cloud and gateway models use their detected fixed
-capacity automatically; users control compaction timing with the threshold.
+Closing Settings or Agents with unsaved changes now asks first.
