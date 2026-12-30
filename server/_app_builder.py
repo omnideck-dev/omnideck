@@ -95,6 +95,7 @@ def build_app(
         factory=factory, settings=settings,
         conversations=ConversationStore(conversation_files), artifacts=artifacts, browser_runtime=browser_runtime,
         integration_cache=integration_cache, container_home=container_home,
+        subagent_idle_timeout=config.parallel.subagent_idle_timeout,
         max_parallel_tools=config.parallel.max_concurrent if config.parallel.enabled else 1,
         spill_dir=Path(tempfile.gettempdir()),
         extensions=[GoalRunExtension(goal_store, enabled=settings.goals_enabled)],

@@ -38,6 +38,7 @@ from ._logging_hook import LoggingHook
 from ._loop_detector import LoopDetector
 from ._models import AgentRunRequest, RunAttachment, RunPolicy
 from ._result_cap import ToolResultCapHook
+from ._run_events import ChildEvents
 from ._scratchpad_hook import ScratchpadHook
 from ._session import RunSession
 from ._spawn import make_spawn_tool
@@ -60,6 +61,7 @@ class AgentRunner:
         container_home: Path,
         max_parallel_tools: int,
         spill_dir: Path,
+        subagent_idle_timeout: float,
     ) -> None:
         self._factory = factory
         self._files = conversation_files
@@ -68,6 +70,7 @@ class AgentRunner:
         self._container_home = container_home
         self._max_parallel_tools = max_parallel_tools
         self._spill_dir = spill_dir
+        self._subagent_idle_timeout = subagent_idle_timeout
 
     async def run(self, request: AgentRunRequest, session: RunSession) -> ExecutionResult:
         """Translate accepted root input into the shared execution path."""
@@ -124,62 +127,69 @@ class AgentRunner:
         """Use explicit session-owned identity, controls, history, and event delivery."""
         prepared = None
         cancelled = False
+        watchdog = None
         started = False
         result = ExecutionResult("error", error="Execution did not complete")
         try:
             context.control.check_stop()
-            spawn_agent = make_spawn_tool(partial(self._invoke_child, session, context))
-            prepared = await self._factory.prepare(
-                profile,
-                spawn_agent=spawn_agent,
-                name=context.agent_name,
-                restored_skill_ids=self._files.load_loaded_skills(session.conversation_id) if policy.restore_skills else (),
-                include_memory=policy.include_memory,
-                connections=session.integration_connections,
-            )
-            agent = prepared.agent
-            if history is None or session.conversation is None:
-                raise RuntimeError("RunSession has no prepared history")
-            history.set_system_message(prepared.system_prompt)
-            max_iterations = profile.max_iterations or 0
-            context_window = profile.context_window or 0
-            compaction_threshold = profile.compaction_threshold or 0.75
-            hooks: list[Hook] = []
-            if max_iterations > 0:
-                hooks.append(BudgetGuard(max_iterations, context.publish))
-            hooks += [
-                LoopDetector(context.publish),
-                LoggingHook(agent),
-                ToolResultCapHook(context_window, self._spill_dir),
-                ContextManager(
-                    history=history,
-                    agent_capabilities=prepared.capabilities,
-                    context_limit=context_window,
-                    agent_name=agent.name,
-                    compaction_threshold=compaction_threshold,
-                    max_iterations=max_iterations,
-                    publish=context.publish,
-                    strategies=[LLMCompactionStrategy(
-                        threshold=compaction_threshold, get_provider=self._factory.provider,
-                        settings=self._settings, publish=context.publish,
-                    )],
-                ),
-                ScratchpadHook(),
-            ]
-            is_root = context.parent is None
-            parent_id = context.parent.execution_id if context.parent is not None else None
-            if is_root:
-                for additions in session.additions:
-                    for skill in additions.skills:
-                        prepared.capabilities.add(skill)
-            context.publish(AgentEvent(payload=AgentStartedPayload(
-                type="agent_started", agent_id=context.execution_id, agent_name=context.agent_name,
-                parent_agent_id=parent_id,
-                instruction=instruction if instruction is not None else message,
-                profile_name=profile.name, correlation_id=correlation_id,
-            )))
-            started = True
             async with AsyncExitStack() as execution_resources:
+                if context.parent is not None and isinstance(context.parent.event_sink, ChildEvents):
+                    execution_resources.enter_context(context.parent.event_sink.wait_for_child())
+                if isinstance(context.event_sink, ChildEvents):
+                    watchdog = await execution_resources.enter_async_context(
+                        context.event_sink.watch(self._subagent_idle_timeout)
+                    )
+                spawn_agent = make_spawn_tool(partial(self._invoke_child, session, context))
+                prepared = await self._factory.prepare(
+                    profile,
+                    spawn_agent=spawn_agent,
+                    name=context.agent_name,
+                    restored_skill_ids=self._files.load_loaded_skills(session.conversation_id) if policy.restore_skills else (),
+                    include_memory=policy.include_memory,
+                    connections=session.integration_connections,
+                )
+                agent = prepared.agent
+                if history is None or session.conversation is None:
+                    raise RuntimeError("RunSession has no prepared history")
+                history.set_system_message(prepared.system_prompt)
+                max_iterations = profile.max_iterations or 0
+                context_window = profile.context_window or 0
+                compaction_threshold = profile.compaction_threshold or 0.75
+                hooks: list[Hook] = []
+                if max_iterations > 0:
+                    hooks.append(BudgetGuard(max_iterations, context.publish))
+                hooks += [
+                    LoopDetector(context.publish),
+                    LoggingHook(agent),
+                    ToolResultCapHook(context_window, self._spill_dir),
+                    ContextManager(
+                        history=history,
+                        agent_capabilities=prepared.capabilities,
+                        context_limit=context_window,
+                        agent_name=agent.name,
+                        compaction_threshold=compaction_threshold,
+                        max_iterations=max_iterations,
+                        publish=context.publish,
+                        strategies=[LLMCompactionStrategy(
+                            threshold=compaction_threshold, get_provider=self._factory.provider,
+                            settings=self._settings, publish=context.publish,
+                        )],
+                    ),
+                    ScratchpadHook(),
+                ]
+                is_root = context.parent is None
+                parent_id = context.parent.execution_id if context.parent is not None else None
+                if is_root:
+                    for additions in session.additions:
+                        for skill in additions.skills:
+                            prepared.capabilities.add(skill)
+                context.publish(AgentEvent(payload=AgentStartedPayload(
+                    type="agent_started", agent_id=context.execution_id, agent_name=context.agent_name,
+                    parent_agent_id=parent_id,
+                    instruction=instruction if instruction is not None else message,
+                    profile_name=profile.name, correlation_id=correlation_id,
+                )))
+                started = True
                 await execution_resources.enter_async_context(self._browser.execution(
                     conversation_id=context.conversation_id,
                     execution_id=context.execution_id,
@@ -224,8 +234,15 @@ class AgentRunner:
             if result.status != "error" or result.error == "Execution did not complete":
                 result = ExecutionResult("error", error=str(exc))
         except Exception as exc:
-            result = ExecutionResult("error", error=str(exc))
-            raise
+            if watchdog is None or not watchdog.expired() or not isinstance(exc, TimeoutError):
+                result = ExecutionResult("error", error=str(exc))
+                raise
+            if context.control.stop_event.is_set():
+                result = ExecutionResult("stopped")
+            else:
+                result = ExecutionResult(
+                    "error", error=f"Sub-agent {context.agent_name} made no progress for {self._subagent_idle_timeout:g} seconds",
+                )
         finally:
             if started:
                 context.publish(AgentEvent(payload=AgentCompletedPayload(

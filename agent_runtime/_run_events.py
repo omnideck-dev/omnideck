@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 from conversations import ConversationHistory
 from events import AgentEvent, FileOutputPayload, TurnEndPayload
@@ -119,8 +120,36 @@ class ChildEvents:
     def __init__(self, run: RunEvents, history: ConversationHistory) -> None:
         self._run = run
         self._history = history
+        self._children = 0
+        self._timeout: asyncio.Timeout | None = None
+        self._seconds = 0.0
+
+    @asynccontextmanager
+    async def watch(self, seconds: float) -> AsyncIterator[asyncio.Timeout]:
+        self._seconds = seconds
+        try:
+            async with asyncio.timeout(seconds) as timeout:
+                self._timeout = timeout
+                yield timeout
+        finally:
+            self._timeout = None
+
+    @contextmanager
+    def wait_for_child(self) -> Iterator[None]:
+        self._children += 1
+        self._reset()
+        try:
+            yield
+        finally:
+            self._children -= 1
+            self._reset()
+
+    def _reset(self) -> None:
+        if self._timeout is not None and not self._timeout.expired():
+            self._timeout.reschedule(None if self._children else asyncio.get_running_loop().time() + self._seconds)
 
     def add_event(self, event: AgentEvent) -> None:
+        self._reset()
         self._run.add_event(event)
         self._history.add_event(event)
 
